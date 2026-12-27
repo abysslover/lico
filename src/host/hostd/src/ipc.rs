@@ -190,7 +190,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("session.create" | "session.renew" | "session.choose", "model") | ("session.choose", "planner" | "executor") => matches!(value, Value::String(s) if crate::settings_record::valid_model(s)),
             ("session.create" | "session.choose", "effort") => matches!(value, Value::String(s) if crate::settings_record::valid_effort(s)),
             ("session.create", "resume_id") => valid_request_id(value),
-            ("session.create", "resume_latest" | "start") => value.is_boolean(),
+            ("session.create", "resume_latest" | "start" | "keep_name") => value.is_boolean(),
             ("session.create", "rate") => in_range(value, 0, 10_000),
             ("session.create", "history") => in_range(value, 0, 100_000),
             ("session.create", "payload") => in_range(value, 1, 4096),
@@ -459,6 +459,7 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
                 text(&request, "mode"),
                 crate::folders::settings_of_request(&request),
             )
+            .map(|made| crate::seat::kept(shared, request.get("keep_name") == Some(&json!(true)), made))
         }),
         "session.rename" => crate::folders::rename(shared, session, text(request, "name")),
         "session.archive" => crate::put_away::archive(shared, text(request, "provider"), text(request, "provider_session"), request.get("archived") == Some(&json!(true))),
@@ -531,7 +532,7 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
         }
         "folder.git" => match request.get("ssh_host").and_then(Value::as_str) {
             Some(host) => crate::ssh_port::folder_git(shared, host, text(request, "cwd")),
-            None => crate::worktree::folder_git_op(shared, text(request, "cwd")),
+            None => crate::seat::folder_about(shared, text(request, "cwd")),
         },
         "folder.list" => {
             let show_hidden = request.get("show_hidden").and_then(Value::as_bool).unwrap_or(false);

@@ -1,5 +1,5 @@
 """M25-P40: an agy session of the Bots place (or a pinned Bot) has the tool `bot`, so that it can pin itself after a yes as a Claude session does.
-M31-P06b, M31-P07t: every agy session has the five tools of talk (`sessions`, `send`, `history`, `read_handoff`, `rename`), and one in a folder the tool `decision`.
+M31-P06b, M31-P07t: every agy session has the six tools of talk (`sessions`, `send`, `create` since M33-P20, `history`, `read_handoff`, `rename`), and one in a folder the tool `decision`.
 
 Measured with the real program on 2026-12-01 (M25-P39, the plan's table): agy starts a stdio MCP server that the host gives it in the open call (`mcpServers`), asks `server/discover`,
 `initialize`, `notifications/initialized`, `tools/list`, `notifications/roots/list_changed`, then calls the tool with `tools/call`, and asks NO permission for it. So the host gives it one server,
@@ -26,7 +26,7 @@ from tests.test_pinned_bot import entry, folders, pin
 from tests.domain_helpers import config_of, rpc
 
 TOOL = "mcp_lico_bot"
-TALK = ["sessions", "send", "history", "read_handoff", "rename"]
+TALK = ["sessions", "send", "create", "history", "read_handoff", "rename"]
 REQUESTS = itertools.count(1)  # a request id is plain letters, digits and dashes: the words of a prompt that asks for a tool are not one
 
 
@@ -227,13 +227,19 @@ def test_the_key_of_an_agy_session_lists_the_tools_of_talk_and_bot_and_every_oth
             for name in set(names) - set(TALK):
                 status, body = rpc(limited, "tools/call", {"name": name, "arguments": {"kind": "claude", "name": "made-by-name", "text": "hi", "session": plain}})
                 assert status == 200 and body["error"] == {"code": -32602, "message": "unknown tool"}, (name, body)
-            assert len(conn.call(op="session.list")["sessions"]) == before, "`create` did not run: a name is not a way round the scope"
+            assert len(conn.call(op="session.list")["sessions"]) == before, "nothing ran"
             status, body = rpc(limited, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "0"}})
             said = body["result"]["instructions"]
-            assert "`sessions` lists" in said and "`rename` names this session" in said and not any(word in said for word in ("create", "mcp__lico__")), ("no word of a tool it has not", said)
+            assert "`sessions` lists" in said and "`rename` names this session" in said and "`create` opens a new session" in said and "mcp__lico__" not in said, ("no word of a tool it has not", said)
             shared = rpc(whole, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "0"}})[1]["result"]["instructions"]
             assert "mcp__lico__send" in shared and "`sessions` lists" not in shared, "the others keep their text"
             assert rpc(limited, "tools/list", {})[1]["result"]["tools"][-1]["name"] == "bot", "the key still serves what it should after those requests"
+            # M33-P20: a session of agy opens one of agy in the folder of a project, which names it; asked again it is told of that one
+            (a / "agent_project.json").write_text(json.dumps({"version": 1, "code": "RTM", "role": "RTM-Critique", "title": "RTM-Critique"}))
+            made = [rpc(limited, "tools/call", {"name": "create", "arguments": {"kind": "agy", "folder": str(a)}})[1]["result"]["content"][0]["text"] for _ in range(2)]
+            seats = [s for s in conn.call(op="status")["sessions"] if s.get("name") == "RTM-Critique"]
+            assert len(seats) == 1 and (seats[0]["provider"], seats[0]["cwd"]) == ("agy", str(a)), (made, seats)
+            assert seats[0]["session"] in made[0] and "no new session" in made[1] and seats[0]["session"] in made[1], made
         finally:
             host.stop()
 

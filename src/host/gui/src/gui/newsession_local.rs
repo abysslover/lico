@@ -448,3 +448,25 @@ impl App {
         true
     }
 }
+
+/// The sentence for a word the host refused with.
+pub(super) fn refusal(code: &str) -> String {
+    match code {
+        "folder_not_absolute" => "That folder is not a full path.".into(),
+        "folder_missing" => "That folder does not exist.".into(),
+        "folder_not_directory" => "That path is not a folder.".into(),
+        "folder_unreadable" => "That folder cannot be read.".into(),
+        "folder_not_answering" => super::super::files_render::SILENT.into(),
+        "folder_protected" => "Lico keeps its own files there: choose another folder.".into(),
+        "ssh_unreachable" => "Could not connect to that SSH host (unreachable, removed, or SSH auth failed).".into(),
+        "worktree_needs_folder" => "Choose a git repository folder before asking for a worktree.".into(),
+        "not_git_repo" => "That folder is not a git repository.".into(),
+        "invalid_branch" => "Git refused that branch name.".into(),
+        "branch_exists" => "That branch already exists in the repository: choose a new branch name.".into(),
+        "worktree_failed" => "Git could not create the worktree there.".into(),
+        "option_unavailable" => "The installed program does not offer that model or effort.".into(),
+        "bad_request" => "The host does not understand this request: it is an older build.".into(),
+        "busy" => "The host could not start it just now.".into(),
+        other => local_rows::record_refusal(other).map_or_else(|| lico_gui_primitives::words::sentence(other), str::to_string),
+    }
+}

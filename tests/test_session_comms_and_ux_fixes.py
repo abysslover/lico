@@ -367,11 +367,14 @@ def test_claude_get_usage_quota_and_symlink_dir_and_file_navigation():
                 or None
             )
 
-            # 3) Symlink file `view_cascade.sh` is classified as `"file"` and clicking it opens inline preview!
+            # 3) Symlink file `view_cascade.sh` is classified as `"file"`; a click offers to run it, and to show it, which opens the inline preview (M33-P20)
             entries0 = {e["name"]: e for e in ui0["sidebar"]["entries"]}
             assert entries0["Pictures"]["kind"] == "dir"
             assert entries0["view_cascade.sh"]["kind"] == "file"
             w.click(*_centre(entries0["view_cascade.sh"]["rect"]))
+            menu = wait_for(lambda: (m := w.ui()["chatmenu"]) and m["open"] and m["items"][0]["rect"] and m)
+            assert menu["items"][0]["label"] == "Run in a terminal", menu["items"]
+            w.click(*_centre(next(i for i in menu["items"] if i["label"] == "Show as text")["rect"]))
             ui_prev = wait_for(
                 lambda: u
                 if (u := w.ui()) and u.get("panel") and any("symlink-file-preview-ok" in line for line in u["panel"].get("body", []))

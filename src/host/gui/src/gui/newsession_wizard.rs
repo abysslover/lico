@@ -110,7 +110,7 @@ fn page_of(field: Field) -> usize {
     match field {
         Field::Pick(_) | Field::Provider => 0,
         Field::Host | Field::Server | Field::Account | Field::Folder | Field::Recent(_) | Field::Worktree | Field::Branch | Field::SignIn | Field::Back | Field::Next => 1,
-        Field::Name | Field::Model | Field::Effort | Field::Permission | Field::Start => 2,
+        Field::Name | Field::Keep | Field::Model | Field::Effort | Field::Permission | Field::Start => 2,
     }
 }
 
@@ -133,7 +133,7 @@ impl Form {
             .filter(|r| page_of(*r) == w.page && !(w.home && matches!(r, Field::Folder | Field::Recent(_) | Field::Worktree | Field::Branch)))
             .collect();
         if self.going_on.is_some() {
-            rows.retain(|r| *r != Field::Name); // the name goes on too
+            rows.retain(|r| !matches!(r, Field::Name | Field::Keep)); // the name goes on too
         }
         if w.page == 1 {
             rows.extend([Field::Back, Field::Next]);
@@ -563,6 +563,7 @@ impl App {
             }
             Field::Recent(i) => card(item(f.recent[i].clone(), None, self.live(p, f, Field::Folder) == f.recent[i])),
             Field::Worktree => chips(vec![item("Use the folder", None, !f.worktree), item("New worktree", None, f.worktree)]),
+            Field::Keep => chips(keep::CHOICES.iter().enumerate().map(|(i, t)| item(*t, None, f.keep.chosen == (i == 1))).collect()),
             Field::SignIn => said("Sign in to this account", "account", "Ctrl+L".into(), false),
             Field::Back => said("Back", "back", "Esc".into(), false),
             Field::Next => {
@@ -614,6 +615,7 @@ impl App {
                 }
             }
             Field::Worktree => f.worktree = index == 1,
+            Field::Keep => f.keep.chosen = index == 1,
             Field::Model if f.local => f.local_model = f.servers.get(f.server).and_then(|s| s.models.get(index)).cloned().unwrap_or_default(),
             Field::Model => f.model = p.model_choices(f, false).swap_remove(index),
             Field::Effort => f.effort = p.model_choices(f, true).swap_remove(index),

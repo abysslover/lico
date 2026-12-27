@@ -2,7 +2,8 @@
 //! Dashboard"). Pure words: what an agent is told of the Dashboard when it starts (`start_words`), whether the end of an answer asks the person to decide (`asks`), and what the agent is told then
 //! (`reminder`). The host decides when to look and tells it at most once (`ipc/dashboard_words.rs`).
 //!
-//! `asks` looks at the last lines only and errs on the quiet side: an offer ("if you like, I can ..."), a question of what is or why, and a request to look at something ask for no decision.
+//! `asks` looks at the last lines only and errs on the quiet side: an offer of an extra ("if you like, I can make a table"), a question of what is or why, and a request to look at something ask for
+//! no decision. An offer to begin the work itself ("if you like, I will start on it") does: the work stands still until the person says yes, whatever the shape of the sentence (M33-P20).
 
 /// How many of the last lines that say something are looked at.
 const LAST_LINES: usize = 12;
@@ -20,8 +21,15 @@ const KO_THEN: &[&str] = &["진행하", "시작하", "작업하", "이어가", "
 /// An offer that waits for nothing.
 const KO_OFFER: &[&str] = &["필요하시면", "필요하면", "필요하신", "원하시면", "원하면", "궁금하", "있으시면", "있으면말씀", "더필요"];
 
+/// The work itself, in an offer: it begins only with the person's yes.
+const KO_BEGINS: &[&str] = &["착수하", "진행하", "시작하", "작업하", "이어가", "이어서", "반영하", "적용하", "통합하", "구현하", "배포하", "커밋하", "올리겠", "고치겠", "수정하"];
+/// Something open that the answer says it waits for ("whether to join the two").
+const KO_OPEN: &[&str] = &["여부", "방향", "승인", "결정", "선택"];
+const KO_STANDS: &[&str] = &["기다리", "대기하"];
+
 const EN_QUESTION: &[&str] = &["should i ", "should we ", "shall i ", "shall we ", "do you want", "would you like", "would you prefer", "do you prefer", "which one", "which option", "which way", "which of ", "may i ", "ok to ", "okay to ", "want me to", "is it ok", "proceed?", "go ahead?"];
 const EN_REQUEST: &[&str] = &["please choose", "please decide", "please pick", "please select", "please approve", "please confirm which", "please confirm whether", "let me know which", "let me know whether", "tell me which", "your decision", "your approval", "your choice", "your go-ahead", "you decide", "need you to decide"];
+const EN_BEGINS: &[&str] = &["start", "begin", "proceed", "go ahead", "implement", "continue with", "merge", "deploy", "push"];
 const EN_OFFER: &[&str] = &["if you want", "if you'd like", "if you like", "if you would like", "if needed", "if you need", "whenever you"];
 
 fn has(text: &str, words: &[&str]) -> bool {
@@ -33,7 +41,11 @@ fn sentence_asks(sentence: &str, question: bool) -> bool {
     let bare: String = sentence.chars().filter(|c| !c.is_whitespace() && !matches!(c, '*' | '`' | '_')).collect();
     let lower = format!("{}{}", sentence.trim().replace(['*', '`'], "").replace('\u{2019}', "'").to_lowercase(), if question { "?" } else { "" });
     if has(&bare, KO_OFFER) || has(&lower, EN_OFFER) {
-        return false;
+        let says_it_would = has(&bare, KO_BEGINS) && (bare.ends_with("겠습니다") || bare.ends_with("수있습니다") || question);
+        return says_it_would || (has(&lower, EN_OFFER) && ["i can ", "i will ", "i'll ", "i could "].iter().any(|i| lower.split_once(i).is_some_and(|(_, rest)| has(rest, EN_BEGINS))));
+    }
+    if has(&bare, KO_OPEN) && has(&bare, KO_STANDS) {
+        return true;
     }
     if question && ((has(&bare, KO_QUESTION) && !has(&bare, KO_NO_DECISION)) || has(&lower, EN_QUESTION)) {
         return true;
@@ -63,7 +75,7 @@ pub fn asks(answer: &str) -> bool {
 
 /// What an agent is told when its program starts; `tool` is the name the program shows the tool under. One line.
 pub fn start_words(tool: &str) -> String {
-    format!("Lico has a Dashboard (in Korean: 대시보드): the one place where the person decides. When your work needs their choice (a direction, a yes, one of several ways), put it there with {tool} (action `ask`), one card for each question, before you end your turn, and never leave it only in the text of your answer: they do not read the end of every conversation. The answer comes to you as a message. When the person says Dashboard or 대시보드, they mean this.")
+    format!("Lico has a Dashboard (in Korean: 대시보드): the one place where the person decides. When your work needs their choice (a direction, a yes, one of several ways), put it there with {tool} (action `ask`), one card for each question, before you end your turn, and never leave it only in the text of your answer: they do not read the end of every conversation. `If you like, I will start on X` is such a question too, and so is one that another session of the project may know of: ask your own. The answer comes to you as a message. When the person says Dashboard or 대시보드, they mean this.")
 }
 
 /// What an agent is told after a turn that ended with such a question.
@@ -91,6 +103,11 @@ mod tests {
             "The branch is ready. Would you like me to push it?",
             "Please choose one of the three.",
             "Both work. Let me know which one to use.",
+            "정리했습니다. 원하시면 바로 통합 작업에 착수하겠습니다.",
+            "필요하시면 이어서 배포까지 진행할 수 있습니다.",
+            "두 모델의 통합 여부 등 다음 지시를 기다리겠습니다.",
+            "If you want, I can start on the second part now.",
+            "The plan is written. If you'd like, I'll implement it.",
         ] {
             assert!(asks(text), "{text}");
         }
@@ -111,6 +128,10 @@ mod tests {
             "Done. All tests pass.",
             "If you want, I can also add a test. Should I need more data I will say so.",
             "Let me know if you want a table.",
+            "모두 끝났습니다. 다음 지시를 기다리겠습니다.",
+            "더 필요하신 것이 있으면 말씀해 주세요.",
+            "빌드가 끝나기를 기다립니다.",
+            "If you want, I can also show the numbers.",
             "The check is:\n```\necho 'Should I go on?'\n```\nIt passed.",
             "> 어느 쪽으로 할까요?\n이 질문에는 A로 답하셨습니다.",
         ] {

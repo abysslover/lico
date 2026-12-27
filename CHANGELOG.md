@@ -9,6 +9,14 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.95 — 2026-12-27 (`M33-P20`)
+
+- **A project keeps its session's name in its own `.lico` folder.** Type a name in the new-session window and choose `Keep as this project's name`: from then on a session you open in that folder without a name is called that, and an agent that is asked for "the session of that project" opens it, or finds the one that is open. The file is `.lico/project.json`; it can go into git, and it gives a name and nothing more, never a permission or a command. An `agent_project.json` with a `title` is read as well. Lico makes the folder only when you keep something.
+- **Agents open sessions of Claude, Codex and agy in a folder they are told,** and an agent of agy can do so too.
+- **An offer counts as a question.** When an agent ends with "If you like, I will start on it", it is reminded to put it on the Dashboard as a card.
+- **`Run in a terminal`** is the first line of the menu of a script or a program, in a conversation, in the files window and in the list at the left. Its text and its folder are below.
+- `lico-board 0.0.7`, `lico-cli 0.0.25`, `lico-gui-primitives 0.0.21`.
+
 ## 0.10.94 — 2026-12-27 (`M33-P19`)
 
 - **What you write is always taken.** It waits in line, in its order, until the program can take it. With Agy the line held 16; messages of other sessions could fill it behind a long answer, and then your own words were refused. The line holds 1024 now, for a model of your own too, and your words still go before the messages of other sessions.

@@ -31,6 +31,8 @@ A name has at most 60 characters, and an empty one clears it. If the one thing i
 
 The Dashboard (대시보드) is the one place where the person decides. When your work needs their choice (a direction, a yes, one of several ways), ask it with the tool `decision` (`action` `ask`) before you end your turn: one card for each question, with `title`, `body` (the background), `options` (each with `pro` and `con`) and `recommend`. Do not leave the question only in the text of your answer: the person does not read the end of every conversation, and your work would stand still.
 
+An offer to begin work is such a question too, whatever its shape: "If you like, I will start on X", "원하시면 착수하겠습니다", "다음 지시를 기다리겠습니다" with something still open. If the next step needs the person's yes, it is a card. Ask your own even when another session works on the same project.
+
 The answer comes to you as a message; do not poll for it. Reply to it with `ack` (`seen`, `started`, `done`). When a turn ends with such a question in the text and no card, Lico reminds you once: `[from lico | ... | dashboard]`.
 
 No other question reaches the person: a question window of your own program (`AskUserQuestion`) is refused with the words above, and so is a removal whose target is not certain before it runs. Write each full path in an `rm`, with no variable, no `$(...)` and no `sh -c`.
@@ -56,6 +58,10 @@ Stop before a sign-in, a payment, a purchase and a final post or send, and ask w
 - `lico session show ID` prints one session.
 
 Wherever a command takes a session, `ID` is its id, the name it was given, or the first 7 or more characters of its id. A name that two sessions have is refused.
+
+## Open the session of a project
+
+The tool `create` opens a new session: `kind` (`claude`, `codex`, `agy`), `name`, `prompt`, and `folder` when it is to work in another folder than yours. A project folder may name its session in `.lico/project.json` (`{"name": "RTM-Critique"}`; an older `agent_project.json` with a `title` is read too): then leave `name` out. Write that file only when the person asks for the name to be kept, and keep what else is in it. When that session is open already, you are told its id instead of getting a second one: `send` to it.
 
 ## Ask another session and read its answer
 

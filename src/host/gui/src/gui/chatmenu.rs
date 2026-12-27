@@ -29,7 +29,8 @@ pub(crate) enum Kind {
     /// The calls of the session with other sessions (`M33-P11`, `call_link.rs`), and one of them when there are several.
     Calls,
     Call,
-    /// The three lines of the menu of a file's name (`M31-P17`, `filelink.rs`).
+    /// The lines of the menu of a file's name (`M31-P17`, `filelink.rs`); the first only for a file that runs (`runnable.rs`).
+    Run,
     OpenFile,
     OpenFolder,
     CopyPath,
@@ -62,6 +63,8 @@ pub struct ChatMenu {
     pub filed: Option<(String, String, bool)>,
     /// The file whose name was clicked, and the line the name carried: the menu is that name's.
     pub file: Option<(std::path::PathBuf, Option<u32>)>,
+    /// When it opened, for the menu of a file that runs.
+    pub since: Option<std::time::Instant>,
     /// The web address that was clicked: the menu is that address's.
     pub web: Option<String>,
     /// The calls of the lines: the menu asks which.
@@ -260,6 +263,9 @@ impl App {
 
     /// Runs line `i`: the menu closes first, and the window of the model and the effort opens with the keys on that line's row.
     pub(crate) fn chatmenu_run(&mut self, i: usize) {
+        if self.ui.chatmenu.as_ref().is_some_and(|m| m.items.get(i).is_some_and(|it| it.kind == Kind::Run) && super::runnable::too_soon(m.since)) {
+            return;
+        }
         let Some(menu) = self.ui.chatmenu.take() else { return };
         self.dirty = true;
         if let Some(item) = menu.items.get(i) {
@@ -277,6 +283,7 @@ impl App {
                 Kind::Reset => self.context_open(&self.session.clone()),
                 Kind::Calls => self.calls_choose(menu.at),
                 Kind::Call => self.open_call_tab(&menu.calls.get(i).cloned().unwrap_or_default()),
+                Kind::Run => self.run_in_terminal(&menu.file.unwrap_or_default().0),
                 Kind::OpenFile | Kind::OpenFolder | Kind::CopyPath => {
                     let (path, line) = menu.file.unwrap_or_default();
                     self.file_menu_run(item.kind, &path, line);

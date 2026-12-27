@@ -1,7 +1,7 @@
-//! The tool `create` (`S04c`, extended in `M09-P02`): an agent asks to open a new `Claude` or `Codex` session tab, optionally with an initial prompt and optionally in
+//! The tool `create` (`S04c`, extended in `M09-P02`): an agent asks to open a new `Claude`, `Codex` or `agy` session tab, optionally with an initial prompt and optionally in
 //! `"global"` scope. Like `send`, it is done at the call when the person's setting lets sessions go on with no question (`agent_talk`, the default; M31-P07x); else the call leaves an
 //! approval card on the caller's row (`pending`), and the session is made once for each human `allow`. Arbitrary `cwd`, `mode`, `account`, `model`, `effort`, and `from` arguments from the agent are ignored (`mode` is always `"auto"`, matching Lico's
-//! standard bypass + in-window prompt-tool session mode). Same-provider creation inherits the caller's account, model, and effort; cross-provider creation (`Claude` -> `Codex`
+//! standard bypass + in-window prompt-tool session mode). `folder` (M33-P20, the owner's words of 2026-12-27) names another folder of this computer for it, checked as a folder the person types is. Same-provider creation inherits the caller's account, model, and effort; cross-provider creation (`Claude` -> `Codex`
 //! or `Codex` -> `Claude`) resolves the target provider's matching default account and uses that provider's default model/effort. Every running agent-created session counts
 //! against `PER_CALLER` (4) and `IN_ALL` (8), and counts the new session one step further than its maker (`hops`) whether or not an initial prompt is sent.
 
@@ -15,6 +15,7 @@ use crate::core::{self, Shared};
 use crate::kept::Settings;
 use lico_text::leads;
 use crate::pending::{self, Asked, Request};
+use crate::seat;
 use crate::session::State;
 use crate::transfer::{self, By};
 
@@ -22,7 +23,7 @@ use crate::transfer::{self, By};
 pub const PER_CALLER: usize = 4;
 pub const IN_ALL: usize = 8;
 /// What the name an agent gives may hold, so that the name with `made by` and the caller's label (cut to `MADE_BY_CHARS`) stays within `wire::MAX_NAME`.
-pub const NAME_CHARS: usize = 36;
+pub const NAME_CHARS: usize = seat::NAME_CHARS;
 const MADE_BY_CHARS: usize = 12;
 const FOLDER_CHARS: usize = 40;
 const FOLDER_LEAST: usize = 16; // what the card shows of a folder at the least, when it has to give way
@@ -69,7 +70,7 @@ struct Wanted {
 /// What the model reads when the arguments are not a valid `create`.
 fn needs() -> String {
     format!(
-        "bad_request: create accepts optional `kind` ('claude' or 'codex'), `scope` ('folder' or 'global'), `prompt` (not only characters that draw nothing), and a plain `name` of at most {NAME_CHARS} characters"
+        "bad_request: create accepts optional `kind` ('claude', 'codex' or 'agy'), `scope` ('folder' or 'global'), `folder` (an absolute path on this computer, not with `scope` 'global'), `prompt` (not only characters that draw nothing), and a plain `name` of at most {NAME_CHARS} characters"
     )
 }
 
@@ -79,6 +80,7 @@ fn parse_optional_kind(value: Option<&Value>) -> Result<Option<&'static str>, St
         Some(Value::String(s)) if s.trim().is_empty() => Ok(None),
         Some(Value::String(s)) if s.trim().eq_ignore_ascii_case("claude") => Ok(Some("claude")),
         Some(Value::String(s)) if s.trim().eq_ignore_ascii_case("codex") => Ok(Some("codex")),
+        Some(Value::String(s)) if s.trim().eq_ignore_ascii_case("agy") => Ok(Some("agy")),
         Some(_) => Err(needs()),
     }
 }
@@ -114,30 +116,52 @@ fn parse_optional_native(value: Option<&Value>) -> Result<bool, String> {
     }
 }
 
-/// The target the approval carries: the resume request rides in the scope field, so what a yes allows is exactly what the card showed.
-fn encode_target_with(kind: &str, scope: &str, resume: bool, native: bool, name: &str) -> String {
-    format!("{kind}\t{scope}{}{}\t{name}", if resume { "+resume" } else { "" }, if native { "+native" } else { "" })
+/// `folder`: another folder than the caller's, as the check of a folder the person types gives it back.
+fn parse_optional_folder(shared: &Shared, scope: &str, value: Option<&Value>) -> Result<Option<String>, String> {
+    let said = match value {
+        None | Some(Value::Null) => return Ok(None),
+        Some(Value::String(s)) if s.trim().is_empty() => return Ok(None),
+        Some(Value::String(s)) if scope != "global" => s.trim(),
+        Some(_) => return Err(needs()),
+    };
+    crate::folder_check::check_folder(shared, said).map(Some).map_err(|why| if why == "bad_request" { needs() } else { format!("{why}: the folder {said:?} cannot be the folder of a session; give the absolute path of a folder that is there") })
 }
 
-/// (kind, scope, resume, native, name): the flags ride in the scope field, as the card showed them.
-fn decode_target(target: &str) -> (Option<&'static str>, &'static str, bool, bool, &str) {
-    let mut parts = target.splitn(3, '\t');
+/// The provider whose account, model and effort a new session of the same kind takes from its maker.
+fn provider_of(provider: &'static str) -> &'static str {
+    if matches!(provider, "claude" | "codex" | "agy") { provider } else { "claude" }
+}
+
+/// The target the approval carries: the resume request rides in the scope field and another folder at the end, so what a yes allows is exactly what the card showed.
+fn encode_target_with(kind: &str, scope: &str, resume: bool, native: bool, name: &str, folder: Option<&str>) -> String {
+    let folder = folder.map(|f| format!("\t{f}")).unwrap_or_default();
+    format!("{kind}\t{scope}{}{}\t{name}{folder}", if resume { "+resume" } else { "" }, if native { "+native" } else { "" })
+}
+
+/// (kind, scope, resume, native, name, another folder): the flags ride in the scope field, as the card showed them.
+fn decode_target(target: &str) -> (Option<&'static str>, &'static str, bool, bool, &str, Option<&str>) {
+    let mut parts = target.splitn(4, '\t'); // (neither a name nor a folder that was checked holds a tab)
     match (parts.next(), parts.next(), parts.next()) {
         (Some(k), Some(sc), Some(name)) => {
-            let kind = if k == "codex" { "codex" } else { "claude" };
+            let kind = match k {
+                "codex" => "codex",
+                "agy" => "agy",
+                _ => "claude",
+            };
             let mut flags = sc.split('+');
             let scope = if flags.next() == Some("global") { "global" } else { "folder" };
             let flags: Vec<&str> = flags.collect();
-            (Some(kind), scope, flags.contains(&"resume"), flags.contains(&"native"), name)
+            (Some(kind), scope, flags.contains(&"resume"), flags.contains(&"native"), name, parts.next())
         }
-        _ => (None, "folder", false, false, target),
+        _ => (None, "folder", false, false, target, None),
     }
 }
 
 fn kind_word(caller_provider: &str, target_kind: &str) -> &'static str {
     match (caller_provider, target_kind) {
         (_, "codex") => "codex session",
-        ("codex", "claude") => "claude session",
+        (_, "agy") => "agy session",
+        ("codex" | "agy", "claude") => "claude session",
         _ => "session",
     }
 }
@@ -186,6 +210,7 @@ fn wanted(shared: &Shared, caller: &str, arguments: &Map<String, Value>, window:
     let scope = parse_optional_scope(arguments.get("scope"))?;
     let resume = parse_optional_flag(arguments.get("resume"))?;
     let native = parse_optional_native(arguments.get("account"))?;
+    let folder = parse_optional_folder(shared, scope, arguments.get("folder"))?;
     let (cleaned_prompt, removed) = match arguments.get("prompt") {
         None | Some(Value::Null) => (String::new(), 0),
         Some(Value::String(raw)) if raw.is_empty() => (String::new(), 0),
@@ -206,21 +231,24 @@ fn wanted(shared: &Shared, caller: &str, arguments: &Map<String, Value>, window:
     if name.chars().count() > NAME_CHARS || (!name.is_empty() && (!crate::wire::valid_name(name) || leads::agent_text(name).removed > 0)) {
         return Err(needs());
     }
-    let name = plain(name);
+    let mut name = plain(name);
+    if let (true, Some(title)) = (name.is_empty(), folder.as_deref().and_then(seat::title)) {
+        name = title;
+    }
     let found = core::find(shared, caller).ok_or("session_exited: this session has ended")?;
     let (caller_provider, parent_cwd, caller_account, caller_settings) = {
         let s = found.lock().unwrap();
-        let provider = if matches!(s.provider, "claude" | "codex") { s.provider } else { "claude" };
+        let provider = provider_of(s.provider);
         (
             provider,
             s.settings.worktree_repo.clone().or_else(|| s.settings.cwd.clone()),
-            s.account.clone().filter(|_| provider == s.provider), // (the account of a program that is neither of the two, `agy`, is no account of the provider it is taken for)
+            s.account.clone().filter(|_| provider == s.provider), // (the account of a local model is no account of the provider it is taken for)
             s.settings.clone(),
         )
     };
     within_caps(shared, caller)?;
     let target_kind = requested_kind.unwrap_or(caller_provider);
-    let cwd = if scope == "global" { None } else { parent_cwd };
+    let cwd = if scope == "global" { None } else { folder.clone().or(parent_cwd) };
     if resume && cwd.is_none() {
         return Err("bad_request: resume continues the latest chat of a folder; the scope is global or this session has no folder".into());
     }
@@ -240,7 +268,7 @@ fn wanted(shared: &Shared, caller: &str, arguments: &Map<String, Value>, window:
     let named = if name.is_empty() { String::new() } else { format!(" '{name}'") };
     let who = format!("creation of a new {kword}{named} {shown}");
     let card = card_of_spec(kword, scope, &name, cwd.as_deref(), &chosen, &cleaned_prompt, removed);
-    Ok(Wanted { target: encode_target_with(target_kind, scope, resume, native, &name), who, card, prompt: cleaned_prompt })
+    Ok(Wanted { target: encode_target_with(target_kind, scope, resume, native, &name, folder.as_deref()), who, card, prompt: cleaned_prompt })
 }
 
 /// The question to the person: nothing is made until they say yes.
@@ -364,7 +392,7 @@ fn perform_with(shared: &Arc<Shared>, caller: &str, target: &str, prompt: &str, 
 }
 
 fn make(shared: &Arc<Shared>, caller: &str, target: &str, prompt: &str, start: &dyn Fn(&Spec) -> Result<String, &'static str>) -> Result<String, String> {
-    let (requested_kind, scope, resume, native, name) = decode_target(target);
+    let (requested_kind, scope, resume, native, name, folder) = decode_target(target);
     let found = core::find(shared, caller).filter(|found| {
         let s = found.lock().unwrap();
         !s.purged && s.state == State::Running
@@ -373,11 +401,11 @@ fn make(shared: &Arc<Shared>, caller: &str, target: &str, prompt: &str, start: &
     let (caller_provider, parent_cwd, caller_account, hops, label, caller_settings) = {
         let s = found.lock().unwrap();
         let parent_cwd = s.settings.worktree_repo.clone().or_else(|| s.settings.cwd.clone());
-        let provider = if matches!(s.provider, "claude" | "codex") { s.provider } else { "claude" };
+        let provider = provider_of(s.provider);
         (
             provider,
             parent_cwd.clone(),
-            s.account.clone().filter(|_| provider == s.provider), // (the account of a program that is neither of the two, `agy`, is no account of the provider it is taken for)
+            s.account.clone().filter(|_| provider == s.provider), // (the account of a local model is no account of the provider it is taken for)
             s.incoming_hops,
             transfer::label(&s.id, s.settings.name.as_deref(), parent_cwd.as_deref()),
             s.settings.clone(),
@@ -385,13 +413,24 @@ fn make(shared: &Arc<Shared>, caller: &str, target: &str, prompt: &str, start: &
     };
     within_caps(shared, caller)?;
     let target_kind = requested_kind.unwrap_or(caller_provider);
-    let cwd = if scope == "global" { None } else { parent_cwd };
+    let cwd = if scope == "global" { None } else { folder.map(str::to_string).or(parent_cwd) };
     let (mut account, model, effort) = resolve_target_choices(shared, caller_provider, caller_account.as_deref(), &caller_settings, target_kind);
     if native {
         account = crate::native::id_of(target_kind).map(str::to_string);
     }
+    let sits = folder.filter(|f| !name.is_empty() && seat::title(f).as_deref() == Some(name));
+    if let Some(there) = sits.and_then(|f| seat::taken(shared, f, name)) {
+        if prompt.is_empty() {
+            return Ok(format!("no new session: '{name}' works on that folder already. It is session {there}, open and ready. Send to it with its id to talk to it."));
+        }
+        return Err(format!("conflict: '{name}' works on that folder already, in session {there}; nothing was sent. Send your text to it with its id."));
+    }
+    let begins = if sits.is_some() && prompt.is_empty() && !resume { seat::first_words(name) } else { prompt.to_string() };
+    let prompt = begins.as_str();
     let made_by = label.chars().take(MADE_BY_CHARS).collect::<String>().trim_end().to_string();
-    let composed = if name.is_empty() { format!("made by {made_by}") } else { format!("{name} - made by {made_by}") };
+    let composed = if sits.is_some() {
+        name.to_string()
+    } else if name.is_empty() { format!("made by {made_by}") } else { format!("{name} - made by {made_by}") };
     let spec = Spec {
         kind: target_kind,
         settings: Settings { cwd: cwd.clone(), name: Some(composed.clone()), model, effort, resume_latest: resume, ..Settings::default() },

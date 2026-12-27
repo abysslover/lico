@@ -20,6 +20,7 @@ pub(crate) enum Kind {
     Extract,
     Compress,
     /// The lines that only the menu of the files window has (`M32`, `files_press.rs`).
+    Run,
     Open,
     Look,
     CopyPath,
@@ -50,6 +51,8 @@ pub struct DirMenu {
     pub rects: Vec<Rect>,
     /// It is the menu of the files window and not of the left column.
     pub files: bool,
+    /// When it opened.
+    pub since: std::time::Instant,
 }
 
 /// What the menu is about: the folder its items work in, the folder the list shows (where the row stands) and the row the pointer was on (name and kind), if any.
@@ -206,7 +209,7 @@ impl App {
         let sel = first_enabled(&items).unwrap_or(0);
         self.ui.sidebar.host_popup_open = false;
         self.ui.sidebar.nav.popup_open = false;
-        self.ui.sidebar.dirmenu = Some(DirMenu { at: (x, y), target, items, sel, rect: [0.0; 4], rects: Vec::new(), files: false });
+        self.ui.sidebar.dirmenu = Some(DirMenu { at: (x, y), target, items, sel, rect: [0.0; 4], rects: Vec::new(), files: false, since: std::time::Instant::now() });
         self.dirty = true;
         true
     }
@@ -256,6 +259,9 @@ impl App {
 
     /// Runs line `i`: the menu closes first; a greyed line says why instead.
     fn dirmenu_run(&mut self, i: usize) {
+        if self.ui.sidebar.dirmenu.as_ref().is_some_and(|m| m.items.get(i).is_some_and(|it| it.kind == Kind::Run) && super::runnable::too_soon(Some(m.since))) {
+            return;
+        }
         let Some(menu) = self.ui.sidebar.dirmenu.take() else { return };
         self.dirty = true;
         let Some(item) = menu.items.get(i) else { return };
@@ -267,7 +273,7 @@ impl App {
             return self.files_menu_run(item.kind, &menu.target);
         }
         match item.kind {
-            Kind::Open | Kind::Look | Kind::CopyPath => {}
+            Kind::Run | Kind::Open | Kind::Look | Kind::CopyPath => {}
             Kind::OpenTerminal => match self.ui.sidebar.ssh_host.clone() {
                 Some(host) => self.terminal_open_ssh(host, Some(menu.target.folder)),
                 None => self.terminal_open(Some(menu.target.folder)),

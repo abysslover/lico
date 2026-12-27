@@ -644,3 +644,42 @@ fn codex_offers_the_models_and_the_efforts_its_program_named_and_the_last_choice
     let f = form(&app);
     assert_eq!((f["provider"].clone(), f["model"].clone(), f["effort"].clone()), (json!("claude"), json!("default"), json!("default")), "the choices of one program are not another's");
 }
+
+#[test]
+fn the_name_row_says_the_name_the_folder_itself_gives() {
+    let mut app = opened();
+    let row = |app: &App| {
+        let p = app.ui.panel.as_ref().unwrap();
+        app.row_line(p, p.form.as_ref().unwrap(), Field::Name)
+    };
+    assert!(row(&app).ends_with("(optional)"));
+    app.ui.panel.as_mut().unwrap().form.as_mut().unwrap().project = "RTM-Critique".into();
+    assert!(row(&app).ends_with("RTM-Critique  (from the project)"), "{}", row(&app));
+    app.ui.panel.as_mut().unwrap().form.as_mut().unwrap().name = "mine".into();
+    assert!(row(&app).ends_with("mine"), "a name that was typed is the one that counts");
+}
+
+#[test]
+fn a_name_is_the_projects_only_when_the_person_says_so() {
+    let mut app = opened();
+    let rows = |app: &App| form(app)["rows"].to_string();
+    assert!(!rows(&app).contains("Keep"), "no folder that is there: nothing to keep a name in");
+    app.with_form(|_, f| (f.folder, f.name, f.keep.here) = ("/tmp".into(), "web shop".into(), true));
+    assert!(rows(&app).contains(r#""Name","Keep","Model""#), "{}", rows(&app));
+    let request = |app: &App| {
+        let p = app.ui.panel.as_ref().unwrap();
+        request_of(p, p.form.as_ref().unwrap())
+    };
+    assert!(request(&app).get("keep_name").is_none(), "this session only, unless it is chosen");
+    app.form_focus(Field::Keep);
+    app.form_act();
+    assert_eq!((request(&app)["keep_name"].clone(), request(&app)["name"].clone()), (json!(true), json!("web shop")));
+    app.with_form(|_, f| f.name = "n".repeat(37));
+    assert_eq!(form(&app)["problem"], "a project's name has at most 36 characters");
+    app.with_form(|_, f| f.name.clear());
+    assert!(request(&app).get("keep_name").is_none() && form(&app)["problem"].is_null(), "no name is none to keep");
+    app.with_form(|_, f| (f.name, f.is_git, f.worktree) = ("x".into(), true, true));
+    assert!(!rows(&app).contains("Keep") && request(&app).get("keep_name").is_none(), "a worktree is not the project");
+    assert_eq!(keep::not_kept(&json!({"ok": 1, "name_kept": true})).or(keep::not_kept(&json!({"ok": 1}))), None);
+    assert!(keep::not_kept(&json!({"ok": 1, "name_kept": false})).is_some());
+}

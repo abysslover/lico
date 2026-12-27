@@ -144,7 +144,7 @@ fn a_file_is_known_in_the_other_ways_agents_write_it() {
     let mut a = scene("see run.sh", &cwd, false);
     let _ = over(&mut a, "run.sh");
     assert!(a.link_menu());
-    a.chatmenu_run(0);
+    a.chatmenu_run(1); // (`Show as text`: the first line runs it, `runnable.rs`)
     assert!(a.ui.panel.as_ref().is_some_and(|p| p.files.is_some()), "a script is not handed to the system: the viewer shows it");
     let _ = std::fs::remove_dir_all(dir);
 }

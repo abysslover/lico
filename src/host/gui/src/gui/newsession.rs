@@ -27,6 +27,8 @@ pub enum Field {
     Worktree,
     Branch,
     Name,
+    /// Whether the name is this session's only, or the project's from now on (`newsession_keep.rs`).
+    Keep,
     Model,
     Effort,
     Permission,
@@ -50,6 +52,7 @@ impl Field {
             Field::Worktree => "Worktree",
             Field::Branch => "Branch",
             Field::Name => "Name",
+            Field::Keep => "Name for",
             Field::Model => "Model",
             Field::Effort => "Effort",
             Field::Permission => "Permission",
@@ -66,11 +69,12 @@ pub struct Form {
     pub focus: Field,
     pub folder: String, // the text of the text rows while another row has the focus
     pub is_git: bool,
-    pub git_repo: String,
+    pub git_repo: String, pub project: String, // (the name the folder itself gives a session that is given none)
     pub checked_folder: String,
     pub worktree: bool,
     pub branch: String,
     pub name: String,
+    pub(super) keep: keep::Keep,
     pub model: String, // "default" or one of `models`
     pub effort: String,
     pub models: Vec<String>, // what the program names (aliases), and the one the last session used
@@ -123,7 +127,9 @@ impl Form {
                 rows.push(Field::Branch);
             }
         }
-        rows.extend([Field::Name, Field::Model, Field::Effort, Field::Permission, Field::SignIn, Field::Start]);
+        rows.push(Field::Name);
+        rows.extend(self.can_keep().then_some(Field::Keep));
+        rows.extend([Field::Model, Field::Effort, Field::Permission, Field::SignIn, Field::Start]);
         rows
     }
 }
@@ -176,29 +182,10 @@ fn request_of(p: &Panel, f: &Form) -> Value {
     if f.is_git && f.worktree && !f.branch.trim().is_empty() {
         request["worktree_branch"] = json!(f.branch.trim());
     }
-    request
-}
-
-/// The sentence for a word the host refused with.
-fn refusal(code: &str) -> String {
-    match code {
-        "folder_not_absolute" => "That folder is not a full path.".into(),
-        "folder_missing" => "That folder does not exist.".into(),
-        "folder_not_directory" => "That path is not a folder.".into(),
-        "folder_unreadable" => "That folder cannot be read.".into(),
-        "folder_not_answering" => super::files_render::SILENT.into(),
-        "folder_protected" => "Lico keeps its own files there: choose another folder.".into(),
-        "ssh_unreachable" => "Could not connect to that SSH host (unreachable, removed, or SSH auth failed).".into(),
-        "worktree_needs_folder" => "Choose a git repository folder before asking for a worktree.".into(),
-        "not_git_repo" => "That folder is not a git repository.".into(),
-        "invalid_branch" => "Git refused that branch name.".into(),
-        "branch_exists" => "That branch already exists in the repository: choose a new branch name.".into(),
-        "worktree_failed" => "Git could not create the worktree there.".into(),
-        "option_unavailable" => "The installed program does not offer that model or effort.".into(),
-        "bad_request" => "The host does not understand this request: it is an older build.".into(),
-        "busy" => "The host could not start it just now.".into(),
-        other => local_rows::record_refusal(other).map_or_else(|| lico_gui_primitives::words::sentence(other), str::to_string),
+    if f.keeps() {
+        request["keep_name"] = json!(true);
     }
+    request
 }
 
 /// Why a session name cannot be used (the host refuses the same ones).
@@ -270,7 +257,7 @@ impl App {
         let kept_matches = kept.as_ref().is_some_and(|k| k.ssh_host.as_deref() == initial_host);
         p.form = Some(Form {
             focus: if kind == "local" { Field::Server } else { Field::Folder },
-            folder: default_folder, is_git: false, git_repo: String::new(), checked_folder: "\x00".to_string(),
+            folder: default_folder, is_git: false, git_repo: String::new(), project: String::new(), keep: keep::Keep::default(), checked_folder: "\x00".to_string(),
             worktree: false, branch: String::new(), name: String::new(), model, effort, models, efforts, codex,
             recent: list("recent"), pending_start_req: 0, local: kind == "local", local_hosts, local_host_idx,
             host_popup_open: false, host_popup_sel: local_host_idx, host_popup_top: 0, scan_host: None, sidebar_host, sidebar_cwd,
@@ -346,16 +333,16 @@ impl App {
         if cache_key == already {
             return;
         }
-        let (is_git, repo) = if is_ssh || folder.is_empty() || !folder.starts_with('/') || !lico_util::shape::valid_path_shape(&folder) || self.socket.is_empty() {
-            (false, String::new())
+        let (is_git, repo, project, here) = if is_ssh || folder.is_empty() || !folder.starts_with('/') || !lico_util::shape::valid_path_shape(&folder) || self.socket.is_empty() {
+            (false, String::new(), String::new(), false)
         } else {
             let reply = self.host_call_within(json!({"op": "folder.git", "cwd": folder}), 2);
-            (reply["ok"] == json!(1) && reply["is_git"] == json!(true), reply["repo"].as_str().unwrap_or("").to_string())
+            (reply["ok"] == json!(1) && reply["is_git"] == json!(true), reply["repo"].as_str().unwrap_or("").to_string(), reply["project"].as_str().unwrap_or("").to_string(), keep::is_folder(&reply))
         };
         self.with_form(|_, f| {
             f.checked_folder = cache_key;
             f.is_git = is_git;
-            f.git_repo = repo;
+            (f.git_repo, f.project, f.keep.here) = (repo, project, here);
             if !is_git {
                 f.worktree = false;
                 if matches!(f.focus, Field::Worktree | Field::Branch) {
@@ -409,7 +396,7 @@ impl App {
         } else if f.is_git && f.worktree && !lico_host_fs::worktree::valid_branch_shape(branch.trim()) {
             Some("that branch name is not valid for git".into())
         } else {
-            None
+            f.keep_problem(&self.live(p, f, Field::Name))
         }
     }
 
@@ -422,11 +409,12 @@ impl App {
             Field::Account => p.chosen_account().map_or("< add a new account >".to_string(), |a| format!("< {}{} >", self.acct_display(a), if a.3 { " (default)" } else { "" })),
             Field::Folder | Field::Name => match self.live(p, f, field) {
                 t if t.is_empty() && field == Field::Folder => "(Bot session: gets a scratch workspace of its own)".into(),
-                t if t.is_empty() => "(optional)".into(),
+                t if t.is_empty() => if f.project.is_empty() || f.worktree { "(optional)".into() } else { format!("{}  (from the project)", f.project) },
                 t => t,
             },
             Field::Recent(i) => f.recent[i].clone(),
             Field::Worktree => format!("< {} >", if f.worktree { "new worktree (isolated branch)" } else { "off (use folder directly)" }),
+            Field::Keep => format!("< {} >", keep::CHOICES[usize::from(f.keep.chosen)]),
             Field::Branch => match self.live(p, f, Field::Branch) {
                 t if t.is_empty() => "(required: new git branch name)".into(),
                 t => t,
@@ -465,7 +453,7 @@ impl App {
         json!({
             "focus": format!("{:?}", f.focus), "rows": f.fields().iter().map(|x| format!("{x:?}")).collect::<Vec<_>>(), "provider": p.provider, "account": p.account,
             "folder": self.live(p, f, Field::Folder), "is_git": f.is_git, "git_repo": f.git_repo, "worktree": f.worktree, "branch": self.live(p, f, Field::Branch),
-            "name": self.live(p, f, Field::Name), "model": f.model, "effort": f.effort, "mode": p.mode,
+            "name": self.live(p, f, Field::Name), "project": f.project, "keep_name": f.keeps(), "model": f.model, "effort": f.effort, "mode": p.mode,
             "models": f.models, "efforts": f.efforts, "recent": f.recent, "problem": self.form_problem(p, f),
             "local": f.local, "local_host": f.local_host(), "local_hosts": f.local_hosts, "host_popup": self.wizard_host_popup_json(f), "servers": f.servers.iter().map(local_rows::line).collect::<Vec<_>>(), "server": f.server, "local_model": f.local_model, "scanned": f.scanned,
             "wizard": self.wizard_json(p, f), "tiles": self.tiles_json(), "cards": self.cards_json(),
@@ -543,6 +531,7 @@ impl App {
                 p.account = next(&ids, &p.account, by);
             }
             Field::Worktree if f.is_git => f.worktree = !f.worktree,
+            Field::Keep => f.keep.chosen = !f.keep.chosen,
             Field::Model => f.model = next(&p.model_choices(f, false), &f.model, by),
             Field::Effort => f.effort = next(&p.model_choices(f, true), &f.effort, by),
             Field::Permission => p.mode = if p.mode == "auto" { "default" } else { "auto" },
@@ -567,7 +556,7 @@ impl App {
             Some(Field::Start) => self.form_start(),
             Some(Field::Server) => self.form_scan(),
             Some(Field::Pick(_) | Field::Back | Field::Next) => self.wizard_act(),
-            Some(Field::Provider | Field::Host | Field::Account | Field::Worktree | Field::Model | Field::Effort | Field::Permission) => self.form_cycle(1),
+            Some(Field::Provider | Field::Host | Field::Account | Field::Worktree | Field::Keep | Field::Model | Field::Effort | Field::Permission) => self.form_cycle(1),
             _ => {}
         }
     }
@@ -745,6 +734,9 @@ impl App {
             if let Some(warning) = crate::gui::ui::memrow::new_session_warning(&self.ui.mem) {
                 self.ui.flash = Some(warning);
             }
+            if let Some(said) = keep::not_kept(&reply) {
+                self.ui.flash = Some(said);
+            }
         } else if let Some(p) = self.ui.panel.as_mut() {
             p.notice = format!("The session was not started. {}", refusal(reply["error"].as_str().unwrap_or("unknown")));
         }
@@ -789,9 +781,11 @@ impl App {
 
 #[path = "bot_here.rs"]
 mod bot_here;
+#[path = "newsession_keep.rs"]
+mod keep;
 #[path = "newsession_local.rs"]
 mod local;
-use local::keep_model;
+use local::{keep_model, refusal};
 #[path = "newsession_wizard.rs"]
 mod wizard;
 

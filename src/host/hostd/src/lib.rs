@@ -43,6 +43,7 @@ pub mod codex;
 mod pane;
 mod place;
 mod create;
+mod seat;
 mod file_place;
 pub mod folders;
 #[cfg(test)]

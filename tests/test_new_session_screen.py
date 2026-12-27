@@ -38,15 +38,17 @@ def test_the_new_session_screen_starts_a_session_in_the_folder_with_its_name_mod
             w.type_text(str(project))
             w.key("Tab")                                                       # the name row (no recent folder is offered yet)
             w.type_text("api")
+            w.key("Down", "Right")                                             # the row under it: the name is the project's from now on (M33-P20)
             w.key("Down")                                                      # the model row: default, then fable, then opus
             w.key("Right", "Right")
             w.key("Down")
             w.key("Right", "Right", "Right")                                   # the effort row: default, low, medium, high
             form = screen(w)["form"]
             assert (form["folder"], form["name"], form["model"], form["effort"], form["focus"]) == (str(project), "api", "opus", "high", "Effort")
-            assert conn.call(op="status")["sessions"] == []                    # choosing creates nothing
+            assert conn.call(op="status")["sessions"] == [] and not (project / ".lico").exists()                    # choosing creates nothing
             w.key("Return")
             state = wait_for(lambda: (u := w.ui())["panel"] is None and len(u["rows"]) == 1 and u)
+            assert json.loads((project / ".lico" / "project.json").read_text()) == {"name": "api"}
             entry = conn.call(op="status")["sessions"][0]
             assert (entry["cwd"], entry["name"], entry["chosen_model"], entry["chosen_effort"], entry["scratch"]) == (str(project), "api", "opus", "high", False)
             assert state["selected"] == entry["session"] and "1 api " in state["list_text"], state["list_text"]   # the list calls it by its name

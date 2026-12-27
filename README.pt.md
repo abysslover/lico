@@ -2,7 +2,7 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [हिन्दी](README.hi.md) | [Español](README.es.md) | [العربية](README.ar.md) | [Français](README.fr.md) | **Português** | [Bahasa Indonesia](README.id.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [日本語](README.ja.md) | [Tiếng Việt](README.vi.md) | [한국어](README.ko.md)
 
-Uma bancada desktop nativa e ultraleve para orquestrar fluxos com agentes CLI (`v0.10.94`)
+Uma bancada desktop nativa e ultraleve para orquestrar fluxos com agentes CLI (`v0.10.95`)
 
 **Lico** é uma bancada desktop nativa e leve para supervisionar em uma única janela agentes de código CLI de longa duração (como Claude Code, Codex e `agy`) espalhados por várias pastas, contas e máquinas remotas.
 

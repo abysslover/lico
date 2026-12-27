@@ -289,7 +289,7 @@ REPLIES = {
                    "decisions": {"type": "array", "items": _obj({"dir": {"type": STR, "max_length": MAX_PATH}, "card": {"type": INT, "minimum": 1}, "title": {"type": STR, "max_length": 800}, "asker": {"type": STR, "max_length": 64}})},    # the open cards of every project: the window brings them up (M31-P07m)
                    "pane_cues": {"type": "array", "items": _obj({"tab": {"type": STR, "max_length": 16}, "by": {"type": STR, "max_length": MAX_NAME}, "did": {"type": STR, "max_length": 32}, "ms": {"type": INT, "minimum": 0}})}}),    # which pane tab an agent acted in lately and how long ago (M24-P05b); empty when none did
     "session.create": _obj({"v": _V, "ok": _OK, "session": {"type": STR}, "generation": {"type": INT, "minimum": 1}},
-                           {**COMMON_REPLY_OPTIONAL, "resumed": {"type": BOOL}, "already_open": {"type": BOOL}, "note": {"type": STR, "max_length": 400},
+                           {**COMMON_REPLY_OPTIONAL, "resumed": {"type": BOOL}, "already_open": {"type": BOOL}, "name_kept": {"type": BOOL}, "note": {"type": STR, "max_length": 400},
                             "others": {"type": "object", "required": {"total": {"type": INT, "minimum": 0}, "by_account": {"type": "array", "items": {"type": "object",
          "required": {"account": {"type": [STR, "null"]}, "label": {"type": STR, "max_length": 200}, "chats": {"type": INT, "minimum": 0}}, "optional": {}}}}, "optional": {}},
                             "resumed_chat": _obj({"provider_session": {"type": STR, "min_length": 1, "max_length": 64, "charset": "id"},
@@ -403,7 +403,7 @@ REPLIES = {
     "settings.set": _obj({"v": _V, "ok": _OK, "settings": SETTINGS_BODY},
                          COMMON_REPLY_OPTIONAL),
     "folder.git": _obj({"v": _V, "ok": _OK, "is_git": {"type": BOOL}, "repo": {"type": [STR, "null"], "max_length": MAX_PATH}},
-                       {**COMMON_REPLY_OPTIONAL, "reason": {"type": STR, "max_length": 32},
+                       {**COMMON_REPLY_OPTIONAL, "reason": {"type": STR, "max_length": 32}, "project": {"type": STR, "min_length": 1, "max_length": 60},
                         "ssh_host": {"type": [STR, "null"], "min_length": 1, "max_length": 128, "charset": "model"}}),
     "folder.list": _obj({"v": _V, "ok": _OK, "cwd": {"type": STR, "max_length": MAX_PATH}, "parent": {"type": [STR, "null"], "max_length": MAX_PATH},
                          "entries": {"type": "array", "items": _obj({"name": {"type": STR, "min_length": 1, "max_length": 255},
@@ -522,7 +522,7 @@ REQUESTS = {
                             "effort": {"type": STR, "min_length": 1, "max_length": 16, "charset": "lower"},
                             "resume_id": {"type": STR, "min_length": 1, "max_length": 64, "charset": "id"},
                             "resume_latest": {"type": BOOL},
-                            "start": {"type": BOOL}}),
+                            "start": {"type": BOOL}, "keep_name": {"type": BOOL}}),
     "session.rename": _obj({"session": {"type": STR, "max_length": 64}, "name": {"type": STR, "max_length": MAX_NAME, "no_control": True, "no_hidden": True, "no_blank": "trimmed"}}, _COMMON_REQ),
     "session.place": _obj({"session": {"type": STR, "max_length": 64}}, {**_COMMON_REQ, "before": {"type": STR, "max_length": 64}}),
     "session.archive": _obj({"provider": {"type": STR, "enum": ["claude", "codex", "agy"]}, "provider_session": {"type": STR, "max_length": 64}, "archived": {"type": BOOL}}, _COMMON_REQ),

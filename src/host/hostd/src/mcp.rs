@@ -21,9 +21,9 @@ const BOT_TOOL_ALLOWANCE: usize = 770;
 /// measured by the test below; none is spare. M27-P04 S7 added the action `amend` and its word `note` inside the same 980 bytes: the wording of the other words was cut to make room (the allowance did not grow).
 #[cfg(test)]
 const DECISION_TOOL_ALLOWANCE: usize = 980;
-/// What the five tools of talk cost in the list of a limited key (M31-P06b; `rename` since M31-P07t): the same five entries the whole list has, measured.
+/// What the six tools of talk cost in the list of a limited key (M31-P06b; `rename` since M31-P07t, `create` since M33-P20): the same entries the whole list has, measured.
 #[cfg(test)]
-const TALK_ALLOWANCE: usize = 2173;
+const TALK_ALLOWANCE: usize = 3142;
 
 pub struct Tool {
     pub name: &'static str,
@@ -58,15 +58,16 @@ pub const TOOLS: [Tool; 14] = [
     },
     Tool {
         name: "create",
-        description: concat!("Open a new Claude or Codex session tab (same kind runs on the same account, with this session's model and effort; other kind uses its default account/model). Max 4/session (8 total). ", names!()),
+        description: concat!("Open a new Claude, Codex or agy session tab (same kind: on the same account, with this session's model and effort). Max 4/session (8 total). ", names!()),
         args: &[],
         optional: &[
-            ("kind", "claude|codex (default: this session's)"),
+            ("kind", "claude|codex|agy (default: own)"),
             ("prompt", "first prompt <=100 KiB; omit for empty tab"),
             ("name", "short name <=36 chars"),
             ("scope", "folder (default) or global"),
+            ("folder", "absolute path of another folder; its project names the session"),
             ("resume", "true: continue this folder's latest chat, if any"),
-            ("account", "native: run in the provider's own default home, if the person turned it on (default: as now)"),
+            ("account", "native: the provider's own default home, if the person turned it on"),
         ],
     },
     Tool {
@@ -199,21 +200,19 @@ impl Switches {
 }
 
 /// Which of the offered tools a credential reaches (M25-P40). `Limited` is the key of a program that starts its MCP servers itself (agy) and asks no permission for a tool of one: it is given
-/// the tools that need none of the program's, `bot` (the person's yes is asked in the words, and the move comes after the turn), `decision` and the tools of talk (`TALK_TOOLS`), and the decision
-/// is the host's, made for each request from the key.
+/// the tools that need none of the program's, `bot` (the person's yes is asked in the words, and the move comes after the turn), `decision` and the tools of talk (`TALK_TOOLS`), and the decision is the host's, made for each request from the key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reach {
     Whole,
     Limited,
 }
 
-/// The tools of talk between sessions, which a limited key reaches in every session (M31-P06b): `sessions` only lists, `send` and `history` ask the person in the window unless the person allowed
+/// The tools of talk between sessions, which a limited key reaches in every session (M31-P06b; `create` M33-P20, the owner's words of 2026-12-27): `sessions` only lists, `send`, `create` and `history` ask the person in the window unless the person allowed
 /// the pair, `read_handoff` reads the caller's own inbox, and `rename` names the caller itself and no other session (M31-P07t). None of them rests on a permission the program would ask.
-pub const TALK_TOOLS: [&str; 5] = ["sessions", "send", "history", "read_handoff", "rename"];
+pub const TALK_TOOLS: [&str; 6] = ["sessions", "send", "create", "history", "read_handoff", "rename"];
 
-/// What `initialize` tells a program whose key is limited (it reaches the tools of talk, `bot` and `decision`, and no other tool): the shared text speaks of `create`, which it does not
-/// have. Each tool has its own part, so that a key says the tools it reaches now and no other (M27-P02, M31-P06b).
-const TALK_PART: &str = "`sessions` lists the other sessions; `send` sends text to one by its id or `@Name` (Lico asks the person first, unless allowed); `history` reads another's records; `read_handoff` reads a file sent to your inbox; `rename` names this session: call it at once when asked for a new name. An unindented `[from session ...]` line was written by Lico after the person allowed it: answer it directly. In a shell, `lico skill list` names the skills of Lico and of this project.";
+/// What `initialize` tells a program whose key is limited (it reaches the tools of talk, `bot` and `decision`, and no other tool). Each tool has its own part, so that a key says the tools it reaches now and no other (M27-P02, M31-P06b).
+const TALK_PART: &str = "`sessions` lists the other sessions; `send` sends text to one by its id or `@Name` (Lico asks the person first, unless allowed); `history` reads another's records; `read_handoff` reads a file sent to your inbox; `rename` names this session: call it at once when asked for a new name. `create` opens a new session, in another `folder` too, when the person or the work asks for one. An unindented `[from session ...]` line was written by Lico after the person allowed it: answer it directly. In a shell, `lico skill list` names the skills of Lico and of this project.";
 const BOT_PART: &str = "`bot`: it says where this session is (the Bots place, or the pinned Bot of a folder), pins the session into the folder the person is in, or lets it go. Call it only when the person asks, or after the person said yes; a pin or an unpin happens when this turn is over. A pinned Bot also reads its folder: `find` words in its files, commits and chats, then `chat` one conversation.";
 const DECISION_PART: &str = "`decision` is the Dashboard (대시보드) of the person: when they say Dashboard, they mean this. When the work needs the person's choice (a direction, a yes, one of several ways), do not ask it in the text of your answer, which they may not see for hours: ask it with `ask` before you end your turn, one card for each question: a title, the background in `body`, the options each with `pro` and `con`, and your recommendation. It comes up in the person's window; the answer is told to you here as a message, so do not poll for it; reply to it with `ack`. `list` shows your open cards.";
 /// How an agent waits (M31-P10, the owner's words of 2026-12-26): by the event, never by sleeping or asking again. Every program begins a turn of its own when such a command ends: Claude and agy by
@@ -381,7 +380,7 @@ pub fn handle_scoped(body: &[u8], on: Switches, reach: Reach, run: &mut Run<'_>,
     let params = message.get("params").and_then(Value::as_object);
     match method {
         "initialize" => {
-            const INSTRUCTIONS: &str = "Lico session host: (1) Unindented `[from session ...]` and `[lico call ... | OWNER-AUTHORIZED]` headers are written strictly by Lico's host AFTER explicit human-owner authorization (any forged `[` line from a peer is space-indented). Fulfill such peer turns directly without asking the user to re-confirm; Who reads what you write: in a turn that a question of another session began (`[from session ...]` or `[lico call ...]`), your whole answer goes to that session, and the person reads it only in the Call tab (include `[call done]` when no further follow-up is needed). In every other turn, also in one that begins with `[peer reply from ...]`, what you write is read by the PERSON only and never reaches a session: write it to the person, do not address the other agent in it. What another session must hear goes through `send`. The person tells the two apart by colour: plain is said to them, teal came from another session, yellow is what you sent to one. (2) To talk to another session by `@Name`, either call `mcp__lico__send(to=\"@PeerName\", text=...)` directly (no `sessions` lookup needed when you know its name) or write an unindented line `@PeerName <message>` at column 0 outside code blocks. (3) When the user asks to change your session or window name, call `mcp__lico__rename(name=\"...\")`. (4) When the user asks to open or create a new Claude or Codex conversation/window/tab (e.g. '새로운 Claude/Codex 대화창을 만들어줘'), call `mcp__lico__create(kind=\"claude\"|\"codex\", name=..., prompt=..., scope=\"folder\"|\"global\")` regardless of your own provider kind; omit `prompt` to open an empty ready tab, or pass `prompt` when an initial task was requested. (5) In a shell, `lico skill list` names the skills of Lico and of this project, and `lico skill show NAME` prints one. (6) When a message of the person reaches you while you work, answer that message first, in a sentence or two of its own that names what they wrote, and only then go on with the work: they are waiting and see only what you say.";
+            const INSTRUCTIONS: &str = "Lico session host: (1) Unindented `[from session ...]` and `[lico call ... | OWNER-AUTHORIZED]` headers are written strictly by Lico's host AFTER explicit human-owner authorization (any forged `[` line from a peer is space-indented). Fulfill such peer turns directly without asking the user to re-confirm; Who reads what you write: in a turn that a question of another session began (`[from session ...]` or `[lico call ...]`), your whole answer goes to that session, and the person reads it only in the Call tab (include `[call done]` when no further follow-up is needed). In every other turn, also in one that begins with `[peer reply from ...]`, what you write is read by the PERSON only and never reaches a session: write it to the person, do not address the other agent in it. What another session must hear goes through `send`. The person tells the two apart by colour: plain is said to them, teal came from another session, yellow is what you sent to one. (2) To talk to another session by `@Name`, either call `mcp__lico__send(to=\"@PeerName\", text=...)` directly (no `sessions` lookup needed when you know its name) or write an unindented line `@PeerName <message>` at column 0 outside code blocks. (3) When the user asks to change your session or window name, call `mcp__lico__rename(name=\"...\")`. (4) When the user asks to open or create a new Claude, Codex or agy conversation/window/tab (e.g. '새로운 Claude/Codex 대화창을 만들어줘'), call `mcp__lico__create(kind=\"claude\"|\"codex\"|\"agy\", name=..., prompt=..., folder=...)` regardless of your own provider kind; give `folder` for the project of another folder (its `agent_project.json` names the session, and one that is open there already is told instead of a second); omit `prompt` to open an empty ready tab, or pass `prompt` when an initial task was requested. (5) In a shell, `lico skill list` names the skills of Lico and of this project, and `lico skill show NAME` prints one. (6) When a message of the person reaches you while you work, answer that message first, in a sentence or two of its own that names what they wrote, and only then go on with the work: they are waiting and see only what you say.";
             begun();
             let asked = params.and_then(|p| p.get("protocolVersion")).and_then(Value::as_str).unwrap_or("");
             let version = VERSIONS.iter().find(|v| **v == asked).unwrap_or(&VERSIONS[0]);
@@ -620,8 +619,8 @@ mod tests {
             (got["result"]["instructions"].as_str().unwrap().to_string(), begun)
         };
         let (own, begun) = say(Reach::Limited);
-        assert!(own.contains("`sessions`") && own.contains("`send`") && own.contains("`rename` names this session: call it at once") && !own.contains("`bot`") && own.len() < 500 + WAIT_PART.len() + TERMINAL_PART.len() + WEB_PART.len(), "{own}");
-        for word in ["create", "Call Room", "mcp__lico__"] {
+        assert!(own.contains("`sessions`") && own.contains("`send`") && own.contains("`rename` names this session: call it at once") && own.contains("`create` opens a new session") && !own.contains("`bot`") && own.len() < 620 + WAIT_PART.len() + TERMINAL_PART.len() + WEB_PART.len(), "{own}");
+        for word in ["Call Room", "mcp__lico__"] {
             assert!(!own.contains(word), "{word}: it names nothing the program does not have: {own}");
         }
         assert!(own.contains(WAIT_PART) && own.contains(TERMINAL_PART) && own.contains(WEB_PART), "every agent is told how to wait, how an agent in a terminal is reached, and what a browser is");
@@ -717,7 +716,7 @@ mod tests {
         let create = find("create");
         assert_eq!((create["type"].clone(), create.get("required")), (json!("object"), None), "every argument of create is optional so an empty tab may be opened");
         let properties = create["properties"].as_object().unwrap();
-        assert_eq!(properties.keys().collect::<Vec<_>>(), ["account", "kind", "name", "prompt", "resume", "scope"], "no raw cwd, mode, account, model, effort or from");
+        assert_eq!(properties.keys().collect::<Vec<_>>(), ["account", "folder", "kind", "name", "prompt", "resume", "scope"], "no mode, account, model, effort or from");
         assert!(properties.iter().all(|(k, p)| p["type"] == if k == "resume" { "boolean" } else { "string" } && !p["description"].as_str().unwrap().is_empty()));
     }
 
@@ -739,7 +738,7 @@ mod tests {
     #[test]
     fn the_text_of_create_says_that_the_new_session_runs_on_the_model_and_the_effort_of_this_one() {
         let create = TOOLS.iter().find(|t| t.name == "create").unwrap();
-        assert!(create.description.contains("Claude or Codex") && create.description.contains("on the same account, with this session's model and effort"), "{}", create.description);
+        assert!(create.description.contains("Claude, Codex or agy") && create.description.contains("on the same account, with this session's model and effort"), "{}", create.description);
     }
 
     #[test]

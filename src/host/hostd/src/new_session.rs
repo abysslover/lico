@@ -34,12 +34,12 @@ pub fn session_create(shared: &Arc<Shared>, kind: &str, rate: u64, history: u64,
     let account = account.or(kept_in.as_deref());
     // the folder, the model and the effort are checked before anything starts: a driver kind by its own rules, a provider by `folders::prepare` locally or `prepare_remote` on ssh
     let mut chosen = match lico_driver::get(kind) {
-        Some(driver) => prepare_driver_kind(shared, driver.as_ref(), chosen)?,
+        Some(driver) => prepare_driver_kind(shared, driver.as_ref(), chosen).map(|c| named(shared, kind, c))?,
         None => {
             let ssh_host = crate::accounts::of(shared).lock().unwrap().target_ssh_host(kind, account);
             match ssh_host {
                 Some(host) => crate::ssh_remote::prepare_remote(shared, &host, kind, chosen, &crate::ssh_port::RemoteHostPort)?,
-                None => crate::folders::prepare(shared, kind, chosen)?,
+                None => crate::folders::prepare(shared, kind, chosen).map(|c| named(shared, kind, c))?,
             }
         }
     };
@@ -122,6 +122,14 @@ pub fn session_create(shared: &Arc<Shared>, kind: &str, rate: u64, history: u64,
     };
     let reply = obj(json!({"session": id, "generation": generation}));
     Ok(if asked_latest { with_resumed(reply, resumed.as_ref(), false, note.as_deref(), others) } else { reply })
+}
+
+/// A new session of a program in a project folder of this computer that was given no name has the project's (`seat.rs`).
+fn named(shared: &Shared, kind: &str, mut chosen: Settings) -> Settings {
+    if matches!(kind, "claude" | "codex" | "agy") {
+        crate::seat::name_it(shared, &mut chosen);
+    }
+    chosen
 }
 
 /// The session of `kind` that holds `conversation` and is still there (running, or disconnected and to be resumed in place), with its state as `reopen` names it.

@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 0.1,
-    "peak_mib": 7.1,
-    "wall_s": 0.46
+    "compile_s": 3.2,
+    "peak_mib": 6.7,
+    "wall_s": 0.5
   },
   "date": "2026-12-27",
-  "hash": "1747c46c6ae3db261acd1afdee7919e894d421b6841d2e79d21f9130ddae107e",
+  "hash": "80070a88228f62d22bf3a1cb965f6fd47d6dd441c053bf4cc5298cb48c887751",
   "inputs": {
     "dependencies": [
       {
@@ -48,15 +48,15 @@
     "files": [
       [
         "Cargo.toml",
-        "c90795e4bc998bfdcda91433c75cd3ddfaa673b8155787019d46e1e56982c9cf"
+        "b4bcb8195b7f790088d3b0c09b4a10d528962ff41f1506e52d7fa0c8148b1b6a"
       ],
       [
         "SPEC.md",
-        "36672b4e1522462028c01bd52a205e50ff65d4fe494711969f378f00ac4bfc88"
+        "cbcf5d55ce7b0bb07fcaeba024d0a34d334541b5b29c87460e68abfa824dd7c3"
       ],
       [
         "skill/lico/SKILL.md",
-        "979f0cc21cc3b9d0f400e5ba23f3535d845c6fa2aa40d66ae7786fb9c801fe00"
+        "5f860d3a2c9818a9a945e9ec3fa36d026119fe98bea953822696c7fe070eca95"
       ],
       [
         "src/archive_cli.rs",
@@ -156,7 +156,7 @@
     "ignored": 0,
     "passed": 51
   },
-  "surface_hash": "409172a9cc5802dab979de137747090a90e9fc90b38b9f0ca33ffd9adb30dfcb",
+  "surface_hash": "c156f7b23620e5ceb12023a03c491b9722cbab1cde758aebe1cc96bab01a6aec",
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.24"
+  "version": "0.0.25"
 }

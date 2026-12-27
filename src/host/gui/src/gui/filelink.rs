@@ -1,5 +1,5 @@
 //! `M24-P11e`: a file name in a conversation that is really there is a link. With the pointer over it the name is underlined and the pointer is a hand; a click, left or right, asks what to
-//! open (M31-P17): `Open file`, `Open folder` (the list of its folder, on the file) and `Copy path`. The name of a folder has nothing to choose and opens as a list. `Open file` shows the file in the
+//! open (M31-P17): `Run in a terminal` first when the file runs (`runnable.rs`), `Open file`, `Open folder` (the list of its folder, on the file) and `Copy path`. The name of a folder has nothing to choose and opens as a list. `Open file` shows the file in the
 //! window's file viewer, at the line when the name carries one (`src/a.rs:12`). A web page, a film, a sound, a PDF or an office
 //! file opens in the person's own program for it, as it does from the list of folders; a page with a line number is read as text at that line (M31-P07k). A picture opens there too, and is
 //! shown beside its name (`imagepeek.rs`).
@@ -17,7 +17,7 @@ use cosmic_text::{Buffer, Color};
 use serde_json::{json, Value};
 
 use super::super::chatmenu::{ChatMenu, Item, Kind as Line};
-use super::super::App;
+use super::super::{runnable, App};
 
 #[path = "cardlink.rs"]
 pub(crate) mod cardlink;
@@ -516,10 +516,15 @@ impl App {
     /// The menu of a file's name, where the pointer is; `line` is the one the name carried.
     pub(crate) fn file_menu_open(&mut self, path: PathBuf, line: Option<u32>) {
         let entry = |kind, label: &str| Item { kind, label: label.into() };
-        let items = vec![entry(Line::OpenFile, "Open file"), entry(Line::OpenFolder, "Open folder"), entry(Line::CopyPath, "Copy path")];
+        let mut items = vec![entry(Line::OpenFile, "Open file"), entry(Line::OpenFolder, "Open folder"), entry(Line::CopyPath, "Copy path")];
+        let runs = runnable::command(&path).is_some();
+        if runs {
+            items[0].label = "Show as text".into();
+            items.insert(0, entry(Line::Run, runnable::RUN));
+        }
         let at = (self.ui.mouse.0 as f32, self.ui.mouse.1 as f32);
         self.ui.sel = None; // (the press selected the line the name is on)
-        self.ui.chatmenu = Some(ChatMenu { at, items, file: Some((path, line)), ..ChatMenu::default() });
+        self.ui.chatmenu = Some(ChatMenu { at, items, file: Some((path, line)), since: runs.then(Instant::now), ..ChatMenu::default() });
         self.dirty = true;
     }
 

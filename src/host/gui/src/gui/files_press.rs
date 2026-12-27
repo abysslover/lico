@@ -13,7 +13,7 @@ use winit::keyboard::{Key, NamedKey};
 use super::super::controls::{Action, FileSpot};
 use super::super::dirmenu::{self, child_path, first_enabled, target_for, DirMenu, Item, Kind, Target};
 use super::super::jobs::{AsyncDone, AsyncJob};
-use super::super::{archive, dirops, App, Ev};
+use super::super::{archive, dirops, runnable, App, Ev};
 use super::confirm::Act;
 use super::files_render::{calc_page_size, HEAD};
 use super::files_ui::Explorer;
@@ -142,13 +142,21 @@ impl App {
         }
     }
 
-    /// One click selects the entry, the second one opens it.
+    /// Whether the entry `name` of the list is a file of this computer that runs.
+    fn files_runs(&self, name: &str) -> bool {
+        self.files_ref().is_some_and(|ex| ex.ssh_host.is_none() && runnable::command(std::path::Path::new(&child_path(&ex.cwd, name))).is_some())
+    }
+
+    /// One click selects the entry, the second one opens it; a file that runs asks with its menu.
     fn files_press_entry(&mut self, i: usize) {
         let Some(ex) = self.files_mut() else { return };
         let Some(name) = ex.entries.get(i).map(|e| e.name.clone()) else { return };
         ex.cursor = i;
         if ex.press.on(&name, Instant::now()) {
-            self.files_activate();
+            let (x, y) = (self.ui.mouse.0 as f32, self.ui.mouse.1 as f32);
+            if !(self.files_runs(&name) && self.files_menu_at(x, y)) {
+                self.files_activate();
+            }
         }
     }
 
@@ -312,7 +320,7 @@ impl App {
         let (target, far) = (target_for(&ex.cwd, row.as_ref().map(|(n, k)| (n.as_str(), k.as_str()))), ex.ssh_host.is_some());
         let items = self.files_menu_items(&target, far);
         let sel = first_enabled(&items).unwrap_or(0);
-        self.ui.sidebar.dirmenu = Some(DirMenu { at: (x, y), target, items, sel, rect: [0.0; 4], rects: Vec::new(), files: true });
+        self.ui.sidebar.dirmenu = Some(DirMenu { at: (x, y), target, items, sel, rect: [0.0; 4], rects: Vec::new(), files: true, since: std::time::Instant::now() });
         self.dirty = true;
         true
     }
@@ -327,7 +335,11 @@ impl App {
         };
         let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
         let held = here.or_else(|| target.entry().is_some_and(|e| dirops::protected(std::path::Path::new(&e), home.as_deref())).then_some("it is your home folder, or one above it"));
-        let mut lines = vec![line(Kind::Open, "Open", None)];
+        let mut lines = Vec::new();
+        if kind == "file" && self.files_runs(name) {
+            lines.push(line(Kind::Run, runnable::RUN, None));
+        }
+        lines.push(line(Kind::Open, "Open", None));
         if kind == "file" {
             lines.push(line(Kind::Look, "Show as text", None));
         }
@@ -345,6 +357,7 @@ impl App {
     /// A line of that menu.
     pub(crate) fn files_menu_run(&mut self, kind: Kind, target: &Target) {
         match kind {
+            Kind::Run => self.run_in_terminal(std::path::Path::new(&target.entry().unwrap_or_default())),
             Kind::Open => self.files_activate(),
             Kind::Look => self.files_show_here(),
             Kind::CopyPath => self.copy_text(target.entry().unwrap_or_else(|| target.folder.clone())),

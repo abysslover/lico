@@ -1,4 +1,4 @@
-# lico-cli 0.0.24: the specification
+# lico-cli 0.0.25: the specification
 
 **Purpose.** Implement the `lico` CLI command dispatch and socket request builders (`cli`, `session_cli`, `board_cli`, `choices_cli`, `continue_cli`, `decision_cli`, `find_cli`, `login_cli`, `real_screen_cli`, `sandbox_cli`, `settings_cli`, `terminal_cli`, `archive_cli`, `wait_cli`) plus the `mcp-stdio` JSON-RPC relay (`mcp_stdio`), with `browser_cli` injected via `BrowserCliPort` and zero dependency on `lico-host`.
 
@@ -58,6 +58,8 @@ Request builders return `Result<Value, &'static str>` (`Err("usage")` or `Err("n
 Unit tests across `src/*.rs` and `src/mcp_stdio/tests.rs`, plus public contract tests (`tests/contract.rs`).
 
 ## Changes
+
+0.0.25: The skill `lico` says how the session of a project is opened, and that an offer to begin is a card (M33-P20).
 
 0.0.24: `bare::window_asked(args, at_terminal)`: `lico gui` opens the window apart from a terminal, as `lico` does; `--verbose` (`-v`) stays in it (M33-P18).
 

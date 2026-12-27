@@ -2,7 +2,7 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [हिन्दी](README.hi.md) | [Español](README.es.md) | [العربية](README.ar.md) | [Français](README.fr.md) | [Português](README.pt.md) | [Bahasa Indonesia](README.id.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [日本語](README.ja.md) | **Tiếng Việt** | [한국어](README.ko.md)
 
-Bàn làm việc desktop native siêu nhẹ để điều phối các quy trình agent CLI (`v0.10.94`)
+Bàn làm việc desktop native siêu nhẹ để điều phối các quy trình agent CLI (`v0.10.95`)
 
 **Lico** là một ứng dụng desktop native gọn nhẹ giúp bạn quản lý và giám sát trong một cửa sổ duy nhất các agent lập trình dòng lệnh chạy dài hạn (như Claude Code, Codex, `agy`) trải rộng trên nhiều thư mục, tài khoản và máy từ xa.
 

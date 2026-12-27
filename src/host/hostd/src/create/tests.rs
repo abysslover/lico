@@ -6,7 +6,7 @@ use std::time::Duration;
 
 /// The target of an approval that asks for no resume and no native conversation.
 fn encode_target(kind: &str, scope: &str, name: &str) -> String {
-    encode_target_with(kind, scope, false, false, name)
+    encode_target_with(kind, scope, false, false, name, None)
 }
 
 const NEW: &str = "s4000000000000000";
@@ -191,6 +191,8 @@ fn invalid_kind_scope_prompt_or_name_is_refused_before_the_person_is_asked() {
     let cases = [
         json!({"kind": "bash"}),
         json!({"kind": 5}),
+        json!({"folder": 5}),
+        json!({"folder": "/", "scope": "global"}),
         json!({"scope": "/etc"}),
         json!({"scope": 5}),
         json!({"prompt": 5}),
@@ -628,14 +630,140 @@ fn the_audit_line_names_the_tool_the_session_and_the_result_and_never_a_word_of_
 }
 
 #[test]
-fn a_session_of_agy_on_an_account_of_agy_makes_a_claude_session_that_does_not_carry_that_account() {
+fn a_session_of_agy_makes_one_of_agy_on_its_account_and_a_claude_session_that_does_not_carry_that_account() {
     let w = room();
     w.with(ONE, |s| {
         s.provider = "agy";
         s.account = Some("agy_acc".into());
+        s.settings.model = Some("m1".into());
     });
     let (seen, inbox) = (Mutex::default(), Mutex::default());
-    perform_with(&w.shared, ONE, "", "p", &starter(&w, NEW, &seen, &inbox)).unwrap();
+    perform_with(&w.shared, ONE, &encode_target("claude", "folder", ""), "p", &starter(&w, NEW, &seen, &inbox)).unwrap();
     let spec = seen.lock().unwrap()[0].clone();
-    assert_eq!((spec.kind, spec.account.as_deref()), ("claude", None), "the account of the program that asked belongs to that program: another provider is never given it");
+    assert_eq!((spec.kind, spec.account.as_deref(), spec.settings.model.as_deref()), ("claude", None, None), "the account of the program that asked belongs to that program: another provider is never given it");
+    perform_with(&w.shared, ONE, "", "", &starter(&w, OTHER_NEW, &seen, &inbox)).unwrap();
+    let spec = seen.lock().unwrap()[1].clone();
+    assert_eq!((spec.kind, spec.account.as_deref(), spec.settings.model.as_deref()), ("agy", Some("agy_acc"), Some("m1")), "with no kind said it is one of its own kind");
+}
+
+#[test]
+fn a_session_can_be_made_in_another_folder_which_is_checked_first_and_shown_on_the_card() {
+    let w = room();
+    let there = std::env::temp_dir().canonicalize().unwrap().to_string_lossy().into_owned();
+    waits(&w, ONE, json!({"kind": "agy", "name": "RTM-Critique", "folder": there}));
+    let card = cards(&w, ONE)[0]["prompt"].as_str().unwrap().to_string();
+    assert!(card.starts_with(&format!("create agy session 'RTM-Critique' in '{}'", cut_start(&there, FOLDER_CHARS))), "{card}");
+    for (folder, why) in [("/no/such/folder/here", "folder_missing: "), ("work", "folder_not_absolute: "), ("/dev/null", "folder_not_directory: ")] {
+        assert!(make(&w, ONE, json!({"folder": folder})).is_err_and(|e| e.starts_with(why)), "{folder}");
+    }
+    let (seen, inbox) = (Mutex::default(), Mutex::default());
+    let target = encode_target_with("agy", "folder", false, false, "RTM-Critique", Some(&there));
+    let got = perform_with(&w.shared, ONE, &target, "", &starter(&w, NEW, &seen, &inbox)).unwrap();
+    let spec = seen.lock().unwrap()[0].clone();
+    assert_eq!((spec.kind, spec.settings.cwd.as_deref()), ("agy", Some(there.as_str())), "the folder that was said and not the caller's");
+    assert!(got.contains("'RTM-Critique - made by writer'") && got.contains(&there), "{got}");
+}
+
+#[test]
+fn a_project_folder_that_names_its_session_gets_that_one_and_no_second() {
+    let w = room();
+    let rig = std::env::temp_dir().join(format!("lico-seat-{}", std::process::id()));
+    std::fs::create_dir_all(&rig).unwrap();
+    let there = rig.canonicalize().unwrap().to_string_lossy().into_owned();
+    let file = rig.join(seat::FILE);
+    assert_eq!(seat::title(&there), None, "a folder without the file is as any other");
+    for bad in ["", "[]", r#"{"title": 5}"#, r#"{"title": "a\nb"}"#, r#"{"title": " "}"#] {
+        std::fs::write(&file, bad).unwrap();
+        assert_eq!(seat::title(&there), None, "{bad}");
+    }
+    std::fs::write(&file, r#"{"version": 1, "code": "RTM", "role": "RTM-Critique", "title": "RTM-Critique"}"#).unwrap();
+    waits(&w, ONE, json!({"kind": "agy", "folder": there}));
+    assert!(cards(&w, ONE)[0]["prompt"].as_str().unwrap().starts_with("create agy session 'RTM-Critique' in "), "the folder names it");
+    let (seen, inbox) = (Mutex::default(), Mutex::default());
+    let target = encode_target_with("agy", "folder", false, false, "RTM-Critique", Some(&there));
+    let got = perform_with(&w.shared, ONE, &target, "", &starter(&w, NEW, &seen, &inbox)).unwrap();
+    assert!(got.contains(NEW) && seen.lock().unwrap()[0].settings.name.as_deref() == Some("RTM-Critique"), "exactly that name: {got}");
+    assert!(first_input(&inbox).contains("You are RTM-Critique"), "its maker gave no words, so it is told what it is");
+    w.with(NEW, |s| (s.settings.name, s.settings.cwd) = (Some("RTM-Critique".into()), Some(there.clone())));
+    let again = perform_with(&w.shared, ONE, &target, "", &starter(&w, OTHER_NEW, &seen, &inbox)).unwrap();
+    assert!(again.starts_with("no new session: ") && again.contains(NEW), "{again}");
+    let refused = perform_with(&w.shared, ONE, &target, "do it", &starter(&w, OTHER_NEW, &seen, &inbox));
+    assert!(refused.as_ref().is_err_and(|e| e.starts_with("conflict: ") && e.contains(NEW)), "{refused:?}");
+    assert_eq!(seen.lock().unwrap().len(), 1, "no second one was started");
+    std::fs::remove_file(&file).unwrap();
+    std::fs::remove_dir(&rig).unwrap();
+}
+
+#[test]
+fn a_session_a_person_opens_in_a_project_folder_without_a_name_has_the_projects_name_once() {
+    let w = room();
+    let dir = std::env::temp_dir().join(format!("lico-seat-person-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let there = dir.canonicalize().unwrap().to_string_lossy().into_owned();
+    let opened = |change: fn(&mut crate::kept::Settings)| {
+        let mut chosen = crate::kept::Settings { cwd: Some(there.clone()), ..Default::default() };
+        change(&mut chosen);
+        seat::name_it(&w.shared, &mut chosen);
+        chosen.name
+    };
+    assert_eq!((opened(|_| {}), seat::folder_about(&w.shared, &there).unwrap().get("project")), (None, None), "a folder without the file is as any other");
+    std::fs::write(dir.join(seat::FILE), r#"{"title": "RTM-Critique"}"#).unwrap();
+    assert_eq!(opened(|_| {}).as_deref(), Some("RTM-Critique"));
+    assert_eq!(seat::folder_about(&w.shared, &there).unwrap()["project"], "RTM-Critique", "and the window can say so before it starts");
+    assert_eq!(opened(|c| c.name = Some("mine".into())).as_deref(), Some("mine"), "a name that was given stays");
+    assert_eq!((opened(|c| c.resume_id = Some("old".into())), opened(|c| c.worktree_repo = Some("/r".into()))), (None, None), "neither an old conversation nor a worktree is the seat");
+    w.with(ONE, |s| (s.settings.name, s.settings.cwd) = (Some("RTM-Critique".into()), Some(there.clone())));
+    assert_eq!((opened(|_| {}), seat::folder_about(&w.shared, &there).unwrap().get("project")), (None, None), "a second one beside it has no name of its own");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_name_that_is_kept_is_the_projects_and_everything_else_in_its_file_stays() {
+    let w = room();
+    let dir = std::env::temp_dir().join(format!("lico-seat-own-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let there = dir.canonicalize().unwrap().to_string_lossy().into_owned();
+    let (own, file) = (dir.join(seat::OWN), dir.join(seat::OWN).join(seat::ABOUT));
+    std::fs::write(dir.join(seat::FILE), r#"{"title": "old"}"#).unwrap();
+    assert_eq!((seat::title(&there).as_deref(), own.exists()), (Some("old"), false), "looking at a folder makes nothing in it");
+    assert!(seat::keep(&there, "web shop"));
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "{\n  \"name\": \"web shop\"\n}\n");
+    assert_eq!(seat::title(&there).as_deref(), Some("web shop"), "Lico's own file goes before the older one");
+    std::fs::write(&file, r#"{"name": "a", "model": "opus", "mode": "auto"}"#).unwrap();
+    assert!(seat::keep(&there, "b"));
+    let said: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    assert_eq!(said, json!({"name": "b", "model": "opus", "mode": "auto"}), "what somebody else wrote there stays");
+    assert!(!seat::keep(&there, &"n".repeat(seat::NAME_CHARS + 1)) && !seat::keep(&there, "a\nb"), "not a name a session may have");
+    assert_eq!(seat::title(&there).as_deref(), Some("b"));
+    std::fs::write(&file, "{ half").unwrap();
+    assert!(!seat::keep(&there, "c") && std::fs::read_to_string(&file).unwrap() == "{ half", "a file that is not understood is left alone");
+    assert_eq!(seat::title(&there).as_deref(), Some("old"), "and the older one counts again");
+    assert_eq!(std::fs::read_dir(&own).unwrap().count(), 1, "nothing half written stays");
+
+    let made = |change: fn(&mut crate::kept::Settings)| {
+        w.with(ONE, |s| {
+            s.settings = crate::kept::Settings { name: Some("web shop".into()), cwd: Some(there.clone()), ..Default::default() };
+            change(&mut s.settings);
+        });
+        std::fs::write(&file, "{}").unwrap();
+        let reply = seat::kept(&w.shared, true, json!({"session": ONE}).as_object().unwrap().clone());
+        (reply["name_kept"] == json!(true), seat::title(&there))
+    };
+    assert_eq!(made(|_| {}), (true, Some("web shop".into())));
+    let old = || (false, Some("old".to_string()));
+    assert_eq!((made(|s| s.worktree_repo = Some("/r".into())), made(|s| s.name = None)), (old(), old()), "a worktree is not the project, and no name is none to keep");
+    assert!(seat::kept(&w.shared, false, Default::default()).is_empty(), "nobody asked");
+
+    // a link in the place of the folder or of the file leads elsewhere: neither read nor written
+    let far = dir.join("far");
+    std::fs::rename(&own, &far).unwrap();
+    std::fs::write(far.join(seat::ABOUT), r#"{"name": "far"}"#).unwrap();
+    std::os::unix::fs::symlink(&far, &own).unwrap();
+    assert_eq!((seat::title(&there).as_deref(), seat::keep(&there, "x")), (Some("old"), false));
+    std::fs::remove_file(&own).unwrap();
+    std::fs::create_dir(&own).unwrap();
+    std::os::unix::fs::symlink(far.join(seat::ABOUT), &file).unwrap();
+    assert_eq!((seat::title(&there).as_deref(), seat::keep(&there, "x")), (Some("old"), false));
+    assert_eq!(std::fs::read_to_string(far.join(seat::ABOUT)).unwrap(), r#"{"name": "far"}"#);
+    std::fs::remove_dir_all(&dir).unwrap();
 }

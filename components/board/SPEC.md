@@ -1,4 +1,4 @@
-# lico-board 0.0.6 - specification
+# lico-board 0.0.7 - specification
 
 Written for: `lico-board 0.0.2` (M28-P03; 0.0.2, M31-P07n: `ask` and `replace` with options are refused unless each option has `pro` or `con` and `recommend` begins with the id of one). The code is the three modules that lived in the host library as `board`, `tools_decision` and `decision_tell`, moved verbatim with their 112 unit tests (84, 13 and 15).
 
@@ -56,6 +56,8 @@ Adding a name is a patch. Changing the schema version, a file the component writ
 `tests/contract.rs` has five tests: the names the host uses with their shapes, the owner-only file and the path of a card from ask to answer to told, the refusals of a wrong or second answer, the stale write, and the shared boards with their revision. The behaviour behind the names is pinned by the 114 unit tests that live with their module (`store` 14, `cards` 10, `answer` 10, `revise` 8, `search` 7, `tabs` 8, `project` 9, `rev` 8, `db` 12, `tools_decision` 13, `decision_tell` 15).
 
 ## Changes
+
+0.0.7: `asked_in_text`: an offer to begin the work itself, and an end that waits for a yes or a direction, ask the person; the words at the start say that an offer is a question too (M33-P20).
 
 0.0.6: `cards::hand_over`: what a session asked and is not finished belongs to the session that goes on with its work (M33-P09).
 

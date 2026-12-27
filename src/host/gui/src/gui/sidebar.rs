@@ -550,6 +550,7 @@ impl App {
                 self.ui.flash = Some("Broken or special symbolic link cannot be opened.".into());
                 self.dirty = true;
             }
+            _ if host.is_none() && super::runnable::command(std::path::Path::new(&full)).is_some() => self.file_menu_open(full.into(), None),
             _ if item.external => {
                 if let Some(h) = host {
                     self.ui.flash = Some(format!(

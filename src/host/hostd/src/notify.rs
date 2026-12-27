@@ -78,8 +78,9 @@ pub fn has_gui_view(shared: &Shared, session_id: &str) -> bool {
 
 /// Called after dropping the session lock when a running session's turn finishes.
 pub fn on_turn_finished(shared: &Shared, session_id: &str, name: Option<&str>, cwd: Option<&str>) {
+    let seen = has_gui_view(shared, session_id); // (as it was when the turn ended, not after the hooks)
     crate::hooks::turn_over(shared, session_id);
-    if !has_gui_view(shared, session_id) {
+    if !seen {
         fire(shared, session_id, name, cwd, "finished");
     }
 }

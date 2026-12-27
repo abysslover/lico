@@ -123,6 +123,16 @@ def test_worktree_lifecycle_cli_desktop_notifications_and_parent_repo_safety():
             opts = conn.call(op="session.options")
             assert opts["recent"] == [str(repo)] and opts["last"]["cwd"] == str(repo)
 
+            # A project folder names the session that is opened there without a name (M33-P20)
+            seat = root / "seat"
+            seat.mkdir()
+            (seat / "agent_project.json").write_text('{"version": 1, "code": "RTM", "role": "RTM-Critique", "title": "RTM-Critique"}')
+            told = conn.call(op="folder.git", cwd=str(seat))
+            assert v1.validate_response("folder.git", told) == [] and told["project"] == "RTM-Critique" and "project" not in fg_no
+            for name in ("RTM-Critique", None):
+                sat = conn.call(op="session.create", kind="claude", account=acc, cwd=str(seat))
+                assert status_of(conn, sat["session"]).get("name") == name, "the first has it, and a second one beside it has none"
+
             # First turn so session can be closed cleanly later
             assert conn.call(op="input", session=sid, generation=1, request_id="r1", text="hello")["ok"] == 1
             wait_for(lambda: status_of(conn, sid)["activity"] == "idle" and status_of(conn, sid).get("finished_seq", -1) >= 0)

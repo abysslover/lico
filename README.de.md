@@ -2,7 +2,7 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [हिन्दी](README.hi.md) | [Español](README.es.md) | [العربية](README.ar.md) | [Français](README.fr.md) | [Português](README.pt.md) | [Bahasa Indonesia](README.id.md) | [Русский](README.ru.md) | **Deutsch** | [日本語](README.ja.md) | [Tiếng Việt](README.vi.md) | [한국어](README.ko.md)
 
-Eine ultraleichte native Desktop-Workbench für agentische CLI-Workflows (`v0.10.94`)
+Eine ultraleichte native Desktop-Workbench für agentische CLI-Workflows (`v0.10.95`)
 
 **Lico** ist eine schlanke, native Desktop-Workbench, um langlebige CLI-Coding-Agenten wie Claude Code, Codex und `agy` über mehrere Ordner, Konten und Remote-Maschinen hinweg in einem einzigen Fenster zu steuern und zu überwachen.
 

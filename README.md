@@ -51,7 +51,7 @@ full IDE, an embedded browser runtime, or an autonomous cloud scheduler.
   Closing or hiding `lico gui` never stops running work; hidden tabs release UI
   resources and reattach from a host snapshot plus subsequent events.
 - **Measured lightweight single executable.** Lico ships as one self-contained
-  Rust binary (`lico`, `0.10.94`) with a hand-drawn native client rather than a
+  Rust binary (`lico`, `0.10.95`) with a hand-drawn native client rather than a
   bundled webview. Resource budgets are enforced by automated measurement: an
   idle window stays well under `50 MiB` RSS (`~26 MiB` window;
   `~11 MiB` host), scaling from `10` to `100` background sessions adds

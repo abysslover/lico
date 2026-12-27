@@ -2,7 +2,7 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [हिन्दी](README.hi.md) | [Español](README.es.md) | [العربية](README.ar.md) | [Français](README.fr.md) | [Português](README.pt.md) | [Bahasa Indonesia](README.id.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [日本語](README.ja.md) | [Tiếng Việt](README.vi.md) | **한국어**
 
-에이전트 워크플로를 위한 초경량 네이티브 데스크톱 워크벤치 (`v0.10.94`)
+에이전트 워크플로를 위한 초경량 네이티브 데스크톱 워크벤치 (`v0.10.95`)
 
 **Lico**는 Claude Code, Codex, `agy` 등 여러 폴더/계정/원격 머신에 흩어져 장기 실행되는 커맨드라인 코딩 에이전트들을 하나의 창에서 관리하고 감독할 수 있는 경량 네이티브 데스크톱 워크벤치입니다.
 
