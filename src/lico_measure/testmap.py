@@ -185,7 +185,9 @@ def ipc_homes(files, root=REPO):
 
 
 def rust_filter(module, homes, g_homes, i_homes=()):
-    """Cargo `--` test filter for a module name."""
+    """Cargo `--` test filter for a module name. The two roots (`unified`) hold no test of their own: all unit tests, not a filter that matches none (M33-P12)."""
+    if module == "unified":
+        return ""
     if module in homes:
         return f"{homes[module]}::"
     if module in g_homes:

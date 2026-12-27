@@ -2,6 +2,7 @@ import concurrent.futures
 import hashlib
 import json
 import os
+import pty
 import re
 import shutil
 import signal
@@ -40,6 +41,32 @@ def run(exe, env, *args, timeout=30):
     return subprocess.run([str(exe), *args], env=env, capture_output=True, text=True, timeout=timeout)
 
 
+def bare_at_a_terminal(exe, env):
+    """What `lico` with nothing after it writes on a terminal of its own; it has ended, with 0, when this returns."""
+    here, there = pty.openpty()
+    try:
+        done = subprocess.run([str(exe)], env=env, stdin=there, stdout=there, stderr=there, timeout=30)
+        assert done.returncode == 0
+        return os.read(here, 65536).decode()
+    finally:
+        os.close(here)
+        os.close(there)
+
+
+def windows_on(display):
+    """The processes whose window is on this screen."""
+    env = dict(os.environ, DISPLAY=display)
+    ids = subprocess.run(["xdotool", "search", "--onlyvisible", "--name", "Lico"], env=env, capture_output=True, text=True).stdout.split()
+    return sorted({int(subprocess.run(["xdotool", "getwindowpid", i], env=env, capture_output=True, text=True).stdout) for i in ids})
+
+
+def wait_until(look, seconds=20):
+    end = time.monotonic() + seconds
+    while not (found := look()) and time.monotonic() < end:
+        time.sleep(0.05)
+    return found
+
+
 def test_the_single_executable_runs_every_role_alone_in_an_empty_directory():
     with private_dir() as directory:
         exe, env = alone(directory)
@@ -50,7 +77,11 @@ def test_the_single_executable_runs_every_role_alone_in_an_empty_directory():
         for form in ("version", "--version"):
             line = run(exe, env, form).stdout.strip()                       # the package version as it is, the commit it was built from, and the build id
             assert re.fullmatch(r"lico \S+ \(commit ([0-9a-f]{7,}(-dirty)?|unknown), build [0-9a-f]{16}\)", line), line
-            assert line.startswith("lico 0.10.86 (commit "), line             # 0.10.86: a message of another session opens the Call tab
+            assert line.startswith("lico 0.10.87 (commit "), line             # 0.10.87: the name alone opens the window for a person at a terminal
+        # with nothing after it and no terminal (an agent, a script): the common commands, and no window; `help` has every command
+        assert run(exe, dict(env, DISPLAY=":0")).stdout == run(exe, env, "-h").stdout == run(exe, env, "--help").stdout
+        brief, every = run(exe, env).stdout, run(exe, env, "help").stdout
+        assert brief.startswith("usage: lico") and "lico help" in brief and len(every) > 5 * len(brief) and "approval answer" in every
         text = run(exe, env, "licenses").stdout
         assert "Permission is hereby granted, free of charge" in text and "THIRD-PARTY NOTICES" in text and len(text) > 100_000   # its own and every crate's, inside the file
         status = run(exe, env, "cred", "--data-dir", str(Path(directory) / "creds"), "status")
@@ -69,6 +100,13 @@ def test_the_single_executable_runs_every_role_alone_in_an_empty_directory():
             while view.get("ev") != "ui":                      # the window also prints `state` events
                 view = json.loads(client.stdout.readline())
             assert view["rows"] == [] and view["header"] == "select a session"
+            # the name alone, at a terminal: a second window for a person, whose terminal is free again at once; the guide for an agent there
+            assert bare_at_a_terminal(exe, dict(display_env, LICO_SESSION="s1")).startswith("usage: lico")
+            assert windows_on(xvfb.display) == [client.pid]
+            assert bare_at_a_terminal(exe, display_env).split(". ")[0] == "Opening the Lico window"
+            second = wait_until(lambda: [p for p in windows_on(xvfb.display) if p != client.pid])
+            assert len(second) == 1 and os.getsid(second[0]) == second[0], "a window apart from the terminal that asked for it"
+            os.kill(second[0], signal.SIGTERM)
             socket = Path(env["XDG_RUNTIME_DIR"]) / "lico" / "host.sock"
             assert socket.exists() and oct(socket.parent.stat().st_mode & 0o777) == "0o700"
             state = Path(directory) / "state" / "lico"

@@ -72,11 +72,21 @@ def open_dashboard(w: ProductWindow) -> dict:
 
 
 def click_tab(w: ProductWindow, tab: str) -> None:
-    """A click on the drawn box of a tab of the Dashboard (the window's dump says where it was drawn)."""
-    tabs = {t["id"]: t for t in dashboard(w)["tabs"]}
-    assert tabs[tab]["rect"], f"the tab {tab} was drawn: {tabs}"
-    w.click(*centre(tabs[tab]["rect"]))
-    wait_for(lambda: dashboard(w)["tab"] == tab)
+    """A click on the drawn box of a tab of the Dashboard. The boxes are those of the last frame and an answer that is told moves them, so the click waits for a frame that shows the tabs of the
+    state, and is made again when they moved under it."""
+    pressed = 0.0
+
+    def there() -> bool:
+        nonlocal pressed
+        panel = w.ui()["panel"]
+        tabs = {t["id"]: t for t in panel["dashboard"]["tabs"]}
+        drawn_now = all((t["name"] in panel["body"][0]) == bool(t["rect"]) for t in tabs.values())
+        if not tabs[tab]["active"] and drawn_now and time.monotonic() - pressed > 1:
+            w.click(*centre(tabs[tab]["rect"]))
+            pressed = time.monotonic()
+        return tabs[tab]["active"]
+
+    wait_for(there)
 
 
 def titles(w: ProductWindow) -> list[str]:

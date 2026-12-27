@@ -1,6 +1,6 @@
 [package]
 name = "lico"
-version = "0.10.86"
+version = "0.10.87"
 edition = "2021"
 rust-version = "1.89"
 license = "MIT"
@@ -17,4 +17,5 @@ install_seam = ["lico-host/install_seam"]
 
 [dependencies]
 lico-host = { path = "../hostd" }
+lico-cli = { path = "../../../components/cli" }
 lico-gui = { path = "../gui" }

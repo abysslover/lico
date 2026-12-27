@@ -1,4 +1,4 @@
-# lico-cli 0.0.18: the specification
+# lico-cli 0.0.19: the specification
 
 **Purpose.** Implement the `lico` CLI command dispatch and socket request builders (`cli`, `session_cli`, `board_cli`, `choices_cli`, `continue_cli`, `decision_cli`, `find_cli`, `login_cli`, `real_screen_cli`, `sandbox_cli`, `settings_cli`, `terminal_cli`, `archive_cli`, `wait_cli`) plus the `mcp-stdio` JSON-RPC relay (`mcp_stdio`), with `browser_cli` injected via `BrowserCliPort` and zero dependency on `lico-host`.
 
@@ -17,6 +17,7 @@ The code was extracted from `src/host/hostd/src/` without changing behaviour.
 ### Request builders & subcommand helpers
 | Module | Entry points |
 |---|---|
+| `bare` | `here()` and `choose(at_terminal, screen, agent)`: `Bare::Window` or `Bare::Guide` for `lico` with nothing after it; `GUIDE`, `window_line_here()`, `AGENT_NAMES`. |
 | `archive_cli` | Re-exports `lico_archive::run`. |
 | `board_cli` | `project_request`, `board_request`, `confirmed_request`, `finish`, `typed_id`, `purge_target`. |
 | `choices_cli` | `request(verb, session, args, generation)`. |
@@ -57,6 +58,8 @@ Request builders return `Result<Value, &'static str>` (`Err("usage")` or `Err("n
 Unit tests across `src/*.rs` and `src/mcp_stdio/tests.rs`, plus public contract tests (`tests/contract.rs`).
 
 ## Changes
+
+0.0.19: `bare`: what `lico` with nothing after it does (the window for a person at a terminal, the common commands for an agent or a script); `-h` is the short text, `help` the long one (M33-P12).
 
 0.0.18: `lico session renew ID [PROGRAM]` goes on in a new session of another program (M33-P09).
 

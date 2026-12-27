@@ -5,7 +5,7 @@ description: Use when the name LICO_SESSION is set (you were started by Lico, no
 
 # Working inside Lico
 
-You run inside Lico when `LICO_SESSION` is set. Its value is the id of your own session. The command is `lico`; `lico --help` lists everything it does.
+You run inside Lico when `LICO_SESSION` is set. Its value is the id of your own session. The command is `lico`; `lico -h` shows the common commands and `lico help` lists every one. `lico` alone opens the window only for a person at a terminal; for you it prints the common commands.
 
 The names of a terminal program you may remember from an earlier turn of this conversation (handles that begin with `term_`, run ids, its own commands) do not exist here. A session that still runs in another program is not a session of Lico: it cannot be reached with the commands below. Say so instead of trying the old commands.
 

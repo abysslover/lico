@@ -3,6 +3,7 @@
 //! Zero dependency on `lico-host`; `browser_cli` operations are injected via [`cli::BrowserCliPort`].
 
 pub mod archive_cli;
+pub mod bare;
 pub mod board_cli;
 pub mod choices_cli;
 pub mod cli;

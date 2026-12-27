@@ -511,6 +511,39 @@ fn bring_up(socket: &str, start_host: &dyn Fn() -> Result<String, String>) -> Re
 #[path = "update_tests.rs"]
 mod tests;
 
+fn in_a_session_of_its_own(command: &mut std::process::Command) {
+    use std::os::unix::process::CommandExt;
+    unsafe {
+        command.pre_exec(|| {
+            extern "C" {
+                fn setsid() -> i32;
+            }
+            setsid();
+            Ok(())
+        });
+    }
+}
+
+/// The window for a person who typed only `lico` in a terminal (M33-P12): a process of its own, so the terminal is free again at once and
+/// closing it does not close the window. The host is found or started first, because what goes wrong there is said in the terminal.
+pub fn open_apart() -> Result<(), String> {
+    try_ensure_host().map_err(|(message, _)| message)?;
+    let mut command = std::process::Command::new(std::env::current_exe().map_err(|e| e.to_string())?);
+    let nothing = std::process::Stdio::null;
+    command.arg("gui").stdin(nothing()).stdout(nothing()).stderr(nothing());
+    in_a_session_of_its_own(&mut command);
+    let mut window = command.spawn().map_err(|e| format!("could not start the window: {e}"))?;
+    // a window that cannot be shown (a screen that is gone) ends at once
+    let from = Instant::now();
+    while from.elapsed() < Duration::from_millis(400) {
+        if let Ok(Some(ended)) = window.try_wait() {
+            return if ended.success() { Ok(()) } else { Err("the window could not be opened; `lico gui` shows why".to_string()) };
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    Ok(())
+}
+
 /// The host's socket for this user, starting the host (detached, with its own state directory) when none answers.
 pub(super) fn ensure_host() -> String {
     try_ensure_host().unwrap_or_else(|(message, code)| {
@@ -539,7 +572,6 @@ pub(super) fn try_ensure_host() -> Result<String, (String, i32)> {
         let _ = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&state);
     }
     let started = std::env::current_exe().ok().and_then(|exe| {
-        use std::os::unix::process::CommandExt;
         let mut command = std::process::Command::new(exe);
         command.arg("host").arg("--socket").arg(&socket).arg("--state-dir").arg(&state).arg("--sessions").arg("0").arg("--producing").arg("0");
         // what the host says goes to a file of its own in the state directory (owner-only), not into the void
@@ -548,15 +580,7 @@ pub(super) fn try_ensure_host() -> Result<String, (String, i32)> {
             std::fs::OpenOptions::new().create(true).append(true).mode(0o600).open(state.join("host.log")).map(std::process::Stdio::from).unwrap_or_else(|_| std::process::Stdio::null())
         };
         command.stdin(std::process::Stdio::null()).stdout(log()).stderr(log());
-        unsafe {
-            command.pre_exec(|| {
-                extern "C" {
-                    fn setsid() -> i32;
-                }
-                setsid(); // its own session: closing this window does not end it
-                Ok(())
-            });
-        }
+        in_a_session_of_its_own(&mut command); // closing this window does not end it
         command.spawn().ok()
     });
     if started.is_none() {

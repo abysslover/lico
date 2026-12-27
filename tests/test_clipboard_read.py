@@ -281,7 +281,7 @@ def test_write_is_not_there_yet_and_the_usage_text_names_the_read_but_not_the_hi
         done = subprocess.run([str(EXE), *args], capture_output=True, text=True, stdin=subprocess.DEVNULL, env={"PATH": "/usr/bin:/bin"})
         line = json.loads(done.stdout)
         assert (done.returncode, line["error"]) == (1, "usage"), (args, done.stdout)
-    text = subprocess.run([str(EXE)], capture_output=True, text=True, stdin=subprocess.DEVNULL, env={"PATH": "/usr/bin:/bin"})
+    text = subprocess.run([str(EXE), "help"], capture_output=True, text=True, stdin=subprocess.DEVNULL, env={"PATH": "/usr/bin:/bin"})
     assert "clipboard read" in text.stdout + text.stderr and "xjob" not in text.stdout + text.stderr
     tracked = subprocess.run(["git", "-C", str(REPO), "ls-files", "*README*"], capture_output=True, text=True, check=True).stdout.split()
     for name in tracked:

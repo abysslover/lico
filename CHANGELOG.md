@@ -9,6 +9,13 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.87 — 2026-12-27 (`M33-P12`)
+
+- **`lico` alone opens the window** for a person at a terminal. The terminal is free again at once, and closing it does not close the window.
+- An agent, a script or a pipe that runs `lico` gets the common commands and no window.
+- `lico -h` is short now; `lico help` has every command.
+- `lico-cli 0.0.19`.
+
 ## 0.10.86 — 2026-12-27 (`M33-P11`)
 
 - **What sessions write to each other can be read again.** The chat keeps its one short line for a message of another session; a click on it opens the Call tab of the two at that message, marked. The right-click menu of the chat has **Calls with other sessions**.

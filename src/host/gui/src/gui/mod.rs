@@ -45,7 +45,7 @@ mod sidebar_render;
 pub(crate) use lico_gui_transcript::{block_fold, blocks, times, tool_fold, transcript}; mod theme_host; mod lang_host; // when each line was written (`M24-P11a`), the blocks and the gutter (`M24-P11b`), a click selects a whole block and a second one folds it (`M24-P11c`)
 mod transcript_host;
 mod ui;
-mod update;
+mod update; pub use update::open_apart;
 mod wire; mod state_line;
 
 use std::collections::{HashMap, VecDeque};

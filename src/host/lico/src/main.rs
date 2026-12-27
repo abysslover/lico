@@ -1,12 +1,13 @@
 //! `lico`: the whole product in one executable. The session host, the command line, the credential
 //! command and the primary client are roles of this one program, chosen by the first argument
-//! (`lico host`, `lico gui`, `lico cred`, `lico licenses`, anything else is the command line) or by
-//! the name the program is run under (`lico-host`, `lico-cred`, `lico-candidate-a2`).
+//! (`lico host`, `lico gui`, `lico cred`, `lico licenses`, anything else is the command line; with no
+//! argument the window for a person at a terminal and the common commands for an agent) or by the name the program is run under (`lico-host`, `lico-cred`, `lico-candidate-a2`).
 
 
 const LICENSE: &str = include_str!("../../../../LICENSE");
 const NOTICES: &str = include_str!("../../hostd/NOTICES.txt");
 
+use lico_cli::bare;
 use lico_gui as gui;
 use lico_host::{archive_cli, board_ops, browser, cli, credcmd, host, ident, local, mcp_stdio, memory, records, sandbox_ops, terminal, xjob};
 
@@ -22,6 +23,21 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let name = std::path::Path::new(&args[0]).file_name().and_then(|n| n.to_str()).unwrap_or("lico").to_string();
     let shifted = |first: &str| -> Vec<String> { std::iter::once(first.to_string()).chain(args.iter().skip(2).cloned()).collect() };
+    match (name.as_str(), args.get(1).map(String::as_str)) {
+        ("lico-host" | "lico-cred" | "lico-candidate-a2", None) => {} // these names say the role; the arms below take them
+        (_, None) => {
+            if bare::here() == bare::Bare::Guide {
+                return println!("{}", bare::GUIDE);
+            }
+            println!("{}", bare::window_line_here());
+            if let Err(why) = gui::open_apart() {
+                eprintln!("lico: {why}");
+                std::process::exit(3);
+            }
+            return;
+        }
+        _ => {}
+    }
     match (name.as_str(), args.get(1).map(String::as_str)) {
         ("lico-host", _) => host::run(args),
         ("lico-cred", _) => credcmd::run(args),

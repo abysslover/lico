@@ -22,6 +22,8 @@ pub trait DisplayCliPort {
 }
 
 pub const USAGE: &str = "usage: lico [--socket PATH] <command>\n\
+  gui                            open the window (a person who types only `lico` at a terminal gets it too)\n\
+  help | -h                      this list | the common commands\n\
   capabilities                   protocol, operations, HTTP routes, MCP tools and limits\n\
   status                         host and session status\n\
   resources                      host resource report\n\
@@ -182,7 +184,11 @@ pub fn run_with(args: Vec<String>, browser: &dyn BrowserCliPort, display: &dyn D
         }
         _ => std::env::var("LICO_SOCKET").ok().filter(|s| !s.is_empty()).or_else(|| std::env::var("XDG_RUNTIME_DIR").ok().map(|d| format!("{d}/lico/host.sock"))).unwrap_or_default(),
     };
-    if matches!(args.first().map(String::as_str), Some("--help" | "-h" | "help"))
+    if matches!(args.first().map(String::as_str), Some("--help" | "-h")) {
+        println!("{}", crate::bare::GUIDE); // the common commands; `lico help` has every one
+        return;
+    }
+    if args.first().map(String::as_str) == Some("help")
         || ((matches!(args.first().map(String::as_str), Some("session" | "history"))) && crate::session_cli::wants_help(&args))
     {
         println!("{USAGE}");

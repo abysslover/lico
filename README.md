@@ -91,8 +91,10 @@ Build the single executable from a clean public clone (`src/host/hostd`):
 cd src/host/hostd && cargo build --release --locked
 ```
 
-Run `lico gui` to open the desktop workbench (starting `lico host` automatically
-when needed), `lico status` or `lico capabilities` to inspect the local host from
+Run `lico` to open the desktop workbench (starting `lico host` automatically
+when needed; a script or an agent that runs it gets the common commands
+instead, `lico help` lists every command, and `lico gui` always opens the
+workbench), `lico status` or `lico capabilities` to inspect the local host from
 the CLI, and `python3 -m lico_measure.suite acceptance` to verify reproducible
 two-clone release builds. Provider CLIs (`claude`, `codex`) are installed
 independently.

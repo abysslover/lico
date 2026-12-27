@@ -340,6 +340,7 @@ def test_the_window_crate_is_the_module_gui_and_the_two_roots_are_the_module_uni
     assert testmap.rust_module(GUI + "ui.rs") == "gui" and testmap.rust_module("src/host/gui/src/lib.rs") == "gui"
     assert testmap.rust_module("src/host/lico/src/main.rs") == "unified" and testmap.rust_module(HOSTD + "lib.rs") == "unified"
     assert testmap.rust_module(HOSTD + "core.rs") == "core" and testmap.rust_module("src/host/hostd/build.rs") is None
+    assert testmap.rust_filter("unified", {}, {}) == "", "a filter `unified::` matched no test, and the commit of a new dependency of the program was refused"
 
 
 def test_a_host_module_that_the_window_names_through_its_crate_selects_the_window(tmp_path):
