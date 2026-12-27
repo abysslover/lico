@@ -1,7 +1,8 @@
 # M33-P22 Report: A Session By Its Short Id
 
 - Status: done (2026-12-27)
-- Version: 1.1.0
+- Published: 2026-12-27, pull request #122, main at ced02634
+- Version: 1.1.1
 - Plan: [M33-P22 plan](../../../plans/202612/20261227/20261227_29_M33-P22_a_session_by_its_short_id_plan.md) (1.1.0)
 - Branch: `phase/M33-P22-a-session-by-its-short-id`
 - Release: `lico 0.10.97`
