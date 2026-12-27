@@ -1,7 +1,8 @@
 # M33-P15 Report: The Call Tab Is Always There
 
 - Status: done (2026-12-27)
-- Version: 1.0.0
+- Published: 2026-12-27, pull request #115, main at 327ad75a
+- Version: 1.0.1
 - Plan: [M33-P15 plan](../../../plans/202612/20261227/20261227_15_M33-P15_the_call_tab_is_always_there_plan.md) (1.0.0)
 - Branch: `phase/M33-P15-the-call-tab-is-always-there`
 - Release: `lico 0.10.90`
