@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use crate::session::{encode, obj};
 
 const MAX_HEAD: usize = 8192;
-const READ_DEADLINE: Duration = Duration::from_secs(10);
+const READ_DEADLINE: Duration = Duration::from_secs(if cfg!(test) { 2 } else { 10 }); // a test of the rule does not wait ten seconds
 
 pub(crate) struct Bucket {
     pub(crate) tokens: f64,

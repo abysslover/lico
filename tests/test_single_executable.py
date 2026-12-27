@@ -215,7 +215,7 @@ def test_a_clean_clone_builds_the_same_executable_twice_without_private_or_host_
 def test_every_bundled_dependency_has_its_license_notice():
     assert notices.problems() == []                              # each crate listed, each license one the project accepts, each attributable
     committed = (notices.HOSTD / "NOTICES.txt").read_text()
-    assert committed == notices.build(), "NOTICES.txt is out of date: run `python -m lico_measure notices`"
+    assert committed == notices.build(), "NOTICES.txt is out of date: run `python -m lico_measure.notices`"
     packages = notices.locked_packages()
     assert len(packages) > 50 and all(f"{n} {v} | " in committed for n, v in packages)
     text = subprocess.run([str(EXE), "licenses"], capture_output=True, text=True).stdout

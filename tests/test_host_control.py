@@ -6,10 +6,10 @@ import subprocess
 import time
 from pathlib import Path
 
-from lico_measure.rig import _host_command, private_dir
+from lico_measure.rig import private_dir
 from lico_protocol import v1
 
-from lico_measure.p02 import AGENT, LICO, ProtoConn as Conn, cli, echoes, read_log, start  # noqa: F401
+from lico_measure.p02 import AGENT, HOSTD, LICO, ProtoConn as Conn, cli, echoes, read_log, start  # noqa: F401
 
 from tests.adapter_helpers import wait_for
 from tests.test_folders import long_text
@@ -154,7 +154,7 @@ def test_a_value_that_is_neither_auto_nor_a_port_number_ends_the_host_with_exit_
     """N-R5c-b: the refusal of the unreadable value, pinned next to the refusal of a taken port."""
     for value in ("abc", "65536", "-1", ""):
         with private_dir() as directory:
-            done = subprocess.run([*_host_command("hostd"), "--socket", os.path.join(directory, "host.sock"), "--log-dir", os.path.join(directory, "log"), "--sessions", "1", "--producing", "0",
+            done = subprocess.run([str(HOSTD), "--socket", os.path.join(directory, "host.sock"), "--log-dir", os.path.join(directory, "log"), "--sessions", "1", "--producing", "0",
                                    "--http-port", value, "--http-token-file", os.path.join(directory, "http.token")], capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
             assert done.returncode == 2 and done.stdout == "", (value, done.returncode, done.stdout)
             assert done.stderr.startswith("lico-host: --http-port is a port number or `auto`"), (value, done.stderr)

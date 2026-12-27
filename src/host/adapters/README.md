@@ -4,8 +4,8 @@ Provider paths are versioned data plus a mapping, never a guess. `codex/capabili
 records what the installed Codex app-server offers (pinned to its exact version, with the hash
 of the protocol schema the installed binary generates), how each client request, server request
 and notification is handled, what is unsupported and why, and what is **unverified**.
-`python -m lico_measure providers codex` regenerates it; a test fails when the installed
-provider no longer matches the record.
+`python -m lico_measure.drift check` says when the installed provider no longer matches the record, and
+`python -m lico_measure.drift accept codex` moves the record to it.
 
 Everything about an installed provider is read with a private empty home and a minimal
 environment: no sign-in, no credential and no model turn. A provider's login state belongs to

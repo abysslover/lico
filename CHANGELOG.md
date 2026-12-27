@@ -9,6 +9,12 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## Tests — 2026-12-28 (`M33-P26`)
+
+- **The first part of the Python is gone.** The scripts of old measurements, the reference host in Python and the tests that only tested those scripts were taken out: 25 files of `src` and 7 of `tests`, about 310 KB (the Python goes from 3.69 MB to 3.38 MB). The way to a repository without Python is written down in a plan.
+- **The hostile requests are tried on every run now.** The local HTTP door (a wrong key, another host or origin, a burst, a request that never ends) was tried only by one of those scripts, by hand. Six tests in Rust do it, and each was seen to fail when its guard is taken out.
+- The program is the same: `lico 0.10.99`.
+
 ## Documents — 2026-12-28 (`M33-P25`)
 
 - **The README is short: pictures that move and a line or two for each.** The long text (what Lico is made for, what it never does with accounts and limits, how to build it) is whole in `doc/about.md`.

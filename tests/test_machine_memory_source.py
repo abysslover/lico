@@ -24,7 +24,7 @@ def real_machine() -> dict:
 def test_a_host_started_by_the_rig_says_the_memory_of_the_rigs_file_and_a_test_may_name_another():
     assert real_machine()["total_kb"] != MACHINE_TOTAL_KB, "the figures of the rig could be taken for those of this machine"
     with private_dir() as directory:
-        host = Host(directory, sessions=1, producing=0, impl="hostd")
+        host = Host(directory, sessions=1, producing=0)
         try:
             assert HostConn(host.socket).call(op="status")["machine_memory"] == USUAL
         finally:
@@ -32,7 +32,7 @@ def test_a_host_started_by_the_rig_says_the_memory_of_the_rigs_file_and_a_test_m
     with private_dir() as directory:
         low = Path(directory) / "low"
         low.write_text("MemTotal:        1000000 kB\nMemAvailable:     140000 kB\n")
-        host = Host(directory, sessions=1, producing=0, impl="hostd", env_overrides={"LICO_MEMINFO": str(low)})
+        host = Host(directory, sessions=1, producing=0, env_overrides={"LICO_MEMINFO": str(low)})
         try:
             assert HostConn(host.socket).call(op="status")["machine_memory"] == {"available_kb": 140_000, "total_kb": 1_000_000}
         finally:

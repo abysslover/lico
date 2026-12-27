@@ -9,12 +9,9 @@ import pytest
 from lico_measure.captures import TEXT_X
 from lico_measure.ime import _focus_when_mapped
 from lico_measure.p02 import start
-from lico_measure.report import build_measurement
 from lico_measure.rig import Client, Xvfb, open_answers, private_dir
 
 from tests.gui_helpers import click, client_on, differing_rows, pixels, settle_frames, show, ui, without_total_line, xdo
-
-SCOPE = {"candidate": "a2", "workload": "noisy", "process_scope": "gui tree", "interval_s": 60}
 
 
 def test_an_unchanged_frame_shapes_no_line_and_probes_no_character():
@@ -195,11 +192,3 @@ def test_the_two_text_workloads_take_the_two_font_paths():
     assert any("\u2192" in line for line in real_lines) and any("\u2713" in line for line in real_lines)
     assert mixed["lines_shaped"] >= 20 and mixed["lines_exact"] * 2 > mixed["lines_shaped"], mixed         # most of the standard lines hold a Hebrew word or a combining accent
     assert any("שלום" in line for line in mixed_lines) and any("\u0301" in line for line in mixed_lines)
-
-
-def test_the_noisy_case_has_a_limit_of_five_percent_of_a_core():
-    met = build_measurement("noisy_cpu_percent", SCOPE, [4.9])
-    assert met["classification"] == "met" and met["target"]["limit"] == 5.0
-    assert build_measurement("noisy_cpu_percent", SCOPE, [5.5])["classification"] == "missed"
-    assert build_measurement("noisy_cpu_percent", dict(SCOPE, interval_s=10), [1.0])["classification"] == "unverified"   # a short interval proves nothing
-    assert pytest.approx(met["value"]) == 4.9

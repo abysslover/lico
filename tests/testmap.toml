@@ -29,9 +29,7 @@
 "tests/test_adapter_contract.py" = []
 "tests/test_build_commit.py" = []
 "tests/test_measure_tree.py" = []
-"tests/test_place_measure.py" = []
 "tests/test_drift.py" = []
-"tests/test_record_survey.py" = []
 "tests/test_capture_cli.py" = ["screen"]
 "tests/test_archive_cli.py" = ["archive"]
 "tests/test_read_only_held.py" = ["host_held"]
@@ -64,7 +62,6 @@
 "tests/test_pin_codex_agy.py" = ["bots"]
 "tests/test_agy_place_note.py" = ["agy"]
 "tests/test_agy_bot_tool.py" = ["agy", "bots"]
-"tests/test_bot_tool_measure.py" = ["bots"]
 "tests/test_bot_switch_window.py" = ["bots"]
 "tests/test_continue_records.py" = ["records"]
 "tests/test_continue_window.py" = ["records"]
@@ -95,7 +92,6 @@
 "tests/test_codex_adapter.py" = ["host_providers"]
 "tests/test_conversation.py" = ["host_tools"]
 "tests/test_credential_store.py" = ["creds"]
-"tests/test_decision.py" = []
 "tests/test_directory_pagination.py" = ["gui_sidebar"]
 "tests/test_editor_selection.py" = ["gui_editor"]
 "tests/test_first_view.py" = ["smoke", "synth"]
@@ -111,10 +107,8 @@
 "tests/test_host_core.py" = ["smoke", "synth"]
 "tests/test_host_replacement.py" = ["gui_window"]
 "tests/test_host_resources.py" = ["host_control", "synth"]
-"tests/test_hostile.py" = ["host_control", "synth"]
 "tests/test_identity.py" = ["smoke", "cli"]
 "tests/test_korean_ime.py" = ["smoke", "synth"]
-"tests/test_latency.py" = []
 "tests/test_login.py" = ["account"]
 "tests/test_signin_state.py" = ["account"]
 "tests/test_login_real_shape.py" = ["account"]
@@ -136,7 +130,6 @@
 "tests/test_python_requirement.py" = []
 "tests/test_recovery.py" = ["host_session"]
 "tests/test_reference_mapping.py" = []
-"tests/test_report.py" = []
 "tests/test_resource_scope.py" = []
 "tests/test_rig_teardown.py" = ["gui_window"]
 "tests/test_selection.py" = []
@@ -275,6 +268,7 @@ gui = ["smoke", "gui_chrome", "gui_window"]
 host = ["smoke", "host_control"]
 http = ["host_control"]
 http_api = ["host_control"]
+hostile_tests = ["host_control"]
 ident = ["cli", "smoke", "gui_chrome"]
 ipc = ["smoke", "host_control"]
 ipc_bots_chats = ["bots"]
@@ -765,11 +759,6 @@ tests = [
     "tests/test_workspace_restore.py",
 ]
 reason = "the simulator of the Claude stream and its capabilities, started by path"
-
-[[sources]]
-glob = "src/lico_host/**"
-tests = ["tests/test_protocol_conformance.py"]
-reason = "the reference host in Python, run as `python -m lico_host` by the conformance test"
 
 [[sources]]
 glob = "tests/version_steps_approved.toml"

@@ -665,8 +665,8 @@ def test_the_rig_and_the_tree_know_only_the_product_rows_the_retired_prototypes_
         with pytest.raises(ValueError):
             rig.candidate_command(name, "x")
     assert rig.candidate_command("a2", "x")[0].endswith("lico-candidate-a2")
-    assert set(rig.HOST_BUILD) == {"hostd"} and not hasattr(rig, "CANDIDATE_ENV")
-    for gone in ("src/lico_measure/legacy.py", "src/lico_measure/hostcmp.py", "src/candidates", "src/host/rust", "src/host/c"):
+    assert not hasattr(rig, "HOST_BUILD") and not hasattr(rig, "CANDIDATE_ENV"), "one host, the product"
+    for gone in ("src/lico_measure/legacy.py", "src/lico_measure/hostcmp.py", "src/candidates", "src/host/rust", "src/host/c", "src/lico_host", "src/lico_measure/bundle.py", "src/lico_measure/p05.py"):
         assert not (testmap.REPO / gone).exists(), gone
     assert "legacy_candidates" not in (testmap.REPO / "pyproject.toml").read_text()
 
@@ -762,7 +762,8 @@ def test_rank1_helpers_and_snap_eliminate_cross_imports_and_bundle_hub():
         assert not [e for e in graph[h] if e.startswith("tests/test_")], (h, graph[h])
     for hub in ("tests/test_codex_adapter.py", "tests/test_claude_adapter.py", "tests/test_first_view.py", "tests/test_accounts.py", "tests/test_credential_store.py", "tests/test_control_parity.py"):
         assert not [k for k, v in graph.items() if hub in v], hub
-    assert "src/lico_measure/bundle.py" not in graph["src/lico_measure/p02.py"] and "tests/test_login.py" not in graph["src/lico_measure/p05.py"] and "tests/test_codex_adapter.py" not in graph["src/lico_measure/p05.py"]
+    for shared in ("rig", "p02", "captures"):
+        assert not [e for e in graph[f"src/lico_measure/{shared}.py"] if e.startswith("tests/")], shared
 
 def test_rank2_ast_normalized_receipts_and_comment_only_py_diffs(tmp_path):
     git(tmp_path, "init", "-q")

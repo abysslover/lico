@@ -439,7 +439,7 @@ def test_usage_errors_exit_one_and_say_what_is_wrong_and_a_missing_host_is_said_
 @pytest.fixture()
 def host():
     with private_dir() as directory:
-        h = Host(directory, sessions=1, producing=0, impl="hostd")
+        h = Host(directory, sessions=1, producing=0)
         try:
             yield h
         finally:

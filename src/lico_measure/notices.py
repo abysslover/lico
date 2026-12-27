@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import re
+import sys
 import tomllib
 from pathlib import Path
 
@@ -101,3 +102,16 @@ def problems() -> list[str]:
         found.append("not listed means one of two things: a crate of the Linux build is new (write the notices again), or `cargo metadata` or `cargo fetch` "
                      "without a platform filter unpacked the crates of other platforms into the registry (take those folders away, the packed crates stay)")
     return found
+
+
+def main() -> int:
+    """Writes the notices again and says what is wrong with them."""
+    (HOSTD / "NOTICES.txt").write_text(build())
+    found = problems()
+    for line in found:
+        print(line, file=sys.stderr)
+    return 1 if found else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

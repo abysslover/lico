@@ -6,7 +6,6 @@ import time
 import pytest
 
 from lico_measure.procscope import ScopeError, collect_scopes
-from lico_measure.workload import RECORD_BYTES, record, records
 
 TREE_SCRIPT = (
     "import subprocess, sys, time\n"
@@ -57,14 +56,3 @@ def test_resource_process_tree_scope():
     finally:
         _stop(gui, host)
         os.kill(gui_helper, 9)
-
-
-def test_workload_records_are_sequenced_and_bounded():
-    first = list(records(start=0, count=100))
-    assert [r.seq for r in first] == list(range(100))
-    assert all(len(r.payload) == RECORD_BYTES for r in first)
-    # deterministic and resumable from a cursor: no gap, no duplicate
-    assert record(57).payload == first[57].payload
-    assert [r.seq for r in records(start=50, count=10)] == list(range(50, 60))
-    with pytest.raises(ValueError):
-        list(records(start=0, count=-1))

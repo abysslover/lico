@@ -9,7 +9,6 @@ from pathlib import Path
 import pytest
 
 from lico_measure.p02 import ProtoConn as Conn, read_log, start
-from lico_measure.p03 import _provider_messages
 from lico_measure.providers import RECORDED_SCHEMA, message_errors
 from lico_measure.rig import REPO, files_under, finished_lines, private_dir
 from lico_protocol import v1
@@ -368,15 +367,6 @@ def test_a_helper_that_outlives_a_provider_replaced_by_a_resume_cannot_write_int
             wait_for(lambda: entry()["activity"] == "idle")
         finally:
             host.stop()
-
-
-def test_the_measurement_reads_the_providers_messages_up_to_the_last_finished_line_even_when_it_ends_inside_a_character(tmp_path):
-    """N6: src/lico_measure/p03.py polls the file while the simulator is still writing it. A read that ends inside a line (or inside a character) must not
-    reach json.loads."""
-    path = tmp_path / "received.jsonl"
-    path.write_bytes(b'{"id": 7, "result": {}}\n' + '{"id": 11, "result": {"text": "\ud55c"}}\n{"id": 12, "result": {"text": "\ud55c'.encode("utf-8")[:-1])
-    assert _provider_messages(path) == [{"id": 7, "result": {}}, {"id": 11, "result": {"text": "\ud55c"}}]
-    assert _provider_messages(tmp_path / "none") == []
 
 
 def test_an_approval_request_the_reader_had_to_cut_is_refused_to_the_provider_and_never_put_to_a_person():

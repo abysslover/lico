@@ -1,10 +1,11 @@
 import json
+import os
 import socket
+import stat
 import time
 
-import pytest
-
-from lico_measure.rig import Host, host_impls, private_dir
+from lico_measure.p02 import HOSTD_DIR
+from lico_measure.rig import Host, private_dir
 from lico_protocol import v1
 
 
@@ -48,11 +49,11 @@ class Conn:
         self.sock.close()
 
 
-@pytest.mark.parametrize("impl", host_impls())
-def test_protocol_rejects_unknown_fields_and_oversize(impl):
+def test_protocol_rejects_unknown_fields_and_oversize():
     with private_dir() as directory:
-        host = Host(directory, sessions=2, producing=0, history=100, retain=50, impl=impl)
+        host = Host(directory, sessions=2, producing=0, history=100, retain=50)
         try:
+            assert stat.S_IMODE(os.stat(host.socket).st_mode) == 0o600 and stat.S_IMODE(os.stat(directory).st_mode) == 0o700
             conn = Conn(host.socket)
             hello = conn.call(op="hello")
             assert v1.validate_response("hello", hello) == []
@@ -94,10 +95,9 @@ def test_protocol_rejects_unknown_fields_and_oversize(impl):
             host.stop()
 
 
-@pytest.mark.parametrize("impl", host_impls())
-def test_cursor_contract_no_gap_no_duplicate(impl):
+def test_cursor_contract_no_gap_no_duplicate():
     with private_dir() as directory:
-        host = Host(directory, sessions=1, producing=1, rate=200, history=300, retain=50, impl=impl)
+        host = Host(directory, sessions=1, producing=1, rate=200, history=300, retain=50)
         try:
             sid = host.sessions[0]
             conn = Conn(host.socket)
@@ -134,5 +134,21 @@ def test_cursor_contract_no_gap_no_duplicate(impl):
                 conn3 = Conn(host.socket)
                 gap = conn3.call(op="subscribe", session=sid, after=stale)
                 assert gap["gap"] is True and "snapshot" in gap and gap["from"] == gap["snapshot"]["seq"] + 1
+        finally:
+            host.stop()
+
+
+def test_more_connections_and_more_sessions_than_the_host_takes_are_told_that_it_is_busy_and_the_others_are_served():
+    with private_dir() as directory:
+        agent = str(HOSTD_DIR / "lico-synth-agent")
+        host = Host(directory, sessions=1, producing=0, history=1, extra_args=["--agent", agent, "--max-connections", "12", "--max-sessions", "3"])
+        try:
+            first = Conn(host.socket)
+            assert first.call(op="hello")["ok"] == 1
+            made = [first.call(op="session.create", kind="synthetic", history=1, rate=0) for _ in range(6)]
+            assert [r.get("error") for r in made] == [None, None, "busy", "busy", "busy", "busy"] and len(first.call(op="status")["sessions"]) == 3, made
+            more = [Conn(host.socket) for _ in range(14)]
+            assert [c.read()["error"] for c in more[11:]] == ["busy"] * 3          # the first and eleven more are the twelve
+            assert first.call(op="hello")["ok"] == 1 and more[10].call(op="hello")["ok"] == 1
         finally:
             host.stop()

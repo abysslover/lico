@@ -8,15 +8,12 @@ import os
 import queue
 import socket
 import subprocess
-import sys
 import tempfile
 import threading
 import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-FONT_PRIMARY = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
-FONT_FALLBACK = "/usr/share/fonts/truetype/nanum/NanumSquare_acR.ttf"
 
 
 def build_profile() -> str:
@@ -145,55 +142,8 @@ def release_xvfb(xvfb: Xvfb, pooled: bool, discard: bool = False) -> None:
         _POOLED_BUSY = False
 
 
-HOST_BUILD = {"hostd": f"host_hostd/{build_profile()}/lico-host"}
-
-
-def _host_rel(impl: str) -> str:
-    return f"host_hostd/{build_profile()}/lico-host" if impl == "hostd" else HOST_BUILD[impl]
-
-
-def _host_command(impl: str) -> list[str]:
-    if impl == "oracle":
-        return [sys.executable, "-B", "-m", "lico_host"]
-    build = Path(os.environ.get("LICO_BUILD_ROOT", REPO / "private" / "build"))
-    return [str(build / _host_rel(impl))]
-
-
-def host_impls() -> list[str]:
-    """The reference oracle plus every conformance candidate that has been built."""
-    build = Path(os.environ.get("LICO_BUILD_ROOT", REPO / "private" / "build"))
-    return ["oracle"] + [name for name in HOST_BUILD if (build / _host_rel(name)).exists()]
-
-
-# When set, synthetic sessions produce UTF-8 text lines shaped like agent output (mixed scripts,
-# ~110 bytes) and every transcript of 100 records or more becomes `history` lines long.
-TEXT_WORKLOAD: dict | None = None
-
-
-# When set, every measured host gets this many accounts (provider "claude") before the measurement starts.
-ACCOUNTS = 0
-# Extra command-line arguments for a client, by name (the shipped primary client runs its first view with --ui).
-CLIENT_ARGS: dict[str, list[str]] = {}
 # The display scale of the measured clients: the X screen is this many times larger and the toolkit is told the factor.
 DISPLAY_SCALE = 1
-
-
-def effective_history(history: int) -> int:
-    return TEXT_WORKLOAD["history"] if TEXT_WORKLOAD and history >= 100 else history
-
-
-def mixed_script_text() -> bool:
-    """The standard --text workload: most of its lines hold a right-to-left word or a combining accent, which take the exact (old) font path."""
-    return bool(TEXT_WORKLOAD) and TEXT_WORKLOAD.get("flag") is None
-
-
-def output_kind() -> str:
-    if not TEXT_WORKLOAD:
-        return "synthetic bytes shown as hex"
-    if mixed_script_text():
-        return ("agent-shaped UTF-8 text lines, mixed-script (right-to-left words and combining accents on most lines: those lines take the exact font path; "
-                "the noisy case is reported with this text and has no limit)")
-    return "agent-shaped UTF-8 text lines, realistic (English, Korean, ideographs, symbols, emoji, code; no right-to-left or combining characters)"
 
 
 # What a host started by a rig is told of the machine's memory (`LICO_MEMINFO`): half of 16 GiB is available. A host under test must not take the memory of the machine the tests run on for
@@ -212,9 +162,8 @@ def machine_memory_file(directory: str | Path) -> str:
 
 class Host:
     def __init__(self, directory: str, sessions: int, producing: int, rate: float = 100.0,
-                 history: int = 5000, retain: int = 2048, impl: str | None = None,
+                 history: int = 5000, retain: int = 2048,
                  extra_args: list[str] | None = None, env_overrides: dict | None = None) -> None:
-        impl = impl or os.environ.get("LICO_HOST_IMPL") or ("hostd" if "hostd" in host_impls() else "oracle")
         self.socket = os.path.join(directory, "host.sock")
         self.directory = directory
         env = dict(os.environ, PYTHONPATH=str(REPO / "src"), PYTHONDONTWRITEBYTECODE="1", LICO_NOTIFY_BIN="")
@@ -224,15 +173,11 @@ class Host:
         env["LICO_MEMINFO"] = machine_memory_file(directory)        # nor the memory of the real machine (a test that wants another says so in `env_overrides`)
         for variable in ("CLAUDE_CONFIG_DIR", "CODEX_HOME"):
             env.pop(variable, None)
-        extra_args = list(extra_args or [])
-        if TEXT_WORKLOAD:
-            extra_args += [TEXT_WORKLOAD.get("flag", "--text"), "--payload", str(TEXT_WORKLOAD["payload"])]
-            history = effective_history(history)
-            retain = max(retain, TEXT_WORKLOAD["history"] + 2000)   # the durable log really keeps the long transcripts
+        build = Path(os.environ.get("LICO_BUILD_ROOT", REPO / "private" / "build"))
         self.proc = subprocess.Popen(
-            [*_host_command(impl), "--socket", self.socket, "--sessions", str(sessions),
+            [str(build / "host_hostd" / build_profile() / "lico-host"), "--socket", self.socket, "--sessions", str(sessions),
              "--producing", str(producing), "--rate", str(rate), "--history", str(history),
-             "--retain", str(retain), *extra_args],
+             "--retain", str(retain), *(extra_args or [])],
             stdout=subprocess.PIPE, stderr=open(os.path.join(directory, "host.err"), "wb"), text=True,
             env={k: v for k, v in {**env, **(env_overrides or {})}.items() if k != "PYTHONHOME"},
         )
@@ -283,7 +228,7 @@ class Client:
         if DISPLAY_SCALE != 1:
             env["WINIT_X11_SCALE_FACTOR"] = str(DISPLAY_SCALE)
         self.proc = subprocess.Popen(
-            [*candidate_command(name, host_socket), *CLIENT_ARGS.get(name, []), *(extra_args or [])], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            [*candidate_command(name, host_socket), *(extra_args or [])], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             text=True, env=env,
         )
         self.lines: queue.Queue[dict] = queue.Queue()

@@ -191,13 +191,11 @@ def test_a_host_started_without_retain_keeps_every_record():
     import json
     import subprocess
 
-    from lico_measure.rig import _host_command
-
     with private_dir() as directory:
         sock, log = os.path.join(directory, "host.sock"), os.path.join(directory, "log")
         os.makedirs(os.path.join(directory, "home"), exist_ok=True)
         launch_env = {**os.environ, "HOME": os.path.join(directory, "home"), "LICO_NOTIFY_BIN": ""}
-        proc = subprocess.Popen([*_host_command("hostd"), "--socket", sock, "--sessions", "1", "--producing", "0", "--history", "3000",
+        proc = subprocess.Popen([str(HOSTD), "--socket", sock, "--sessions", "1", "--producing", "0", "--history", "3000",
                                  "--log-dir", log, "--agent", str(AGENT)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=launch_env)
         try:
             sid = json.loads(proc.stdout.readline())["sessions"][0]

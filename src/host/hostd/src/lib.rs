@@ -32,6 +32,8 @@ mod parts;
 #[cfg(test)]
 mod hooks_tests;
 #[cfg(test)]
+mod hostile_tests;
+#[cfg(test)]
 pub(crate) mod program_calls_tests;
 #[cfg(test)]
 mod slot_tests;

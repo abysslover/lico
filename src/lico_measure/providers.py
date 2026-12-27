@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -136,61 +135,6 @@ def follow_installed(cap_path: Path = CAPABILITIES, recorded: Path = RECORDED_SC
                                   server_notifications=len(inventory["server_notifications"]))
     cap_path.write_text(json.dumps(cap, indent=1) + "\n")
     return version
-
-
-def record_codex(out: Path = CAPABILITIES) -> dict:
-    """Write the capability record for the installed provider (the decisions are authored here)."""
-    import tempfile
-
-    with tempfile.TemporaryDirectory(dir=REPO / "private" / "scratch") as scratch:
-        home = Path(scratch)
-        version = installed_version(home)
-        generate_schema(home, home / "schema")
-        inventory = schema_inventory(home / "schema")
-    approvals = ("item/commandExecution/requestApproval", "item/fileChange/requestApproval")
-    cap = {
-        "schema": "lico.provider_capabilities.v1",
-        "provider": "codex",
-        "path": "codex app-server over standard input and output (JSON lines)",
-        "version": {"cli": version, "pinned": True, "checked": "2026-10-23",
-                    "how": "the installed binary run with a private empty home and a minimal environment: no sign-in, no model turn"},
-        "protocol_schema": {"generated_with": "codex app-server generate-json-schema", "sha256": inventory["sha256"],
-                            "client_requests": len(inventory["client_requests"]),
-                            "server_requests": inventory["server_requests"],
-                            "server_notifications": len(inventory["server_notifications"])},
-        "handshake": ["initialize", "initialized"],
-        "observed_without_credentials": {
-            "initialize": "answers with userAgent, codexHome, platformFamily and platformOs",
-            "account/read": {"account": None, "requiresOpenaiAuth": True},
-            "thread/list": "an empty list",
-            "configWarning": "the Linux sandbox uses bubblewrap and needs access to create user namespaces (reported on the development host)",
-        },
-        "client_requests": {"mapped": ["initialize", "thread/start", "thread/resume", "thread/turns/list",
-                                       "thread/items/list", "turn/start", "turn/steer", "turn/interrupt", "thread/unsubscribe"],
-                            "not_forwarded": "every other client request of the schema is refused by the adapter"},
-        "server_requests": {m: {"decision": "mapped_to_host_approval" if m in approvals else "answered_with_error",
-                                "note": "becomes a host approval bound to its id" if m in approvals else
-                                        "answered with a JSON-RPC error; the adapter supplies no tokens, tools or attestations"}
-                            for m in inventory["server_requests"]},
-        "notifications": {"mapped": ["item/agentMessage/delta", "item/commandExecution/outputDelta", "item/started",
-                                     "item/completed", "turn/started", "turn/completed", "error", "serverRequest/resolved",
-                                     "thread/started", "thread/status/changed"],
-                          "others": "ignored and counted, never an error"},
-        "unsupported": [
-            {"what": "websocket and unix transports", "reason": "the provider documents websocket as experimental and unsupported"},
-            {"what": "account login and token refresh by Lico", "reason": "sign-in stays with the provider's own storage until M01-P04"},
-            {"what": "dynamic tools, attestation, MCP elicitation and permission grants", "reason": "no consumer exists in this phase (a permission grant needs a different answer shape); answered with an error"},
-        ],
-        "unverified": [
-            "thread/start and turn/start with a signed-in account (no sign-in was used; no model turn ran)",
-            "the order and exact content of approval events during a real turn",
-            "whether the sandbox works on the development host (a warning says user namespaces are needed)",
-            "the Claude Code terminal path (its version could not be read by the development session)",
-        ],
-    }
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(cap, indent=1) + "\n")
-    return cap
 
 
 def message_errors(schema_dir: Path, file: str, method: str, params: dict) -> list[str]:

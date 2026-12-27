@@ -1,7 +1,7 @@
 # The Past Records Of The Three Programs On This Machine: A Structure-Only Survey
 
-- Version: 1.4.0 (this document's own version)
-- Taken: 2026-11-28, by `python -m lico_measure.record_survey` and `python -m lico_measure.record_survey --versions` (read-only; the output stays in `private/`)
+- Version: 1.4.1 (this document's own version)
+- Taken: 2026-11-28, by `python -m lico_measure.record_survey` and `python -m lico_measure.record_survey --versions` (read-only; the output stays in `private/`). The script is in the history only since M33-P26 (last in commit `a8e218b9`)
 - Phase: [M25-P20](plans/202611/20261128/20261128_11_M25-P20_records_of_the_programs_own_files_plan.md)
 
 **What is in this note and what is not.** The names of the keys, the JSON types of their values, the short enum-like values of a few discriminating keys (`type`, `role`, `kind`, `source`, `status`, `phase`, ...), the version strings and the counts. No message text, no path of a person, no name of a project, no number of a conversation. A string that is not an enum word or a version is counted as a string and nothing more.
