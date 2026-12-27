@@ -9,6 +9,7 @@ use std::collections::{HashMap, VecDeque};
 use std::time::{Duration, Instant};
 
 use super::map::{Approval, Mapper, Rec};
+use lico_driver::InputImage;
 use lico_text::lines;
 
 #[path = "handed.rs"]
@@ -89,6 +90,7 @@ struct Waiting {
     request_id: String,
     text: String,
     joins: bool,
+    pictures: Vec<InputImage>,
 }
 
 /// A prompt that was sent and not yet answered.
@@ -98,6 +100,8 @@ struct Flight {
     text: String,
     request_id: String,
     observed: bool,
+    /// Its pictures, for the same reason; let go as soon as the program took the prompt up.
+    pictures: Vec<InputImage>,
     /// The note this prompt carried (M25-P39): given back when the program refused the prompt, which then was never in its conversation.
     note: Option<String>,
 }
@@ -164,6 +168,8 @@ pub struct Conn {
     note: Option<String>,
     /// Whether the program said in its `initialize` reply that it takes embedded context in a prompt (`promptCapabilities.embeddedContext`): the protocol lets a block of it be sent only then.
     can_embed: bool,
+    /// Whether it said that it takes a picture in a prompt (`promptCapabilities.image`).
+    can_see: bool,
     /// The MCP servers the program is given when it opens the conversation (M25-P40): the stdio entries it starts itself (`name`, `command`, `args`, `env`). None for a session that is offered no tool.
     servers: Vec<Value>,
     /// The version of the program that speaks (`clientInfo.version` of `initialize`): the host's, given by the host (`Begin::client_version`); a component that read its own would tell the program the version of the component.
@@ -192,6 +198,7 @@ impl Conn {
             choosing: HashMap::new(),
             note: None,
             can_embed: false,
+            can_see: false,
             servers: Vec::new(),
             client_version: "",
             rests: 0,
@@ -243,21 +250,22 @@ impl Conn {
 
     /// An input that is a turn of its own: it waits behind the turn that is running, and behind the opening of the conversation.
     pub fn input(&mut self, request_id: &str, text: &str) -> Vec<Effect> {
-        self.take(request_id, text, false)
+        self.take(request_id, text, false, Vec::new())
     }
 
     /// An input that goes into the turn that runs, so that an agent that waits for its own work hears the person at once (M31-P07u); with no turn, it begins one.
-    pub fn join(&mut self, request_id: &str, text: &str) -> Vec<Effect> {
-        self.take(request_id, text, true)
+    /// Its pictures stand before the words, in their order (M33-P19).
+    pub fn join(&mut self, request_id: &str, text: &str, pictures: Vec<InputImage>) -> Vec<Effect> {
+        self.take(request_id, text, true, pictures)
     }
 
-    fn take(&mut self, request_id: &str, text: &str, joins: bool) -> Vec<Effect> {
+    fn take(&mut self, request_id: &str, text: &str, joins: bool, pictures: Vec<InputImage>) -> Vec<Effect> {
         let mut out = Vec::new();
         if self.phase == Phase::Dead {
             out.push(Effect::Failed(request_id.to_string()));
             return out;
         }
-        self.queue.push_back(Waiting { request_id: request_id.to_string(), text: text.to_string(), joins });
+        self.queue.push_back(Waiting { request_id: request_id.to_string(), text: text.to_string(), joins, pictures });
         self.pump(&mut out);
         self.say_rest(&mut out);
         out
@@ -272,15 +280,27 @@ impl Conn {
             [running] if running.observed && self.held.is_empty() && !self.refused => self.queue.iter().position(|waiting| waiting.joins),
             _ => None,
         };
-        let Some(Waiting { request_id, text, .. }) = at.and_then(|at| self.queue.remove(at)) else { return };
-        let mut blocks = vec![json!({"type": "text", "text": text})];
+        let Some(Waiting { request_id, text, pictures, .. }) = at.and_then(|at| self.queue.remove(at)) else { return };
+        let mut blocks = Vec::with_capacity(pictures.len() + 2);
+        if self.can_see {
+            for picture in &pictures {
+                let mut block = json!({"type": "image", "mimeType": picture.mime});
+                block["data"] = Value::String(picture.data.clone());
+                blocks.push(block);
+            }
+            blocks.push(json!({"type": "text", "text": text}));
+        } else if pictures.is_empty() {
+            blocks.push(json!({"type": "text", "text": text}));
+        } else {
+            blocks.push(json!({"type": "text", "text": format!("{text}\n[{} picture(s) came with this, and this agy takes none: say so]", pictures.len())}));
+        }
         let note = self.note.take().filter(|_| self.can_embed);
         if let Some(note) = &note {
             blocks.insert(0, json!({"type": "resource", "resource": {"uri": lico_agy_store::NOTE_URI, "mimeType": "text/plain", "text": note}}));
         }
         let params = json!({"sessionId": self.session_id(), "prompt": blocks});
         let id = self.request(out, "session/prompt", params);
-        self.flights.push(Flight { id, text, request_id: request_id.clone(), observed: false, note });
+        self.flights.push(Flight { id, text, request_id: request_id.clone(), observed: false, pictures, note });
         out.push(Effect::Submitted(request_id));
     }
 
@@ -291,7 +311,7 @@ impl Conn {
         if failed && at == 1 {
             self.mapper.drop_request(&flight.id);
             self.note = flight.note.or(self.note.take());
-            self.queue.push_front(Waiting { request_id: flight.request_id, text: flight.text, joins: true });
+            self.queue.push_front(Waiting { request_id: flight.request_id, text: flight.text, joins: true, pictures: flight.pictures });
             self.refused = true;
             return;
         }
@@ -303,7 +323,8 @@ impl Conn {
         }
         self.drain_records(out);
         for taken in self.flights.iter_mut().filter(|f| !f.observed) {
-            taken.observed = true; // the earlier prompt is closed because this one was taken
+            taken.observed = true;
+            taken.pictures = Vec::new(); // the earlier prompt is closed because this one was taken
             out.push(Effect::Observed(taken.request_id.clone()));
         }
         out.push(Effect::Joined);
@@ -412,6 +433,7 @@ impl Conn {
         if took_up {
             if let [flight] = self.flights.as_mut_slice() { // with two open, what is said may still be of the earlier one
                 if !std::mem::replace(&mut flight.observed, true) {
+                    flight.pictures = Vec::new();
                     out.push(Effect::Observed(flight.request_id.clone()));
                 }
             }
@@ -446,6 +468,7 @@ impl Conn {
                 let caps = result.get("agentCapabilities");
                 self.can_load = caps.and_then(|c| c.get("loadSession")).and_then(Value::as_bool) == Some(true);
                 self.can_embed = caps.and_then(|c| c.get("promptCapabilities")).and_then(|p| p.get("embeddedContext")).and_then(Value::as_bool) == Some(true);
+                self.can_see = caps.and_then(|c| c.pointer("/promptCapabilities/image")).and_then(Value::as_bool) == Some(true);
                 self.can_resume = caps.and_then(|c| c.get("sessionCapabilities")).and_then(|c| c.get("resume")).is_some_and(|r| !r.is_null());
                 let way = match (&self.stored, self.can_resume, self.can_load) {
                     (None, _, _) => Way::New,

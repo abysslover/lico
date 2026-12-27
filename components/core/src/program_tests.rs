@@ -86,11 +86,11 @@ fn the_program_of_a_session_is_the_one_that_holds_its_link_and_codex_is_looked_a
         assert!(!takes_picture(&s));
         s.claude = Some(Box::new(0u8));
         assert_eq!(of_link(&s).unwrap().kind(), "claude");
-        assert!(takes_picture(&s), "only a Claude session takes a picture");
+        assert!(takes_picture(&s), "a Claude session takes a picture");
         s.codex = Some(Box::new(0u8));
         assert_eq!(of_link(&s).unwrap().kind(), "codex", "the order the host always had");
         s.claude = None;
-        assert!(!takes_picture(&s));
+        assert!(takes_picture(&s), "and so does a Codex one");
     });
 }
 

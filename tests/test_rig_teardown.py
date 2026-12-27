@@ -23,7 +23,7 @@ def running(pid):
         stat = Path(f"/proc/{pid}/stat").read_text()
     except OSError:
         return False
-    return stat[stat.rindex(")") + 2] != "Z"
+    return stat[stat.rindex(")") + 2] not in "ZX"
 
 
 def kill_by_pid(pids):

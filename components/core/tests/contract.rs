@@ -165,9 +165,11 @@ fn the_program_of_a_session_is_the_registered_one_codex_is_looked_at_first_and_a
     assert!(program::of_link(&s).is_none() && !program::takes_picture(&s), "no link, no program");
     s.claude = Some(Box::new(0u8));
     assert_eq!(program::of_link(&s).unwrap().kind(), "claude");
-    assert!(program::takes_picture(&s), "only a Claude session takes a picture");
+    assert!(program::takes_picture(&s), "a Claude session takes a picture");
     s.codex = Some(Box::new(0u8));
     assert_eq!(program::of_link(&s).unwrap().kind(), "codex", "the order the host always had");
+    s.claude = None;
+    assert!(program::takes_picture(&s), "and so does a Codex one");
 }
 
 #[test]

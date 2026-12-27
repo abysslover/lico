@@ -31,6 +31,7 @@ pub(super) fn link(tx: SyncSender<Out>, pipes: Pipes, key: Option<String>, cwd: 
         shorten: Vec::new(),
         compacting: false,
         held: Vec::new(),
+        held_pictures: HashMap::new(),
         next_rpc: 0,
         pending: HashMap::new(),
         approval_map: HashMap::new(),
@@ -92,7 +93,7 @@ pub(super) fn hand_over(session: &Arc<Mutex<Session>>, until: Instant) -> Option
 
 fn said(link: &Link) -> Value {
     json!({
-        "key": link.key, "cwd": link.cwd, "turn": link.active_turn, "shorten": link.shorten, "compacting": link.compacting, "held": link.held, "next": link.next_rpc,
+        "key": link.key, "cwd": link.cwd, "turn": link.active_turn, "shorten": link.shorten, "compacting": link.compacting, "held": link.held, "held_pictures": link.held_pictures, "next": link.next_rpc,
         "pending": link.pending.iter().map(|(id, asked)| (id, words(asked))).collect::<Vec<_>>(),
         "approvals": link.approval_map.iter().collect::<Vec<_>>(), "buffers": link.buffers, "commands": link.commands.said(), "goal_waits": link.goal_waits,
     })
@@ -109,7 +110,7 @@ fn words(asked: &Pending) -> Vec<&str> {
         Pending::Turn(request) => vec!["turn", request],
         Pending::Compact(requests) => std::iter::once("compact").chain(requests.iter().map(String::as_str)).collect(),
         Pending::Interrupt => vec!["interrupt"],
-        Pending::Steer(request, text) => vec!["steer", request, text],
+        Pending::Steer(request, text, pictures) => ["steer", request, text].into_iter().chain(pictures.iter().map(String::as_str)).collect(),
         Pending::Goal(step) => step.words(),
     }
 }
@@ -127,7 +128,7 @@ fn asked(words: &[String]) -> Option<Pending> {
         ("compact", requests) => Pending::Compact(requests.to_vec()),
         ("interrupt", []) => Pending::Interrupt,
         ("goal", step) => Pending::Goal(goal::Step::of(step)?),
-        ("steer", [request, text]) => Pending::Steer(request.clone(), text.clone()),
+        ("steer", [request, text, pictures @ ..]) => Pending::Steer(request.clone(), text.clone(), pictures.to_vec()),
         _ => return None,
     })
 }
@@ -138,6 +139,7 @@ fn of(said: &Value, tx: SyncSender<Out>, pipes: Pipes) -> Option<Link> {
     link.shorten = serde_json::from_value(said["shorten"].clone()).ok()?;
     link.compacting = said["compacting"].as_bool()?;
     link.held = serde_json::from_value(said["held"].clone()).ok()?;
+    link.held_pictures = serde_json::from_value(said["held_pictures"].clone()).unwrap_or_default(); // a build before 0.10.94 does not say them
     link.next_rpc = said["next"].as_i64()?;
     let pending: Vec<(i64, Vec<String>)> = serde_json::from_value(said["pending"].clone()).ok()?;
     link.pending = pending.into_iter().map(|(id, words)| Some((id, asked(&words)?))).collect::<Option<_>>()?;
@@ -179,7 +181,7 @@ mod tests {
         (one.active_turn, one.compacting, one.next_rpc, one.ready, one.goal_waits) = (Some("t1".into()), true, 9, true, true);
         one.shorten = vec!["r1".into()];
         one.held = vec![("r2".into(), "words".into())];
-        one.pending = [(1, Pending::RateLimits), (2, Pending::Turn("r3".into())), (3, Pending::Compact(vec!["r4".into(), "r5".into()])), (4, Pending::Steer("r6".into(), "more".into())), (5, Pending::Interrupt), (6, Pending::Goal(goal::Step::On)), (8, Pending::Goal(goal::Step::Asked("r7".into(), true))), (9, Pending::Goal(goal::Step::Settings(Some("r8".into()), "a line".into())))].into();
+        one.pending = [(1, Pending::RateLimits), (2, Pending::Turn("r3".into())), (3, Pending::Compact(vec!["r4".into(), "r5".into()])), (4, Pending::Steer("r6".into(), "more".into(), vec!["data:image/png;base64,QQ==".into()])), (5, Pending::Interrupt), (6, Pending::Goal(goal::Step::On)), (8, Pending::Goal(goal::Step::Asked("r7".into(), true))), (9, Pending::Goal(goal::Step::Settings(Some("r8".into()), "a line".into())))].into();
         one.approval_map.insert(7, json!({"id": 3}));
         one.buffers.insert("i".into(), "half a li".into());
         one.commands.started("c", "sleep 100", 5);

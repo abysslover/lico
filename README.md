@@ -1,5 +1,7 @@
 # Lico
 
+**English** | [简体中文](README.zh-CN.md) | [हिन्दी](README.hi.md) | [Español](README.es.md) | [العربية](README.ar.md) | [Français](README.fr.md) | [Português](README.pt.md) | [Bahasa Indonesia](README.id.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [日本語](README.ja.md) | [Tiếng Việt](README.vi.md) | [한국어](README.ko.md)
+
 a lightweight workbench for agentic workflows
 
 Lico (**Lightweight Interface for CLI Orchestration**) is a small native desktop
@@ -8,6 +10,8 @@ People organize local, `git worktree`, and SSH remote sessions, follow progress,
 inspect tool and command activity, answer approvals, track live token and quota
 usage, and coordinate multi-agent collaboration (`Call Rooms`, `@AgentName`
 shared-context mentions, and cross-provider session creation) from one window.
+
+![Lico Demo](doc/assets/lico-demo.gif)
 
 ## Purpose
 
@@ -47,10 +51,10 @@ full IDE, an embedded browser runtime, or an autonomous cloud scheduler.
   Closing or hiding `lico gui` never stops running work; hidden tabs release UI
   resources and reattach from a host snapshot plus subsequent events.
 - **Measured lightweight single executable.** Lico ships as one self-contained
-  Rust binary (`lico`, `0.9.76`) with a hand-drawn native client rather than a
+  Rust binary (`lico`, `0.10.94`) with a hand-drawn native client rather than a
   bundled webview. Resource budgets are enforced by automated measurement: an
-  idle window stays well under `50 MiB` RSS (`~25 MiB` window / `~36 MiB` client
-  tree; `~7.6 MiB` host), scaling from `10` to `100` background sessions adds
+  idle window stays well under `50 MiB` RSS (`~26 MiB` window;
+  `~11 MiB` host), scaling from `10` to `100` background sessions adds
   under `+1 MiB` (`<= +10 MiB` budget), and two clean clones build byte-for-byte
   identical release binaries.
 - **Human GUI, programmatic CLI / MCP / HTTP.** `lico gui` gives the human
@@ -85,17 +89,17 @@ full IDE, an embedded browser runtime, or an autonomous cloud scheduler.
 
 ## Build and quick start
 
-Build the single executable from a clean public clone (`src/host/hostd`):
+Build the single executable from a clean public clone (Rust `1.89` or newer):
 
 ```sh
-cd src/host/hostd && cargo build --release --locked
+cargo build --release --locked -p lico    # target/release/lico
 ```
 
 Run `lico` to open the desktop workbench (starting `lico host` automatically
 when needed; a script or an agent that runs it gets the common commands
 instead, `lico help` lists every command, and `lico gui` always opens the
 workbench), `lico status` or `lico capabilities` to inspect the local host from
-the CLI, and `python3 -m lico_measure.suite acceptance` to verify reproducible
+the CLI, and `PYTHONPATH=src python3 -m lico_measure.suite acceptance` to verify reproducible
 two-clone release builds. Provider CLIs (`claude`, `codex`) are installed
 independently.
 
@@ -109,6 +113,14 @@ independently.
 - [Specification of the Bot index](spec/bot-index.md) (what a Bot's search reads, what the rest of a conversation record holds, and how the index of the files and the index of the conversations work; kept true by a test)
 - [Documentation index](doc/README.md), [experiments](exp/README.md), [source](src/README.md), and [tests](tests/README.md)
 - [Contributing](CONTRIBUTING.md)
+
+## Support Lico
+
+Lico is a free, MIT-licensed independent open-source project built without Electron or embedded webviews.
+
+If Lico saves you time managing your Claude Code, Codex, or multi-agent CLI workflows, consider sponsoring development. Contributions go directly toward ongoing maintenance, cross-platform builds, and LLM API costs for multi-agent testing.
+
+- **GitHub Sponsors:** <https://github.com/sponsors/abysslover>
 
 ## License
 

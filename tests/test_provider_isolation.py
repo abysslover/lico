@@ -69,7 +69,7 @@ def test_purge_removes_the_session_log_and_nothing_else():
             assert not any(p.name.startswith(doomed) for p in log.iterdir()) and not workspace.exists()
             leftovers = [p for p in Path(directory).rglob("*") if p.is_file() and doomed in p.name]
             assert leftovers == []
-            assert not os.path.exists(f"/proc/{pids[doomed]}") or open(f"/proc/{pids[doomed]}/stat").read().split()[2] == "Z"
+            assert not os.path.exists(f"/proc/{pids[doomed]}") or open(f"/proc/{pids[doomed]}/stat").read().split()[2] in ("Z", "X")
             assert conn.call(op="input", session=doomed, generation=gd, request_id="again", text="x")["error"] == "unknown_session"
             after = {p.name: p.stat().st_size for p in log.iterdir() if p.name.startswith(kept)}
             assert after == before and [s["session"] for s in conn.call(op="status")["sessions"]] == [kept]

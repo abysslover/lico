@@ -1,7 +1,7 @@
 //! What a Codex session does when a turn ends (M31-P07x, moved out of `codex`): the program takes no words into the turn that makes the conversation shorter, and ends a turn that runs for it, so both
 //! wait here for each other.
 
-use serde_json::json;
+use serde_json::{json, Value};
 
 use super::{codex_mut, record, rpc, send_input, Pending};
 use crate::core::Shared;
@@ -64,10 +64,16 @@ pub(super) fn go_on(s: &mut Session) -> Result<(), &'static str> {
         return Ok(());
     }
     for (request_id, text) in std::mem::take(&mut link.held) {
-        if send_input(s, &request_id, &text).is_err() {
+        let pictures = codex_mut(&mut s.codex).and_then(|link| link.held_pictures.remove(&request_id)).unwrap_or_default();
+        if send_input(s, &request_id, &text, pictures).is_err() {
             s.advance_input(&request_id, InputState::Failed);
             record(s, "[error] an input that waited for the shortening could not be sent: send it once more");
         }
     }
     Ok(())
+}
+
+/// The items of one input: its pictures, in their order, and then its words.
+pub(super) fn items(text: &str, pictures: &[String]) -> Value {
+    pictures.iter().map(|url| json!({"type": "image", "url": url})).chain(std::iter::once(json!({"type": "text", "text": text, "text_elements": []}))).collect()
 }

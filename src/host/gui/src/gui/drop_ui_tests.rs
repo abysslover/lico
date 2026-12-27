@@ -34,8 +34,8 @@ fn note(a: &App) -> Option<String> {
 }
 
 #[test]
-fn a_picture_becomes_the_chip_of_a_claude_or_local_chat_and_the_text_in_the_box_stays() {
-    for provider in ["claude", "local"] {
+fn a_picture_becomes_the_chip_of_the_chat_of_every_program_and_the_text_in_the_box_stays() {
+    for provider in ["claude", "codex", "agy", "local"] {
         for dropped in [Dropped::Picture(image(900)), files(&["/tmp/cat.jpg"], Some(image(900)))] {
             let mut a = window(provider);
             a.ed.set("what is this".into());
@@ -50,7 +50,7 @@ fn a_picture_becomes_the_chip_of_a_claude_or_local_chat_and_the_text_in_the_box_
 
 #[test]
 fn a_chat_that_takes_no_picture_gets_the_path_of_a_file_and_a_sentence_for_a_picture_of_a_page() {
-    for provider in ["codex", "agy"] {
+    for provider in ["", "terminal"] {
         let mut a = window(provider);
         let_go(&mut a, files(&["/tmp/cat.jpg"], Some(image(900))));
         assert_eq!((a.ed.text(), a.ed.pictures.has("s")), ("/tmp/cat.jpg ", false), "{provider}");
@@ -135,9 +135,9 @@ fn a_picture_that_was_over_the_limit_says_what_became_of_it() {
     assert!(a.ed.pictures.chip_line("s").is_some_and(|line| line.contains(", made smaller] - Esc removes it")), "{:?}", a.ed.pictures.chip_line("s"));
     let_go(&mut a, Dropped::Files { paths: vec!["/tmp/big.webp".into()], shows: Shows::TooLarge });
     assert_eq!((note(&a).as_deref(), a.ed.text()), (Some(AS_PATH), "/tmp/big.webp "));
-    let mut codex = window("codex");
-    let_go(&mut codex, Dropped::Files { paths: vec!["/tmp/big.webp".into()], shows: Shows::TooLarge });
-    assert_eq!((note(&codex), codex.ed.text()), (None, "/tmp/big.webp "), "a chat that takes no picture gets a path as ever");
+    let mut other = window("");
+    let_go(&mut other, Dropped::Files { paths: vec!["/tmp/big.webp".into()], shows: Shows::TooLarge });
+    assert_eq!((note(&other), other.ed.text()), (None, "/tmp/big.webp "), "a chat that takes no picture gets a path as ever");
 }
 
 #[test]

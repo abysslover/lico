@@ -159,8 +159,8 @@ pub enum InputState {
 }
 
 /// The most inputs a session keeps for a program that has not taken them, and their bytes: more is not kept (it is in the record all the same).
-const MAX_WAITING: usize = 32;
-const MAX_WAITING_BYTES: usize = 256 * 1024;
+const MAX_WAITING: usize = 1024;
+const MAX_WAITING_BYTES: usize = 2 * 1024 * 1024;
 
 /// The command that makes the conversation shorter (M31-P07v). It is not a word into the turn that runs: agy ends its work at it (measured with 1.6.4), so it waits for the end of the turn.
 pub fn compacts(text: &str) -> bool {

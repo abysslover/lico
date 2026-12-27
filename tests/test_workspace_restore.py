@@ -313,6 +313,9 @@ def test_gui_restores_selected_session_and_start_screen_working_directory_across
                     "last_view": "session",
                     "last_session": sid,
                 }
+                subprocess.run(["xdotool", "type", "--delay", "20", "half a thought"], env=env, check=True)
+                g1.key("Left", "Left", "Left")
+                wait_for(lambda: (e := g1.ui()["editor"])["text"] == "half a thought" and e["cursor"] == 11)
             finally:
                 g1.close()
 
@@ -321,6 +324,9 @@ def test_gui_restores_selected_session_and_start_screen_working_directory_across
             try:
                 u_reopen = wait_for(lambda: (u := g2.ui())["selected"] == sid and u)
                 assert u_reopen["header"].endswith("/service_repo")
+                assert (u_reopen["editor"]["text"], u_reopen["editor"]["cursor"]) == ("half a thought", 11), "what stood in the box, with its cursor (M33-P19)"
+                g2.key("End", "ctrl+u")
+                wait_for(lambda: g2.ui()["editor"]["text"] == "")
                 g2.key("Escape")
                 u_start = wait_for(lambda: (u := g2.ui())["selected"] == "" and u)
                 assert u_start["workspace_state"]["last_view"] == "start"

@@ -96,7 +96,7 @@ fn carry_out(s: &mut Session, thread: &str, request_id: &str, line: &str, word: 
         GoalWord::Persist(on) => persist(s, thread, on, mine),
         // a goal is there already: the words go to the agent, and the goal goes on
         GoalWord::Set(_) if known.is_some() => {
-            words(s, request_id, line)?;
+            words(s, request_id, line, Vec::new())?;
             if state != Some("active") {
                 set(s, thread, json!({"status": "active"}), true, Step::On, None)?;
             }
@@ -105,7 +105,7 @@ fn carry_out(s: &mut Session, thread: &str, request_id: &str, line: &str, word: 
         // as its terminal does it: a model that has the persistent mode is put in it and given the line; any other has a goal of its own
         GoalWord::Set(_) if has_mode(s) => {
             persist(s, thread, true, None)?;
-            words(s, request_id, line)
+            words(s, request_id, line, Vec::new())
         }
         GoalWord::Set(to) => set(s, thread, json!({"objective": to, "status": "active"}), true, answer(false), mine),
     }

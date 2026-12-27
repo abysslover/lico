@@ -9,6 +9,17 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.94 — 2026-12-27 (`M33-P19`)
+
+- **What you write is always taken.** It waits in line, in its order, until the program can take it. With Agy the line held 16; messages of other sessions could fill it behind a long answer, and then your own words were refused. The line holds 1024 now, for a model of your own too, and your words still go before the messages of other sessions.
+- **What you typed and did not send is there again after a restart,** in the input box of its tab, with the cursor where it was. (A pasted picture is not kept.)
+- **Pictures go to agy and Codex too:** paste, drop or capture one there as in a Claude session.
+- **README in 13 languages,** a film of 20 seconds, and a section and a file for sponsors.
+- **The build command of the README makes the program now:** `cargo build --release --locked -p lico`. The one that stood there left `lico` out.
+- **The numbers of the README are measured again:** window about 26 MiB, host about 11 MiB at rest.
+- **A tag `v*`** builds the executable for Linux x86_64 and puts it with its checksum on a draft release; a person publishes it.
+- `lico-agy 0.0.14`, `lico-local 0.0.12`, `lico-core 0.0.37`, `lico-gui-editor 0.0.2`.
+
 ## 0.10.93 — 2026-12-27 (`M33-P18`)
 
 - **`lico gui` opens the window as `lico` does:** one line, and the terminal is free again. It filled the terminal with the window's own state before. `lico gui --verbose` stays in the terminal and shows those lines.

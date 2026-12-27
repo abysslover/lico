@@ -104,7 +104,7 @@ def picture_sent(received):
 def sessions_two(w_holder, synthetic=False):
     def before(w):
         conn = Conn(w.socket)
-        if synthetic:                                        # a synthetic session is not shown in the window, so a Codex session stands for "not Claude"
+        if synthetic:                                        # a synthetic session is not shown in the window, so a Codex session stands for "of another program"
             made = conn.call(op="session.create", kind="codex")
             assert made["ok"] == 1, made
             w_holder["s"] = made["session"]
@@ -278,8 +278,8 @@ def test_a_picture_that_cannot_be_taken_gives_its_sentence_and_no_chip_and_the_l
             w.click(*row_centre(w, synthetic))
             assert w.ui()["selected"] == synthetic
             press_paste(w)
-            assert shown(w, "This chat does not take pictures.") and editor(w)["picture"] is None
-            # another session cannot add a picture while the first holds 12 MiB
+            # another session, whatever its program, cannot add a picture while the first holds 12 MiB
+            assert shown(w, "Too many pictures wait in this window: send or remove some first.") and editor(w)["picture"] is None
             w.click(*row_centre(w, ids["c"]))
             owners.png(make_png(40, 30)[0])
             press_paste(w)
@@ -458,7 +458,7 @@ def test_a_picture_dragged_onto_the_chat_becomes_the_chip_other_files_their_path
             w.key("Escape")
             assert drag_onto(w, {"text/uri-list": uri + b"file:///etc/hostname\r\n"}) == ["end"]
             assert wait_for(lambda: editor(w)["text"].count("hostname") == 2 and editor(w)["text"]) == f"'{photo}' /etc/hostname " * 2
-            # a Codex chat takes no picture as a chip: the file is named instead
+            # a Codex chat takes it as a chip too (M33-P19)
             w.click(*row_centre(w, ids["s"]))
             assert drag_onto(w, {"text/uri-list": uri}) == ["end"]
-            assert wait_for(lambda: editor(w)["text"] or None) == f"'{photo}' " and editor(w)["picture"] is None
+            assert wait_for(lambda: editor(w)["picture"]) == {"bytes": len(jpeg), "width": 160, "height": 90} and editor(w)["text"] == ""

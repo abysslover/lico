@@ -292,15 +292,19 @@ fn words_that_join_reach_the_program_while_its_turn_runs_and_others_wait_for_its
 }
 
 #[test]
-fn the_queue_holds_sixteen_inputs_and_the_next_is_busy_until_a_turn_ends() {
+fn an_input_is_taken_however_many_wait_and_one_that_joins_goes_before_them() {
     let work = dir("queue");
     let host = seen(Ok(begin(&work)), Policy::Ask(1));
-    let mut link = Agy::new(program(&work, "", ""), Vec::new()).start(host.clone()).unwrap();
-    for n in 0..16 {
-        assert_eq!(link.send_input(&format!("r{n}"), "x"), Ok(()), "{n}");
+    let chunk = json!({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "sess-1", "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "working\n"}}}});
+    let mut link = Agy::new(program(&work, "", &format!("3) {} ;;", say(chunk))), Vec::new()).start(host.clone()).unwrap();
+    link.send_input("r0", "go").unwrap();
+    waited_for(&host, "the turn to be taken up", |e| matches!(e, Effect::Observed(_)));
+    for n in 1..=100 {
+        assert_eq!(link.send_input(&format!("r{n}"), "of another session"), Ok(()), "{n}: it waits for the end of the turn");
     }
-    assert_eq!(link.send_input("r16", "x"), Err("busy"), "sixteen taken and not answered");
-    assert!(link.alive());
+    assert_eq!(link.join_input("person", "x"), Ok(()));
+    let sent: Vec<Effect> = waited_for(&host, "the words of the person", |e| *e == Effect::Submitted("person".into())).into_iter().filter(|e| matches!(e, Effect::Submitted(_))).collect();
+    assert_eq!(sent, [Effect::Submitted("r0".into()), Effect::Submitted("person".into())], "the line of the others holds nobody up");
     link.stop();
 }
 
@@ -394,10 +398,10 @@ fn a_full_queue_to_the_actor_is_busy_and_a_refused_input_does_not_use_up_the_cou
     assert_eq!(link.send_input("r0", "x"), Err("busy"), "the same for an input, which takes back the place it had counted for itself");
     drop(closed);
     wait("the actor to catch up", || (switches_sent(&host) == taken).then_some(()));
-    for n in 1..=16 {
+    for n in 1..=1024 {
         assert_eq!(link.send_input(&format!("r{n}"), "x"), Ok(()), "{n}: the refused input left nothing counted");
     }
-    assert_eq!(link.send_input("r17", "x"), Err("busy"));
+    assert_eq!(link.send_input("r1025", "x"), Err("busy"));
     link.stop();
 }
 

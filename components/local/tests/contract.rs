@@ -438,8 +438,7 @@ fn an_interrupt_ends_the_turn_that_runs_and_the_session_answers_the_next_message
 }
 
 #[test]
-fn a_full_queue_says_busy_and_a_second_start_on_the_same_record_shows_the_model_the_earlier_turns() {
-    // sixteen messages wait while one is in the turn; the next one is refused
+fn messages_wait_in_line_for_the_turn_that_runs_and_a_second_start_on_the_same_record_shows_the_model_the_earlier_turns() {
     let fake = Fake::start(Script::new().on("POST", CHAT, Behaviour::Answer(Reply::sse(openai_sse(&[text("slow\n"), Piece::End])).ending(Ending::Silent(2))))).unwrap();
     let rig = rig("busy", fake.addr(), Api::OpenAi, 0);
     let mut link = start(&rig, &Arc::new(MemKeys::default()));
@@ -449,10 +448,9 @@ fn a_full_queue_says_busy_and_a_second_start_on_the_same_record_shows_the_model_
         assert!(Instant::now() < end, "the first turn did not start");
         std::thread::sleep(Duration::from_millis(20));
     }
-    for n in 1..=16 {
+    for n in 1..=100 {
         assert_eq!(link.send_input(&format!("r{n}"), "waiting"), Ok(()), "message {n}");
     }
-    assert_eq!(link.send_input("r17", "one too many"), Err("busy"));
     link.stop();
     rig.wait_turns(1);
 

@@ -45,7 +45,7 @@ enum Pending {
     Turn(String),
     Compact(Vec<String>), // `thread/compact/start` (M31-P07v): every request it answers
     Interrupt, // `turn/interrupt` (M31-P07r): the turn's own end says what came of it
-    Steer(String, String), // request id and its text: a refused steer starts a turn instead
+    Steer(String, String, Vec<String>), // request id, its text and its pictures (data addresses): a refused steer starts a turn instead
     Goal(goal::Step), // `thread/goal/*` and `thread/settings/update` (M31-P13)
 }
 
@@ -58,6 +58,7 @@ pub struct Link {
     shorten: Vec<String>, // `/compact` was asked for while a turn runs (the request ids): sent when the turn ends, as the program would end the turn for it (measured with 0.179.0)
     compacting: bool, // the program was asked to make the conversation shorter and has not ended that turn: it takes no words into it
     held: Vec<(String, String)>, // the inputs of that time (request id and text): sent when it ends
+    held_pictures: HashMap<String, Vec<String>>, // and their pictures
     next_rpc: i64,
     pending: HashMap<i64, Pending>,
     pub approval_map: HashMap<i64, Value>,
@@ -158,15 +159,18 @@ fn start_turn(link: &mut Link, mode: &str, choice: (Option<String>, Option<Strin
 }
 
 /// One host input becomes one provider turn, or steers the turn that is running.
-pub fn send_input(s: &mut Session, request_id: &str, text: &str) -> Result<(), &'static str> {
+pub fn send_input(s: &mut Session, request_id: &str, text: &str, pictures: Vec<String>) -> Result<(), &'static str> {
     if !codex_ref(&s.codex).ok_or("session_disconnected")?.ready {
         return Err("busy");
     }
-    goal::take(s, request_id, text).unwrap_or_else(|| words(s, request_id, text))
+    match pictures.is_empty().then(|| goal::take(s, request_id, text)).flatten() {
+        Some(done) => done,
+        None => words(s, request_id, text, pictures),
+    }
 }
 
 /// The words of an input as they stand, for the agent.
-fn words(s: &mut Session, request_id: &str, text: &str) -> Result<(), &'static str> {
+fn words(s: &mut Session, request_id: &str, text: &str, pictures: Vec<String>) -> Result<(), &'static str> {
     let thread = s.codex_thread.clone().ok_or("busy")?;
     let (mode, choice) = (s.mode, offers::chosen(s));
     let link = codex_mut(&mut s.codex).ok_or("session_disconnected")?;
@@ -176,11 +180,12 @@ fn words(s: &mut Session, request_id: &str, text: &str) -> Result<(), &'static s
     }
     if link.compacting {
         link.held.push((request_id.to_string(), text.to_string()));
+        link.held_pictures.insert(request_id.to_string(), pictures);
         return Ok(());
     }
-    let input = json!([{"type": "text", "text": text, "text_elements": []}]);
+    let input = after_turn::items(text, &pictures);
     match link.active_turn.clone() {
-        Some(turn) => rpc(link, "turn/steer", json!({"threadId": thread, "expectedTurnId": turn, "input": input}), Pending::Steer(request_id.to_string(), text.to_string()), Some(request_id.to_string())),
+        Some(turn) => rpc(link, "turn/steer", json!({"threadId": thread, "expectedTurnId": turn, "input": input}), Pending::Steer(request_id.to_string(), text.to_string(), pictures), Some(request_id.to_string())),
         None => {
             start_turn(link, mode, choice, &thread, input, Pending::Turn(request_id.to_string()), Some(request_id.to_string()))?;
             s.set_busy(true); // from here on: a `/compact` that follows at once waits for this turn
@@ -521,13 +526,13 @@ fn response(shared: &Shared, s: &mut Session, id: &Value, message: &Value, cwd: 
                 let _ = go_on(s);
             }
         }
-        Pending::Steer(rid, text) if failed.is_some() => {
+        Pending::Steer(rid, text, pictures) if failed.is_some() => {
             // the turn ended before the steer arrived and the provider refused it, so nothing was
             // applied: the input starts a turn of its own (and is still never sent twice)
             let (thread, mode, choice) = (s.codex_thread.clone().unwrap_or_default(), s.mode, offers::chosen(s));
             if let Some(link) = codex_mut(&mut s.codex) {
                 link.active_turn = None;
-                let input = json!([{"type": "text", "text": text, "text_elements": []}]);
+                let input = after_turn::items(&text, &pictures);
                 if start_turn(link, mode, choice, &thread, input, Pending::Turn(rid.clone()), None).is_err() {
                     s.advance_input(&rid, InputState::Failed);
                 } else {
@@ -548,7 +553,7 @@ fn response(shared: &Shared, s: &mut Session, id: &Value, message: &Value, cwd: 
                 crate::calls::flush_deferred(s);
             }
         },
-        Pending::Steer(rid, _) => match failed {
+        Pending::Steer(rid, ..) => match failed {
             None => {
                 s.peer_turn.merge_steered_turn();
                 if let Some((turn, link)) = message.pointer("/result/turn/id").and_then(Value::as_str).zip(codex_mut(&mut s.codex)) { link.active_turn = Some(turn.to_string()); }
@@ -749,8 +754,8 @@ impl crate::program::Program for Codex {
     fn note(&self, s: &mut Session, line: &str) {
         note(s, line);
     }
-    fn send_input(&self, s: &mut Session, request_id: &str, text: &str, _pictures: Vec<crate::program::Picture>) -> Result<(), &'static str> {
-        send_input(s, request_id, text)
+    fn send_input(&self, s: &mut Session, request_id: &str, text: &str, pictures: Vec<crate::program::Picture>) -> Result<(), &'static str> {
+        send_input(s, request_id, text, pictures.into_iter().map(|p| format!("data:{};base64,{}", p.mime, p.base64)).collect())
     }
     fn answer(&self, s: &mut Session, number: i64, allow: bool) -> Result<(), &'static str> {
         answer(s, number, allow)

@@ -83,7 +83,7 @@ def status(w, deadline=10.0):
 
 
 def alive(pid):
-    return Path(f"/proc/{pid}").exists() and not Path(f"/proc/{pid}/stat").read_text().split(") ")[1].startswith("Z")
+    return Path(f"/proc/{pid}").exists() and not Path(f"/proc/{pid}/stat").read_text().split(") ")[1].startswith(("Z", "X"))
 
 
 def test_an_idle_host_of_another_build_is_replaced_by_the_window():

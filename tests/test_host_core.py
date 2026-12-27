@@ -90,7 +90,7 @@ def test_output_persists_and_stays_sequenced_without_gui():
             host.stop()
         time.sleep(0.5)
         for pid in host_pid_check:
-            assert not os.path.exists(f"/proc/{pid}") or open(f"/proc/{pid}/stat").read().split()[2] == "Z", "an agent outlived its host"
+            assert not os.path.exists(f"/proc/{pid}") or open(f"/proc/{pid}/stat").read().split()[2] in ("Z", "X"), "an agent outlived its host"
 
 
 def test_slow_subscriber_cannot_stall_host():

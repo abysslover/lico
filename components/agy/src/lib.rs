@@ -26,7 +26,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use conn::Conn;
-use lico_driver::{Given, HandOver, Link, Target};
+use lico_driver::{Given, HandOver, InputImage, Link, Target};
 use lico_procs::{Input, Output, Pipes};
 use lico_text::lines::{self, Line};
 
@@ -65,8 +65,8 @@ extern "C" {
 
 /// The longest line of the program that is held (a longer one is cut where it is a long string, and said in the transcript).
 const MAX_LINE: usize = 256 * 1024;
-/// Inputs taken and not yet answered by the program: one more is refused as `busy`.
-const MAX_QUEUED: usize = 16;
+/// What waits in line for the actor or the program. The inputs of a person and of other sessions stand in one line, each until the program can take it; what bounds it is the memory of this
+/// computer and no wish to hold anybody back (the owner's words of 2026-12-27: fifteen messages of other sessions filled a line of sixteen, and the person could not write).
 const QUEUE: usize = 1024;
 /// The whole environment of the program: the directories it looks in for its own sign-in and settings are the person's own, and nothing else is passed.
 const KEPT_ENV: [&str; 7] = ["PATH", "LANG", "HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"];
@@ -293,7 +293,7 @@ fn serve(surface: Arc<dyn Surface>, pid: u32, kept: Kept, (pipes, mut input, out
 }
 
 enum Msg {
-    Input { request_id: String, text: String, joins: bool },
+    Input { request_id: String, text: String, joins: bool, pictures: Vec<InputImage> },
     Answer { request_id: Value, allow: bool },
     Choose { token: String, what: String, value: String },
     Interrupt,
@@ -325,15 +325,15 @@ fn queue_error<T>(error: &mpsc::TrySendError<T>) -> &'static str {
 }
 
 impl Handle {
-    fn take(&mut self, request_id: &str, text: &str, joins: bool) -> Result<(), &'static str> {
+    fn take(&mut self, request_id: &str, text: &str, joins: bool, pictures: Vec<InputImage>) -> Result<(), &'static str> {
         if !self.alive.load(Ordering::SeqCst) {
             return Err("session_disconnected");
         }
-        if self.pending.fetch_add(1, Ordering::SeqCst) >= MAX_QUEUED {
+        if self.pending.fetch_add(1, Ordering::SeqCst) >= QUEUE {
             self.pending.fetch_sub(1, Ordering::SeqCst);
             return Err("busy");
         }
-        match self.tx.try_send(Msg::Input { request_id: request_id.to_string(), text: text.to_string(), joins }) {
+        match self.tx.try_send(Msg::Input { request_id: request_id.to_string(), text: text.to_string(), joins, pictures }) {
             Ok(()) => Ok(()),
             Err(error) => {
                 self.pending.fetch_sub(1, Ordering::SeqCst);
@@ -359,11 +359,20 @@ impl Link for Handle {
     }
 
     fn send_input(&mut self, request_id: &str, text: &str) -> Result<(), &'static str> {
-        self.take(request_id, text, false)
+        self.take(request_id, text, false, Vec::new())
     }
 
     fn join_input(&mut self, request_id: &str, text: &str) -> Result<(), &'static str> {
-        self.take(request_id, text, true)
+        self.take(request_id, text, true, Vec::new())
+    }
+
+    fn takes_images(&self) -> bool {
+        true
+    }
+
+    /// The words of the person with their pictures: into the turn that runs, as their words alone (M33-P19).
+    fn send_input_with_images(&mut self, request_id: &str, text: &str, images: Vec<InputImage>) -> Result<(), &'static str> {
+        self.take(request_id, text, true, images)
     }
 
     fn stop(&mut self) {
@@ -436,9 +445,9 @@ impl Actor {
                 None => rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
             };
             let (effects, heard) = match got {
-                Ok(Msg::Input { request_id, text, joins }) => {
+                Ok(Msg::Input { request_id, text, joins, pictures }) => {
                     self.give_note();
-                    (if joins { self.conn.join(&request_id, &text) } else { self.conn.input(&request_id, &text) }, false)
+                    (if joins { self.conn.join(&request_id, &text, pictures) } else { self.conn.input(&request_id, &text) }, false)
                 }
                 Ok(Msg::Answer { request_id, allow }) => (self.conn.answer(&request_id, allow), false),
                 Ok(Msg::Choose { token, what, value }) => (self.conn.choose(&token, &what, &value), false),

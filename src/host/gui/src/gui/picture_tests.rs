@@ -26,10 +26,10 @@ fn row(id: &str, provider: &str, state: &str, generation: i64) -> Row {
     Row { session: id.into(), name: id.into(), provider: provider.into(), state: state.into(), generation, ..Default::default() }
 }
 
-/// `s-claude` (running, generation 5) is open; `s-two` is a second Claude session, `s-codex` a Codex one, `s-old` is disconnected and `s-gone` has ended.
+/// `s-claude` (running, generation 5) is open; `s-two` is a second Claude session, `s-codex` a Codex one, `s-other` one of no program, `s-old` is disconnected and `s-gone` has ended.
 fn window() -> (App, UnixStream) {
     let mut app = app(1.0, false);
-    app.ui.rows = vec![row("s-claude", "claude", "running", 5), row("s-two", "claude", "running", 1), row("s-codex", "codex", "running", 1), row("s-old", "claude", "disconnected", 2), row("s-gone", "claude", "exited", 2)];
+    app.ui.rows = vec![row("s-claude", "claude", "running", 5), row("s-two", "claude", "running", 1), row("s-codex", "codex", "running", 1), row("s-other", "", "running", 1), row("s-old", "claude", "disconnected", 2), row("s-gone", "claude", "exited", 2)];
     app.session = "s-claude".into();
     app.generation = 5;
     let (ours, host) = UnixStream::pair().unwrap();
@@ -241,10 +241,10 @@ fn a_pasted_picture_that_was_made_smaller_is_the_chip_and_the_line_says_so() {
     assert_eq!((note(&app), app.ed.pictures.chip_line("s-claude").as_deref()), (None, Some("[picture 1 KiB, 1568x1045, made smaller] - Esc removes it")));
     assert_eq!(app.chip_prompt(80, 3).note.as_deref(), Some("[picture 1 KiB, 1568x1045, made smaller] - Esc removes it"));
     // a chat that takes no pictures says that, not that the picture is smaller
-    app.session = "s-codex".into();
+    app.session = "s-other".into();
     app.ui.paste_pending = true;
     app.on_paste_answer(Pasted::Picture(Ok(Image { bytes: vec![9; 900], width: 1568, height: 1045, smaller: true })));
-    assert_eq!((note(&app).as_deref(), app.ed.pictures.has("s-codex")), (Some(NO_PICTURES), false));
+    assert_eq!((note(&app).as_deref(), app.ed.pictures.has("s-other")), (Some(NO_PICTURES), false));
 }
 
 // ------------------------------------------------------------------------------------------------------------------------ the chip
@@ -264,11 +264,15 @@ fn a_picture_becomes_the_chip_of_a_claude_session_with_its_line_under_the_box_an
 }
 
 #[test]
-fn a_session_that_is_not_claude_takes_no_picture_and_says_so() {
+fn a_codex_session_takes_a_picture_and_one_of_no_program_takes_none_and_says_so() {
     let (mut app, _host) = window();
     app.session = "s-codex".into();
     paste(&mut app, 1000);
-    assert!(!app.ed.pictures.has("s-codex") && app.ed.pictures.held() == 0);
+    assert!(app.ed.pictures.has("s-codex") && note(&app).is_none());
+    assert!(app.drop_chip());
+    app.session = "s-other".into();
+    paste(&mut app, 1000);
+    assert!(!app.ed.pictures.has("s-other") && app.ed.pictures.held() == 0);
     assert_eq!(note(&app).as_deref(), Some("This chat does not take pictures."));
     app.session = "no-such-row".into(); // a synthetic or unknown row has no provider that is Claude
     paste(&mut app, 1000);
@@ -561,15 +565,15 @@ fn when_the_host_is_replaced_a_text_that_waited_for_a_place_comes_back_with_its_
 #[test]
 fn the_key_help_names_the_picture_keys() {
     let help = include_str!("panel.rs");
-    assert!(help.contains("Ctrl+V pastes text, or a PNG picture into a Claude session (Esc removes it)"));
-    assert!(help.contains("Ctrl+Shift+P captures the screen into a Claude session"));
+    assert!(help.contains("Ctrl+V pastes text, or a PNG picture into a conversation (Esc removes it)"));
+    assert!(help.contains("Ctrl+Shift+P captures the screen into it"));
 }
 
 #[test]
 fn screen_capture_to_input_checks_session_provider_and_places_or_refuses_chip() {
     let (mut app, _host) = window();
     assert_eq!(app.capture_input_reason(), None);
-    app.session = "s-codex".into();
+    app.session = "s-other".into();
     assert_eq!(app.capture_input_reason(), Some("this chat does not take pictures"));
     app.session.clear();
     assert_eq!(app.capture_input_reason(), Some("no session is open"));

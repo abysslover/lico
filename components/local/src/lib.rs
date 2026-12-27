@@ -19,7 +19,7 @@ use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-const QUEUE: usize = 16;
+const QUEUE: usize = 1024; // the inputs that wait for the turn that runs, in their order: a person who writes is not refused
 const MAX_TOOL_DETAIL_BYTES: usize = 2048;
 const MAX_TOOL_RESULT_LINES: usize = 20;
 

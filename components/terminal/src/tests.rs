@@ -224,7 +224,7 @@ fn pty_fds() -> usize {
 
 fn alive(pid: i64) -> bool {
     match std::fs::read_to_string(format!("/proc/{pid}/stat")) {
-        Ok(stat) => !stat.rsplit_once(") ").is_some_and(|(_, rest)| rest.starts_with('Z')), // a zombie is dead; its parent has not looked yet
+        Ok(stat) => !stat.rsplit_once(") ").is_some_and(|(_, rest)| rest.starts_with(['Z', 'X'])), // a zombie is dead; its parent has not looked yet, or is taking it away
         Err(_) => false,
     }
 }
@@ -378,14 +378,15 @@ fn a_terminal_shows_what_the_program_writes_and_the_line_it_reads_comes_back_ech
     let rig = Rig::new();
     let tab = rig.open("printf 'hello\\n'; read line; printf 'got:%s\\n' \"$line\"; exit 3");
     assert_eq!(tab, "t1");
-    rig.shows(&tab, "hello");
+    // Its line break too: the system hands out the word and the break one after the other, and an echo may come between them.
+    rig.until(&tab, "the first line and its end", |w| screen(w).contains("hello") && w["cursor"] == json!([1, 0]));
     rig.type_in(&tab, "abc\r");
-    let w = rig.until(&tab, "the program's answer and its end", |w| screen(w).contains("got:abc") && w["running"] == json!(false));
+    // The end of the program is told by another thread than its last bytes: the last line break may come after it.
+    let w = rig.until(&tab, "the program's answer, its line break and its end", |w| screen(w).contains("got:abc") && w["cursor"] == json!([3, 0]) && w["running"] == json!(false));
     let text = screen(&w);
     assert!(text.contains("hello\nabc\ngot:abc"), "the line discipline echoed the typed line before the program answered:\n{text}");
     assert_eq!(w["exit"], json!(3));
     assert_eq!((w["cols"].clone(), w["rows"].clone()), (json!(80), json!(24)));
-    assert_eq!(w["cursor"], json!([3, 0]), "the cursor is after the last line");
     assert_eq!(w["scroll"], json!(0));
     assert!(w["lines"].as_array().unwrap().len() == 24 && w["wrapped"].as_array().unwrap().len() == 24);
     assert_eq!(w["modes"]["alt_screen"], json!(false));

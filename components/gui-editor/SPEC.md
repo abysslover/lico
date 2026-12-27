@@ -1,4 +1,4 @@
-# lico-gui-editor 0.0.1: the specification
+# lico-gui-editor 0.0.2: the specification
 
 **Purpose.** Hold the display-free text-editor engine of the input box: draft text, cursor, selection, grapheme-safe movement and wrapping, paste normalisation, per-session drafts, sent-input recall, bounded per-session undo/redo, and `cosmic-text` layout hit-testing, with no window, host, or clipboard dependency.
 
@@ -36,3 +36,7 @@ Starts at `0.0.1`. Patch bumps for internal fixes; minor/major only on contract 
 
 - Unit tests (`src/tests.rs`, 19 tests): moved from `src/host/gui/src/gui/editor/tests.rs` covering grapheme boundaries, word/row movement, wide chars, paste normalisation and limits, per-session drafts/recall/forget, selection/shown-offset mapping, bounded undo/redo, and `select_all`.
 - Contract tests (`tests/contract.rs`): exercises `Editor`, `PictureStore`, `Parked`, `Prompt`, `Move`, `wide`, `hidden`, `normalise`, and constants strictly through public crate items.
+
+## Changes
+
+- 0.0.2 (M33-P19): the drafts that lie aside can be listed (`Editor::laid_aside`, `Parked::shown`) and one of an earlier window can be laid aside for its session (`Editor::lay_aside`: a draft that is there already stays, a cursor that is no place in the text goes to its end), so that the window keeps them over a restart.

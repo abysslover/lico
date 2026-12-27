@@ -319,12 +319,12 @@ fn an_input_waits_until_the_program_takes_it_up_and_a_program_started_again_can_
 fn what_is_kept_for_a_program_is_bounded_by_number_and_by_bytes() {
     let dir = scratch("waiting_bounds");
     let (mut many, mut long) = (session(&dir, 0), session(&dir, 1));
-    (0..40).for_each(|n| many.wait(&format!("r{n}"), "words".into()));
-    assert_eq!((many.waiting.len(), many.waiting[31].0.as_str()), (32, "r31"), "the first ones are kept");
-    long.wait("a", "x".repeat(200 * 1024));
-    long.wait("b", "x".repeat(56 * 1024 + 1));
-    long.wait("c", "x".repeat(56 * 1024));
-    assert_eq!(long.waiting.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["a", "c"], "256 KiB and not a byte more; a shorter one still fits");
+    (0..1030).for_each(|n| many.wait(&format!("r{n}"), "words".into()));
+    assert_eq!((many.waiting.len(), many.waiting[1023].0.as_str()), (1024, "r1023"), "the first ones are kept");
+    long.wait("a", "x".repeat(1536 * 1024));
+    long.wait("b", "x".repeat(512 * 1024 + 1));
+    long.wait("c", "x".repeat(512 * 1024));
+    assert_eq!(long.waiting.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["a", "c"], "2 MiB and not a byte more; a shorter one still fits");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

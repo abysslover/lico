@@ -17,13 +17,13 @@ fn a_conversation_said_in_words_goes_on_in_the_middle_of_its_turn() {
     let mut one = Conn::new("/w".into(), None, true);
     assert!(one.said().is_none(), "nothing is open");
     ready(&mut one, now);
-    let first = sent(&one.join("r1", "one"))[0]["id"].clone();
+    let first = sent(&one.join("r1", "one", Vec::new()))[0]["id"].clone();
     one.agent(now, &say("a line\n"), false);
     let asks = one.agent(now, &ask_with(json!("p1"), json!([{"optionId": "a", "name": "Yes", "kind": "allow_once"}]))["msg"], false);
     assert!(asks.iter().any(|e| matches!(e, Effect::Approval(_))));
     one.agent(now, &say("half "), false);
     one.input("r2", "two");
-    one.join("r3", "three");
+    one.join("r3", "three", Vec::new());
     let words = one.said().unwrap();
     let mut two = Conn::of(&words).unwrap();
     assert_eq!(two.said().unwrap(), words);

@@ -96,7 +96,7 @@ pub struct UiState {
     pub surface: Option<Surface<Arc<Window>, Arc<Window>>>,
     pub scroll: usize,
     pub scroll_cut: usize, // of the line that ends at the bottom of the screen, how many of its pieces are below it (`long_line.rs`)
-    pub behind: bool, pub newest: super::newest::Newest, pub helpers: super::helpers::Board, pub tasks: super::tasks::Board, pub limits: super::limits::Limits, pub look: super::look::Look, pub goal: Option<super::controls::Rect>, pub parted: super::parted::Parted, // what is held does not end at the newest line: the newest ones are aside (`newest.rs`)
+    pub behind: bool, pub newest: super::newest::Newest, pub helpers: super::helpers::Board, pub tasks: super::tasks::Board, pub limits: super::limits::Limits, pub look: super::look::Look, pub drafts: super::drafts::Drafts, pub goal: Option<super::controls::Rect>, pub parted: super::parted::Parted, // what is held does not end at the newest line: the newest ones are aside (`newest.rs`)
     pub oldest_known: i64,
     pub history_pending: bool, pub history_before: i64, pub fill: (usize, usize), pub unfilled: bool, pub ask_mark: Option<usize>, pub ask_more: usize, // the rows and columns the transcript was laid out in; a screen that is not full (`scroll_rows.rs`)
     pub history_requests: u64,
@@ -194,7 +194,7 @@ impl App {
             self.sidebar_sync_to_active_session(); // the conversation in front was moved (pinned in a folder, let go, its folder renamed): the left side and the address follow it
         }
         self.ui.stats.listings += 1;
-        self.limits_said(&value); self.look_follow();
+        self.limits_said(&value); self.look_follow(); self.drafts_keep();
         self.ui.mem.read(&value);
         self.sync_settings(&value["settings"]);
         self.sync_calls_from_status(&value); self.sync_pane_cues(&value);

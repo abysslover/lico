@@ -45,7 +45,7 @@ def alive(pid: int) -> bool:
         stat_line = Path(f"/proc/{pid}/stat").read_text()
     except (FileNotFoundError, ProcessLookupError):                 # the process ended between the open and the read
         return False
-    return not stat_line.rsplit(") ", 1)[1].startswith("Z")
+    return not stat_line.rsplit(") ", 1)[1].startswith(("Z", "X"))    # X: it ended and is being taken away; a reader sees it for a moment after Z
 
 
 def host_in(directory: str, ignoring=(), env=None):

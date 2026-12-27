@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 14.1,
-    "peak_mib": 84.2,
-    "wall_s": 1.69
+    "compile_s": 9.2,
+    "peak_mib": 91.7,
+    "wall_s": 0.73
   },
   "date": "2026-12-27",
-  "hash": "f1874b718e907920bfc590c8d7ab80aaeeb7bb3f4ce4f34e1252f4ee55ad1e3c",
+  "hash": "c475a2f6703ccf2bc603fde1ec19ca2c2c3cb61c5c62d72ba8932df4375fe3f3",
   "inputs": {
     "dependencies": [
       {
@@ -54,11 +54,11 @@
     "files": [
       [
         "Cargo.toml",
-        "dced9842cb8ede8eedb3f803745a150d5723928fd0a964beaa72dc298611703e"
+        "ce54f610d69bbc9622b805417769c29ae219eec207cd515686746a5e2bb20111"
       ],
       [
         "SPEC.md",
-        "e4b2f703fbfd4b473c605abb4f0c0c6f1aefdb1d73d11d355bd80b1e15e1f958"
+        "f563e8d9c631e1ae5c4866990d7e35ef26f8a6e777680137e532f307f95287d3"
       ],
       [
         "src/approvals.rs",
@@ -154,15 +154,15 @@
       ],
       [
         "src/program.rs",
-        "9a123fdcf4b3324631b2e2497d68613ee48e6bf0be695507c00b75b74c9a179e"
+        "2657bf50002c83a90351074fb37fb237a26c895e43a10cdb1e0896e13b333914"
       ],
       [
         "src/program_tests.rs",
-        "1af091516a5cc5c2cfb4c9d73d4e24551abe2013c277d6f2592e4db95fdb48f3"
+        "44f17acd3f152b82c8fc9f56f928a9e788191fdbfd39a7eb3b9c3befaf112b3c"
       ],
       [
         "src/session.rs",
-        "e3b172453a04ba5931f780fe3df89605c521a959b4e9edc07e16a9f146f8fbb5"
+        "811c322f0565b89d12b0b598b1e2d1db26f444de77fc0e6f65935212435bc254"
       ],
       [
         "src/session/choice.rs",
@@ -186,7 +186,7 @@
       ],
       [
         "src/session_rules_tests.rs",
-        "b19fef047e397882ae6f298c5c9cc5bdcd58860b1c30cda342fb595c8ee32119"
+        "b6ce25fb869060a6289224f4972490eee0d31426ca5ee123d3bddc4e6301de24"
       ],
       [
         "src/slot.rs",
@@ -218,7 +218,7 @@
       ],
       [
         "tests/contract.rs",
-        "285443b77336bb2c5448e37f65080b317bf12bf78fe96bb90cfe03ed397b756a"
+        "8b0112feb6bf631d27f07c460d5f90c158bbbfe9cb72793285a2bb9361e81a6f"
       ]
     ],
     "lock": "c8829ba71ebbc5068b3fe78bf7b3916ab51a975dbda68ea6f508d94e587241b0",
@@ -230,7 +230,7 @@
     "ignored": 0,
     "passed": 196
   },
-  "surface_hash": "0d68d4bc37327e829fcbf70fa18333a5cda81186fc40b02933bb5c20ec697ed3",
+  "surface_hash": "cacb33650bad9b342f6dbba70dfd0a2313355251f990884e0b2cea93c4114bb4",
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.36"
+  "version": "0.0.37"
 }

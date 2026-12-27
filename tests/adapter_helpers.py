@@ -158,7 +158,7 @@ def login_status(conn, who, **more):
 
 
 def alive(pid):
-    return Path(f"/proc/{pid}").exists() and "Z" not in (Path(f"/proc/{pid}/stat").read_text().split(") ")[1][:1] if Path(f"/proc/{pid}/stat").exists() else "Z")
+    return Path(f"/proc/{pid}").exists() and (Path(f"/proc/{pid}/stat").read_text().split(") ")[1][:1] if Path(f"/proc/{pid}/stat").exists() else "Z") not in ("Z", "X")
 
 
 def home_of(directory, who):

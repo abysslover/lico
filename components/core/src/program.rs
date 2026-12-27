@@ -171,9 +171,9 @@ pub fn note_provider(s: &mut Session, line: &str) {
     }
 }
 
-/// True when the program of the session takes a picture with an input: only Claude does.
+/// True when the program of the session takes a picture with an input: Claude and Codex do (a session of a driver kind says it for itself, `Link::takes_images`).
 pub fn takes_picture(s: &Session) -> bool {
-    s.claude.is_some()
+    s.claude.is_some() || s.codex.is_some()
 }
 
 /// The shared state of the host as the opaque handle the port takes (the handle is the same `Arc`, cloned).

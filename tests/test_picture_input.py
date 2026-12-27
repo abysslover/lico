@@ -19,6 +19,7 @@ from lico_measure.rig import private_dir
 from tests.adapter_helpers import CLAUDE_CAPABILITIES as CAPABILITIES, CLAUDE_FIXTURE as FIXTURE, CLAUDE_SIM as SIM, new_claude, records, sent_users, status_of, user_text, usual_umask  # noqa: F401
 from tests.test_clipboard_read import forged_head, make_png
 from tests.adapter_helpers import codex_host, new_session, sent, wait_for
+from tests.test_agy_session import agy_host, new_agy
 from tests.test_host_control import _http
 
 MIB3 = 3 * 1024 * 1024
@@ -371,18 +372,35 @@ def test_a_session_that_is_not_claude_refuses_a_picture_with_its_word_and_the_fi
             host.stop()
 
 
-def test_a_codex_session_refuses_a_picture_and_nothing_is_guessed_about_its_items():
+def test_a_codex_session_is_given_the_picture_before_the_words_and_the_file_goes():
     with private_dir() as directory:
         host, log, received = codex_host(directory)
         try:
             conn, sid, generation = new_session(host)
             name, path = slot(conn)
-            fill(path, make_png(10, 10)[0])
+            png = make_png(10, 10)[0]
+            fill(path, png)
             reply = conn.call(op="input", session=sid, generation=generation, request_id="cx-1", text="hi", attachment=name)
-            assert (reply["ok"], reply["error"]) == (0, "attachment_unsupported") and not path.exists(), reply
-            time.sleep(0.3)
-            # what the program received is read as messages: the text of a refused input would be a `turn/start`. (The file also holds its own path with a random run name, so a search of
-            # its text for "hi" failed about one run in a hundred, whatever the host did.)
-            assert [m for m in sent(received) if m.get("method") == "turn/start"] == [], "the text of a refused input reached the program"
+            assert reply["ok"] == 1 and not path.exists(), reply
+            turn = wait_for(lambda: next((m for m in sent(received) if m.get("method") == "turn/start"), None))
+            assert turn["params"]["input"] == [
+                {"type": "image", "url": "data:image/png;base64," + base64.b64encode(png).decode()}, {"type": "text", "text": "hi", "text_elements": []}]
+        finally:
+            host.stop()
+
+
+def test_an_agy_session_is_given_the_picture_before_the_words_and_the_file_goes():
+    with private_dir() as directory:
+        host, log, received = agy_host(directory)
+        try:
+            conn = Conn(host.socket)
+            sid, generation = new_agy(conn, directory)
+            name, path = slot(conn)
+            png = make_png(10, 10)[0]
+            fill(path, png)
+            reply = conn.call(op="input", session=sid, generation=generation, request_id="ag-1", text="hi", attachment=name)
+            assert reply["ok"] == 1 and not path.exists(), reply
+            prompt = wait_for(lambda: next((m for m in sent(received) if m.get("method") == "session/prompt"), None))["params"]["prompt"]
+            assert prompt[-2:] == [{"type": "image", "mimeType": "image/png", "data": base64.b64encode(png).decode()}, {"type": "text", "text": "hi"}]
         finally:
             host.stop()

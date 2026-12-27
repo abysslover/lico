@@ -250,6 +250,7 @@ impl App {
     }
 
     pub(crate) fn flush_workspace_state(&mut self) {
+        self.drafts_keep();
         self.flush_sidebar_nav_state();
         if let Some(cwd) = self
             .ui

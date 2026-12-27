@@ -194,6 +194,11 @@ impl Parked {
         self.text
     }
 
+    /// The text and the cursor in it (bytes), without taking it up.
+    pub fn shown(&self) -> (&str, usize) {
+        (&self.text, self.cursor)
+    }
+
     /// A text for the box to take up, with the cursor after it (the field of a form).
     pub fn typed(text: &str) -> Parked {
         Parked { text: text.to_string(), cursor: text.len(), recall: None, undo: VecDeque::new(), redo: Vec::new() }
@@ -338,6 +343,20 @@ impl<P> Editor<P> {
         let parked = self.take();
         self.parked.insert(session.to_string(), parked);
         self.trim_undo_bytes();
+    }
+
+    /// The drafts that lie aside: whose each is, its text and its cursor.
+    pub fn laid_aside(&self) -> impl Iterator<Item = (&str, &str, usize)> {
+        self.parked.iter().map(|(session, draft)| (session.as_str(), draft.text.as_str(), draft.cursor))
+    }
+
+    /// A draft of an earlier window laid aside for its session; one that lies there already is the newer one and stays. A cursor that is no place in the text goes to its end.
+    pub fn lay_aside(&mut self, session: &str, text: &str, cursor: usize) {
+        if text.is_empty() || text.len() > MAX_TEXT || self.parked.contains_key(session) {
+            return;
+        }
+        let cursor = if text.is_char_boundary(cursor) { cursor } else { text.len() };
+        self.parked.insert(session.to_string(), Parked { cursor, ..Parked::typed(text) });
     }
 
     pub fn resume(&mut self, session: &str) {

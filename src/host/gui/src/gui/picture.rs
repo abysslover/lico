@@ -1,7 +1,7 @@
 //! The window side of a pasted picture (plan M02-P04, S05b, deviation D12; the host side is `lico_host::pasted`, S05a).
 //!
 //! Ctrl+V in the input box of a session asks for the TEXT of the CLIPBOARD first (as it always did); only when there is none it asks for a PNG picture
-//! (2 s). One over 3 MiB or 8000 pixels on a side is made smaller on the paste thread, as a dropped one is (M29-P16). A picture becomes a CHIP of the open session, and only a Claude or a local model session takes one. One chip per session, shown on
+//! (2 s). One over 3 MiB or 8000 pixels on a side is made smaller on the paste thread, as a dropped one is (M29-P16). A picture becomes a CHIP of the open session, and a Claude, a Codex, an agy and a local model session takes one. One chip per session, shown on
 //! the line under the box; a further one stands beside it, up to four (M31-P07o); Escape removes the last; Enter with text sends them:
 //!
 //! 1. the chips move to the pictures "on their way" and the window asks `picture.slot` (id `slot-<pid>-<n>`); the text waits in `pending_inputs` under that id;
@@ -300,7 +300,7 @@ impl App {
 
     /// The open chat is a session whose program is given pictures (the host has the last word: a local model without eyes refuses, and text and picture come back).
     pub(crate) fn chat_takes_pictures(&self) -> bool {
-        self.ui.calls.active_call.is_none() && self.row_of(&self.session).is_some_and(|r| matches!(r.provider.as_str(), "claude" | "local"))
+        self.ui.calls.active_call.is_none() && self.row_of(&self.session).is_some_and(|r| matches!(r.provider.as_str(), "claude" | "codex" | "agy" | "local"))
     }
 
     /// The picture becomes the chip of the open chat (pasted, captured or dropped): nothing, or the sentence for the person.

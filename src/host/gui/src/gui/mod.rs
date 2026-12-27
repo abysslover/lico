@@ -19,7 +19,7 @@ mod events;
 mod fonts;
 mod mention_popup;
 mod slash;
-mod newest; mod helpers; mod tasks; mod limits; mod look; mod goal; mod parted; mod pace;
+mod newest; mod helpers; mod tasks; mod limits; mod look; mod drafts; mod goal; mod parted; mod pace;
 mod menu; mod pane_cue; mod scroll_rows; mod long_line; mod turn_stop; #[cfg(test)] mod pane_cue_tests; // the menus; the agents' control of the panes (the cue, the switch, the stop key's words)
 mod panel;
 mod signin_ui; // a lost login: the key on the cards, the sign-in screen it opens and the way back (`M25-P23b`)
@@ -764,6 +764,7 @@ pub fn run(args: Vec<String>) {
         session: String::new(), cursor: -1, dups: 0, gaps: 0, resyncs: 0, subscribed: false,
         ui: ui::UiState { enabled: ui_mode, markers: !product, workbench, maximized_requested: product && !windowed, menu: product || args.iter().any(|a| a == "--menu"), faces: fonts::Faces::new(!product && args.iter().any(|a| a == "--plain-fonts")), no_scroll_step: !product && args.iter().any(|a| a == "--no-scroll-step"), scale: 1.0, proxy: Some(proxy_for_paste), host_notice, ..Default::default() }, pace: Default::default(),
     };
+    if let Some(path) = drafts::file().filter(|_| ui_mode) { app.drafts_read(path); }
     if let Some(seen) = outdated {
         let socket = socket.clone();
         thread::spawn(move || {
