@@ -1,7 +1,8 @@
 # M33-P24 Report: Background Work Lives On
 
 - Status: done (2026-12-27)
-- Version: 1.0.0
+- Published: 2026-12-27, pull request #124, main at ba3096e4
+- Version: 1.0.1
 - Plan: [M33-P24 plan](../../../plans/202612/20261227/20261227_33_M33-P24_background_work_lives_on_plan.md) (1.1.0)
 - Branch: `phase/M33-P24-background-work-lives-on`
 - Release: `lico 0.10.99`
