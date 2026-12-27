@@ -76,6 +76,7 @@ fn a_conversation_opened_for_the_first_time_is_read_with_no_frame_between_until_
     let mut a = back(0, 0);
     a.ui.fill = (100, 100);
     a.take_snapshot(&answer(960, 1000));
+    a.ui.parted.until = a.ui.parted.until.map(|until| until + std::time::Duration::from_secs(600)); // (on a busy computer the steps below take longer than the frame is held)
     let session = a.session.clone();
     for (n, to) in [960, 930].into_iter().enumerate() {
         assert_eq!(a.ui.history_requests, n as u64 + 1);

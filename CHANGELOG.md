@@ -9,6 +9,11 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.98 — 2026-12-27 (`M33-P23`)
+
+- **A conversation that waits for its limit says so.** An agent that has used up its allowance and waits in an open turn was shown as `working`, or `silent`. Now the line under the conversation, the line over the input and the list say when the limit comes back: `waits for the limit until 16:44`, with the date when it is another day.
+- `lico-gui-primitives 0.0.23`.
+
 ## 0.10.97 — 2026-12-27 (`M33-P22`)
 
 - **An agent reaches a session by what Lico shows of it.** The header of a message names its sender as `NAME (s1234567)`, with the first seven signs of the id. An agent that answered to that short id was told that there is no such session. It is taken now, alone or behind the name, for `send` and for `history`.

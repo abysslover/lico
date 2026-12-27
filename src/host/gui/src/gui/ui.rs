@@ -29,7 +29,7 @@ mod compose;
 pub(crate) mod row;
 #[path = "reconnect.rs"]
 pub(super) mod reconnect;
-pub(crate) use row::{clock_text, ctxrow, icon_argb, icon_of, memrow, Row};
+pub(crate) use row::{back_at, clock_text, ctxrow, icon_argb, icon_of, memrow, Row};
 #[path = "clip.rs"]
 pub(super) mod clip;
 #[path = "search.rs"]
@@ -276,6 +276,7 @@ impl App {
         let row = self.selected_row()?;
         let now = self.clock_now();
         let turn = match (row.working_for(now), row.silent_for(now)) {
+            _ if row.limit_until(now).is_some() => row.limit_until(now).map(|at| format!("… waits for the limit until {}", back_at(now, at))),
             (Some(w), Some(q)) => Some(format!("… no output for {} (working {})", clock_text(q), clock_text(w))),
             (Some(w), None) => Some(format!("… working ({}){}", clock_text(w), self.steps_so_far())),
             _ => self.waiting_line(),

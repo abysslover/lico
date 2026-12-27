@@ -2,7 +2,7 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [हिन्दी](README.hi.md) | [Español](README.es.md) | **العربية** | [Français](README.fr.md) | [Português](README.pt.md) | [Bahasa Indonesia](README.id.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [日本語](README.ja.md) | [Tiếng Việt](README.vi.md) | [한국어](README.ko.md)
 
-بيئة عمل مكتبية أصلية فائقة الخفة لإدارة وكلاء البرمجة عبر سطر الأوامر (`v0.10.97`)
+بيئة عمل مكتبية أصلية فائقة الخفة لإدارة وكلاء البرمجة عبر سطر الأوامر (`v0.10.98`)
 
 **Lico** هو تطبيق مكتبي أصلي وخفيف الوزن يتيح لك إدارة ومراقبة وكلاء البرمجة طويلي التشغيل عبر سطر الأوامر (مثل Claude Code وCodex و`agy`) الموزعين عبر مجلدات وحسابات وأجهزة بعيدة متعددة من نافذة واحدة.
 

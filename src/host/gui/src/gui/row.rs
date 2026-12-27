@@ -72,6 +72,17 @@ pub struct Row {
     pub short_resets_at: Option<u64>,
 }
 
+/// What is left of a limit, in percent, that counts as nothing: an agent stops itself a little before the end.
+const NEARLY_SPENT: u8 = 10;
+
+/// The moment a limit comes back, in the person's own time: `16:44`, and with its date when it is another day.
+pub fn back_at(now: u64, at: u64) -> String {
+    let local = |secs: u64| lico_util::time::civil(secs as i64, lico_util::time::utc_offset(secs as i64));
+    let (today, then) = (local(now), local(at));
+    let clock = format!("{:02}:{:02}", then.hour, then.minute);
+    if (today.year, today.month, today.day) == (then.year, then.month, then.day) { clock } else { format!("{}/{} {clock}", then.month, then.day) }
+}
+
 pub fn parse_usage_resets(usage: &Value) -> Option<(Option<u64>, Option<u64>)> {
     if !usage.is_object() {
         return None;
@@ -339,8 +350,19 @@ impl Row {
         self.working_for(now).filter(|_| self.stalled).map(|_| now.saturating_sub(self.last_event_at))
     }
 
+    /// When the limit of the account comes back, for a turn that is silent while as good as nothing is left of it (M33-P23): an agent that waits for its limit in an open turn was called "working".
+    /// The limit of the week holds longer and is looked at first; nothing when the account has enough left or no time is known.
+    pub fn limit_until(&self, now: u64) -> Option<u64> {
+        self.silent_for(now)?;
+        let spent = |left: Option<u8>, back: Option<u64>| back.filter(|&at| at > now && left.is_some_and(|pct| pct <= NEARLY_SPENT));
+        spent(self.weekly_remaining_pct, self.weekly_resets_at).or_else(|| spent(self.short_remaining_pct, self.short_resets_at))
+    }
+
     /// The state with the clock of an open turn, for the header.
     pub fn state_with_clock(&self, now: u64) -> String {
+        if let Some(at) = self.limit_until(now) {
+            return format!("waits for the limit until {}", back_at(now, at));
+        }
         match (self.working_for(now), self.silent_for(now)) {
             (Some(w), Some(q)) => format!("working {}, no output for {}", clock_text(w), clock_text(q)),
             (Some(w), None) => format!("working {}", clock_text(w)),
@@ -364,6 +386,9 @@ impl Row {
 
     /// The state and the age for the narrow list: the clock of an open turn in place of the coarse age.
     pub fn list_parts(&self, now: u64) -> (String, String) {
+        if let Some(at) = self.limit_until(now) {
+            return ("limit".into(), back_at(now, at));
+        }
         match (self.working_for(now), self.silent_for(now)) {
             (_, Some(q)) => ("silent".into(), clock_compact(q)),
             (Some(w), None) => ("working".into(), clock_compact(w)),
@@ -473,6 +498,21 @@ mod tests {
         idle.activity = "idle".into();
         assert_eq!(idle.state_with_clock(5000), "idle");
         assert_eq!(idle.list_parts(5000), ("idle".to_string(), ago(5000, 100)));
+    }
+
+    #[test]
+    fn a_silent_turn_with_nothing_left_of_its_limit_says_when_the_limit_comes_back() {
+        let now = 1_798_000_000;
+        let turn = |stalled, short, weekly| Row { short_remaining_pct: short, short_resets_at: Some(now + 60), weekly_remaining_pct: weekly, weekly_resets_at: Some(now + 3 * 86_400), ..working(now - 900, now - 800, stalled) };
+        let (soon, later) = (back_at(now, now + 60), back_at(now, now + 3 * 86_400));
+        let waits = turn(true, Some(4), Some(50));
+        assert_eq!((waits.state_with_clock(now), waits.list_parts(now)), (format!("waits for the limit until {soon}"), ("limit".to_string(), soon)));
+        assert_eq!(turn(true, Some(4), Some(0)).list_parts(now), ("limit".to_string(), later.clone()), "the limit of the week holds longer");
+        assert!(later.contains('/') && later.ends_with(&back_at(now + 3 * 86_400, now + 3 * 86_400)), "another day is said with its date: {later}");
+        assert_eq!(turn(false, Some(0), Some(0)).list_parts(now).0, "working", "it still says something");
+        assert_eq!(turn(true, Some(60), Some(50)).list_parts(now).0, "silent", "enough is left: the silence has another cause");
+        assert_eq!(turn(true, None, None).list_parts(now).0, "silent");
+        assert_eq!(Row { short_resets_at: Some(now - 1), ..turn(true, Some(0), None) }.list_parts(now).0, "silent", "it is back already");
     }
 
     #[test]

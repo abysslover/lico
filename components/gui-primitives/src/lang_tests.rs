@@ -59,6 +59,12 @@ fn holes_keep_what_stands_in_them_and_say_what_is_known_but_never_a_quoted_name(
 }
 
 #[test]
+fn the_wait_for_a_limit_is_said_with_its_time_and_with_its_date_when_it_is_another_day() {
+    assert_eq!(korean("waits for the limit until 16:44"), "16:44까지 한도 대기");
+    assert_eq!(korean("… waits for the limit until 12/30 09:05"), "… 12/30 09:05까지 한도 대기");
+}
+
+#[test]
 fn a_line_of_several_texts_is_said_piece_by_piece() {
     let table = Table::of("Name => 이름\nSize => 크기\nIt is gone. => 없어졌습니다.\nLook again. => 다시 보세요.\non => 켜짐\noff => 꺼짐");
     let say = |text: &str| table.say(text, 0);

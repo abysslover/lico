@@ -2,7 +2,7 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [हिन्दी](README.hi.md) | [Español](README.es.md) | [العربية](README.ar.md) | [Français](README.fr.md) | [Português](README.pt.md) | [Bahasa Indonesia](README.id.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | **日本語** | [Tiếng Việt](README.vi.md) | [한국어](README.ko.md)
 
-エージェントワークフロー向けの超軽量ネイティブデスクトップワークベンチ (`v0.10.97`)
+エージェントワークフロー向けの超軽量ネイティブデスクトップワークベンチ (`v0.10.98`)
 
 **Lico** は、複数のフォルダ・アカウント・リモートマシンに分散して長時間稼働する CLI コーディングエージェント（Claude Code、Codex、`agy` など）を 1 つのウィンドウで統合管理・監督できる軽量ネイティブデスクトップワークベンチです。
 
