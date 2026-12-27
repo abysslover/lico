@@ -279,7 +279,7 @@ fn spawn_provider(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: O
         match acct_homes {
             // a session bound to an account sees only that account's private home: its own HOME and its own provider home
             Some(homes) => {
-                command.env("HOME", homes.home).env(homes.variable, homes.provider_home);
+                command.env("HOME", homes.home).env(homes.variable, homes.provider_home).envs(bound.as_deref().and_then(|account| crate::account_keys::given(shared, account)));
             }
             // a session without an account keeps the host's own provider home (the owner's, as before accounts existed), and is given three names of the desktop session
             // with it, when the host has them (`M31-P01`, as a session of Claude Code: the runtime folder of the login, the session bus, the socket of the ssh agent)

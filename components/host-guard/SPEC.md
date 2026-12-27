@@ -1,4 +1,4 @@
-# lico-host-guard 0.0.12: the specification
+# lico-host-guard 0.0.13: the specification
 
 **Purpose.** Host guardrails, telemetry, handoff storage, and local client/probe helpers extracted from `hostd`: memory guard (`guard`), per-account quota (`quota`), per-session token telemetry (`tokens`), slash command listener (`slash`), per-session call rate limits and refusal text (`call_limits`), Claude account issue classification (`account_issue`), abstract-socket credential key broker (`broker`), local host socket client (`client`), external conversation holder scanner (`held`), private handoff inbox storage and retention (`handoff`), bounded handoff reader (`inbox_read`), and isolated provider model probe (`offered_probe`).
 
@@ -13,6 +13,7 @@
 | `call_limits` | Per-session sliding call window and card/refusal helpers: `PER_MINUTE`, `CARD_CHARS`, `Window`, `window`, `counted`, `line_count`, `lines_word`, `card_tail`, `card_line`, `takes_part`, `mention_hint`, `refusal`. |
 | `account_issue` | Account error categorization: `ACCOUNT_ISSUES`, `named`, `of_result`, `failed_word`. |
 | `broker` | Abstract Unix socket credential broker: `serve`. |
+| `key_door` | `Credential` (the credential command, `command(words)`), `Door` (`open(path, credential, names)`, `cut`, `address`): the socket of an account behind which each client has a gate to the allowed entries of the keyring; closed when dropped. |
 | `client` | Local Unix socket JSON client: `Conn`, `die`, `connect`, `connect_timeout`, `call`, `expect_ok`, `call_once`, `expect_ok_pub`. |
 | `held` | `/proc` scanner for externally held conversations: `Holder`, `Limits`, `Held`, `scan`, `holder_in`, `held_by`, `annotate`, `refuse_resume`, `refuse_if_held`. |
 | `handoff` | Private `0700`/`0600` handoff inbox storage and retention: `KEEP_DAYS`, `KEEP_BYTES`, `Entry`, `doomed`, `inbox`, `remove_inbox`, `store`, `sweep`; under `feature = "testing"`: `Scratch`, `usual_umask`, `mode_of`. |
@@ -39,6 +40,8 @@
 Unit tests live inside each module (`guard`, `quota`, `tokens`, `slash_tests`, `call_limits_tests`, `account_issue/tests`, `client_tests`, `held/tests`, `handoff`, `inbox_read/tests`, `offered_probe/tests`). Contract tests in `tests/contract.rs` verify public API surfaces across modules including `handoff::Scratch`, `call_limits`, `guard`, `quota`, `tokens`, `account_issue`, `slash`, `inbox_read`, and `offered_probe`.
 
 ## Changes
+
+0.0.13: `key_door`: the door of an account to the entries of the keyring it may read (M33-P28).
 
 0.0.12: `call_limits::refusal` has words for `several_sessions` and says what names a session (M33-P22).
 

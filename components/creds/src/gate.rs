@@ -1,0 +1,277 @@
+//! The gate to the keyring for a session that is bound to an account (`M33-P28`): the session is given the address of a bus that is this gate and not the bus of the person. Behind it
+//! stands one service, the Secret Service, and of it only the entries whose attribute `service` is one of the names the person allowed for the account. A program that reads the keyring
+//! by the standard way (`secret-tool`, the `keyring` of Python, a library of any language) works unchanged.
+//!
+//! - **Reading only.** Nothing is stored, changed, deleted, locked or unlocked through the gate, and no window of the keyring is brought up; `Unlock` is answered with what is open already.
+//! - **What is not allowed is not there.** It is in no list, and a call that names it is answered as one that names nothing.
+//! - **A call is passed on only when this file names it.** Everything else of the bus is refused, so the user services behind it are not reached.
+//! - Which entries are allowed is asked of the service again for each call: a name of an entry that was deleted and given again is not trusted.
+//! - The secrets are passed as they come and overwritten after; one that a client asks for in the enciphered way is not readable here.
+
+use std::io::Write;
+use std::os::unix::net::UnixStream;
+
+use crate::dbus::{self, wipe, written, Conn, Error, RawMessage, Value};
+
+const BUS: &str = "org.freedesktop.DBus";
+const SECRETS: &str = "org.freedesktop.secrets";
+const ROOT: &str = "/org/freedesktop/secrets";
+const SERVICE: &str = "org.freedesktop.Secret.Service";
+const COLLECTION: &str = "org.freedesktop.Secret.Collection";
+const ITEM: &str = "org.freedesktop.Secret.Item";
+const SESSION: &str = "org.freedesktop.Secret.Session";
+const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
+/// The name every client of the gate has: each has a gate of its own.
+const CLIENT: &str = ":1.1";
+
+const DENIED: &str = "org.freedesktop.DBus.Error.AccessDenied";
+const NOTHING: &str = "org.freedesktop.Secret.Error.NoSuchObject";
+const NO_NAME: &str = "org.freedesktop.DBus.Error.NameHasNoOwner";
+const BROKEN: &str = "org.freedesktop.DBus.Error.Failed";
+
+/// The most names one account may be allowed, and the longest of them in bytes.
+pub const MAX_NAMES: usize = 32;
+pub const MAX_NAME: usize = 128;
+
+/// The most entries one `Unlock` is answered for.
+const MAX_ASKED: usize = 64;
+
+/// Whether `name` can be the name of a service: it has something in it, no control character, and is not too long.
+pub fn valid_name(name: &str) -> bool {
+    !name.is_empty() && name.len() <= MAX_NAME && !name.chars().any(char::is_control) && name.trim() == name
+}
+
+/// What a call is answered with: the signature and the bytes of its values, or the name of an error.
+type Answer = Result<(String, Vec<u8>), String>;
+
+struct Gate<'a> {
+    keyring: Conn,
+    names: &'a [String],
+    /// The name the bus gave to the service: a client may use it in place of the service's own.
+    owner: String,
+}
+
+fn said(values: &[Value]) -> Answer {
+    Ok(written(values))
+}
+
+fn refused<T>(name: &str) -> Result<T, String> {
+    Err(name.to_string())
+}
+
+fn remote(error: Error) -> String {
+    match error {
+        Error::Remote(name) => name,
+        _ => BROKEN.to_string(),
+    }
+}
+
+fn text(values: &[Value], at: usize) -> &str {
+    values.get(at).and_then(Value::string).unwrap_or("")
+}
+
+/// A path of a collection: by its name or by an alias.
+fn is_collection(path: &str) -> bool {
+    ["/collection/", "/aliases/"].iter().any(|kind| path.strip_prefix(ROOT).and_then(|p| p.strip_prefix(kind)).is_some_and(|name| !name.is_empty() && !name.contains('/')))
+}
+
+/// A list of paths with only the allowed ones left.
+fn only(list: &Value, allowed: &[String]) -> Value {
+    let kept = list.items().unwrap_or_default().iter().filter(|p| p.string().is_some_and(|p| allowed.iter().any(|a| a == p))).cloned().collect();
+    Value::Array("o".into(), kept)
+}
+
+impl Gate<'_> {
+    /// The paths of the entries the names allow, as the service says them now.
+    fn allowed(&mut self) -> Result<Vec<String>, String> {
+        let mut paths = Vec::new();
+        for name in self.names {
+            let wanted = Value::Array("{ss}".into(), vec![Value::DictEntry(Box::new(Value::Str("service".into())), Box::new(Value::Str(name.clone())))]);
+            let found = self.keyring.call(SECRETS, ROOT, SERVICE, "SearchItems", &[wanted]).map_err(remote)?;
+            paths.extend(found.iter().flat_map(|list| list.items().unwrap_or_default()).filter_map(Value::string).map(str::to_string));
+        }
+        Ok(paths)
+    }
+
+    /// The call as it came, passed on to the service.
+    fn pass(&mut self, call: &mut RawMessage) -> Answer {
+        let sig = call.signature.clone().unwrap_or_default();
+        let [_, path, interface, member] = &call.to;
+        self.keyring.exchange([SECRETS, path, interface, member], &sig, &mut call.body).map_err(remote)
+    }
+
+    /// The same, with only the allowed entries left in every list of the answer.
+    fn pass_lists(&mut self, call: &mut RawMessage) -> Answer {
+        let allowed = self.allowed()?;
+        let (sig, body) = self.pass(call)?;
+        let lists = dbus::values(&sig, &body).map_err(remote)?;
+        if sig != "ao" && sig != "aoao" {
+            return refused(BROKEN);
+        }
+        said(&lists.iter().map(|list| only(list, &allowed)).collect::<Vec<_>>())
+    }
+
+    fn answer(&mut self, call: &mut RawMessage) -> Answer {
+        let sig = call.signature.clone().unwrap_or_default();
+        let given = dbus::values(&sig, &call.body).map_err(remote)?;
+        let to = call.to.clone();
+        let [destination, path, interface, member] = [&to[0], &to[1], &to[2], &to[3]].map(String::as_str);
+        if destination == BUS {
+            return self.bus(interface, member, &given);
+        }
+        if destination.is_empty() || (destination != SECRETS && destination != self.owner) {
+            return refused(NO_NAME);
+        }
+        match (interface, member) {
+            (SERVICE, "OpenSession" | "ReadAlias") if path == ROOT => self.pass(call),
+            (SERVICE, "SearchItems") if path == ROOT => self.pass_lists(call),
+            (SERVICE, "GetSecrets") if path == ROOT => {
+                let allowed = self.allowed()?;
+                let wanted = given.first().and_then(Value::items).unwrap_or_default();
+                if sig != "aoo" || wanted.iter().any(|p| !p.string().is_some_and(|p| allowed.iter().any(|a| a == p))) {
+                    return refused(NOTHING);
+                }
+                self.pass(call)
+            }
+            (SERVICE, "Unlock") if path == ROOT && sig == "ao" => self.open_already(&given),
+            (COLLECTION, "SearchItems") if is_collection(path) => self.pass_lists(call),
+            (SESSION, "Close") if path.starts_with("/org/freedesktop/secrets/session/") => self.pass(call),
+            (ITEM, "GetSecret") => {
+                if !self.allowed()?.iter().any(|a| a == path) {
+                    return refused(NOTHING);
+                }
+                self.pass(call)
+            }
+            (PROPERTIES, "Get" | "GetAll") => self.properties(call, path, member, &given),
+            _ => refused(DENIED),
+        }
+    }
+
+    /// `Unlock`, which libraries ask before each reading, open or not (`secretstorage` of Python): the ones that are open already are said, with no window to answer. Nothing is unlocked;
+    /// one that is locked is left out, and the library then says so.
+    fn open_already(&mut self, given: &[Value]) -> Answer {
+        let allowed = self.allowed()?;
+        let mut open = Vec::new();
+        for path in given.first().and_then(Value::items).unwrap_or_default().iter().take(MAX_ASKED).filter_map(Value::string) {
+            let of = if allowed.iter().any(|a| a == path) { ITEM } else if is_collection(path) { COLLECTION } else { continue };
+            let locked = self.keyring.call(SECRETS, path, PROPERTIES, "Get", &[Value::Str(of.into()), Value::Str("Locked".into())]).map_err(remote)?;
+            if locked.first() == Some(&Value::Variant(Box::new(Value::Bool(false)))) {
+                open.push(Value::Path(path.to_string()));
+            }
+        }
+        said(&[Value::Array("o".into(), open), Value::Path("/".into())])
+    }
+
+    /// What the service, a collection or an entry says of itself. A collection says which entries it has: only the allowed ones.
+    fn properties(&mut self, call: &mut RawMessage, path: &str, member: &str, given: &[Value]) -> Answer {
+        let (of, name) = (text(given, 0), text(given, 1));
+        if of == ITEM {
+            return if self.allowed()?.iter().any(|a| a == path) { self.pass(call) } else { refused(NOTHING) };
+        }
+        if of == SERVICE && path == ROOT {
+            return self.pass(call);
+        }
+        if of != COLLECTION || !is_collection(path) {
+            return refused(DENIED);
+        }
+        if member == "Get" && name != "Items" {
+            return if matches!(name, "Label" | "Locked" | "Created" | "Modified") { self.pass(call) } else { refused(DENIED) };
+        }
+        let allowed = self.allowed()?;
+        let (sig, body) = self.pass(call)?;
+        let got = dbus::values(&sig, &body).map_err(remote)?;
+        match got.first() {
+            Some(Value::Variant(list)) if member == "Get" => said(&[Value::Variant(Box::new(only(list, &allowed)))]),
+            Some(Value::Array(kind, all)) if member == "GetAll" && kind == "{sv}" => {
+                let kept = all.iter().map(|entry| match entry {
+                    Value::DictEntry(key, value) if key.string() == Some("Items") => {
+                        let list = if let Value::Variant(list) = &**value { only(list, &allowed) } else { only(value, &allowed) };
+                        Value::DictEntry(key.clone(), Box::new(Value::Variant(Box::new(list))))
+                    }
+                    other => other.clone(),
+                });
+                said(&[Value::Array(kind.clone(), kept.collect())])
+            }
+            _ => refused(BROKEN),
+        }
+    }
+
+    /// The bus itself, as far as a client of the keyring needs one: there is one service on it. It is answered here; nothing of it reaches the bus of the person.
+    fn bus(&self, interface: &str, member: &str, given: &[Value]) -> Answer {
+        let name = text(given, 0);
+        let secrets = !self.owner.is_empty() && (name == SECRETS || name == self.owner);
+        match (interface, member) {
+            (BUS, "Hello") => said(&[Value::Str(CLIENT.into())]),
+            (BUS, "GetNameOwner") if secrets => said(&[Value::Str(self.owner.clone())]),
+            (BUS, "GetNameOwner" | "StartServiceByName") if !secrets => refused(NO_NAME),
+            (BUS, "StartServiceByName") => said(&[Value::U32(2)]), // it runs already
+            (BUS, "NameHasOwner") => said(&[Value::Bool(secrets)]),
+            (BUS, "AddMatch" | "RemoveMatch") => said(&[]), // no signal ever comes through
+            ("org.freedesktop.DBus.Peer", "Ping") => said(&[]),
+            _ => refused(DENIED),
+        }
+    }
+}
+
+/// The authentication of a client. Who it is was asked of the system by the one that took the connection, so nothing is decided here.
+fn greet(client: &mut UnixStream) -> Result<(), Error> {
+    let mut first = true;
+    for _ in 0..16 {
+        let line = dbus::answer_line(client)?;
+        let line = String::from_utf8_lossy(if first { line.strip_prefix(b"\0").ok_or(Error::Protocol("no greeting"))? } else { &line[..] }).trim_end().to_string();
+        first = false;
+        let reply: &[u8] = match line.split(' ').collect::<Vec<_>>()[..] {
+            ["BEGIN"] => return Ok(()),
+            ["AUTH", "EXTERNAL"] => b"DATA\r\n",
+            ["AUTH", "EXTERNAL", _] | ["DATA", ..] => b"OK 6c69636f6c69636f6c69636f6c69636f\r\n",
+            ["AUTH", ..] | ["CANCEL"] => b"REJECTED EXTERNAL\r\n",
+            _ => b"ERROR\r\n", // no descriptors are passed
+        };
+        client.write_all(reply).map_err(|_| Error::NoBus)?;
+    }
+    Err(Error::Protocol("no end of the greeting"))
+}
+
+/// Serves one client until it goes: `keyring` is a connection to the bus of the person, `names` what the account may read.
+pub(crate) fn serve(mut client: UnixStream, mut keyring: Conn, names: &[String]) -> Result<(), Error> {
+    let _ = keyring.call(BUS, "/org/freedesktop/DBus", BUS, "StartServiceByName", &[Value::Str(SECRETS.into()), Value::U32(0)]); // one that is not there is said by the next line
+    let owner = keyring.call(BUS, "/org/freedesktop/DBus", BUS, "GetNameOwner", &[Value::Str(SECRETS.into())]).ok().and_then(|v| v.first().and_then(Value::string).map(str::to_string)).unwrap_or_default();
+    let mut gate = Gate { keyring, names, owner };
+    greet(&mut client)?;
+    let mut serial = 0;
+    loop {
+        let mut call = dbus::read_message(&mut client)?;
+        if call.kind != 1 {
+            continue; // an answer or a signal of a client: nobody waits for it
+        }
+        let answer = gate.answer(&mut call);
+        wipe(&mut call.body);
+        if call.silent {
+            continue;
+        }
+        serial += 1;
+        let mut fields = vec![dbus::field(5, Value::U32(call.serial)), dbus::field(6, Value::Str(CLIENT.into())), dbus::field(7, Value::Str(if call.to[0] == SECRETS { gate.owner.clone() } else { call.to[0].clone() }))];
+        let (kind, mut body) = match answer {
+            Ok((sig, body)) => {
+                if !sig.is_empty() {
+                    fields.push(dbus::field(8, Value::Sig(sig)));
+                }
+                (2, body)
+            }
+            Err(name) => {
+                let (sig, body) = written(&[Value::Str("Lico lets this session read only the entries you allowed for its account.".into())]);
+                fields.extend([dbus::field(4, Value::Str(name)), dbus::field(8, Value::Sig(sig))]);
+                (3, body)
+            }
+        };
+        let mut message = dbus::message(kind, serial, fields, &body);
+        let sent = client.write_all(&message);
+        wipe(&mut body);
+        wipe(&mut message);
+        sent.map_err(|_| Error::NoBus)?;
+    }
+}
+
+#[cfg(test)]
+#[path = "gate_tests.rs"]
+mod tests;

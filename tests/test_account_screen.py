@@ -29,8 +29,8 @@ def _cards(w: ProductWindow, count: int) -> dict:
 
 
 def _page(w: ProductWindow) -> dict:
-    """The panel once an account's page has painted its five pictures."""
-    return _panel(w, lambda p: len(p["acct"]["buttons"]) == 5 and all(b["rect"] for b in p["acct"]["buttons"]))
+    """The panel once an account's page has painted its six pictures."""
+    return _panel(w, lambda p: len(p["acct"]["buttons"]) == 6 and all(b["rect"] for b in p["acct"]["buttons"]))
 
 
 def _accounts(conn: Conn) -> dict:
@@ -54,8 +54,8 @@ def test_the_list_is_a_card_for_each_account_and_a_plus_and_a_click_on_a_card_op
             w.click(*centre(cards[1]["rect"]))                                   # the card of Home
             page = _page(w)
             assert page["title"].startswith("Account:") and "Home" in page["title"], page["title"]
-            assert [b["icon"] for b in page["acct"]["buttons"]] == ["key", "pencil", "star", "trash", "trash_x"]
-            assert [b["key"] for b in page["acct"]["buttons"]] == ["s", "r", "f", "d", "e"]
+            assert [b["icon"] for b in page["acct"]["buttons"]] == ["key", "pencil", "star", "box", "trash", "trash_x"]
+            assert [b["key"] for b in page["acct"]["buttons"]] == ["s", "r", "f", "k", "d", "e"]
             _shot(w, "2_account_page.png")
             assert page["acct"]["cards"] == [], "the page has no cards"
             assert _accounts(conn)["Home"]["default"] is True, "a provider's only account is its default"
@@ -75,12 +75,12 @@ def test_the_star_makes_the_account_the_default_and_the_bin_asks_twice_before_it
             w.click(*centre(page["acct"]["buttons"][2]["rect"]))                 # the star
             wait_for(lambda: _accounts(conn)["Other"]["default"] is True)
             assert _accounts(conn)["Work"]["default"] is False
-            w.click(*centre(_page(w)["acct"]["buttons"][3]["rect"]))             # the bin: asks
+            w.click(*centre(_page(w)["acct"]["buttons"][4]["rect"]))             # the bin: asks
             asked = _panel(w, lambda p: any(b["pending"] for b in p["acct"]["buttons"]))
-            assert [b["pending"] for b in asked["acct"]["buttons"]] == [False, False, False, True, False]
+            assert [b["pending"] for b in asked["acct"]["buttons"]] == [False, False, False, False, True, False]
             _shot(w, "3_remove_asks.png")
             assert "Other" in _accounts(conn), "one click removes nothing"
-            w.click(*centre(asked["acct"]["buttons"][3]["rect"]))                # the bin again: removes
+            w.click(*centre(asked["acct"]["buttons"][4]["rect"]))                # the bin again: removes
             wait_for(lambda: "Other" not in _accounts(conn))
             assert "Work" in _accounts(conn)
 

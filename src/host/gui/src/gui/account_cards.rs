@@ -122,10 +122,10 @@ impl App {
         cards
     }
 
-    /// The five pictures of an account's page (`Step::Actions`): the same five things as the keys `S`, `R`, `F`, `D` and `E`. Empty on any other screen.
+    /// The six pictures of an account's page (`Step::Actions`): the same six things as the keys `S`, `R`, `F`, `K`, `D` and `E`. Empty on any other screen.
     pub(crate) fn account_buttons(&self) -> Vec<AcctButton> {
         let Some(p) = self.ui.panel.as_ref().filter(|p| p.step == Step::Actions) else { return Vec::new() };
-        [(Icon::Key, 's', "Sign in"), (Icon::Pencil, 'r', "Rename"), (Icon::Star, 'f', "Default"), (Icon::Trash, 'd', "Remove"), (Icon::TrashX, 'e', "Wipe")]
+        [(Icon::Key, 's', "Sign in"), (Icon::Pencil, 'r', "Rename"), (Icon::Star, 'f', "Default"), (Icon::Box, 'k', "Keyring"), (Icon::Trash, 'd', "Remove"), (Icon::TrashX, 'e', "Wipe")]
             .into_iter()
             .map(|(icon, key, word)| AcctButton { icon, key, word, pending: p.confirm == Some(key) })
             .collect()
@@ -163,7 +163,7 @@ impl App {
         }
     }
 
-    /// A click on one of the five pictures of an account's page (the same as the key that does it) or on one of the three of the providers: true when the action was one of these. (A click on
+    /// A click on one of the six pictures of an account's page (the same as the key that does it) or on one of the three of the providers: true when the action was one of these. (A click on
     /// a card of the list needs no target of its own: a card covers the line of its text, and the click on that line already opens the account or adds one, `accounts_or_label_click`.)
     pub(crate) fn account_click(&mut self, action: &Action) -> bool {
         match action {
@@ -258,7 +258,7 @@ impl App {
         let buttons = self.account_buttons();
         let band = [self.line_range(0), self.line_range(buttons.len().saturating_sub(1))];
         let (Some(first), Some(last)) = (band[0], band[1]) else { return };
-        controls::fill(buf, width, height, [list_w as f32 + 1.0, first.0, width as f32, last.1], BACKGROUND); // the veil over the five lines of keys
+        controls::fill(buf, width, height, [list_w as f32 + 1.0, first.0, width as f32, last.1], BACKGROUND); // the veil over the lines of keys
         let rects = tile_rects([list_w as f32 + 4.0 * s, first.0, width as f32 - 4.0 * s, last.1], s, buttons.len());
         let (mouse, char_w) = ((self.ui.mouse.0 as f32, self.ui.mouse.1 as f32), self.char_w() * s);
         let hover = rects.iter().position(|r| mouse.0 >= r[0] && mouse.0 < r[2] && mouse.1 >= r[1] && mouse.1 < r[3]);
@@ -438,21 +438,21 @@ mod tests {
         let mut app = app(1.0, false);
         assert!(app.account_cards().is_empty() && app.account_buttons().is_empty());
         app.panel_open(Step::Accounts);
-        assert!(app.account_buttons().is_empty(), "the list has cards, not the five pictures");
+        assert!(app.account_buttons().is_empty(), "the list has cards, not the six pictures");
         app.ui.panel.as_mut().unwrap().step = Step::Actions;
-        assert!(app.account_cards().is_empty(), "the page has the five pictures, not cards");
+        assert!(app.account_cards().is_empty(), "the page has the six pictures, not cards");
     }
 
     #[test]
-    fn an_accounts_page_has_five_pictures_for_the_five_keys_and_the_one_asked_for_once_is_pending() {
+    fn an_accounts_page_has_six_pictures_for_the_six_keys_and_the_one_asked_for_once_is_pending() {
         let mut app = three();
         app.ui.panel.as_mut().unwrap().step = Step::Actions;
         let b = app.account_buttons();
-        assert_eq!(b.iter().map(|b| (b.icon, b.key)).collect::<Vec<_>>(), [(Icon::Key, 's'), (Icon::Pencil, 'r'), (Icon::Star, 'f'), (Icon::Trash, 'd'), (Icon::TrashX, 'e')]);
+        assert_eq!(b.iter().map(|b| (b.icon, b.key)).collect::<Vec<_>>(), [(Icon::Key, 's'), (Icon::Pencil, 'r'), (Icon::Star, 'f'), (Icon::Box, 'k'), (Icon::Trash, 'd'), (Icon::TrashX, 'e')]);
         assert!(b.iter().all(|b| !b.pending));
-        assert_eq!(b.iter().map(|b| b.word).collect::<Vec<_>>(), ["Sign in", "Rename", "Default", "Remove", "Wipe"]);
+        assert_eq!(b.iter().map(|b| b.word).collect::<Vec<_>>(), ["Sign in", "Rename", "Default", "Keyring", "Remove", "Wipe"]);
         app.ui.panel.as_mut().unwrap().confirm = Some('e');
-        assert_eq!(app.account_buttons().iter().map(|b| b.pending).collect::<Vec<_>>(), [false, false, false, false, true]);
+        assert_eq!(app.account_buttons().iter().map(|b| b.pending).collect::<Vec<_>>(), [false, false, false, false, false, true]);
     }
 
     #[test]
@@ -486,7 +486,7 @@ mod tests {
     }
 
     #[test]
-    fn an_action_that_is_not_one_of_the_five_pictures_is_not_taken() {
+    fn an_action_that_is_not_one_of_the_six_pictures_is_not_taken() {
         let mut app = three();
         assert!(!app.account_click(&Action::WizardPick(0)));
         assert_eq!(app.ui.panel.as_ref().unwrap().step, Step::Accounts);

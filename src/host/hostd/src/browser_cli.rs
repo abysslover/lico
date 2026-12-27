@@ -79,6 +79,7 @@ mod tests {
     fn each_command_builds_the_request_the_operation_accepts() {
         crate::browser::register();
         crate::address_open::register();
+        crate::account_keys::register();
         let cwd = Path::new("/work/u");
         for (args, want) in [
             (vec!["open", "https://a.test/"], json!({"op": "browser.open", "url": "https://a.test/"})),

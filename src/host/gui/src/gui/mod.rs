@@ -31,7 +31,7 @@ mod sidebar;
 mod sidebar_calls;
 mod sidebar_heal; // a listing the host did not answer is asked again (M25-P33)
 mod sidebar_nav; mod dirmenu; use lico_gui_files::{archive, dirops, sidebar_tabs}; // the file operations of the Directories menu
-mod chatbar; mod chatmenu; mod runnable; mod imagepeek; mod continue_ui; mod words_ui; mod dashboard_ui; mod dashboard_host; mod numbers_ui; mod numbers_view; mod question; mod overchat; mod board_ui; mod sandbox_ui; mod sandbox_rows; // the right-click menu of the chat: Model and Effort (`M25-P14c`); the window's side of continuing a conversation in another program (`M25-P19b`)
+mod chatbar; mod chatmenu; mod runnable; mod imagepeek; mod continue_ui; mod words_ui; mod services_ui; mod dashboard_ui; mod dashboard_host; mod numbers_ui; mod numbers_view; mod question; mod overchat; mod board_ui; mod sandbox_ui; mod sandbox_rows; // the right-click menu of the chat: Model and Effort (`M25-P14c`); the window's side of continuing a conversation in another program (`M25-P19b`)
 mod jobs;
 mod llm_find;
 mod llm_rows;

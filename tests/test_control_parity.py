@@ -46,6 +46,8 @@ def test_capabilities_matches_across_socket_cli_and_http():
                 "clipboard.done",
                 "picture.slot",
                 "files.place",
+                "account.keys",
+                "account.keys.set",
                 "address.open",
                 "terminal.open",
                 "terminal.list",

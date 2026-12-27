@@ -150,7 +150,7 @@ changes = 9
 
 [[solid]]
 file = "components/core/src/core.rs"
-source = "a7eaaf1e941c62636b49ce9e7f1e0a67060df61d998e297aa2494e1714abd580"
+source = "6e63bf32b5c8a57df1cd160f1257d53ba53fbd323288026c712c858a1d48a86d"
 tests = "b368b066e9d27dd0109433df56f1899b7b6bf022d705a706b1fdf319c7fc940f"
 changes = 94
 
@@ -228,27 +228,27 @@ changes = 33
 
 [[solid]]
 file = "components/creds/src/credcmd.rs"
-source = "b8c1830e4d0470124bb18cc92d1be2d2227d8b694ebbe9cdf89b1ebf53050a74"
-tests = "9162bd754736ea0726389da87c94f437524228ad925038695b9bacb74adeabe9"
-changes = 18
+source = "0235828e37a3def77269d36cc9bb4c87b45f033b2445700700bf5aa5d191f3be"
+tests = "4e0827e0d9d4d7c660762a9945b92587634195eb6a7497f5b0f8c2479b3d2ebd"
+changes = 22
 
 [[solid]]
 file = "components/creds/src/creds.rs"
 source = "4d8a125ca39e76e0bc1ddabe5fbac67df5a1faddbcd4c35c184b2913d717a82e"
-tests = "9162bd754736ea0726389da87c94f437524228ad925038695b9bacb74adeabe9"
+tests = "4e0827e0d9d4d7c660762a9945b92587634195eb6a7497f5b0f8c2479b3d2ebd"
 changes = 9
 
 [[solid]]
 file = "components/creds/src/dbus.rs"
-source = "36ab2c3a20897a5d15571b6ce121b51ac9ceea135591e8e94486b6f94b6cfcab"
-tests = "9162bd754736ea0726389da87c94f437524228ad925038695b9bacb74adeabe9"
-changes = 54
+source = "370bc8079e1975430cfdb3df8924d8357e5bf6fc044bce350f9d82c0e6b9f65b"
+tests = "4e0827e0d9d4d7c660762a9945b92587634195eb6a7497f5b0f8c2479b3d2ebd"
+changes = 55
 
 [[solid]]
 file = "components/creds/src/keyring.rs"
-source = "fbf8ed63aeff7b254834a2da369b66d7668826d2c9c2bf8afb00ccfddec1012a"
-tests = "9162bd754736ea0726389da87c94f437524228ad925038695b9bacb74adeabe9"
-changes = 5
+source = "37f74056f10123802a2f2cde2d48e58dd21f383e73f6c20004afc1ccd04a41bf"
+tests = "4e0827e0d9d4d7c660762a9945b92587634195eb6a7497f5b0f8c2479b3d2ebd"
+changes = 7
 
 [[solid]]
 file = "components/gui-primitives/src/theme.rs"
@@ -295,13 +295,13 @@ changes = 8
 [[solid]]
 file = "components/host-guard/src/account_issue.rs"
 source = "3a978ff323d56b0d4f391a98e2566ef2e9e23f6561523bf2aba8ac8be6c5eba5"
-tests = "bcdb7ed21177c3529d64eb272855874fdc53d819e2cd2056d4aea76094a2677e"
+tests = "c32e19111a7679b85e52aa14ec1d42f8d64dc4d62c428bb4ad1c85cb295c22f1"
 changes = 3
 
 [[solid]]
 file = "components/host-guard/src/slash.rs"
 source = "dc21cec5a5fa98c622f8fd5ff7554ee806667822d134885378ef969d0770d18b"
-tests = "bcdb7ed21177c3529d64eb272855874fdc53d819e2cd2056d4aea76094a2677e"
+tests = "c32e19111a7679b85e52aa14ec1d42f8d64dc4d62c428bb4ad1c85cb295c22f1"
 changes = 10
 
 [[solid]]

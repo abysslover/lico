@@ -126,6 +126,30 @@ impl Store {
         reply.first().and_then(Value::items).and_then(|s| s.get(2)).and_then(Value::bytes).ok_or_else(|| Error::Failed("no secret".into()))
     }
 
+    /// The names of the services that entries of the default keyring carry (the attribute `service`), each with the number of its entries, by the name. No secret is read.
+    pub fn services(&mut self) -> Result<std::collections::BTreeMap<String, usize>, Error> {
+        let of = |conn: &mut Conn, path: &str, interface: &str, name: &str| {
+            let got = conn.call(SERVICE, path, "org.freedesktop.DBus.Properties", "Get", &[Value::Str(interface.into()), Value::Str(name.into())]).map_err(remote)?;
+            match got.into_iter().next() {
+                Some(Value::Variant(inner)) => Ok(*inner),
+                _ => Err(Error::Failed("no reply".into())),
+            }
+        };
+        let items = of(&mut self.conn, &self.collection, COLLECTION_IFACE, "Items")?;
+        let mut found = std::collections::BTreeMap::new();
+        for path in items.items().unwrap_or_default().iter().filter_map(Value::string) {
+            let Ok(Value::Array(_, pairs)) = of(&mut self.conn, path, ITEM_IFACE, "Attributes") else { continue }; // one that went meanwhile
+            let name = pairs.iter().find_map(|pair| match pair {
+                Value::DictEntry(key, value) if key.string() == Some("service") => value.string().map(str::to_string),
+                _ => None,
+            });
+            if let Some(name) = name.filter(|n| crate::gate::valid_name(n)) {
+                *found.entry(name).or_insert(0) += 1;
+            }
+        }
+        Ok(found)
+    }
+
     pub fn delete(&mut self, pairs: &[(&str, &str)]) -> Result<(), Error> {
         let item = self.find(pairs)?.ok_or(Error::NotFound)?;
         let reply = self.conn.call(SERVICE, &item, ITEM_IFACE, "Delete", &[]).map_err(remote)?;

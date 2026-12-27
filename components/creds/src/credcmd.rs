@@ -6,6 +6,8 @@
 //!   lico-cred --data-dir DIR list
 //!   lico-cred --data-dir DIR remove --ref R
 //!   lico-cred --data-dir DIR helper --ref R                                           (secret on stdout)
+//!   lico-cred --data-dir DIR services                                                 (the names of the entries of the keyring, no secret)
+//!   lico-cred --data-dir DIR gate --service NAME...                                   (standard input is the socket of one client: see `gate`)
 //!
 //! Exit codes: 0 done, 2 usage, 3 the keyring is missing or locked (nothing was stored anywhere
 //! else), 4 no such credential, 5 the Secret Service failed.
@@ -43,9 +45,11 @@ pub fn run(args: Vec<String>) {
     let dir = PathBuf::from(&args[1]);
     let command = args[2].as_str();
     let mut options = std::collections::HashMap::new();
+    let mut services = Vec::new();
     let mut rest = args[3..].iter();
     while let Some(flag) = rest.next() {
         match (flag.as_str(), rest.next()) {
+            ("--service", Some(name)) if command == "gate" && crate::gate::valid_name(name) && services.len() < crate::gate::MAX_NAMES => services.push(name.clone()),
             ("--provider" | "--account" | "--kind" | "--label" | "--ref" | "--name", Some(value)) => {
                 options.insert(flag.clone(), value.clone());
             }
@@ -54,7 +58,7 @@ pub fn run(args: Vec<String>) {
     }
     let option = |name: &str| options.get(name).map(String::as_str).unwrap_or_else(|| usage(&format!("{name} is required")));
     let allowed: &[&str] = match command {
-        "status" | "list" => &[],
+        "status" | "list" | "services" | "gate" => &[],
         "add" => &["--provider", "--account", "--kind", "--label"],
         "remove" | "helper" => &["--ref"],
         "broker" => &["--name"],
@@ -77,6 +81,20 @@ pub fn run(args: Vec<String>) {
                 std::process::exit(error.exit_code());
             }
         },
+        "services" => match keyring::Store::open().and_then(|mut store| store.services()) {
+            Ok(found) => println!("{}", json!(found.iter().map(|(name, entries)| json!({"name": name, "entries": entries})).collect::<Vec<_>>())),
+            Err(error) => fail(&error),
+        },
+        "gate" => {
+            use std::os::fd::FromRawFd;
+            let client = unsafe { std::os::unix::net::UnixStream::from_raw_fd(0) };
+            if client.peer_addr().is_err() {
+                usage("standard input is not the socket of a client");
+            }
+            if let Ok(bus) = crate::dbus::Conn::session() {
+                let _ = crate::gate::serve(client, bus, &services); // it ends when the client goes
+            }
+        }
         "list" => match creds::list(&dir) {
             Ok(entries) => println!("{}", serde_json::to_string(&entries).unwrap()),
             Err(e) => {

@@ -77,6 +77,7 @@ pub const USAGE: &str = "usage: lico [--socket PATH] <command>\n\
   account rename ID LABEL        rename an account's label\n\
   account list | default ID | affected ID | credential ID REF | remove ID detach|end\n\
   account login ID [--device]    sign in with the provider's own login (shows the address, asks for a code when one is needed)\n\
+  account keys ID [allow|refuse NAME]   which entries of this computer's keyring the sessions of the account may read, by the name of their service (reading only; Lico keeps the names and no value; a session that is open is opened again before it sees its first)\n\
   account auth ID                whether the provider says the account is signed in (Codex only; Claude Code: null)\n\
   host stop [--force]            end the host of this socket (refused while sessions or a sign-in exist, unless forced)\n\
   archive [--once | --every SECONDS] [--dry-run] | --status | --set-dir PATH\n\
@@ -390,6 +391,15 @@ pub fn run_with(args: Vec<String>, browser: &dyn BrowserCliPort, display: &dyn D
                     _ => std::thread::sleep(Duration::from_millis(500)),
                 }
             }
+        }
+        ["account", "keys", id] => {
+            expect_ok(call(&mut connect(&socket), json!({"op": "account.keys", "account": id})));
+        }
+        ["account", "keys", id, choice @ ("allow" | "refuse"), name] => {
+            if *choice == "allow" && std::env::var_os("LICO_SESSION").is_some() {
+                die(1, "a session does not allow itself a key: the person does it, in the window (Accounts, the account, Keyring) or in a shell of their own");
+            }
+            expect_ok(call(&mut connect(&socket), json!({"op": "account.keys.set", "account": id, "name": name, "on": *choice == "allow"})));
         }
         ["account", "auth", id] => {
             expect_ok(call(&mut connect(&socket), json!({"op": "account.login.status", "account": id, "check": true})));

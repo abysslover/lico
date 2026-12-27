@@ -25,6 +25,7 @@ pub struct Account {
     pub ssh_host: Option<String>,
     pub credential_generation: u64,
     pub credential_ref: Option<String>, // an opaque reference into the credential store, never a secret
+    pub services: Vec<String>, // the names of the entries of the keyring its sessions may read (`M33-P28`), never a secret
 }
 
 pub struct Homes {
@@ -74,6 +75,7 @@ impl Accounts {
                             ssh_host,
                             credential_generation: entry["credential_generation"].as_u64().unwrap_or(1),
                             credential_ref: entry["credential_ref"].as_str().map(str::to_string),
+                            services: entry["services"].as_array().into_iter().flatten().filter_map(Value::as_str).filter(|name| lico_creds::gate::valid_name(name)).take(lico_creds::gate::MAX_NAMES).map(str::to_string).collect(),
                         });
                     }
                 }
@@ -95,7 +97,7 @@ impl Accounts {
 
     fn save(&self) -> std::io::Result<()> {
         let value = json!({
-            "accounts": self.list.iter().map(|a| json!({"account": a.id, "provider": a.provider, "label": a.label, "ssh_host": a.ssh_host, "credential_generation": a.credential_generation, "credential_ref": a.credential_ref})).collect::<Vec<_>>(),
+            "accounts": self.list.iter().map(|a| json!({"account": a.id, "provider": a.provider, "label": a.label, "ssh_host": a.ssh_host, "credential_generation": a.credential_generation, "credential_ref": a.credential_ref, "services": a.services})).collect::<Vec<_>>(),
             "defaults": self.defaults,
             "managed": self.managed,
         });
@@ -136,6 +138,7 @@ impl Accounts {
             ssh_host,
             credential_generation: 1,
             credential_ref: None,
+            services: Vec::new(),
         };
         self.list.push(account.clone());
         self.managed.insert(provider.to_string());
@@ -225,6 +228,33 @@ impl Accounts {
         account.credential_ref = Some(reference.to_string());
         account.credential_generation += 1;
         self.save().map_err(|_| "busy")
+    }
+
+    /// Allows (`on`) or refuses the sessions of an account the entries of the keyring whose service is `name`.
+    pub fn set_service(&mut self, id: &str, name: &str, on: bool) -> Result<(), &'static str> {
+        let account = self.list.iter_mut().find(|a| a.id == id).ok_or("unknown_account")?;
+        let before = account.services.clone();
+        account.services.retain(|n| n != name);
+        if on {
+            if account.services.len() >= lico_creds::gate::MAX_NAMES {
+                account.services = before;
+                return Err("busy");
+            }
+            account.services.push(name.to_string());
+            account.services.sort();
+        }
+        if self.save().is_err() {
+            if let Some(account) = self.list.iter_mut().find(|a| a.id == id) {
+                account.services = before;
+            }
+            return Err("busy");
+        }
+        Ok(())
+    }
+
+    /// The private folder of an account.
+    pub fn folder(&self, id: &str) -> PathBuf {
+        self.dir.join(id)
     }
 
     pub fn entries(&self) -> Vec<Value> {

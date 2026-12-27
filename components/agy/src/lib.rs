@@ -87,6 +87,8 @@ pub struct Begin {
     pub stored: Option<String>,
     /// The home of the account the session is bound to: the program then runs in it, as the sign-in of that account does, and no place of the person's own (the `XDG_*` names) reaches it. None: the person's own places are passed.
     pub home: Option<PathBuf>,
+    /// The address of a bus for a session that has a `home` (the host's door to the entries of the keyring its account may read). None: it is given none.
+    pub bus: Option<String>,
     /// The MCP servers the program is given when it opens the conversation (M25-P40): the stdio entries it starts itself. Empty for a session that is offered no tool.
     pub servers: Vec<Value>,
     /// The id of the session, as the host names it: the program is told it as `LICO_SESSION`, so that what it starts can name the session it runs in.
@@ -216,7 +218,11 @@ impl Agy {
     /// when the process has ended and been reaped (the host puts what must end with the start in it).
     pub fn start(&self, surface: Arc<dyn Surface>) -> Result<Box<dyn Link>, &'static str> {
         let begin = surface.begin()?;
-        let mut child = lico_procs::spawn_provider_process(self.command(&begin.workspace, begin.home.as_deref(), &begin.session)).map_err(|_| "busy")?;
+        let mut command = self.command(&begin.workspace, begin.home.as_deref(), &begin.session);
+        if let Some(bus) = begin.bus.as_ref().filter(|_| begin.home.is_some()) {
+            command.env("DBUS_SESSION_BUS_ADDRESS", bus);
+        }
+        let mut child = lico_procs::spawn_provider_process(command).map_err(|_| "busy")?;
         let pid = child.id();
         let stop = |child: &mut Child| {
             unsafe { kill(-(pid as i32), 9) };

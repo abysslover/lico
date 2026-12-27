@@ -12,6 +12,8 @@ pub(crate) enum AsyncJob {
     FilesDir { req_id: u64, ssh_host: String, dir: String, keep_cursor: bool, fallback_tilde: bool, refreshed: bool },
     FilesPreview { req_id: u64, ssh_host: String, path: String, refreshed: bool },
     AccountCheck { req_id: u64, account: String },
+    /// The host's answer to `account.keys` for the screen of an account's keyring (`M33-P28`).
+    Services { account: String },
     SessionStart { req_id: u64, created_cwd: Option<String> },
     SidebarDir { req_id: u64, ssh_host: Option<String>, dir: String, keep_page: bool, fallback_root: bool },
     SidebarNavSave,

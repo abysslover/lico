@@ -77,3 +77,19 @@ fn what_is_not_in_the_keyring_is_not_found_and_a_deletion_that_asks_first_is_not
     let asks = |call: &Call| if call.member == "Delete" { returned(call.serial, "o", Bytes::new().text("/org/freedesktop/secrets/prompt/p2")) } else { service(call, b"") };
     assert_eq!(stored(asks, |store| store.unwrap().delete(&[("ref", "r1")])).0, Err(Error::Locked));
 }
+
+#[test]
+fn the_names_of_the_services_are_counted_and_no_secret_is_asked_for() {
+    let answer = |call: &Call| {
+        let says = |text: &str| call.body.windows(text.len()).any(|part| part == text.as_bytes());
+        let paths = Bytes::new().text(ITEM).text(ITEM).0;
+        match call.member.as_str() {
+            "Get" if says("Items") => returned(call.serial, "v", Bytes::new().sig("ao").to(4).u32(paths.len() as u32).raw(&paths)),
+            "Get" if says("Attributes") => returned(call.serial, "v", Bytes::new().sig("a{ss}").to(4).u32(25).to(8).text("service").text("a-service")),
+            _ => service(call, b"made-up-value"),
+        }
+    };
+    let (got, seen) = stored(answer, |store| store.unwrap().services());
+    assert_eq!(got, Ok([("a-service".to_string(), 2)].into()));
+    assert!(seen.calls.iter().all(|call| call.member != "GetSecret"));
+}

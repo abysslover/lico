@@ -15,6 +15,7 @@ pub enum Value {
     Byte(u8),
     Bool(bool),
     U32(u32),
+    U64(u64),
     Str(String),
     Path(String),
     Sig(String),
@@ -30,6 +31,7 @@ impl Value {
             Value::Byte(_) => "y".into(),
             Value::Bool(_) => "b".into(),
             Value::U32(_) => "u".into(),
+            Value::U64(_) => "t".into(),
             Value::Str(_) => "s".into(),
             Value::Path(_) => "o".into(),
             Value::Sig(_) => "g".into(),
@@ -70,7 +72,7 @@ fn alignment(first: char) -> usize {
     match first {
         'y' | 'g' | 'v' => 1,
         'b' | 'u' | 's' | 'o' | 'a' => 4,
-        _ => 8, // structs and dictionary entries
+        _ => 8, // structs, dictionary entries and the long numbers
     }
 }
 
@@ -80,7 +82,7 @@ fn pad(buf: &mut Vec<u8>, to: usize) {
     }
 }
 
-fn marshal(buf: &mut Vec<u8>, value: &Value) {
+pub(crate) fn marshal(buf: &mut Vec<u8>, value: &Value) {
     match value {
         Value::Byte(b) => buf.push(*b),
         Value::Bool(b) => {
@@ -89,6 +91,10 @@ fn marshal(buf: &mut Vec<u8>, value: &Value) {
         }
         Value::U32(n) => {
             pad(buf, 4);
+            buf.extend_from_slice(&n.to_le_bytes());
+        }
+        Value::U64(n) => {
+            pad(buf, 8);
             buf.extend_from_slice(&n.to_le_bytes());
         }
         Value::Str(s) | Value::Path(s) => {
@@ -186,6 +192,10 @@ impl Reader<'_> {
             'y' => Value::Byte(self.take(1)?[0]),
             'b' => Value::Bool(self.u32()? != 0),
             'u' => Value::U32(self.u32()?),
+            't' => {
+                self.align(8);
+                Value::U64(u64::from_le_bytes(self.take(8)?.try_into().unwrap()))
+            }
             's' => Value::Str(self.string()?),
             'o' => Value::Path(self.string()?),
             'g' => Value::Sig(self.signature()?),
@@ -338,7 +348,7 @@ fn session_stream(address: Option<String>, runtime_dir: Option<String>) -> Optio
 /// The bus's answer to the authentication: one line. A read that a signal interrupted says nothing of the bus (the connection has a time limit, and the system does
 /// not go on with such a read by itself: a process that was stopped and went on gets `Interrupted`, and so does a thread woken for the end of a child of the
 /// process), so it is read again; before 0.0.2 it was read as no bus at all.
-fn answer_line(from: &mut impl Read) -> Result<Vec<u8>, Error> {
+pub(crate) fn answer_line(from: &mut impl Read) -> Result<Vec<u8>, Error> {
     let mut line = Vec::new();
     let mut byte = [0u8; 1];
     while !line.ends_with(b"\r\n") {
@@ -383,105 +393,133 @@ impl Conn {
 
     /// Call a method and return the values of its reply.
     pub fn call(&mut self, destination: &str, path: &str, interface: &str, member: &str, body: &[Value]) -> Result<Vec<Value>, Error> {
+        let (sig, mut payload) = written(body);
+        let (sig, mut reply) = self.exchange([destination, path, interface, member], &sig, &mut payload)?;
+        let values = values(&sig, &reply);
+        wipe(&mut reply);
+        values
+    }
+
+    /// Call the method `to` (destination, path, interface, member) with values that are written already, and return those of its reply as they came: their signature and their bytes.
+    /// The bytes that are sent are overwritten here; the ones returned are the caller's to overwrite.
+    pub(crate) fn exchange(&mut self, to: [&str; 4], sig: &str, payload: &mut [u8]) -> Result<(String, Vec<u8>), Error> {
         self.serial += 1;
         let serial = self.serial;
-        let mut payload = Vec::new();
-        for value in body {
-            marshal(&mut payload, value);
+        let [destination, path, interface, member] = to;
+        let mut fields = vec![field(1, Value::Path(path.into())), field(2, Value::Str(interface.into())), field(3, Value::Str(member.into())), field(6, Value::Str(destination.into()))];
+        if !sig.is_empty() {
+            fields.push(field(8, Value::Sig(sig.into())));
         }
-        let fields = |code: u8, value: Value| Value::Struct(vec![Value::Byte(code), Value::Variant(Box::new(value))]);
-        let mut header_fields = vec![
-            fields(1, Value::Path(path.into())),
-            fields(2, Value::Str(interface.into())),
-            fields(3, Value::Str(member.into())),
-            fields(6, Value::Str(destination.into())),
-        ];
-        if !body.is_empty() {
-            header_fields.push(fields(8, Value::Sig(body.iter().map(Value::sig).collect())));
-        }
-        let mut message = vec![b'l', 1, 0, 1];
-        message.extend_from_slice(&(payload.len() as u32).to_le_bytes());
-        message.extend_from_slice(&serial.to_le_bytes());
-        marshal(&mut message, &Value::Array("(yv)".into(), header_fields));
-        pad(&mut message, 8);
-        message.extend_from_slice(&payload);
-        self.stream.write_all(&message).map_err(|_| Error::NoBus)?;
-        for byte in payload.iter_mut() {
-            *byte = 0; // the payload may hold a secret
-        }
+        let mut message = message(1, serial, fields, payload);
+        let sent = self.stream.write_all(&message);
+        wipe(payload); // the payload may hold a secret
+        wipe(&mut message);
+        sent.map_err(|_| Error::NoBus)?;
         let deadline = std::time::Instant::now() + CALL_DEADLINE;
         loop {
             if std::time::Instant::now() > deadline {
                 return Err(Error::NoBus);
             }
-            let msg = self.read_message()?;
+            let mut msg = read_message(&mut self.stream)?;
             if msg.reply_serial != Some(serial) || (msg.kind != 2 && msg.kind != 3) {
                 continue; // a signal or a message for someone else
             }
-            let mut reply_body = msg.body;
             if msg.kind == 3 {
-                wipe(&mut reply_body);
+                wipe(&mut msg.body);
                 return Err(Error::Remote(msg.error_name.unwrap_or_default()));
             }
-            let mut reader = Reader { data: &reply_body, pos: 0, depth: 0 };
-            let sig = msg.signature.unwrap_or_default();
-            let mut values = Vec::new();
-            let mut at = 0;
-            let parsed = (|| {
-                while at < sig.len() {
-                    values.push(reader.value(sig.as_bytes(), &mut at)?);
-                }
-                Ok(())
-            })();
-            wipe(&mut reply_body);
-            parsed?;
-            return Ok(values);
+            return Ok((msg.signature.unwrap_or_default(), msg.body));
         }
-    }
-
-    fn read_message(&mut self) -> Result<RawMessage, Error> {
-        let mut fixed = [0u8; 16];
-        self.stream.read_exact(&mut fixed).map_err(|_| Error::NoBus)?;
-        if fixed[0] != b'l' {
-            return Err(Error::Protocol("unsupported byte order"));
-        }
-        let body_len = u32::from_le_bytes(fixed[4..8].try_into().unwrap()) as usize;
-        let fields_len = u32::from_le_bytes(fixed[12..16].try_into().unwrap()) as usize;
-        if body_len > MAX_MESSAGE || fields_len > MAX_MESSAGE {
-            return Err(Error::Protocol("message too large"));
-        }
-        let header_end = (16 + fields_len + 7) / 8 * 8;
-        let mut rest = vec![0u8; header_end - 16 + body_len];
-        self.stream.read_exact(&mut rest).map_err(|_| Error::NoBus)?;
-        let mut whole = fixed.to_vec();
-        whole.extend_from_slice(&rest);
-        let mut reader = Reader { data: &whole, pos: 16, depth: 0 };
-        let (mut reply_serial, mut error_name, mut signature) = (None, None, None);
-        while reader.pos < 16 + fields_len {
-            reader.align(8);
-            let code = reader.take(1)?[0];
-            let inner = reader.signature()?;
-            let mut i = 0;
-            let value = reader.value(inner.as_bytes(), &mut i)?;
-            match (code, value) {
-                (5, Value::U32(n)) => reply_serial = Some(n),
-                (4, Value::Str(s)) => error_name = Some(s),
-                (8, Value::Sig(s)) => signature = Some(s),
-                _ => {}
-            }
-        }
-        let body = whole[header_end..].to_vec();
-        wipe(&mut whole);
-        Ok(RawMessage { kind: fixed[1], reply_serial, error_name, signature, body })
     }
 }
 
-struct RawMessage {
-    kind: u8,
+/// One field of the head of a message.
+pub(crate) fn field(code: u8, value: Value) -> Value {
+    Value::Struct(vec![Value::Byte(code), Value::Variant(Box::new(value))])
+}
+
+/// The signature and the bytes of the values of a message.
+pub(crate) fn written(body: &[Value]) -> (String, Vec<u8>) {
+    let mut payload = Vec::new();
+    for value in body {
+        marshal(&mut payload, value);
+    }
+    (body.iter().map(Value::sig).collect(), payload)
+}
+
+/// The values that the bytes `body` of a message hold, by their signature.
+pub(crate) fn values(sig: &str, body: &[u8]) -> Result<Vec<Value>, Error> {
+    let mut reader = Reader { data: body, pos: 0, depth: 0 };
+    let (mut values, mut at) = (Vec::new(), 0);
+    while at < sig.len() {
+        values.push(reader.value(sig.as_bytes(), &mut at)?);
+    }
+    Ok(values)
+}
+
+/// A whole message: its kind (1 a call, 2 an answer, 3 an error), its number, the fields of its head and the bytes of its values.
+pub(crate) fn message(kind: u8, serial: u32, fields: Vec<Value>, payload: &[u8]) -> Vec<u8> {
+    let mut message = vec![b'l', kind, 0, 1];
+    message.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+    message.extend_from_slice(&serial.to_le_bytes());
+    marshal(&mut message, &Value::Array("(yv)".into(), fields));
+    pad(&mut message, 8);
+    message.extend_from_slice(payload);
+    message
+}
+
+/// The next message of a stream.
+pub(crate) fn read_message(stream: &mut UnixStream) -> Result<RawMessage, Error> {
+    let mut fixed = [0u8; 16];
+    stream.read_exact(&mut fixed).map_err(|_| Error::NoBus)?;
+    if fixed[0] != b'l' {
+        return Err(Error::Protocol("unsupported byte order"));
+    }
+    let body_len = u32::from_le_bytes(fixed[4..8].try_into().unwrap()) as usize;
+    let fields_len = u32::from_le_bytes(fixed[12..16].try_into().unwrap()) as usize;
+    if body_len > MAX_MESSAGE || fields_len > MAX_MESSAGE {
+        return Err(Error::Protocol("message too large"));
+    }
+    let header_end = (16 + fields_len + 7) / 8 * 8;
+    let mut rest = vec![0u8; header_end - 16 + body_len];
+    stream.read_exact(&mut rest).map_err(|_| Error::NoBus)?;
+    let mut whole = fixed.to_vec();
+    whole.extend_from_slice(&rest);
+    let mut reader = Reader { data: &whole, pos: 16, depth: 0 };
+    let (mut reply_serial, mut error_name, mut signature, mut to) = (None, None, None, [const { String::new() }; 4]);
+    while reader.pos < 16 + fields_len {
+        reader.align(8);
+        let code = reader.take(1)?[0];
+        let inner = reader.signature()?;
+        let mut i = 0;
+        let value = reader.value(inner.as_bytes(), &mut i)?;
+        match (code, value) {
+            (5, Value::U32(n)) => reply_serial = Some(n),
+            (4, Value::Str(s)) => error_name = Some(s),
+            (8, Value::Sig(s)) => signature = Some(s),
+            (6, Value::Str(s)) => to[0] = s,
+            (1, Value::Path(s)) => to[1] = s,
+            (2, Value::Str(s)) => to[2] = s,
+            (3, Value::Str(s)) => to[3] = s,
+            _ => {}
+        }
+    }
+    let body = whole[header_end..].to_vec();
+    wipe(&mut whole);
+    Ok(RawMessage { kind: fixed[1], silent: fixed[2] & 1 == 1, serial: u32::from_le_bytes(fixed[8..12].try_into().unwrap()), to, reply_serial, error_name, signature, body })
+}
+
+pub(crate) struct RawMessage {
+    pub(crate) kind: u8,
+    /// The sender of a call wants no answer.
+    pub(crate) silent: bool,
+    pub(crate) serial: u32,
+    /// Where a call goes: destination, path, interface, member (empty when the head does not say).
+    pub(crate) to: [String; 4],
     reply_serial: Option<u32>,
     error_name: Option<String>,
-    signature: Option<String>,
-    body: Vec<u8>,
+    pub(crate) signature: Option<String>,
+    pub(crate) body: Vec<u8>,
 }
 
 /// Overwrite a buffer that may have held a secret (best effort; the compiler may not elide it).

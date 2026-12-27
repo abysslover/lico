@@ -125,7 +125,8 @@ impl Surface for HostSurface {
             None => Vec::new(),
         };
         let session = self.session.lock().unwrap().id.clone();
-        Ok(Begin { workspace, stored, home, servers, session, client_version: env!("CARGO_PKG_VERSION") })
+        let bus = account.as_deref().and_then(|id| crate::account_keys::given(&self.shared, id)).map(|(_, address)| address);
+        Ok(Begin { workspace, stored, home, bus, servers, session, client_version: env!("CARGO_PKG_VERSION") })
     }
 
     fn attach(&self, pid: u32) -> bool {

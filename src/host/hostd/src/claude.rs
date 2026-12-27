@@ -341,7 +341,7 @@ fn spawn(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<Str
                     (accounts.homes(&account).ok_or("busy")?, accounts.credential_ref(&account))
                 };
                 let mut given = with_ultracode(crate::claude_home::compaction_for(&homes.provider_home), ultracode); // measured with 2.1.358: `--settings` counts as a setting of the person (`autocompactSource`)
-                command.env("HOME", homes.home).env(homes.variable, homes.provider_home);
+                command.env("HOME", homes.home).env(homes.variable, homes.provider_home).envs(crate::account_keys::given(shared, &account));
                 if let Some(reference) = credential {
                     // the key reaches the provider only through a helper that asks this session's broker: the command names a
                     // private socket, never the key, and the provider gets no part of the keyring's bus

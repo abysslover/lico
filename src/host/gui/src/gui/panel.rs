@@ -28,6 +28,7 @@ pub enum Step {
     Confirm, // a question about a session that Y answers
     Send,    // text of the box or lines of the screen, for another session (sendto.rs)
     Card,    // the whole text behind a card of the host's own (cardview.rs)
+    Services,      // what the sessions of an account may read of the keyring, a filter on the input line (services_ui.rs, `M33-P28`)
     AccountRename, // a new label for an account, on the input line (admin_ui.rs)
     Rebind,        // choose another account of the same provider for a closed session (admin_ui.rs)
     Files,         // on-demand working-directory file viewer (files_ui.rs)
@@ -63,6 +64,7 @@ pub struct Panel {
     pub choices: Option<choices_ui::Choices>, // what the window `Model and effort` holds
     pub cont: Option<super::continue_ui::Pick>, // what the screen `Continue in` holds (`M25-P19b`)
     pub back: Option<super::signin_ui::Back>, // where Esc or a success of the sign-in leaves to, when a lost login opened it (`M25-P23b`)
+    pub services: Option<super::services_ui::Services>, // what the screen of an account's keyring holds (`M33-P28`)
     pub words: Option<super::words_ui::Words>, // what the window `Search words` holds (`M25-P28e`)
     pub dashboard: Option<super::dashboard_ui::Dashboard>, // what the window `Dashboard` holds (`M27-P04`)
 }
@@ -133,6 +135,7 @@ impl App {
             AsyncJob::Slash { session } => self.on_slash_async(&session, &done.reply),
             AsyncJob::Choices { req_id } => self.on_choices_async(req_id, done.reply),
             AsyncJob::Words { req_id } => self.on_words_async(req_id, done.reply),
+            AsyncJob::Services { account } => self.on_services_async(&account, &done.reply),
             AsyncJob::Dashboard { req_id } => self.on_dashboard_async(req_id, done.reply),
             AsyncJob::CallGet { .. } | AsyncJob::CallSay { .. } | AsyncJob::CallAction | AsyncJob::CallStart { .. } => self.on_call_async(done.job, done.reply),
         }
@@ -163,7 +166,7 @@ impl App {
         (self.ui.sel, self.ui.dragging, self.ui.drag_origin, self.ui.drag_moved) = (None, false, None, false);
         let stash = self.ed.take();
         self.preedit.clear();
-        self.ui.panel = Some(Panel { step, provider: String::new(), account: String::new(), notice: String::new(), accounts: Vec::new(), new_ssh_host: None, ssh_hosts: Vec::new(), pending_check_req: 0, login: Value::Null, confirm: None, last_error: String::new(), mode: "auto", opened: false, stash, form: None, ask: None, send: None, card: None, files: None, agy: false, choices: None, cont: None, back: None, words: None, dashboard: None });
+        self.ui.panel = Some(Panel { step, provider: String::new(), account: String::new(), notice: String::new(), accounts: Vec::new(), new_ssh_host: None, ssh_hosts: Vec::new(), pending_check_req: 0, login: Value::Null, confirm: None, last_error: String::new(), mode: "auto", opened: false, stash, form: None, ask: None, send: None, card: None, files: None, agy: false, choices: None, cont: None, back: None, services: None, words: None, dashboard: None });
         self.sync_quiet();
         if step == Step::Accounts {
             self.load_accounts();
@@ -189,7 +192,7 @@ impl App {
     }
 
     pub(crate) fn text_mode(&self) -> bool {
-        self.ui.panel.as_ref().map_or(false, |p| matches!(p.step, Step::Label | Step::Rename | Step::AccountRename | Step::Words) || p.dashboard.as_ref().is_some_and(super::dashboard_ui::Dashboard::takes_a_note) || p.text_field() || (p.step == Step::Login && p.login["needs_code"] == json!(true)))
+        self.ui.panel.as_ref().map_or(false, |p| matches!(p.step, Step::Label | Step::Rename | Step::AccountRename | Step::Services | Step::Words) || p.dashboard.as_ref().is_some_and(super::dashboard_ui::Dashboard::takes_a_note) || p.text_field() || (p.step == Step::Login && p.login["needs_code"] == json!(true)))
     }
 
     /// The sign-in code is being typed: it is drawn as stars and never put in the window's model.
@@ -283,6 +286,7 @@ impl App {
             }
             Step::Choices => { let (heading, lines) = self.choices_view(p); body.extend(lines); heading }
             Step::Continue => { let (heading, lines) = self.continue_view(p); body.extend(lines); heading }
+            Step::Services => { let (heading, lines) = self.services_view(p); body.extend(lines); heading }
             Step::Words => { let (heading, lines) = self.words_view(p); body.extend(lines); heading }
             Step::Dashboard => { let (heading, lines) = self.dashboard_view(p); body.extend(lines); heading }
             Step::Keys => {
@@ -301,7 +305,7 @@ impl App {
                 "About Lico".to_string()
             }
             Step::Actions => {
-                body.extend(["S  sign in".to_string(), "R  rename this account".to_string(), "F  make it the default for its provider".to_string(), "D  remove it (its sessions stay, unbound)".to_string(), "E  remove it and end its sessions".to_string()]);
+                body.extend(["S  sign in".to_string(), "R  rename this account".to_string(), "F  make it the default for its provider".to_string(), "K  what its sessions may read of the keyring".to_string(), "D  remove it (its sessions stay, unbound)".to_string(), "E  remove it and end its sessions".to_string()]);
                 if let Some(h) = self.ui.ssh_hosts.get(&p.account) {
                     body.push(format!("host: ssh:{h} (authenticates on {h}; connects directly to provider)"));
                 }
@@ -494,7 +498,7 @@ impl App {
         if self.nav_key(event) {
             return true;
         }
-        if self.form_key(event) || self.files_key(event) || self.choices_key(event) || self.continue_key(event) || self.words_key(event) || self.dashboard_key(event) {
+        if self.form_key(event) || self.files_key(event) || self.choices_key(event) || self.continue_key(event) || self.words_key(event) || self.services_key(event) || self.dashboard_key(event) {
             return true;
         }
         let text_mode = self.text_mode();
@@ -518,7 +522,7 @@ impl App {
                 if self.signin_escape() { return true; }
                 match step {
                     Step::Actions | Step::Label => self.panel_open(Step::Accounts),
-                    Step::AccountRename => {
+                    Step::AccountRename | Step::Services => {
                         let _ = self.ed.take();
                         self.preedit.clear();
                         if let Some(p) = self.ui.panel.as_mut() {
@@ -572,7 +576,7 @@ impl App {
 
     /// A click on a line of a panel: the Y or N of a question, a choice of the send panel; false when the line is neither.
     pub(crate) fn panel_click(&mut self, line: usize) -> bool {
-        self.confirm_click(line) || self.send_click(line) || self.files_click(line) || self.words_click(line) || self.dashboard_click(line) || self.accounts_or_label_click(line)
+        self.confirm_click(line) || self.send_click(line) || self.files_click(line) || self.words_click(line) || self.services_click(line) || self.dashboard_click(line) || self.accounts_or_label_click(line)
     }
 
     pub(crate) fn submit_text(&mut self, step: Step, text: &str) {
@@ -718,6 +722,7 @@ impl App {
         match key {
             's' => self.start_login("browser"),
             'r' => self.account_rename_start(),
+            'k' => self.services_open(),
             'f' => {
                 let reply = self.host_call(json!({"op": "account.default", "account": account}));
                 self.load_accounts();

@@ -1,4 +1,4 @@
-# lico-cli 0.0.26: the specification
+# lico-cli 0.0.27: the specification
 
 **Purpose.** Implement the `lico` CLI command dispatch and socket request builders (`cli`, `session_cli`, `board_cli`, `choices_cli`, `continue_cli`, `decision_cli`, `find_cli`, `login_cli`, `real_screen_cli`, `sandbox_cli`, `settings_cli`, `terminal_cli`, `archive_cli`, `wait_cli`) plus the `mcp-stdio` JSON-RPC relay (`mcp_stdio`), with `browser_cli` injected via `BrowserCliPort` and zero dependency on `lico-host`.
 
@@ -58,6 +58,8 @@ Request builders return `Result<Value, &'static str>` (`Err("usage")` or `Err("n
 Unit tests across `src/*.rs` and `src/mcp_stdio/tests.rs`, plus public contract tests (`tests/contract.rs`).
 
 ## Changes
+
+0.0.27: `account keys ID [allow|refuse NAME]`; `allow` is refused inside a session. The skill `lico` says what a session of an account finds in the keyring (M33-P28).
 
 0.0.26: `skill list` ends with the skills on this computer that the asking session does not load, and `skill show` prints one; `browser own URL` is in the help, and the skill `lico` says how the sign-in page of a command-line tool is opened (M33-P27).
 

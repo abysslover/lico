@@ -1,7 +1,7 @@
 //! `lico-host`: the modules of the program except the window (`lico-gui`). The executable `lico` (`src/host/lico`) names the modules it runs; the window names the ones in `spec/host-gui.md`.
 
 pub use lico_host_guard::{
-    account_issue, broker, call_limits, client, guard, handoff, held, inbox_read, offered_probe, quota, slash, tokens,
+    account_issue, broker, call_limits, client, guard, handoff, held, inbox_read, key_door, offered_probe, quota, slash, tokens,
 };
 pub use lico_creds::{credcmd, creds, dbus, keyring};
 pub use lico_host_fs::{
@@ -21,6 +21,7 @@ pub use lico_calls::{
 };
 mod calls_host;
 
+pub mod account_keys; // the entries of the keyring an account may read (M33-P28)
 mod accounts;
 pub mod address_open; // a web address in the person's own browser (M33-P27)
 mod admin;

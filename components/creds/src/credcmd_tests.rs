@@ -96,6 +96,24 @@ fn a_command_that_is_not_whole_is_refused_with_the_usage_and_asks_nothing_of_the
 }
 
 #[test]
+fn a_gate_is_given_plain_names_up_to_its_most_and_the_socket_of_a_client() {
+    let dir = folder("g");
+    let refused = |command_name: &str, names: &[&str]| {
+        let words: Vec<&str> = ["--data-dir", "d", command_name].into_iter().chain(names.iter().flat_map(|name| ["--service", *name])).collect();
+        let done = command(&dir.join("none"), &words, b"");
+        assert_eq!((done.code, done.out.len()), (2, 0), "{words:?}: {}", done.err);
+        done.err.lines().next().unwrap().to_string()
+    };
+    let (option, client) = ("lico-cred: unknown or incomplete option", "lico-cred: standard input is not the socket of a client");
+    let most = crate::gate::MAX_NAMES;
+    assert_eq!(refused("gate", &vec!["a-service"; most]), client, "the names are taken, and a pipe is no client");
+    assert_eq!(refused("gate", &vec!["a-service"; most + 1]), option);
+    assert_eq!(refused("gate", &["a\nb"]), option);
+    assert_eq!(refused("services", &["a-service"]), option, "a name is for the gate alone");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
 fn the_list_is_the_metadata_and_asks_nothing_of_the_keyring() {
     let dir = folder("l");
     let data = dir.join("credentials");
