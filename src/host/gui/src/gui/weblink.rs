@@ -170,7 +170,7 @@ impl App {
         let _ = self.file_link_moved();
         let Some(hover) = self.ui.links.hover.clone() else { return false };
         match hover.kind {
-            Kind::Folder => return false,
+            Kind::Folder | Kind::Call => return false,
             Kind::File => self.file_menu_open(hover.path, hover.line),
             Kind::Web => self.web_menu_open(hover.name),
         }

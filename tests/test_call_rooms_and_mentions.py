@@ -205,6 +205,7 @@ def test_mention_popup_shared_context_call_room_tab_sidebar_say_copy_and_hangup(
                 )
                 assert any(ct["call_id"] == call_id for ct in u_room["tabs"]["call_items"])
                 assert u_room["calls"]["hangup_rect"] is not None
+                assert [ct["label"].split()[:2] for ct in u_room["tabs"]["call_items"]] == [["⇄", "Call"]], u_room["tabs"]["call_items"]  # one short name (M33-P11): who talks stands in the title
 
                 # 5. Verify mouse drag-selection inside the Call Room view auto-copies onto X11 `CLIPBOARD`!
                 wid = w.window_id()
@@ -251,7 +252,33 @@ def test_mention_popup_shared_context_call_room_tab_sidebar_say_copy_and_hangup(
                 assert "⇄" in by_session[s_lico]["label"] and by_session[s_lico]["mark_rect"] is not None
                 room_tab = next(t for t in u_after_say["tabs"]["call_items"] if t["call_id"] == call_id)
                 w.click(*_centre(room_tab["close_rect"]))
-                u_closed = wait_for(lambda: (u := w.ui()) and not u["tabs"]["call_items"] and u["calls"]["active_call"] is None and u)
+                wait_for(lambda: (u := w.ui()) and not u["tabs"]["call_items"] and u["calls"]["active_call"] is None and u["selected"] == s_lico)  # back in the conversation it was opened from
+                # M33-P11: the reader of the call has one line of it, though the line has no text; a click on it opens the same tab at that message, which is marked
+                w.click(*w.tab_body(s_avatar))
+                wait_for(lambda: (u := w.ui()) and u["selected"] == s_avatar and u["shown_lines"] and u["layout"]["lines"])
+
+                def head_of_the_call():
+                    u = w.ui()
+                    if any(ln.startswith(">> [lico call ") and i < len(u["layout"]["lines"]) for i, ln in enumerate(u["shown_lines"])):
+                        return u
+                    w.click(u["layout"]["list_w"] + 200.0, u["layout"]["chat_top"] + 150.0, button=4)  # the stand-in says all it was told again: the line is above the screen
+                    return None
+
+                u_reader = wait_for(head_of_the_call)
+                at = next(i for i, ln in enumerate(u_reader["shown_lines"]) if ln.startswith(">> [lico call "))
+                after = u_reader["shown_lines"][at + 1]
+                assert not after.startswith(">> ") or after.startswith(">> ["), f"what was said is read in the tab: {after}"
+                y0, y1 = u_reader["layout"]["lines"][at][:2]
+                w.click(u_reader["layout"]["list_w"] + 80.0, (y0 + y1) / 2.0)
+                wait_for(lambda: (u := w.ui()) and u["calls"]["active_call"] == call_id and "앞선 검수 문맥을 확인하고" in (u["selection"] or ""))
+                # the tab is seen in its two sessions and in no other
+                other = conn.call(op="session.create", kind="claude", account=c_acc, mode="auto", name="Alone")["session"]
+                wait_for(lambda: any(t["session"] == other for t in w.ui()["tabs"]["items"]))
+                for sid, seen in [(other, 0), (s_avatar, 1), (s_lico, 1)]:
+                    w.click(*w.tab_body(sid))
+                    wait_for(lambda sid=sid, seen=seen: (u := w.ui()) and u["selected"] == sid and len(u["tabs"]["call_items"]) == seen)
+                w.click(*_centre(w.ui()["tabs"]["call_items"][0]["close_rect"]))
+                wait_for(lambda: not w.ui()["tabs"]["call_items"])
                 w.click(*_centre(w.tab(s_lico)["mark_rect"]))
                 u_back = wait_for(
                     lambda: (u := w.ui())

@@ -9,6 +9,15 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.86 — 2026-12-27 (`M33-P11`)
+
+- **What sessions write to each other can be read again.** The chat keeps its one short line for a message of another session; a click on it opens the Call tab of the two at that message, marked. The right-click menu of the chat has **Calls with other sessions**.
+- A session that is asked in a call shows the one line too; before, nothing told of it.
+- **The tab is called Call** and is seen only in the two sessions it belongs to. It followed into every conversation, with a title cut to the first of the two names. Closing it gives back the conversation it was opened from.
+- **Hang up holds also for a message that is just under way.** An agent's message that was allowed a moment before the hang-up opened the call again.
+- **A conversation with a model server on another computer no longer ends the moment it is started** when another program took the port of its tunnel meanwhile: Lico looks whether its own `ssh` holds the port, and takes another one if not.
+- `lico-gui-transcript 0.0.9`, `lico-gui-primitives 0.0.16`, `lico-calls 0.0.20`.
+
 ## 0.10.85 — 2026-12-27 (`M33-P10`)
 
 - **A program in a terminal tab answers a key at once.** As soon as more than four keys came in a second, or the program drew by itself (Claude or Codex at work), a key was seen after 100 to 200 ms: the window held every frame to ten a second. Now it takes 2 to 4 ms, as in an ordinary terminal. The same limit is gone for the wheel, the pointer and typing in a conversation; what an agent writes while nobody touches the window is still drawn ten times a second.

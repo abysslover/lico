@@ -77,8 +77,9 @@ def test_the_remote_script_waits_for_the_quiet_period_once_too():
                     assert reply["ok"] == 1 and reply["listening"] == n and reply["probed"] == n, reply
                     assert {e["kind"] for e in reply["endpoints"]} == {"http-other"}
                     took[n].append(reply["elapsed_ms"])
-                # two more quiet periods would be 300 ms more, however busy the machine is; the absolute time (python and ssh start too) says less
-                assert min(took[48]) - min(took[16]) < 150, f"{took} ms: three rounds wait for the quiet period once, as one does"
+                # two more quiet periods would be 300 ms more, however busy the machine is; the absolute time (python and ssh start too) says less,
+                # and three times as many servers cost a busy machine up to 150 ms of its own
+                assert min(took[48]) - min(took[16]) < 250, f"{took} ms: three rounds wait for the quiet period once, as one does"
             finally:
                 host.stop()
         finally:

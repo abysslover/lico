@@ -168,6 +168,14 @@ fn scene(scale: f32, w: usize, lines: &[&str], cwd: &Path) -> (App, Vec<u32>) {
     for (i, text) in lines.iter().enumerate() {
         a.push_line(i as i64 + 1, text.to_string());
     }
+    // the window waits 30 ms for the machine to say whether a name is there, which a busy one does not keep: the names of the scene are asked about first
+    for word in lines.iter().flat_map(|line| line.split_whitespace()) {
+        for name in names(word) {
+            if let Some(path) = resolve(&name.path, &cwd.to_string_lossy(), "") {
+                a.ui.links.ask(&path, Instant::now(), Duration::from_secs(10), probe);
+            }
+        }
+    }
     let mut buf = vec![0u32; w * H];
     assert!(a.compose(&mut buf, w, H, 0).is_some(), "nothing was drawn");
     (a, buf)

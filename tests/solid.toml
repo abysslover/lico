@@ -109,7 +109,7 @@ changes = 9
 [[solid]]
 file = "components/calls/src/transfer_words.rs"
 source = "09fa63a92ad08cf3f98edf68629dd6d6847908a8f49157c5b78e72b4e7c52e70"
-tests = "02fb7ba9120d156dd1a10f884a163e2c7a81896142d69017b25e8730460ee7e9"
+tests = "a627f3089b9b8520b3f4672a93b880da8b7520b69899dc7862db09cb88eca7a8"
 changes = 9
 
 [[solid]]
@@ -271,13 +271,13 @@ changes = 6
 [[solid]]
 file = "components/gui-transcript/src/block_fold.rs"
 source = "7d7a21c3e3b17c7682ed13ef40900626690dd09c8f069dda876190adffaf88c6"
-tests = "ec824413caaccadc6e7598aed90bf248a4bbcc8c6066adb65c4c60caf93b8629"
+tests = "e7ff6dac55fbbe82f39c965102ce3d9be1618610d26146c332583cdd1e8ff100"
 changes = 18
 
 [[solid]]
 file = "components/gui-transcript/src/blocks.rs"
 source = "6cadf91b7077af3cc59804480f4d71455a5959be75915d972bdfbfa929bfc793"
-tests = "ec824413caaccadc6e7598aed90bf248a4bbcc8c6066adb65c4c60caf93b8629"
+tests = "e7ff6dac55fbbe82f39c965102ce3d9be1618610d26146c332583cdd1e8ff100"
 changes = 28
 
 [[solid]]

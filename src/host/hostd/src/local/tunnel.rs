@@ -1,6 +1,7 @@
 //! Per-session SSH loopback forward (`ssh -N -L`) for remote `local` model sessions (M29-P01).
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 use std::time::{Duration, Instant};
 
@@ -31,8 +32,17 @@ fn reserve_port() -> Result<u16, &'static str> {
     Ok(listener.local_addr().map_err(|_| "ssh_unreachable")?.port())
 }
 
+/// Whether the process `pid` itself listens on `port`. The port was free a moment ago and any program may have taken it since: then something answers there, `ssh` ends, and the session
+/// would be started on a port of a stranger and end without a word. When the table of the sockets cannot be read the answer on the port is all there is to go by.
+fn held_by(pid: u32, port: u16) -> bool {
+    let Some(all) = lico_ssh::llm::net::listeners(Path::new("/proc")) else { return true };
+    let Ok(open) = std::fs::read_dir(format!("/proc/{pid}/fd")) else { return false };
+    let open: Vec<PathBuf> = open.flatten().filter_map(|fd| std::fs::read_link(fd.path()).ok()).collect();
+    all.iter().filter(|l| l.port == port).any(|l| open.contains(&PathBuf::from(format!("socket:[{}]", l.inode))))
+}
+
 impl Tunnel {
-    /// Opens `ssh -N -L 127.0.0.1:<local>:127.0.0.1:<remote>` and waits until the local port accepts TCP.
+    /// Opens `ssh -N -L 127.0.0.1:<local>:127.0.0.1:<remote>` and waits until the local port accepts TCP and is the one of this `ssh`.
     pub(super) fn open(shared: &Shared, ssh_host: &str, remote_addr: SocketAddr) -> Result<Tunnel, &'static str> {
         if !crate::ssh::valid_ssh_host(ssh_host) {
             return Err("bad_request");
@@ -53,7 +63,9 @@ impl Tunnel {
                 }
                 if let Ok(stream) = TcpStream::connect_timeout(&local_addr, Duration::from_millis(CONNECT_TIMEOUT_MS)) {
                     drop(stream);
-                    return Ok(Tunnel { child, local_addr });
+                    if held_by(child.id(), local_port) {
+                        return Ok(Tunnel { child, local_addr });
+                    }
                 }
                 std::thread::sleep(Duration::from_millis(POLL_INTERVAL_MS));
             }

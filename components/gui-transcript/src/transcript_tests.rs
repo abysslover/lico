@@ -349,3 +349,16 @@ fn the_head_of_a_reply_in_a_call_is_known_with_the_round_alone_and_with_the_limi
         assert!(!head(round), "{round:?}");
     }
 }
+
+#[test]
+fn what_the_person_says_through_a_call_is_one_line_in_the_chat_of_its_reader() {
+    let head = ">> [lico call 'A / B' (c0a1b2c) | from 'Pri-A' (s012345) | 14:02 | round 1 | OWNER-AUTHORIZED]";
+    let Some(HeaderLook::Session(name)) = header_look(head) else { panic!("no header: {head}") };
+    assert_eq!(&head[name], "Pri-A");
+    for other in [head.replace("c0a1b2c", "x0a1b2c"), head.replace("round 1", "round x"), head.replace("14:02", "noon"), head.replace("OWNER-AUTHORIZED", "OK"), head[3..].to_string()] {
+        assert_eq!(header_look(&other), None, "{other}");
+    }
+    let raw: VecDeque<(i64, String)> = ["[peer turn started]", head, ">> [message]", ">> a long text", "an answer", "[turn completed]"].iter().enumerate().map(|(i, t)| (i as i64, t.to_string())).collect();
+    let shown: Vec<String> = compute_visible_transcript(&raw, raw.len(), false).into_iter().map(|e| e.2).collect();
+    assert_eq!(shown, [head]);
+}

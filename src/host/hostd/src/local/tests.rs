@@ -331,14 +331,15 @@ fn the_key_command_refuses_a_bad_endpoint_and_a_bad_command_before_it_touches_th
 }
 
 /// A stand-in for `ssh` in `dir`: the tunnel (`-L`) is a forwarder on loopback whose process number is added to the file that is returned with it, anything else is run
-/// here in a home of its own (`far_home`), and the computer `offline-box` does not answer.
+/// here in a home of its own (`far_home`), the computer `offline-box` does not answer, and the port of the first tunnel to
+/// `taken-box` is taken by another program.
 fn far_ssh(dir: &std::path::Path) -> (std::path::PathBuf, std::path::PathBuf) {
     std::fs::create_dir_all(dir).unwrap();
     let mock_ssh = dir.join("mock_ssh.py");
     let pid_log = dir.join("pids.log");
     let script = [
         "#!/usr/bin/env python3",
-        "import os, signal, socket, sys, threading",
+        "import os, signal, socket, sys, threading, time",
         "signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))",
         "args = sys.argv[1:]",
         "host = args[args.index('--') + 1]",
@@ -353,6 +354,15 @@ fn far_ssh(dir: &std::path::Path) -> (std::path::PathBuf, std::path::PathBuf) {
         "srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)",
         "srv.bind(('127.0.0.1', int(lport)))",
         "srv.listen(16)",
+        &format!("taken = {:?}", dir.join("taken")),
+        "if host == 'taken-box' and not os.path.exists(taken):", // another program has the port the first time: it answers there, and this `ssh` ends
+        "    open(taken, 'w').close()",
+        "    if os.fork() == 0:",
+        "        signal.alarm(10)",
+        "        signal.pause()",
+        "    srv.close()",
+        "    time.sleep(0.2)",
+        "    os._exit(255)",
         &format!("with open({pid_log:?}, 'a') as f:"),
         "    f.write(str(os.getpid()) + '\\n')",
         "def pipe(src, dst):",
@@ -480,6 +490,32 @@ fn tunneled_ssh_session_forwards_tool_call_closes_and_resumes_tunnel_and_rejects
         assert!(Instant::now() < gone, "the record of the deleted session is still on the other computer");
         std::thread::sleep(Duration::from_millis(20));
     }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_port_that_another_program_took_meanwhile_is_not_the_tunnel_and_the_session_is_started_on_another() {
+    crate::seed_for_tests();
+    let dir = std::env::temp_dir().join(format!("lico_local_taken_{}", lico_util::random::random_hex(6)));
+    let mut cfg = crate::test_shared::config(&dir);
+    let (mock_ssh, pid_log) = far_ssh(&dir);
+    cfg.ssh_bin = mock_ssh;
+    let shared = Arc::new(crate::test_shared::shared_with(cfg));
+    let kind: &'static str = Box::leak(format!("local-taken-{}", lico_util::random::random_hex(4)).into_boxed_str());
+    lico_driver::register(Arc::new(Port::with_kind(Arc::new(MemKeys::default()), kind)));
+    let w = World { shared: shared.clone(), kind };
+    let fake = Fake::start(Script::new().on("POST", CHAT, sse(&[text("said through the tunnel"), Piece::Finish("stop".into()), Piece::End]))).unwrap();
+    let mut chosen = settings(fake.addr(), lico_driver::Api::OpenAi, 0);
+    chosen.target.as_mut().unwrap().ssh_host = Some("taken-box".into());
+    let made = crate::new_session::session_create(&shared, kind, 0, 0, 4096, None, "auto", chosen).unwrap();
+    let (id, generation) = (made["session"].as_str().unwrap().to_string(), made["generation"].as_i64().unwrap());
+    assert!(dir.join("taken").exists(), "the first port was taken");
+    assert_eq!(std::fs::read_to_string(&pid_log).unwrap().lines().count(), 1, "one tunnel stands: the second");
+    assert!(crate::core::find(&shared, &id).unwrap().lock().unwrap().state == crate::session::State::Running);
+    say(&w, &id, generation, "r1", "hello");
+    wait_idle(&w, &id);
+    assert!(has(&log(&w, &id), "said through the tunnel"), "{:?}", log(&w, &id));
+    crate::core::session_purge(&shared, &id, generation).unwrap();
     let _ = std::fs::remove_dir_all(&dir);
 }
 

@@ -1,4 +1,4 @@
-# lico-gui-transcript 0.0.8: the specification
+# lico-gui-transcript 0.0.9: the specification
 
 **Purpose.** Provide the pure transcript model (`transcript`, `header`), conversation block boundaries and timestamp formatting (`blocks`), collapsible tool/command card folding (`tool_fold`), conversation block folding state (`block_fold`), and timestamp query cache and gutter painting (`times`), with zero dependency on `lico-gui`, `lico-host`, or window/event-loop state.
 
@@ -70,6 +70,8 @@ All pure computations are total or return `Option`/`bool`; malformed `stamps` re
 Unit tests (`blocks_tests.rs`, `transcript_tests.rs`, `transcript_look_tests.rs`, `tool_fold.rs`, `block_fold_tests.rs`, `times_tests.rs`) plus public contract tests (`tests/contract.rs`).
 
 ## Changes
+
+0.0.9: The reader of a call sees its one line `[lico call ...]` in the chat view; before, nothing told of it (M33-P11).
 
 0.0.8: The head of a reply is known with `round 5` too, and with `round 1/4` as before (M33-P08).
 

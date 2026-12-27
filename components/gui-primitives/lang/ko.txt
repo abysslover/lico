@@ -108,6 +108,7 @@ active round {} => 진행 {}번째
 ⇄ Call Room: {} | {} => ⇄ 통화방: {} | {}
 ⇄ Call Room {} => ⇄ 통화방 {}
 {} working ({}) => {} 작업 중 ({})
+Calls with other sessions => 다른 세션과 나눈 대화
 Opened Call Room. => 통화방을 열었습니다.
 Paused => 멈춤
 Hang up => 끊기

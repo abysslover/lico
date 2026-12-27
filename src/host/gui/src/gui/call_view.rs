@@ -10,7 +10,6 @@ use winit::event::KeyEvent;
 
 use lico_host::transfer;
 use super::controls::{Action, Rect};
-use super::panel::sendto::extract_call_id7;
 use super::panel::AsyncJob;
 use super::sidebar_render::clip_cols;
 use super::{clean_line, emit_ime, App, View};
@@ -66,6 +65,10 @@ pub struct CallViewState {
     pub hangup_rect: Option<Rect>,
     pub jump_a_rect: Option<Rect>,
     pub jump_b_rect: Option<Rect>,
+    /// The conversation that was in front when the call was opened: closing the call goes back to it.
+    pub came_from: String,
+    /// The message whose line was clicked in a conversation, until the host has sent the call it is in (`call_link.rs`).
+    pub go_to: Option<super::call_link::Spot>,
 }
 
 fn fmt_hhmm(epoch_secs: u64) -> String {
@@ -161,7 +164,7 @@ fn format_call_lines(detail: &CallDetail, asks: bool) -> VecDeque<(i64, String)>
                 let (clean_body, _) = lico_host::call_room::strip_call_done(&entry.text);
                 let sid7 = transfer::id7(&entry.sender_id);
                 let sz = lico_util::size::size_text(clean_body.len());
-                let speaker = format!("{} / {prov}", entry.sender_label.replace('\'', ""));
+                let speaker = format!("{} / {prov}", entry.sender_label.replace('\'', "").replace(['[', ']', '|', '(', ')'], "_")); // (as the host writes a name in a header: a line with one of these in it was none)
                 if entry.kind == "peer_reply" {
                     let r_sfx = if entry.round > 0 {
                         format!(" | round {}", entry.round)
@@ -222,6 +225,7 @@ impl App {
             return;
         }
         if !self.session.is_empty() {
+            self.ui.calls.came_from = self.session.clone();
             self.hide();
         } else {
             self.park_active_call_draft();
@@ -230,6 +234,7 @@ impl App {
             self.ui.calls.open_tabs.push(call_id.to_string());
         }
         self.ui.calls.active_call = Some(call_id.to_string());
+        self.ui.calls.go_to = None;
         (self.ui.scroll, self.ui.scroll_cut) = (0, 0);
         self.ui.sel = None;
         self.ui.behind = false;
@@ -260,8 +265,9 @@ impl App {
         self.ui.calls.open_tabs.retain(|c| c != call_id);
         if self.ui.calls.active_call.as_deref() == Some(call_id) {
             self.park_active_call_draft();
-            if let Some(next_call) = self.ui.calls.open_tabs.last().cloned() {
-                self.open_call_tab(&next_call);
+            let before = std::mem::take(&mut self.ui.calls.came_from);
+            if self.ui.rows.iter().any(|r| r.session == before && !r.tab_closed) {
+                self.switch_to(&before);
             } else if let Some(first_sid) = self.ui.numbered.first().cloned() {
                 self.switch_to(&first_sid);
             } else {
@@ -346,6 +352,8 @@ impl App {
                         self.ui.calls.details.insert(call_id.clone(), det);
                         if self.ui.calls.active_call.as_deref() == Some(call_id.as_str()) {
                             self.rebuild_active_call_lines();
+                            self.go_to_message();
+                            self.ui.calls.go_to = None;
                         }
                         self.dirty = true;
                     }
@@ -463,53 +471,6 @@ impl App {
             return true;
         }
         false
-    }
-
-    /// Resolve a stationary click on line `raw_idx` in a session transcript: if that line (or its
-    /// enclosing `>> [...]` card header) carries a Call Room short id (`cXXXXXX`), open that Call Room tab.
-    pub(crate) fn try_jump_call_from_line(&mut self, raw_idx: usize) -> bool {
-        if self.active_call_open() || self.ui.panel.is_some() {
-            return false;
-        }
-        let cid7 = {
-            let Some(view) = self.view.as_ref() else { return false };
-            let Some((_, clicked)) = view.lines.get(raw_idx) else { return false };
-            if !(clicked == ">>" || clicked.starts_with(">> ")) {
-                return false;
-            }
-            let mut found = None;
-            for i in (0..=raw_idx).rev() {
-                let Some((_, line)) = view.lines.get(i) else { break };
-                if !(line == ">>" || line.starts_with(">> ")) {
-                    break;
-                }
-                if let Some(c7) = extract_call_id7(line) {
-                    found = Some(c7.to_string());
-                    break;
-                }
-                if super::panel::sendto::header_look(line).is_some() {
-                    break;
-                }
-            }
-            found
-        };
-        let Some(prefix) = cid7 else { return false };
-        let full_id = self
-            .ui
-            .sidebar
-            .calls
-            .summaries
-            .iter()
-            .find(|c| c.call_id.starts_with(&prefix))
-            .map(|c| c.call_id.clone());
-        if let Some(cid) = full_id {
-            self.ui.sel = None;
-            self.open_call_tab(&cid);
-            self.ui.flash = Some("Opened Call Room.".into());
-            true
-        } else {
-            false
-        }
     }
 
     pub(crate) fn draw_call_room_controls(

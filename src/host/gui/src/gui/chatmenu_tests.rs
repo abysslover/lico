@@ -248,3 +248,29 @@ fn the_menu_of_a_card_says_what_archiving_does_and_offers_nothing_of_it_where_it
     assert_eq!(labels(Some(false), true), ["Continue in...", "Archive (ends its program)"]);
     assert_eq!(labels(Some(true), false), ["Continue in...", "Take out of the archive"]);
 }
+
+#[test]
+fn the_calls_of_the_session_are_a_line_of_the_menu_that_asks_which_when_there_are_several() {
+    let call = |id: &str, other: &str, updated_at| crate::gui::sidebar_calls::CallSummaryItem {
+        call_id: id.into(), title: String::new(), session_a: "session-s0".into(), session_b: other.into(), provider_a: "claude".into(), provider_b: "agy".into(), label_a: "Mine".into(), label_b: other.into(),
+        status: "idle".into(), active: false, paused: false, owner_authorized: false, round: 0, entry_count: 0, updated_at, last_speaker: String::new(), last_preview: String::new(),
+    };
+    for (state, before) in [("running", 4), ("exited", 0)] {
+        let mut a = chat("claude", state);
+        a.ui.sidebar.calls.summaries = vec![call("c1", "Bee", 1), call("c2", "Cat", 2)];
+        let (x, y) = in_chat(&a);
+        assert!(right_at(&mut a, x, y), "{state}: an ended session has its calls, too");
+        let lines = labels(&a.ui.chatmenu.as_ref().expect("the menu").items);
+        assert_eq!((lines.len(), lines.last().map(String::as_str)), (before + 1, Some("Calls with other sessions")), "{state}");
+        a.chatmenu_run(before);
+        assert_eq!(labels(&a.ui.chatmenu.as_ref().expect("which one").items), ["\u{21c4} Cat", "\u{21c4} Bee"], "the newest first");
+        a.chatmenu_run(1);
+        assert_eq!(a.ui.calls.active_call.as_deref(), Some("c1"));
+    }
+    let mut a = chat("claude", "running");
+    a.ui.sidebar.calls.summaries = vec![call("c1", "Bee", 1)];
+    let (x, y) = in_chat(&a);
+    assert!(right_at(&mut a, x, y));
+    a.chatmenu_run(4);
+    assert!(a.ui.chatmenu.is_none() && a.ui.calls.active_call.as_deref() == Some("c1"), "the only one opens at once");
+}

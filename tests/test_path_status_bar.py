@@ -93,12 +93,15 @@ def test_the_bar_is_the_last_row_at_full_width_shows_the_pointed_row_and_falls_b
             assert card["text"] == str(proj), card
             assert all(e["rect"][3] <= card["rect"][1] for e in listed["chats_entries"]), "the cards end above the path row"
 
-            # two idle seconds draw nothing
+            # two idle seconds draw nothing (the row over the bar is drawn when the memory it tells of changes, at most every few seconds: then the two seconds after it are looked at)
             w.move(width - 40, 300)
             time.sleep(0.5)
-            before = w.frames()
-            time.sleep(2.0)
-            assert w.frames() == before, "the bar draws only when its text changes"
+            drawn = []
+            while len(drawn) < 3 and 0 not in drawn:
+                before = w.frames()
+                time.sleep(2.0)
+                drawn.append(w.frames() - before)
+            assert drawn[-1] == 0, f"the bar draws only when its text changes: {drawn} frames in each two idle seconds"
 
 
 def test_a_path_on_an_ssh_host_is_host_colon_path():

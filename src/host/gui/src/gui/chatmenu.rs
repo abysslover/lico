@@ -26,6 +26,9 @@ pub(crate) enum Kind {
     Rename,
     /// The last line of the chat's menu (`M33-P09`): compact, exit, or exit and go on, in one dialog.
     Reset,
+    /// The calls of the session with other sessions (`M33-P11`, `call_link.rs`), and one of them when there are several.
+    Calls,
+    Call,
     /// The three lines of the menu of a file's name (`M31-P17`, `filelink.rs`).
     OpenFile,
     OpenFolder,
@@ -61,6 +64,16 @@ pub struct ChatMenu {
     pub file: Option<(std::path::PathBuf, Option<u32>)>,
     /// The web address that was clicked: the menu is that address's.
     pub web: Option<String>,
+    /// The calls of the lines: the menu asks which.
+    pub calls: Vec<String>,
+}
+
+impl ChatMenu {
+    /// The menu that asks which call: the names of the other sessions, the newest first.
+    pub(crate) fn of_calls(at: (f32, f32), calls: &[(String, String)]) -> Self {
+        let items = calls.iter().map(|(_, name)| Item { kind: Kind::Call, label: format!("\u{21c4} {name}") }).collect();
+        ChatMenu { at, items, calls: calls.iter().map(|(id, _)| id.clone()).collect(), ..ChatMenu::default() }
+    }
 }
 
 /// The lines for a session that runs `model` with `effort` (either may be unknown: the line is then only the name of the row).
@@ -164,11 +177,17 @@ impl App {
             return true;
         }
         let Some(row) = self.selected_row().filter(|_| in_chat && !self.chatmenu_blocked()) else { return was };
-        let items = match self.choices_reason() {
+        let mut items = match self.choices_reason() {
             None => items(if row.chosen_model.is_empty() { &row.model } else { &row.chosen_model }, &row.effort),
             Some(_) if row.provider == "local" && row.state != "exited" => plain_items().into(),
-            Some(_) => return was,
+            Some(_) => Vec::new(),
         };
+        if !self.calls_of(&row.session).is_empty() {
+            items.push(Item { kind: Kind::Calls, label: "Calls with other sessions".into() });
+        }
+        if items.is_empty() {
+            return was;
+        }
         self.ui.chatmenu = Some(ChatMenu { at: (x, y), items, ..ChatMenu::default() });
         self.dirty = true;
         true
@@ -256,6 +275,8 @@ impl App {
                 }
                 Kind::Rename => self.ask_open(super::panel::confirm::Act::Rename),
                 Kind::Reset => self.context_open(&self.session.clone()),
+                Kind::Calls => self.calls_choose(menu.at),
+                Kind::Call => self.open_call_tab(&menu.calls.get(i).cloned().unwrap_or_default()),
                 Kind::OpenFile | Kind::OpenFolder | Kind::CopyPath => {
                     let (path, line) = menu.file.unwrap_or_default();
                     self.file_menu_run(item.kind, &path, line);

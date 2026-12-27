@@ -41,6 +41,8 @@ pub(crate) enum Kind {
     Folder,
     /// A web address (`weblink.rs`): the name of the hover is the address.
     Web,
+    /// The line of a message of another session (`call_link.rs`): it opens the Call tab of the two.
+    Call,
 }
 
 /// A name found in the text of a line: its bytes there (the position after the path is part of it), the path as written and the line and column after it.
@@ -234,6 +236,8 @@ pub(crate) struct State {
     /// The titles on the screen that stand for a file, by the line of the layout, and the file of the one under the pointer when it is not there.
     pub(crate) titles: HashMap<usize, Vec<filetitle::Title>>,
     gone: Option<String>,
+    /// The short ids whose lines open a Call tab (`call_link.rs`).
+    pub(crate) marks: Vec<String>,
     /// The names of the decision card on the screen; while there is one, the conversation behind it has no links.
     card: Option<cardlink::Card>,
 }
@@ -326,7 +330,8 @@ impl State {
                 return Some(Hover { start: whole.0, end: whole.1, ..found });
             }
         }
-        self.link_at(text, line_i, at, &ctx)
+        let call = || Hover { line_i, start: 0, end: text.len(), name: String::new(), path: PathBuf::new(), kind: Kind::Call, line: None };
+        self.link_at(text, line_i, at, &ctx).or_else(|| super::super::call_link::names_a_call(text, &self.marks).then(call))
     }
 
     /// The link at byte `at` of a line: a web address, or the name of a file that is there.
@@ -382,7 +387,7 @@ impl State {
         json!({
             "armed": self.ctx.is_some(),
             "hover": self.hover.as_ref().map(|h| json!({
-                "name": h.name, "path": h.path.to_string_lossy(), "kind": match h.kind { Kind::File => "file", Kind::Folder => "folder", Kind::Web => "web" }, "line": h.line, "underline": self.drawn,
+                "name": h.name, "path": h.path.to_string_lossy(), "kind": match h.kind { Kind::File => "file", Kind::Folder => "folder", Kind::Web => "web", Kind::Call => "call" }, "line": h.line, "underline": self.drawn,
             })),
         })
     }
@@ -493,6 +498,7 @@ impl App {
             Kind::Web => self.web_menu_open(h.name),
             Kind::Folder => self.files_open_at(&path),
             Kind::File => self.file_menu_open(h.path, h.line),
+            Kind::Call => return false, // (the click is of the line: `call_link.rs`)
         }
         self.ui.links.hover = None;
         self.file_link_pointer();

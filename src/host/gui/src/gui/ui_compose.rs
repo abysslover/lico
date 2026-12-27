@@ -58,7 +58,7 @@ impl App {
         let rows_avail = area_rows.saturating_sub(3 + has_header as usize + search_bar.is_some() as usize + status.is_some() as usize + show_telem as usize + n_prompt - 1).saturating_sub(1); // one more row than before: the path bar
         let status_said = status.as_deref().map(lang::say);
         self.ui.fill = (rows_avail, cols);
-        let is_tx = panel_view.is_none(); let link_ctx = self.file_link_ctx(panel_view.is_some());
+        let is_tx = panel_view.is_none(); let (link_ctx, marks) = (self.file_link_ctx(panel_view.is_some()), self.call_marks());
         let browser_rows = if panel_view.is_none() && self.page_active() { Some(rows_avail) } else { None }; let on_bar = self.browser_active(); // (the browser view has its bar at the top: M22-P05a)
         let (lines, raw_end): (Vec<(usize, i64, String, u16)>, usize) = match &panel_view {
             Some((_, body)) => {
@@ -194,7 +194,7 @@ impl App {
             }
         }
         // the scroll step: what the frame is made of, and whether the last one can be kept in part
-        let (ox, oy) = (list_w as i32 + (4.0 * s) as i32, chat_top as i32); self.ui.links.frame(link_ctx, (ox as f32, oy as f32), &view.buffer, &self.ui.hit_lines, self.ui.mouse);
+        let (ox, oy) = (list_w as i32 + (4.0 * s) as i32, chat_top as i32); self.ui.links.marks = marks; self.ui.links.frame(link_ctx, (ox as f32, oy as f32), &view.buffer, &self.ui.hit_lines, self.ui.mouse);
         let line_count = view.buffer.lines.len();
         self.ed.place(&view.buffer, (if on_bar { usize::MAX } else { line_count - n_prompt }, pv.rows.len(), pv.caret), [ox as f32, oy as f32, text_w as f32, s]);
         let mut recs: Vec<LineRec> = (0..line_count)

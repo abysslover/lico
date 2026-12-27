@@ -400,6 +400,8 @@ pub fn extract_call_id7(text: &str) -> Option<&str> {
         if cid.len() == 7 && cid.starts_with('c') && cid[1..].bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
             return Some(cid);
         }
+    } else if let Some((_, rest)) = text.strip_prefix(">> [lico call '").and_then(|rest| rest.split_once("' (")) {
+        return rest.split_once(") | from '").map(|(cid, _)| cid).filter(|cid| cid.len() == 7 && cid.starts_with('c'));
     } else if text.starts_with(">> [peer reply from '") {
         if let Some(after) = text.rsplit_once(" | call ").map(|(_, r)| r) {
             let cid = after.split_whitespace().next()?;

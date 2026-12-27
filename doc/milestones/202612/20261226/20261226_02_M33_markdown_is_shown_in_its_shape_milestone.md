@@ -1,7 +1,7 @@
 # M33 - Markdown Is Shown In Its Shape
 
 - Status: in_progress
-- Version: 1.0.10
+- Version: 1.0.11
 - Project: Lico
 - Updated: 2026-12-27
 - Follows: M32
@@ -37,3 +37,4 @@ A Markdown file opened in Lico is shown as it is meant to be read: headings, bol
 | M33-P08 | Sessions write to each other without a limit, and Hang up holds (added by the owner's words of 2026-12-27) | `calls`, `core` | built (`lico 0.10.83`), the inspection is open |
 | M33-P09 | One dialog resets a session: compact, exit, or go on in the same or another program (added by the owner's words of 2026-12-27) | `calls`, `board`, `cli` | built (`lico 0.10.84`), the inspection is open |
 | M33-P10 | A program in a terminal tab answers as fast as in an ordinary terminal (added by the owner's words of 2026-12-27) | `gui-terminal`, the window | built (`lico 0.10.85`), the inspection is open |
+| M33-P11 | A message of another session opens the call in its own tab, seen only in the two sessions (added by the owner's words of 2026-12-27) | a conversation that another session wrote to | built (`lico 0.10.86`), the inspection is open |

@@ -231,27 +231,29 @@ impl App {
             })
             .collect();
         let pictures: Vec<(Icon, u32)> = self.ui.numbered.iter().filter_map(|id| self.ui.rows.iter().find(|r| &r.session == id)).map(Self::tab_picture).collect();
+        let calls_here = self.ui.calls.open_tabs.iter().filter(|cid| self.call_is_here(cid)).count();
         let call_entries: Vec<(String, String, bool, bool, String, u32)> = self
             .ui
             .calls
             .open_tabs
             .iter()
-            .map(|cid| {
-                let (raw_title, active, paused, status, round) = self
+            .filter(|cid| self.call_is_here(cid))
+            .enumerate()
+            .map(|(nth, cid)| {
+                let (active, paused, status, round) = self
                     .ui
                     .sidebar
                     .calls
                     .summaries
                     .iter()
                     .find(|c| &c.call_id == cid)
-                    .map(|c| (c.title.clone(), c.active, c.paused, c.status.clone(), c.round))
+                    .map(|c| (c.active, c.paused, c.status.clone(), c.round))
                     .or_else(|| {
                         self.ui.calls.details.get(cid).map(|d| {
-                            (d.title.clone(), d.active, d.paused, d.status.clone(), d.round)
+                            (d.active, d.paused, d.status.clone(), d.round)
                         })
                     })
-                    .unwrap_or_else(|| (cid.clone(), false, false, "idle".into(), 0));
-                let compact = raw_title.replace(" / ", "/");
+                    .unwrap_or_else(|| (false, false, "idle".into(), 0));
                 let badge = if paused {
                     " [paused]"
                 } else if active {
@@ -259,7 +261,9 @@ impl App {
                 } else {
                     ""
                 };
-                let cap = format!("\u{21c4} {}{badge}", truncate_cols(&compact, 20));
+                // the names of the two sessions stand in the title of the tab that is open; here they were cut, and the tab was taken for the conversation of the first of them
+                let which = if calls_here > 1 { format!(" {}", nth + 1) } else { String::new() };
+                let cap = format!("\u{21c4} Call{which}{badge}");
                 let sel = self.ui.panel.is_none() && active_call_id.as_deref() == Some(cid.as_str());
                 (cid.clone(), cap, active, sel, status, round)
             })

@@ -492,13 +492,16 @@ pub fn peek_pair_call_id(shared: &Shared, a: &str, b: &str) -> Option<String> {
 pub fn record_session_transfer(shared: &Shared, from: &str, to: &str, text: &str, round: u32, marked_done: bool) -> Option<(String, u32)> {
     let kept = crate::pending::kept(shared, from, "send", to);
     let mut guard = crate::call_room::of(shared).inner.lock().unwrap();
-    let idx = ensure_pair_room(shared, &mut guard, from, to, kept).ok()?;
+    ensure_loaded_and_sync(shared, &mut guard);
+    // the person may have hung up after this message was allowed and before it is written here: it is kept in the room, and the room stays as the person left it
+    let ended = guard.rooms.iter().any(|r| r.paused && r.matches_pair(from, to)) && !person_since(shared, from);
+    let idx = ensure_pair_room(shared, &mut guard, from, to, kept && !ended).ok()?;
     let (sender_label, sender_prov, _, _) = session_meta(shared, from)?;
     let room = &mut guard.rooms[idx];
     if kept {
         room.owner_authorized = true;
     }
-    room.paused = false;
+    room.paused = ended;
     let r = if round == 0 {
         if room.active { room.round.max(1) } else { 1 }
     } else {
@@ -506,7 +509,7 @@ pub fn record_session_transfer(shared: &Shared, from: &str, to: &str, text: &str
     };
     let (clean_body, extra_done) = strip_call_done(text);
     let entry_text = if clean_body.trim().is_empty() { text } else { clean_body.as_str() };
-    room.active = !(marked_done || extra_done);
+    room.active = !(marked_done || extra_done || ended);
     room.round = r;
     room.push_entry(from, &sender_label, sender_prov, "agent_send", r, entry_text);
     let out = (room.call_id.clone(), r);
@@ -565,6 +568,11 @@ pub fn settle_call_idle(shared: &Shared, call_id: &str) {
     }
 }
 
+/// Whether the person wrote to `id` after the last hang-up.
+fn person_since(shared: &Shared, id: &str) -> bool {
+    core::find(shared, id).is_some_and(|f| f.lock().unwrap().peer_turn.person_since_hang_up)
+}
+
 /// Refuse a send between two sessions whose Call Room the person hung up (or closed), until the person writes to the one that sends. Nothing else ends an exchange, so an agent cannot open it again.
 pub fn refuse_hung_up(shared: &Shared, caller: &str, to: &str) -> Result<(), String> {
     let hung_up = {
@@ -572,8 +580,7 @@ pub fn refuse_hung_up(shared: &Shared, caller: &str, to: &str) -> Result<(), Str
         ensure_loaded_and_sync(shared, &mut guard);
         guard.rooms.iter().any(|r| r.paused && r.matches_pair(caller, to))
     };
-    let person_since = || core::find(shared, caller).is_some_and(|f| f.lock().unwrap().peer_turn.person_since_hang_up);
-    if hung_up && !person_since() {
+    if hung_up && !person_since(shared, caller) {
         return Err("call_paused: the owner hung up this exchange between the two sessions; stop here and wait until the owner writes to you".into());
     }
     Ok(())

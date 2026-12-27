@@ -197,7 +197,7 @@ pub fn op_say(shared: &Shared, call_id: &str, text: &str, explicit_to: Option<&s
 }
 
 pub fn op_hangup(shared: &Shared, call_id: &str) -> Reply {
-    let (resolved_cid, sa, sb, summary) = {
+    let summary = {
         let mut guard = crate::call_room::of(shared).inner.lock().unwrap();
         ensure_loaded_and_sync(shared, &mut guard);
         let room = guard
@@ -208,17 +208,16 @@ pub fn op_hangup(shared: &Shared, call_id: &str) -> Reply {
         room.paused = true;
         room.active = false;
         room.push_entry("host", "Lico", "host", "system", room.round, "[call hung up / paused by owner]");
-        let out = (room.call_id.clone(), room.session_a.clone(), room.session_b.clone(), room.summary_json());
+        let (call, pair, out) = (room.call_id.clone(), [room.session_a.clone(), room.session_b.clone()], room.summary_json());
+        // while the rooms are held, so that no message is written between the two halves of a hang-up
+        for found in pair.iter().filter_map(|sid| core::find(shared, sid)) {
+            found.lock().unwrap().peer_turn.hang_up(&call);
+        }
         let snapshot = guard.rooms.clone();
         drop(guard);
         save_inner(&shared.cfg.registry_dir, &snapshot);
         out
     };
-    for sid in [&sa, &sb] {
-        if let Some(found) = core::find(shared, sid) {
-            found.lock().unwrap().peer_turn.hang_up(&resolved_cid);
-        }
-    }
     Ok(obj(json!({"call": summary})))
 }
 
@@ -390,5 +389,24 @@ mod tests {
         let detail = op_get(&w.shared, &cid).unwrap();
         assert_eq!(detail["call"]["active"], false);
         assert_eq!(detail["call"]["entries"][0]["text"], "서울 날씨 흐림 12도");
+    }
+
+    #[test]
+    fn a_message_that_was_under_way_when_the_person_hung_up_does_not_open_the_call_again() {
+        let w = world(&[ONE, TWO]);
+        for id in [ONE, TWO] {
+            w.with(id, |s| s.provider = "codex");
+        }
+        let sent = |text: &str| crate::call_room::record_session_transfer(&w.shared, ONE, TWO, text, 1, false).unwrap().0;
+        let cid = sent("first");
+        op_hangup(&w.shared, &cid).unwrap();
+        sent("allowed before the hang-up, written after it");
+        let call = op_get(&w.shared, &cid).unwrap()["call"].clone();
+        assert_eq!((&call["paused"], &call["active"]), (&json!(true), &json!(false)), "{call}");
+        assert!(call["entries"].to_string().contains("written after it"), "it was sent, so it is shown");
+        assert!(crate::call_room::refuse_hung_up(&w.shared, ONE, TWO).is_err());
+        w.with(ONE, |s| s.peer_turn.person_since_hang_up = true);
+        sent("the person wrote to it");
+        assert_eq!(op_get(&w.shared, &cid).unwrap()["call"]["paused"], false);
     }
 }
