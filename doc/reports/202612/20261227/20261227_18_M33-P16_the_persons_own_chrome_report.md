@@ -1,7 +1,8 @@
 # M33-P16 Report: The Person's Own Chrome
 
 - Status: done (2026-12-27)
-- Version: 1.0.0
+- Published: 2026-12-27, pull request #116, main at 63e04575
+- Version: 1.0.1
 - Plan: [M33-P16 plan](../../../plans/202612/20261227/20261227_17_M33-P16_the_persons_own_chrome_plan.md) (1.0.0)
 - Branch: `phase/M33-P16-the-persons-own-chrome`
 - Release: `lico 0.10.91`
