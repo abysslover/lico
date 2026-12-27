@@ -1,7 +1,8 @@
 # M33-P27 Report: A Page In The Person's Own Browser, And The Skills A Session Does Not Load
 
-- Status: built (2026-12-28), the inspection is open
-- Version: 1.0.0
+- Status: done (2026-12-28)
+- Published: 2026-12-28, pull request #127, main at 60da24f8
+- Version: 1.0.1
 - Branch: `phase/M33-P27-own-browser`
 - Release: none (the program is newer than the published `lico 0.10.99` and keeps its number: 0.11.0 is kept for Windows)
 
