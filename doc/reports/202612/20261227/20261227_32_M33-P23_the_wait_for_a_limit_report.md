@@ -1,7 +1,8 @@
 # M33-P23 Report: The Wait For A Limit
 
 - Status: done (2026-12-27)
-- Version: 1.0.0
+- Published: 2026-12-27, pull request #123, main at af3bbbbd
+- Version: 1.0.1
 - Plan: [M33-P23 plan](../../../plans/202612/20261227/20261227_31_M33-P23_the_wait_for_a_limit_plan.md) (1.0.0)
 - Branch: `phase/M33-P23-the-wait-for-a-limit`
 - Release: `lico 0.10.98`
