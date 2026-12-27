@@ -247,6 +247,9 @@ pub struct Session {
     pub choosing: bool,              // the turn has ended and the program is being told of them
     pub waiting: Vec<(String, String)>, // inputs the program has not taken up yet: the request id and the text it was given (`wait`)
     pub compacting: bool,               // the program is at work on `/compact`
+    pub going_on: bool, // the program is being changed for one with an empty context (M33-P17): an input waits (`waiting`) until the new one is there; in memory only
+    pub begins_anew: bool, // the conversation that went on by itself had no turn yet: a start of the program opens a new one (`to_open`), not the full one before it
+    pub went_on_from: u64, // the generation before that change: an input of a window that has not heard of it is for this session all the same (0: none)
 }
 
 /// How long the count of steps in a row (`incoming_hops`) is held against a shallower text from another session, so that a third session cannot reset a chain
@@ -330,7 +333,7 @@ impl Session {
             tab_closed: false,
             peer_turn: Default::default(),
             offered: Default::default(),
-            waiting: Vec::new(), compacting: false, choice: Default::default(), choosing: false,
+            waiting: Vec::new(), compacting: false, choice: Default::default(), choosing: false, going_on: false, begins_anew: false, went_on_from: 0,
         }
     }
 
@@ -366,6 +369,11 @@ impl Session {
     pub fn drop_waiting(&mut self) {
         self.waiting.clear();
         crate::flags::mark_dirty();
+    }
+
+    /// The conversation a start of the program opens: none for a new one.
+    pub fn to_open(&self) -> Option<String> {
+        self.codex_thread.clone().filter(|_| !self.begins_anew)
     }
 
     /// Whether the conversation is being made shorter (`runs`), or will be when the turn that runs has ended (`waits`).

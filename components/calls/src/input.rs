@@ -35,9 +35,14 @@ pub fn send_with_attachments(shared: &Shared, session: &str, generation: Option<
     let send_text = llm_buf.as_deref().unwrap_or(text);
     let found = find(shared, session).ok_or("unknown_session")?;
     let mut s = found.lock().unwrap();
-    check_generation(&s, generation)?;
+    if !generation.is_some_and(|g| s.went_on_from > 0 && g == s.went_on_from as i64) { check_generation(&s, generation)?; }
     if let Some(state) = s.input_state(request_id) {
         return Ok(obj(json!({"session": s.id, "request_id": request_id, "state": state.name(), "duplicate": true})));
+    }
+    if s.going_on && !has_attachment {
+        s.wait(request_id, send_text.to_string()); // its program is being changed (M33-P17): handed over as soon as the new one is there
+        s.record_input(request_id, text, origin, lico_core::session::now_secs());
+        return Ok(obj(json!({"session": s.id, "request_id": request_id, "state": InputState::Accepted.name(), "duplicate": false})));
     }
     if s.state == State::Disconnected { return Err("session_disconnected"); }
     if s.state == State::Exited { return Err("session_exited"); }
@@ -200,16 +205,22 @@ pub fn drop_waiting(shared: &Shared, session: &str) {
 pub fn again(shared: &Shared, session: &str) {
     let Some(found) = find(shared, session) else { return };
     let mut s = found.lock().unwrap();
-    let waiting = std::mem::take(&mut s.waiting);
-    if waiting.is_empty() {
+    if s.waiting.is_empty() {
         return;
     }
+    let waiting = s.waiting.len();
+    s.append(format!("[sent again] {} that waited when the program was started again", if waiting == 1 { "the input".to_string() } else { format!("the {waiting} inputs") }).into_bytes());
+    hand_over(&mut s);
+}
+
+/// Gives the program what waits for it, in the order it was written.
+pub fn hand_over(s: &mut lico_core::session::Session) {
+    let waiting = std::mem::take(&mut s.waiting);
     lico_core::flags::mark_dirty();
-    s.append(format!("[sent again] {} that waited when the program was started again", if waiting.len() == 1 { "the input".to_string() } else { format!("the {} inputs", waiting.len()) }).into_bytes());
     for (request_id, text) in waiting {
         let ran = s.busy;
-        let sent = match (lico_core::program::of_link(&s), s.driver.is_some()) {
-            (Some(program), _) => program.send_input(&mut s, &request_id, &text, Vec::new()),
+        let sent = match (lico_core::program::of_link(s), s.driver.is_some()) {
+            (Some(program), _) => program.send_input(s, &request_id, &text, Vec::new()),
             (None, true) => s.driver.as_mut().map_or(Err("session_disconnected"), |link| link.send_input(&request_id, &text)),
             (None, false) => s.input_tx.as_ref().and_then(|tx| tx.try_send(format!("I {request_id} {}", lico_util::hex::hex(text.as_bytes()))).ok()).ok_or("session_disconnected"),
         };
@@ -229,5 +240,32 @@ pub fn carry_on(shared: &Shared, session: &str) {
     let text = format!("[from lico | {} | restart]\nLico started your program again while you were working (a new version, or to give its memory back), and your turn was cut. Go on with that work from where it stopped, without waiting for the person: look first at what is already done, and start again a command of yours that ended with the turn. A request that waited for the person's yes was not kept: ask it again if you still need it.", crate::transfer_words::hhmm_now());
     if let Err(code) = send(shared, session, None, &format!("n-{}", lico_util::random::random_hex(8)), &text, Origin::Host, None) {
         eprintln!("lico-host: notice of the restart dropped session={session} cause={code}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::{world, ONE};
+    use lico_core::session::State;
+
+    #[test]
+    fn what_is_written_while_the_program_is_changed_waits_and_goes_to_the_new_one_in_order_also_with_the_earlier_generation() {
+        let w = world(&[ONE]);
+        w.with(ONE, |s| (s.state, s.going_on, s.went_on_from, s.generation) = (State::Disconnected, true, 1, 2)); // the earlier program has ended and the new one is not there yet
+        for (id, text, generation) in [("r1", "first", 1), ("r2", "second", 2)] {
+            let said = send(&w.shared, ONE, Some(generation), id, text, Origin::Person, None).unwrap();
+            assert_eq!((said["state"].as_str(), said["duplicate"].as_bool()), (Some("accepted"), Some(false)), "{id}");
+        }
+        assert_eq!(send(&w.shared, ONE, Some(1), "r1", "first", Origin::Person, None).unwrap()["duplicate"], json!(true), "the same request once more");
+        assert_eq!(send(&w.shared, ONE, Some(7), "r3", "x", Origin::Person, None).unwrap_err(), "stale_generation", "any other generation is stale as ever");
+        assert!(w.delivered(ONE).is_none(), "nothing is given to a program that is not there");
+        w.with(ONE, |s| {
+            (s.state, s.going_on) = (State::Running, false);
+            hand_over(s);
+            let record: Vec<String> = { s.window_after(-1).into_iter().map(|(_, bytes)| String::from_utf8_lossy(&bytes).to_string()).collect() };
+            assert!(s.busy && record.iter().filter(|l| l.starts_with(">> ")).count() == 2, "each is in the record once: {record:?}");
+        });
+        assert_eq!((w.delivered(ONE).as_deref(), w.delivered(ONE).as_deref()), (Some("first"), Some("second")));
     }
 }

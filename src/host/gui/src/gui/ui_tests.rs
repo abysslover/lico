@@ -183,6 +183,19 @@ fn the_toolbar_icons_are_twice_the_old_size_and_the_row_grows_with_them() {
 }
 
 #[test]
+fn the_dashboard_stands_in_the_middle_of_the_window_or_right_after_the_icons_and_the_text_buttons_go_round_it() {
+    use super::toolbar::{dashboard_at, ground};
+    assert_eq!(dashboard_at(1920.0, 40.0, 640.0, &[], 5.0, 1700.0), Some(940.0), "the middle of the whole window, not of the part beside the list");
+    assert_eq!(dashboard_at(1000.0, 40.0, 640.0, &[], 5.0, 800.0), Some(640.0), "the middle is taken by the icons");
+    assert_eq!(dashboard_at(1920.0, 40.0, 640.0, &[200.0, 200.0, 200.0], 5.0, 1700.0), Some(940.0), "one before it, two behind it");
+    assert_eq!(dashboard_at(1920.0, 40.0, 640.0, &[200.0, 200.0, 200.0], 5.0, 1390.0), Some(940.0));
+    assert_eq!(dashboard_at(1920.0, 40.0, 640.0, &[200.0, 200.0, 200.0], 5.0, 1389.0), None, "a text button would fall off: it takes its place in the row");
+    let groups = [&["accounts"][..], &["new_bot", "new_session"], &["words", "new_browser", "new_terminal"], &["dashboard"], &["call_tab", "fold_answers", "chat_verbosity", "theme"]];
+    let grounds: std::collections::HashSet<u32> = groups.iter().map(|g| { assert!(g.iter().all(|id| ground(id) == ground(g[0]))); ground(g[0]) }).collect();
+    assert_eq!(grounds.len(), groups.len(), "each group has a ground of its own");
+}
+
+#[test]
 fn a_text_button_keeps_its_height_and_is_centred_in_the_taller_row() {
     use super::toolbar::button_rect;
     // the row starts at 30 and is 36 high (an icon of 36); a text button is 18 high

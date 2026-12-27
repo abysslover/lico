@@ -65,6 +65,8 @@ pub struct Patch<'a> {
     pub call_tab: Option<bool>,
     /// Whether a session of Claude is connected to the Chrome of the person (`M33-P16`): only when they said so, for that browser is signed in as them.
     pub claude_chrome: Option<bool>,
+    /// Whether a conversation near its limit goes on by itself in an empty context (`M33-P17`): it does by default.
+    pub goes_on: Option<bool>,
 }
 
 impl<'a> Patch<'a> {
@@ -92,6 +94,7 @@ impl<'a> Patch<'a> {
             chat_verbosity: map.get("chat_verbosity").and_then(Value::as_str),
             call_tab: map.get("call_tab").and_then(Value::as_bool),
             claude_chrome: map.get("claude_chrome").and_then(Value::as_bool),
+            goes_on: map.get("goes_on").and_then(Value::as_bool),
         }
     }
 }
@@ -276,6 +279,11 @@ pub fn claude_chrome_enabled(path: &Path) -> bool {
     read_object(path).is_some_and(|map| map.get("claude_chrome") == Some(&Value::Bool(true)))
 }
 
+/// Whether a conversation near its limit goes on by itself (`M33-P17`). Only a file that says `false` is no.
+pub fn goes_on_by_itself(path: &Path) -> bool {
+    read_object(path).is_none_or(|map| map.get("goes_on") != Some(&Value::Bool(false)))
+}
+
 /// Whether desktop notifications (`notify-send`) are on, judged now from `path`. Default `true`; `false` when set to boolean `false` in a valid file.
 pub fn notifications_enabled(path: &Path) -> bool {
     read_object(path).map_or(true, |map| map.get("notifications") != Some(&Value::Bool(false)))
@@ -413,6 +421,9 @@ pub fn status_json(handoff_dir: &Path) -> Value {
     if read_object(&path).is_some_and(|map| map.get("call_tab") == Some(&json!(false))) {
         out["call_tab"] = json!(false); // only when it is not the default, as the theme
     }
+    if !goes_on_by_itself(&path) {
+        out["goes_on"] = json!(false);
+    }
     if claude_chrome_enabled(&path) {
         out["claude_chrome"] = json!(true);
     }
@@ -486,6 +497,7 @@ pub fn update_settings_at(handoff_dir: &Path, patch: Patch<'_>, now: u64) -> lic
         && patch.chat_verbosity.is_none()
         && patch.call_tab.is_none()
         && patch.claude_chrome.is_none()
+        && patch.goes_on.is_none()
     {
         return Err("bad_request");
     }
@@ -620,7 +632,7 @@ pub fn update_settings_at(handoff_dir: &Path, patch: Patch<'_>, now: u64) -> lic
         }
         None => {}
     }
-    for (key, value, usual) in [("call_tab", patch.call_tab, true), ("claude_chrome", patch.claude_chrome, false)] {
+    for (key, value, usual) in [("call_tab", patch.call_tab, true), ("claude_chrome", patch.claude_chrome, false), ("goes_on", patch.goes_on, true)] {
         match value {
             Some(value) if value != usual => drop(map.insert(key.into(), json!(value))),
             Some(_) => drop(map.remove(key)), // (only what is not the default is kept)

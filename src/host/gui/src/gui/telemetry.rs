@@ -154,7 +154,7 @@ impl App {
         let escape = if self.ui.panel.is_some() {
             Some("Esc back out")
         } else if self.turn_runs() && self.ed.is_empty() {
-            Some("Esc stop")
+            None // the button above the input box says it (`turn_stop`)
         } else if !self.session.is_empty() {
             Some("Esc session list")
         } else {

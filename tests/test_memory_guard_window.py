@@ -25,7 +25,7 @@ def shot(w, name):
 RECEIVED = []     # the file of the last session's simulator: `<file>.end` ends the turn `stall`
 
 
-def run(mib, check, auto_close=False, stall_s=None, env_extra=None, own_settings=None):
+def run(mib, check, auto_close=False, stall_s=None, env_extra=None, own_settings=None, goes_on=False):
     with private_dir() as directory:
         args, received = claude_args(directory)
         RECEIVED[:] = [received]
@@ -37,6 +37,8 @@ def run(mib, check, auto_close=False, stall_s=None, env_extra=None, own_settings
 
         def session(w):
             made["sid"], made["generation"] = new_claude(Conn(w.socket), name="heavy")
+            if not goes_on:                                       # the question is for a conversation that does not go on by itself (M33-P17)
+                assert Conn(w.socket).call(op="settings.set", goes_on=False)["ok"] == 1
             # the owner's file `memory.json` in the state folder, owner-only: small limits, so that the tests hold little memory (the defaults 400 and 500 MB are the unit tests')
             setting = Path(w.directory) / "state" / "lico" / "memory.json"
             setting.write_text('{"warn_mb": 40, "limit_mb": 60' + (', "auto_close": true' if auto_close else "") + (f', "stall_s": {stall_s}' if stall_s else "") + "}")
@@ -233,6 +235,27 @@ def test_exit_and_continue_goes_on_in_an_empty_context_and_exit_ends_the_session
         wait_for(lambda: status_of(conn, sid)["state"] == "disconnected", timeout=30)
         wait_for(lambda: all(t["session"] != sid for t in w.ui()["tabs"]["items"]), timeout=30)
     run(0, check)
+
+
+def test_a_conversation_near_its_limit_goes_on_by_itself_in_the_open_window_and_nothing_is_asked():
+    """The owner's card 7: no compaction, and the person notices next to nothing."""
+    def check(w, conn, sid, _):
+        w.click(*centre(tab_rect(w, sid)))
+        wait_for(lambda: w.ui()["selected"] == sid)
+        before = status_of(conn, sid)["generation"]
+        fill(conn, sid, 230000, "f1")
+        begin(conn, sid, before, "tokens:301000:10:0:1050000", rid="f2")
+        wait_for(lambda: any(row.startswith("[new context]") for row in w.ui()["screen"]), timeout=30)
+        assert w.ui()["panel"] is None and any("token usage reported" in row for row in w.ui()["screen"]), "the conversation stands as it was"
+        assert status_of(conn, sid)["generation"] == before + 1 and w.ui()["selected"] == sid
+        settle(w)
+        shot(w, "7_went_on_by_itself.png")
+        w.type_text("what is next")
+        w.key("Return")
+        wait_for(lambda: any(row.strip() == "what is next" for row in w.ui()["screen"]), timeout=30)      # the simulator says back all it was told: the hand-over, and last the words
+        wait_for(lambda: not status_of(conn, sid).get("busy"), timeout=30)
+        assert w.ui()["panel"] is None and status_of(conn, sid)["state"] == "running"
+    run(0, check, goes_on=True)
 
 
 def test_with_the_owners_switch_on_an_idle_red_session_is_closed_and_resumed_by_the_guard_and_nothing_else_is_touched():

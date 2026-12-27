@@ -9,6 +9,15 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.92 — 2026-12-27 (`M33-P17`)
+
+- **A long conversation is no longer compacted; it goes on by itself.** Near its limit, when an answer has ended and nothing else runs, Lico gives a session of Claude, Codex or agy a new program with an empty context. The tab, the name, the folder, the model and the whole conversation on the screen stay; a light green line marks the place. Your next message carries the last part of the conversation and the path of its whole record. Nothing is asked and no turn is spent.
+- **It waits** for background work, an open question, another session that waits for the answer and a goal of Codex. What you write during the change is delivered after it.
+- **A switch** under More, Settings: "Long conversations go on by themselves" (`lico settings --go-on off`). It is on.
+- **The line of the keys** no longer says `Esc stop`: the button above the input box says it.
+- **The Dashboard icon stands in the middle of the window,** apart from the others, and each group of icons has a ground of its own colour. In a narrow window it stands right after the icons on the left.
+- `lico-core 0.0.35`, `lico-calls 0.0.23`, `lico-host-fs 0.0.14`, `lico-cli 0.0.23`, `lico-gui-primitives 0.0.20`.
+
 ## 0.10.91 — 2026-12-27 (`M33-P16`)
 
 - **Claude may use your own Chrome:** a switch under More, Settings (`lico settings --claude-chrome on`). A session of Claude that starts with it reaches the Chrome you have open, where you are signed in, through the extension "Claude" of that browser. Off until you turn it on.

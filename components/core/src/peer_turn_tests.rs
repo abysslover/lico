@@ -384,3 +384,16 @@ fn only_a_word_of_the_person_after_a_hang_up_lets_the_session_write_again() {
     turn.on_record_input(false);
     assert!(turn.person_since_hang_up, "and it stays so");
 }
+
+#[test]
+fn nothing_is_owed_only_when_no_question_no_reply_and_no_answer_is_left() {
+    assert!(PeerTurn::default().owes_nothing());
+    let mut asked = PeerTurn::default();
+    asked.queue.push_back(call("a", Some("c1"), 1));
+    assert!(!asked.owes_nothing(), "a question whose input is still to come");
+    let mut told = PeerTurn::default();
+    told.deferred_replies.push_back(DeferredReply { request_id: "r".into(), send_text: "sent".into(), shown_text: "shown".into(), reply_slot: None });
+    assert!(!told.owes_nothing(), "a reply that waits for its turn");
+    let answering = PeerTurn { active: open("a", None, 1, false), ..PeerTurn::default() };
+    assert!(!answering.owes_nothing(), "the running turn answers a session");
+}

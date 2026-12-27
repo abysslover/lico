@@ -125,11 +125,16 @@ impl App {
 
     /// A click on a row of the list opened the session: if it is over the limit and this is the first look since it is, ask.
     pub(crate) fn context_question(&mut self, id: &str) {
-        let asks = self.ui.rows.iter().find(|r| r.session == id).is_some_and(|row| may_ask(row) && first_red(row));
+        let asks = self.ui.rows.iter().find(|r| r.session == id).is_some_and(|row| may_ask(row) && first_red(row) && !self.goes_on_by_itself(row));
         if asks {
             self.ask_open(Act::Context);
             self.dirty = true; // it may come with a status, where nothing else asks for a new picture
         }
+    }
+
+    /// Near its limit the host lets this conversation go on in an empty context (M33-P17): there is nothing to ask. A local model has no such change.
+    fn goes_on_by_itself(&self, row: &Row) -> bool {
+        !self.ui.compacts_instead && matches!(row.provider.as_str(), "claude" | "codex" | "agy")
     }
 
     /// After every status: the times that are over end, and the session in front is asked about when nothing else is on the person's hands (no other question, no words half written).

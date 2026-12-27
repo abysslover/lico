@@ -177,6 +177,67 @@ def test_a_renewal_of_a_turn_that_runs_says_go_on_and_what_cannot_be_renewed_is_
             host.stop()
 
 
+FULL = {"claude": "tokens:301000:10:0:1050000", "codex": "tokens:301000:10:301000:1050000", "agy": "fill:301000"}
+
+
+def test_near_its_limit_a_conversation_goes_on_by_itself_with_no_turn_and_the_next_message_carries_the_end_of_it_once():
+    with private_dir() as directory:
+        folder = Path(directory) / "work"
+        folder.mkdir()
+        host, log = three_programs(directory)
+        try:
+            conn = Conn(host.socket)
+            for kind in ("claude", "codex", "agy"):
+                sid = session_with_a_turn(conn, log, folder, kind, f"writer-{kind}")
+                before = provider_of(conn, sid)
+                person_says(conn, sid, before["generation"], FULL[kind])
+                wait_for(lambda: any(line.startswith("[new context]") for line in lines(log, sid)), timeout=20)
+                after = provider_of(conn, sid)
+                assert after["generation"] == before["generation"] + 1 and after["state"] == "running" and not after.get("busy"), (kind, after)
+                assert [after.get(k) for k in ("name", "cwd", "provider", "mode", "model")] == [before.get(k) for k in ("name", "cwd", "provider", "mode", "model")], (before, after)
+                assert not (after.get("context") or {}).get("used"), after
+                assert not any("[from lico" in line for line in lines(log, sid)), "no turn is spent on it and the person sees no text of it"
+                opening = next(Path(directory).rglob(f"openings/{sid}"))
+                assert oct(opening.stat().st_mode & 0o777) == "0o600" and "fix the build" in opening.read_text()
+                person_says(conn, sid, before["generation"], "what is next")               # as a window that has not heard of the change says it
+                wait_for(lambda: not opening.exists(), timeout=20)
+                record = lines(log, sid)
+                assert ">> what is next" in record and not any(line.startswith(">> [from lico") for line in record), record
+                answer = "\n".join(record[record.index(">> what is next"):])                # the double says back all it was told
+                assert "echo: [from lico" in answer and "fix the build" in answer and "what is next" in answer, answer
+                person_says(conn, sid, after["generation"], "and then")
+                wait_for(lambda: any(line == "echo: and then" for line in lines(log, sid)), timeout=20)
+        finally:
+            host.stop()
+
+
+def test_when_no_new_program_starts_the_session_stays_on_its_earlier_conversation_and_is_not_tried_again():
+    with private_dir() as directory:
+        folder = Path(directory) / "work"
+        folder.mkdir()
+        program = Path(directory) / "claude-program"
+        program.symlink_to(os.path.realpath(sys.executable))
+        host, log = three_programs(directory, extra=["--claude", str(program)])
+        try:
+            conn = Conn(host.socket)
+            sid = session_with_a_turn(conn, log, folder, "claude", "writer")
+            program.unlink()
+            person_says(conn, sid, provider_of(conn, sid)["generation"], FULL["claude"])
+            wait_for(lambda: provider_of(conn, sid)["state"] == "disconnected", timeout=20)
+            wait_for(lambda: not list(Path(directory).rglob(f"openings/{sid}")), timeout=20)
+            assert not any(line.startswith("[new context]") for line in lines(log, sid))
+            program.symlink_to(os.path.realpath(sys.executable))
+            again = conn.call(op="session.resume", session=sid, generation=provider_of(conn, sid)["generation"])
+            assert again["ok"] == 1, again
+            assert conn.call(op="input", session=sid, generation=again["generation"], request_id="r-full-again", text=FULL["claude"])["ok"] == 1
+            wait_for(lambda: len([line for line in lines(log, sid) if "token usage reported" in line]) == 2, timeout=20)
+            person_says(conn, sid, again["generation"], "still here")
+            wait_for(lambda: any(line == "echo: still here" for line in lines(log, sid)), timeout=20)
+            assert provider_of(conn, sid)["generation"] == again["generation"] and not any(line.startswith("[new context]") for line in lines(log, sid))
+        finally:
+            host.stop()
+
+
 def test_compact_waits_for_the_end_of_the_turn_is_said_in_the_record_and_the_same_program_goes_on():
     with private_dir() as directory:
         folder = Path(directory) / "work"
@@ -184,7 +245,8 @@ def test_compact_waits_for_the_end_of_the_turn_is_said_in_the_record_and_the_sam
         host, log = three_programs(directory)
         try:
             conn = Conn(host.socket)
-            fill = {"claude": "tokens:301000:10:0:1050000", "codex": "tokens:301000:10:301000:1050000", "agy": "fill:301000"}
+            assert conn.call(op="settings.set", goes_on=False)["ok"] == 1          # else the conversation goes on by itself instead (M33-P17)
+            fill = FULL
             for kind in ("claude", "codex", "agy"):
                 sid = session_with_a_turn(conn, log, folder, kind, f"writer-{kind}")
                 generation = provider_of(conn, sid)["generation"]

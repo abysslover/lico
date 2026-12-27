@@ -92,6 +92,7 @@ def test_maximized_launch_global_sessions_top_tabs_and_live_telemetry_bar():
             before_window=setup,
         ) as w:
             conn = Conn(w.socket)
+            assert conn.call(op="settings.set", goes_on=False)["ok"] == 1   # M33-P17: a conversation over its limit stays where it is, for its colour and its question are looked at here
             s_claude = made["s_claude"]
             s_codex = made["s_codex"]
             _reload(w)

@@ -386,7 +386,7 @@ pub fn resume(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>) -> Result<(),
         if s.state != State::Disconnected {
             return Err("busy");
         }
-        s.codex_thread.clone()
+        s.to_open()
     };
     outside(spawn_provider(shared, session, thread))?;
     let mut s = session.lock().unwrap();

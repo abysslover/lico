@@ -89,6 +89,7 @@ pub enum Cmd {
     ToggleNativeClaude,
     /// The conversations of Claude may work in the person's own Chrome (`M33-P16`).
     ToggleClaudeChrome,
+    ToggleGoesOn,
     ToggleNativeCodex,
     ToggleVirtualDisplay,
     StopRealScreen,
@@ -134,7 +135,7 @@ pub(crate) fn group_of(cmd: Cmd) -> Option<&'static str> {
         Cmd::FindLlm | Cmd::SandboxRunner | Cmd::ToggleVirtualDisplay => "Tools",
         Cmd::FontLarger | Cmd::FontSmaller | Cmd::FontReset => "Text size",
         Cmd::ToggleGroupBy | Cmd::ToggleChatVerbosity | Cmd::ToggleCallTab | Cmd::ToggleEvents => "Show",
-        Cmd::ToggleClipWrite | Cmd::TogglePanes | Cmd::ToggleTalk | Cmd::ToggleNotifications | Cmd::ToggleFoldAnswers | Cmd::CycleLanguage | Cmd::ToggleClaudeChrome | Cmd::ToggleNativeClaude | Cmd::ToggleNativeCodex => "Settings",
+        Cmd::ToggleClipWrite | Cmd::TogglePanes | Cmd::ToggleTalk | Cmd::ToggleNotifications | Cmd::ToggleFoldAnswers | Cmd::CycleLanguage | Cmd::ToggleClaudeChrome | Cmd::ToggleGoesOn | Cmd::ToggleNativeClaude | Cmd::ToggleNativeCodex => "Settings",
         _ => return None,
     })
 }
@@ -339,6 +340,7 @@ impl App {
                     },
                     Entry { label: super::lang_host::label(self.ui.language), key: "", cmd: Cmd::CycleLanguage, reason: None },
                     Entry { label: format!("Claude may use my Chrome: {}", if self.ui.claude_chrome { "on" } else { "off" }), key: "", cmd: Cmd::ToggleClaudeChrome, reason: panel_reason },
+                    Entry { label: format!("Long conversations go on by themselves: {}", if self.ui.compacts_instead { "off" } else { "on" }), key: "", cmd: Cmd::ToggleGoesOn, reason: panel_reason },
                     Entry { label: self.native_menu_label("claude"), key: "", cmd: Cmd::ToggleNativeClaude, reason: panel_reason },
                     Entry { label: self.native_menu_label("codex"), key: "", cmd: Cmd::ToggleNativeCodex, reason: panel_reason },
                 ]);
@@ -491,6 +493,7 @@ impl App {
             Cmd::FindLlm => self.llm_find_open(),
             Cmd::SandboxRunner => self.sandbox_open(),
             Cmd::ToggleClaudeChrome => self.toggle_claude_chrome(),
+            Cmd::ToggleGoesOn => self.toggle_goes_on(),
             Cmd::ToggleNativeClaude => self.toggle_native("claude"),
             Cmd::ToggleNativeCodex => self.toggle_native("codex"),
             Cmd::ToggleVirtualDisplay => self.toggle_virtual_display(),
@@ -622,6 +625,18 @@ impl App {
             self.ui.flash = Some(said.into());
         } else {
             self.ui.flash = Some("Could not change the Chrome setting.".into());
+        }
+    }
+
+    fn toggle_goes_on(&mut self) {
+        let reply = self.host_call(serde_json::json!({"op": "settings.set", "goes_on": self.ui.compacts_instead}));
+        if reply["ok"] == serde_json::json!(1) {
+            self.ui.compacts_instead = reply["settings"]["goes_on"] == serde_json::json!(false);
+            self.send("{\"op\":\"status\"}");
+            let said = if self.ui.compacts_instead { "Long conversations are compacted by their programs again." } else { "A conversation that gets long goes on by itself in an empty context, with its last part." };
+            self.ui.flash = Some(said.into());
+        } else {
+            self.ui.flash = Some("Could not change how long conversations go on.".into());
         }
     }
 

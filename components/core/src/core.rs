@@ -113,6 +113,7 @@ extern "C" {
 
 pub fn state_name(s: &Session) -> &'static str {
     match s.state {
+        _ if s.going_on => "running", // its program is being changed and what is written waits for the new one (M33-P17): nobody is to open it again meanwhile
         State::Running => "running",
         State::Exited => "exited",
         State::Disconnected => "disconnected",

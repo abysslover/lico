@@ -147,6 +147,9 @@ impl PeerTurn {
         if !self.fresh { self.leave_turn(); }
     }
 
+    /// No session is owed an answer, and no reply of another one waits for its turn.
+    pub fn owes_nothing(&self) -> bool { self.queue.is_empty() && self.deferred_replies.is_empty() && !self.answers_a_session() }
+
     /// The words of the next input went into the running turn: there is one turn less, and what the next one was for is this one's now.
     pub fn merge_steered_turn(&mut self) {
         let Some(joined) = self.turns.remove(1) else { return }; // the next after the running one: inputs that still wait keep their turns (M31-P07u)

@@ -1,6 +1,6 @@
 # Ending and restarting a session (세션 종료 및 재시작)
 
-Version: 1.2.0
+Version: 1.3.0
 
 This page is kept up to date. It says what the two marks of a session mean, what the ways to end or shorten a session do, and when to take which.
 
@@ -13,6 +13,20 @@ This page is kept up to date. It says what the two marks of a session mean, what
 
 The line under the conversation says the same as `Ctx: 25% (251k/1.00M)`, in the colour of the square. The colour follows **the tokens in use, not the percentage**: a model with a window of a million is red at 300k too. For a model with a small window, 70 and 90 percent of the window count when they are less.
 
+## A long conversation goes on by itself
+
+Near its limit a conversation of Claude, Codex or agy is **not compacted**. When an answer has ended and the session rests, Lico changes its program for a new one with an empty context. You keep the tab, the name, the folder, the account, the model and the whole conversation on the screen; a light green line `[new context]` marks the place. Nothing is asked, no turn is spent, and what you write during the change is delivered after it. Your next message carries the last part of the conversation (about 20,000 tokens) and the path of the whole record.
+
+| Program | Goes on from | Its own compaction |
+|---|---|---|
+| Claude Code | 30,000 tokens before the point it names: 237k | 267k |
+| Codex | four fifths of the window of the model: 207k of 258k | 245k (measured) |
+| agy | your limit: 300k | none by itself |
+
+It is never later than your own limit. **It waits** while something runs in the background, a question or an approval is open, another session waits for the answer, or a goal of Codex is active: these belong to the running program and would be lost. One single answer that grows past the point of the program is still compacted by the program.
+
+If the new program does not start, the earlier conversation is taken up again, and Lico does not try again for this session until it is started anew. To switch it off: More > Settings > "Long conversations go on by themselves", or `lico settings --go-on off`. A session of a local model, and one on another computer that cannot be read, is as before.
+
 ## Where the program compacts by itself
 
 Claude Code can shorten a conversation by itself (`autoCompactEnabled` and `autoCompactWindow` in its `settings.json`). When you set that, Lico asks nothing: the square follows that point, and the line says `Ctx: 23% (230k/1.00M), compacts itself at 267k`. A window of 300,000 compacts at 267,000. A session of an account of Lico gets your own two values, unless the account has its own.
@@ -21,7 +35,7 @@ agy, Codex, and Claude Code without that setting follow the limit of 300k.
 
 ## The ways
 
-When the session in front is red and nothing else is open or typed, Lico asks once. The same dialog opens at any time with the right mouse button in the chat, **Reset session...** (세션 초기화...), and with a click on the square or on `Ctx:`.
+When the session in front is red, does not go on by itself (a local model, or the setting is off) and nothing else is open or typed, Lico asks once. The same dialog opens at any time with the right mouse button in the chat, **Reset session...** (세션 초기화...), and with a click on the square or on `Ctx:`.
 
 | Way | Key | The conversation | The program and its background work | Take it when |
 |---|---|---|---|---|
@@ -65,7 +79,7 @@ If the new program does not start, the session is left closed on its earlier con
 
 ## A decision that waits
 
-Lico never wakes a session over the limit by itself, and never shortens one by itself. (A session whose program compacts by itself is not over the limit.) When a decision card of such a session is answered, the answer waits until the session was shortened or renewed.
+Lico never wakes a session over the limit by itself, and never sends it `/compact` by itself. (A session whose program compacts by itself is not over the limit.) When a decision card of such a session is answered, the answer waits until the session was shortened or renewed.
 
 ## Changing the limits
 

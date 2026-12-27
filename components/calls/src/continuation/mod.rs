@@ -345,6 +345,7 @@ pub fn verdict(records: &[(i64, Vec<u8>)], code: &str) -> Verdict {
 }
 
 pub mod handoff;
+pub mod smooth;
 pub mod naming;
 
 #[cfg(test)]

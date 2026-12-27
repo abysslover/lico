@@ -153,6 +153,7 @@ impl App {
         self.ui.agent_panes_off = settings["agent_panes"] == json!(false) && self.ui.agent_panes_paused.is_none();
         self.ui.notifications_off = settings["notifications"] == json!(false);
         self.ui.claude_chrome = settings["claude_chrome"] == json!(true);
+        self.ui.compacts_instead = settings["goes_on"] == json!(false);
         self.ui.show_hidden = settings["show_hidden"] == json!(true);
         if self.ui.block_fold.set_start_open(settings["fold_answers"] != json!(true)) {
             self.ui.composed = None; // the blocks of the conversation begin the other way round (`M25-P09`)

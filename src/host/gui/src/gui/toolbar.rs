@@ -160,8 +160,35 @@ pub(super) fn icon_fit(full: f32, least: f32, icons: usize, text_widths: f32, te
     ((room - rest) / icons as f32).floor().clamp(least.min(full), full)
 }
 
+/// The ground of an icon, a little different for each group (the owner's words of 2026-12-27): the account, what begins a session, what searches and opens, the Dashboard, how the window looks.
+pub(super) fn ground(id: &str) -> u32 {
+    match id {
+        "new_bot" | "new_session" => 0xFF20_383A,
+        "words" | "new_browser" | "new_terminal" => 0xFF30_2E48,
+        "dashboard" => 0xFF42_3724,
+        "call_tab" | "fold_answers" | "chat_verbosity" | "theme" => 0xFF2C_2F34,
+        _ => 0xFF23_2E3E,
+    }
+}
+
+/// Where the button of the Dashboard begins (the owner's words of 2026-12-27: in the middle of the window, so that it is told apart and easy to press): `wide` in the middle of `width`, or right after
+/// the icons, which end at `icons_end`, where the middle is theirs. `texts` are the widths of the text buttons that follow, which go round it. `None`: they would not fit any more before `stop`.
+pub(super) fn dashboard_at(width: f32, wide: f32, icons_end: f32, texts: &[f32], gap: f32, stop: f32) -> Option<f32> {
+    let at = ((width - wide) * 0.5).max(icons_end).round();
+    let mut x = icons_end;
+    for w in texts {
+        x = around(x, *w, at, wide, gap) + w + gap;
+    }
+    (at + wide <= stop && x - gap <= stop).then_some(at)
+}
+
+/// Where a button of width `w` goes that would begin at `x`: past the Dashboard when it would touch it.
+fn around(x: f32, w: f32, at: f32, wide: f32, gap: f32) -> f32 {
+    if x + w + gap > at && x < at + wide + gap { at + wide + gap } else { x }
+}
+
 impl App {
-    /// The toolbar (`M22-P04`, `M22-P04b`, `M24-P11d`, `M25-P28e`, `OD-226 B`): Accounts, Bot and New session, Search words / Open browser / Open terminal, Dashboard, and Theme at the right edge. Everything else is in the menus.
+    /// The toolbar (`M22-P04`, `M22-P04b`, `M24-P11d`, `M25-P28e`, `OD-226 B`): Accounts, Bot and New session, Search words / Open browser / Open terminal, Dashboard in the middle of the window (`dashboard_at`), and Theme at the right edge. Everything else is in the menus.
     /// The account icon is lit while the host says there is no account at all (it is the first step); the robot and the plus are never greyed, because Local LLM needs no account
     /// (the wizard greys the Claude and Codex icons itself). With the Files panel open the panel's own buttons follow the icons: they act on what the panel shows.
     pub(crate) fn toolbar_entries(&self) -> Vec<ToolBtn> {
@@ -383,6 +410,7 @@ impl App {
         let text_h = text_button_h(s, line_h);
         let hover = self.ui.toolbar_geom.hover;
         let mut tip: Option<String> = None;
+        let mut tip_x: Option<f32> = None;
         let texts = tool_entries.iter().filter(|b| b.icon.is_none()).count();
         let edge = width as f32 - 4.0 * s;
         let groups = tool_entries.iter().filter(|b| b.gap_before).count() as f32;
@@ -419,8 +447,14 @@ impl App {
         let right_w = if theme_out || right_count == 0 { 0.0 } else { right_sum(gap) - gap * s };
         let stop = edge - if theme_out || right_count == 0 { 0.0 } else { right_sum(gap) + group_gap.min(right_sep) };
         let mut right_x = edge - right_w;
+        let wide = icon_w;
+        let ends = |keep: fn(&ToolBtn) -> bool| tool_entries.iter().zip(&widths).filter(move |(b, _)| !b.at_right && keep(b)).map(|(_, w)| *w);
+        let icons_end = tx + ends(|b| b.icon.is_some() && b.id != "dashboard").map(|w| w + gap * s).sum::<f32>() + groups * group_gap;
+        let after: Vec<f32> = ends(|b| b.icon.is_none()).map(|w| w + pad * s).collect();
+        let middle = dashboard_at(width as f32, wide, icons_end, &after, gap * s, stop);
         self.ui.toolbar_geom.ids.extend(tool_entries.iter().map(|b| b.id));
         for (i, btn) in tool_entries.iter().enumerate() {
+            let centred = middle.filter(|_| btn.id == "dashboard");
             let bw = if btn.icon.is_some() { icon_w } else { widths[i] + pad * s };
             if btn.at_right && theme_out {
                 self.ui.toolbar_geom.rects.push([0.0; 4]);
@@ -432,7 +466,10 @@ impl App {
                 if btn.gap_before && i > 0 {
                     tx += group_gap;
                 }
-                tx
+                if let (Some(at), true) = (middle, btn.icon.is_none()) {
+                    tx = around(tx, bw, at, wide, gap * s);
+                }
+                centred.unwrap_or(tx)
             };
             if !btn.at_right && x + bw > stop {
                 self.ui.toolbar_geom.rects.push([0.0; 4]); // it does not fit: no box, so no click and no hover (the boxes stay in step with the names)
@@ -444,7 +481,7 @@ impl App {
             } else if btn.active || (btn.icon.is_some() && hover == Some(btn.id)) {
                 (0xFF2C_4A78, ink)
             } else {
-                (0xFF23_2E3E, ink)
+                (ground(btn.id), ink)
             };
             match btn.icon {
                 Some(icon) => {
@@ -452,6 +489,7 @@ impl App {
                     icons::draw(buf, width, height, icon, r, if btn.reason.is_some() { 0xFF70_7880 } else { 0xFFE0_E0E0 }, fill);
                     controls.target(r, Action::Toolbar(btn.id));
                     if hover == Some(btn.id) {
+                        tip_x = centred.map(|at| at + wide);
                         tip = Some(btn.label.clone());
                     }
                 }
@@ -460,14 +498,15 @@ impl App {
             self.ui.toolbar_geom.rects.push(r);
             if btn.at_right {
                 right_x += bw + gap * s;
-            } else {
+            } else if centred.is_none() {
                 tx += bw + gap * s;
             }
         }
-        // the word of the icon the pointer is over, after the last button
+        // the word of the icon the pointer is over, after the last button, or after the Dashboard when it is its own or would run into it
         if let Some(label) = tip {
-            let lx = tx + 6.0 * s;
-            if lx + controls.width(fs, &label) < stop {
+            let long = controls.width(fs, &label);
+            let lx = tip_x.unwrap_or_else(|| middle.map_or(tx, |at| around(tx, long + 6.0 * s, at, wide, gap * s))) + 6.0 * s;
+            if lx + long < stop {
                 controls.text(fs, swash, buf, width, height, lx, by0 + (side - lh) * 0.5, width as i32, &label, dim);
             }
         }

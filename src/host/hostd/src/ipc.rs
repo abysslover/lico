@@ -32,6 +32,7 @@ pub(crate) use choices::turn_over as choice_after_turn; // what was chosen while
 pub(crate) use bots_refresh::heard as slash_heard; // what `input::send` tells the listeners of a person's text once it was sent (M25-P28c-3)
 pub(crate) use decisions::{offered as offers_the_decision_tool, tool as decision_tool, with_waiting_line}; // the tool `decision` of a session that runs in a folder (M27-P02)
 pub(crate) use bots_ops::tool as bot_tool; // the tool `bot` of a program in the Bots place or a pinned Bot (M25-P37)
+pub(crate) mod smooth; // a conversation near its limit goes on by itself (M33-P17)
 mod renewed; // `session.renew`: a session goes on in an empty context
 mod continued; // `session.continue` (`ipc/continued.rs`): a part of this module too
 mod choices; // `session.choices` and `session.choose` (`ipc/choices.rs`): a part of this module, so the cycle of the hubs does not grow
@@ -216,7 +217,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("clipboard.done", "error") => valid_str(value, 32),
             ("clipboard.done", "bytes") => in_range(value, 0, i64::MAX),
             ("clipboard.done", "width" | "height") => in_range(value, 1, 8000),
-            ("settings.set", "clipboard_write" | "agent_panes" | "agent_panes_pause" | "agent_talk" | "notifications" | "fold_answers" | "show_hidden" | "call_tab" | "claude_chrome") => value.is_boolean(),
+            ("settings.set", "clipboard_write" | "agent_panes" | "agent_panes_pause" | "agent_talk" | "notifications" | "fold_answers" | "show_hidden" | "call_tab" | "claude_chrome" | "goes_on") => value.is_boolean(),
             ("settings.set", "native_claude" | "native_codex") => matches!(value.as_str(), Some("on" | "off" | "ask")),
             ("settings.set", "group_by") => matches!(value.as_str(), Some("account" | "workspace")),
             ("settings.set", "theme") => matches!(value.as_str(), Some("dark" | "light" | "system")),
@@ -279,6 +280,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
                 "chat_verbosity",
                 "call_tab",
                 "claude_chrome",
+                "goes_on",
                 "font_px",
                 "last_cwd",
                 "last_view",
@@ -402,6 +404,7 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
         "session.list" => core::session_list(shared),
         "resources" => core::resources(shared),
         "session.resume" => {
+            smooth::resuming(shared, session);
             let r = crate::held::refuse_resume(shared, session).and_then(|()| crate::put_away::refuse_resume(shared, session)).and_then(|()| core::session_resume_keeping(shared, session, generation.unwrap_or(0))); // a program is not started on a conversation another process drives (M25-P32)
             if r.is_ok() {
                 crate::guard::clear(session);
@@ -711,6 +714,11 @@ pub(crate) fn keep_bots_alive(shared: &Arc<Shared>) {
     bots_ops::keep_alive(shared);
     bots_refresh::deliver_later(shared); // the asks to a Bot that wait for its program to be idle (M25-P28c-3)
     decision_tick::tick(shared); // the person's answers to the cards of the sessions (M27-P02)
+}
+
+/// The switch "Long conversations go on by themselves". It is read here, where the settings are checked already, so that a change of them does not run the tests of every conversation.
+fn goes_on_by_itself(shared: &Shared) -> bool {
+    crate::host_settings::goes_on_by_itself(&crate::host_settings::settings_path(&shared.cfg.handoff_dir))
 }
 
 #[cfg(test)]

@@ -237,7 +237,7 @@ pub fn resume(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>) -> Result<(),
         if s.state != State::Disconnected {
             return Err("busy");
         }
-        s.codex_thread.clone()
+        s.to_open()
     };
     spawn(shared, session, provider_session)?;
     let mut s = session.lock().unwrap();
@@ -253,7 +253,7 @@ pub fn restart_after_change(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>)
         if s.state != State::Disconnected {
             return Err("busy");
         }
-        s.codex_thread.clone()
+        s.to_open()
     };
     spawn(shared, session, provider_session)
 }

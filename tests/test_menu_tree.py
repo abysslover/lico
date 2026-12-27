@@ -108,7 +108,7 @@ def test_the_four_menus_show_a_few_entries_and_more_opens_with_closed_groups_and
             _open(w, MORE)
             shown = _open_every_group(w, MORE)
             assert [p for p in MORE_ENTRIES if not any(label.startswith(p) for label in shown)] == [], shown
-            assert len(shown) == 29, shown  # (M33-P16: with `Claude may use my Chrome`)
+            assert len(shown) == 30, shown  # (M33-P17: with `Long conversations go on by themselves`)
             _close(w)
             # the dropdown opens closed again
             again = _open(w, MORE)

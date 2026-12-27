@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 14.0,
-    "peak_mib": 6.9,
-    "wall_s": 0.49
+    "compile_s": 1.8,
+    "peak_mib": 6.7,
+    "wall_s": 0.46
   },
   "date": "2026-12-27",
-  "hash": "56bb3f9b0c934050a59f319aa70f3607963fa83629769f666c93dbacaa2bf99b",
+  "hash": "5c3ff5142ab2dd2f3f0f992b908ba4737b9d99504dda93ec674b93e998d3714f",
   "inputs": {
     "dependencies": [
       {
@@ -22,15 +22,15 @@
         "name": "lico-bots"
       },
       {
-        "hash": "2cb88e84a600da4574848dc7f1fc11d2490d92f12522306d21ced7c963dd0c2c",
+        "hash": "dbc834284040b725fbbe67759c1b46b6360dd81fdd9881c47be5ceb0c22c7524",
         "name": "lico-core"
       },
       {
-        "hash": "a65839b16aa7b3e6e66f2a58caa15352e133b10f181d87453d191b7f1c794bdc",
+        "hash": "d389949347513bf96ef191f3dc750e5ffe42c4fa6e6e1839a5fbe944c6b8c3f9",
         "name": "lico-host-guard"
       },
       {
-        "hash": "37528e2fcc6b9030f31ceda979e95d88d2a22fb1735a86b338d59072917d4d21",
+        "hash": "dc1e168feda7a5ff741480eff8d769ddd530de93896d86b68b3a39452173f768",
         "name": "lico-screen"
       },
       {
@@ -48,11 +48,11 @@
     "files": [
       [
         "Cargo.toml",
-        "445996336e6c79e7b8e2a15ccf37e424dbffd391776656d6f4f737d69b487974"
+        "d6ccf3a18a8b68b35f376cb8f0cfe9b0d968c241a7c7beb587a5ce6b0dff14f3"
       ],
       [
         "SPEC.md",
-        "801f856a5f862b8e12c80b590718d763b1452ceae0d052d05be15b70a4b7bbdb"
+        "24d0be6a83d0ca6127ac88b6e9783ef0afb9918e1bfe33734b00594671c3bce3"
       ],
       [
         "skill/lico/SKILL.md",
@@ -76,7 +76,7 @@
       ],
       [
         "src/cli.rs",
-        "e40cce086665c622a72349788f9de30e455990dcde9dd156b7ec45ef8395094d"
+        "eca5027dffd00148664076aab2b795c310ebc4fbadc330de4f20581f8c16aefd"
       ],
       [
         "src/continue_cli.rs",
@@ -124,7 +124,7 @@
       ],
       [
         "src/settings_cli.rs",
-        "1380df9511bd3f158f35d7e8cde2c712419589c2a2e6b1c7ac126780d23eaa21"
+        "bf7987b26c9e7f5972648692f13ebecbdbe15a9df3c1416b1c5601c8e4342cef"
       ],
       [
         "src/skill_cli.rs",
@@ -156,7 +156,7 @@
     "ignored": 0,
     "passed": 50
   },
-  "surface_hash": "585ea649823fe3f1e321ec68e710a65c29af92b6883f32f3d94e4d7068d527b4",
+  "surface_hash": "0e8ad0324853f701ab2b301a5c2546cf683df940fd60653a27816b2e0735600a",
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.22"
+  "version": "0.0.23"
 }

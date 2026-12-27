@@ -13,6 +13,7 @@ impl Part for Folders {
         crate::folders::annotate(entry, s);
     }
     fn removed(&self, shared: &Shared, session: &str, scratch: bool) {
+        crate::ipc::smooth::removed(shared, session);
         crate::folders::remove_own(shared, session, scratch); // a folder the person chose is never touched
     }
 }
@@ -116,12 +117,14 @@ impl Part for Memory {
 struct Ipc;
 impl Part for Ipc {
     fn input_text(&self, shared: &Shared, session: &str, origin: Origin, text: &str, llm: Option<String>) -> Option<String> {
-        crate::ipc::with_waiting_line(shared, session, origin, text, llm) // the answers that wait, once for each session (M27-P02)
+        let llm = crate::ipc::with_waiting_line(shared, session, origin, text, llm); // the answers that wait, once for each session (M27-P02)
+        crate::ipc::smooth::with_opening(shared, session, text, llm) // the end of the conversation before, once (M33-P17)
     }
     fn input_sent(&self, shared: &Shared, session: &str, text: &str) {
         crate::ipc::slash_heard(shared, session, text); // the listeners of slash commands hear what was sent and change nothing of it (M25-P28c-3)
     }
     fn turn_over(&self, shared: &Shared, session: &str) {
+        crate::ipc::smooth::turn_over(shared, session); // near its limit the conversation goes on in an empty context (M33-P17)
         crate::ipc::choice_after_turn(shared, session); // the model and the effort chosen while it ran (M33-P05)
         crate::ipc::dashboard_words::turn_over(shared, session); // a question left in the text belongs on the Dashboard (M31-P15)
     }

@@ -1,7 +1,7 @@
 # M33 - Markdown Is Shown In Its Shape
 
 - Status: in_progress
-- Version: 1.0.16
+- Version: 1.0.17
 - Project: Lico
 - Updated: 2026-12-27
 - Follows: M32
@@ -43,3 +43,4 @@ A Markdown file opened in Lico is shown as it is meant to be read: headings, bol
 | M33-P14 | The colour says who speaks to whom, and an agent is told who reads what it writes (added by the owner's words of 2026-12-27) | the history, the window, the tools | built (`lico 0.10.89`), the inspection is open |
 | M33-P15 | The Call tab is always there, with a telephone icon to hide it; a compaction is a line on light green (added by the owner's words of 2026-12-27) | the tab row, the window | built (`lico 0.10.90`), the inspection is open |
 | M33-P16 | Claude may use the person's own Chrome, a page opens there from a browser tab, and every agent knows what "browser" means (added by the owner's words of 2026-12-27) | the window, the tools, the skill | built (`lico 0.10.91`), the inspection is open |
+| M33-P17 | A long conversation goes on by itself in an empty context instead of being compacted (the owner's decision card 7 of 2026-12-27) | the host, the settings | built (`lico 0.10.92`), the inspection is open |

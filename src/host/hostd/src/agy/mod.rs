@@ -100,7 +100,7 @@ impl Surface for HostSurface {
             return Err("busy"); // a deleted session gets no workspace and no process
         }
         let workspace = crate::folders::working_dir(&self.shared, &self.session)?;
-        let stored = self.session.lock().unwrap().codex_thread.clone();
+        let stored = self.session.lock().unwrap().to_open();
         let account = self.session.lock().unwrap().account.clone();
         let home = match &account {
             Some(id) => Some(crate::accounts::of(&self.shared).lock().unwrap().homes(id).ok_or("unknown_account")?.home), // an account that was removed under a session: it is not started in another home
