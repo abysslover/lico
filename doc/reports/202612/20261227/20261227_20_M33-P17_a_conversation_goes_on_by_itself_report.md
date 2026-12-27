@@ -1,7 +1,8 @@
 # M33-P17 Report: A Conversation Goes On by Itself
 
 - Status: done (2026-12-27)
-- Version: 1.0.0
+- Published: 2026-12-27, pull request #117, main at e65a62c5
+- Version: 1.0.1
 - Plan: [M33-P17 plan](../../../plans/202612/20261227/20261227_19_M33-P17_a_conversation_goes_on_by_itself_plan.md) (1.0.0)
 - Branch: `phase/M33-P17-a-conversation-goes-on-by-itself`
 - Release: `lico 0.10.92`
