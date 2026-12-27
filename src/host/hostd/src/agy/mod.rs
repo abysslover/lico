@@ -151,6 +151,7 @@ impl Surface for HostSurface {
         let mut done = Applied::default();
         let mut asked_of = None;
         let mut peer_done = None;
+        let mut used = Vec::new(); // what the turns that ended used: no record of the program says it, so it is added to the sums of the day (M33-P21)
         let mut limits_of = None; // the conversation is open or a turn is over: the program is asked what is left (M31-P16)
         let mut turn_ended: Option<(String, Option<String>, Option<String>)> = None;
         {
@@ -177,7 +178,7 @@ impl Surface for HostSurface {
                         crate::flags::mark_dirty();
                     }
                     Effect::Model(model) => s.model = Some(model),
-                    Effect::Usage { input, output } => crate::tokens::observe_agy(&s.id, input, output),
+                    Effect::Usage { input, again, output } => crate::tokens::observe_agy(&s.id, input, again, output),
                     Effect::Fill { used, size } => crate::tokens::observe_fill(&s.id, used, size),
                     Effect::Offer(offer) => {
                         limits_of = Some(s.account.clone());
@@ -199,13 +200,13 @@ impl Surface for HostSurface {
                     }
                     Effect::Joined => {
                         wire.turn_ended();
-                        crate::tokens::agy_turn_ended(&s.id); // the program counts the tokens of the later prompt from nothing
+                        used.push(crate::tokens::agy_turn_ended(&s.id)); // the program counts the tokens of the later prompt from nothing
                         s.peer_turn.merge_steered_turn();
                     }
                     Effect::Turn { ok, more } => {
                         limits_of = Some(s.account.clone());
                         wire.turn_ended();
-                        crate::tokens::agy_turn_ended(&s.id);
+                        used.push(crate::tokens::agy_turn_ended(&s.id));
                         if !more {
                             s.set_busy(false);
                         }
@@ -242,6 +243,11 @@ impl Surface for HostSurface {
                     }
                     Effect::Fatal => done.fatal = true,
                 }
+            }
+        }
+        for [fresh, again, out] in used {
+            if let Some(state) = self.shared.cfg.registry_dir.parent() {
+                lico_usage::turn_used(state, "agy", lico_usage::Used { fresh, again, out });
             }
         }
         crate::calls::deliver_peer_reply(&self.shared, peer_done);

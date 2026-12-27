@@ -34,7 +34,7 @@ struct TokenEntry {
     codex_base_out: u64,
     codex_thread_in: u64,
     codex_thread_out: u64,
-    agy_turn: (u64, u64),
+    agy_turn: (u64, u64, u64),
     /// What the conversation holds now and the size of its window (0: not known), and the model of the last answer (Claude Code names the window by the model).
     fill: (u64, u64),
     fill_model: String,
@@ -310,25 +310,27 @@ pub fn observe_codex(session: &str, method: &str, params: &Value) {
 }
 
 /// What a turn of agy has used so far (the program counts from the start of the turn, so a later count of the same turn takes the place of the earlier one).
-pub fn observe_agy(session: &str, input: u64, output: u64) {
+/// `again` is the part of `input` that came from the cache.
+pub fn observe_agy(session: &str, input: u64, again: u64, output: u64) {
     if session.is_empty() {
         return;
     }
     let mut guard = store().lock().unwrap_or_else(|e| e.into_inner());
     let entry = guard.entry(session.to_string()).or_default();
-    entry.agy_turn = (entry.agy_turn.0.max(input), entry.agy_turn.1.max(output));
+    entry.agy_turn = (entry.agy_turn.0.max(input), entry.agy_turn.1.max(output), entry.agy_turn.2.max(again));
     entry.seen = true;
     lico_core::flags::mark_dirty();
 }
 
-/// A turn of agy ended: what it used is of the total now, and the next turn counts from nothing.
-pub fn agy_turn_ended(session: &str) {
+/// A turn of agy ended: what it used is of the total now, and the next turn counts from nothing. Answers what it read for the first time, what came
+/// from the cache and what it wrote.
+pub fn agy_turn_ended(session: &str) -> [u64; 3] {
     let mut guard = store().lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(entry) = guard.get_mut(session) {
-        entry.completed_in = entry.completed_in.saturating_add(entry.agy_turn.0);
-        entry.completed_out = entry.completed_out.saturating_add(entry.agy_turn.1);
-        entry.agy_turn = (0, 0);
-    }
+    let Some(entry) = guard.get_mut(session) else { return [0; 3] };
+    let (input, output, again) = std::mem::take(&mut entry.agy_turn);
+    entry.completed_in = entry.completed_in.saturating_add(input);
+    entry.completed_out = entry.completed_out.saturating_add(output);
+    [input.saturating_sub(again), again, output]
 }
 
 /// Restore persisted token totals from `sessions.json` during host recovery.

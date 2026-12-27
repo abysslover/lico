@@ -36,7 +36,8 @@ pub enum Effect {
     Session(String),
     Model(String),
     /// What the turn has used so far, as the program counts it (M31-P07d): the tokens read (with those read from and written to its cache) and the tokens written.
-    Usage { input: u64, output: u64 },
+    /// The tokens of the turn so far: everything the model read, how much of it came from the cache, and what it wrote.
+    Usage { input: u64, again: u64, output: u64 },
     /// What the conversation holds and the size of its window, as the program says it (M31-P07f; 0: it does not know).
     Fill { used: u64, size: u64 },
     /// A turn ended: how (`ok` only for a turn that was completed), and whether another input is already going out.
@@ -121,12 +122,12 @@ fn took_up(message: &Value) -> bool {
 
 /// The tokens of the turn so far, when a message of the program is a usage update that counts them (`_meta.antigravity.turnUsage` of agy 1.6.4; an update without it, as the one right
 /// after the conversation is opened, says nothing).
-pub(crate) fn usage_of(message: &Value) -> Option<(u64, u64)> {
+pub(crate) fn usage_of(message: &Value) -> Option<(u64, u64, u64)> {
     let update = message.get("params").filter(|_| message.get("method").and_then(Value::as_str) == Some("session/update"))?.get("update")?;
     let turn = update.pointer("/_meta/antigravity/turnUsage").filter(|_| update.get("sessionUpdate").and_then(Value::as_str) == Some("usage_update"))?;
     let count = |key: &str| turn.get(key).and_then(Value::as_u64).unwrap_or(0);
     let input = count("inputTokens").saturating_add(count("cachedReadTokens")).saturating_add(count("cachedWriteTokens"));
-    turn.get("inputTokens").and(turn.get("outputTokens")).map(|_| (input, count("outputTokens")))
+    turn.get("inputTokens").and(turn.get("outputTokens")).map(|_| (input, count("cachedReadTokens"), count("outputTokens")))
 }
 
 /// What the conversation holds and the size of its window, when a message of the program is a usage update (`used` and `size` of ACP).
@@ -419,7 +420,7 @@ impl Conn {
         self.mapper.agent_message(message, cut);
         let mapped = self.mapper.take();
         let took_up = took_up(message);
-        out.extend(usage_of(message).map(|(input, output)| Effect::Usage { input, output }));
+        out.extend(usage_of(message).map(|(input, again, output)| Effect::Usage { input, again, output }));
         out.extend(fill_of(message).map(|(used, size)| Effect::Fill { used, size }));
         out.extend(update_of(message, "available_commands_update").map(|u| Effect::Commands(lico_offered::commands_of_agy(u))));
         out.extend(mapped.records.into_iter().map(Effect::Rec));

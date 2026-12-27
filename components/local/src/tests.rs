@@ -103,3 +103,10 @@ fn a_session_needs_a_target_with_a_model() {
     assert_eq!(local.accepts(None), Err("bad_request"));
     assert_eq!(local.accepts(Some(&Target { model: String::new(), ..target() })), Err("bad_request"));
 }
+
+#[test]
+fn a_prompt_counts_as_new_only_where_it_goes_past_the_last_answer() {
+    assert_eq!(crate::model::new_and_again(500, 0), (500, 0), "the first request");
+    assert_eq!(crate::model::new_and_again(640, 600), (40, 600));
+    assert_eq!(crate::model::new_and_again(300, 600), (300, 0), "the oldest turns were left out: the server reads it anew");
+}

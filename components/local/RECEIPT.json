@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 9.2,
-    "peak_mib": 9.5,
-    "wall_s": 0.4
+    "compile_s": 8.9,
+    "peak_mib": 9.4,
+    "wall_s": 0.39
   },
   "date": "2026-12-27",
-  "hash": "30a9345645ce80f1a389fef4561003f431a4c61c3fda14855faa97ea9f775a7f",
+  "hash": "9aaf4093b86a0888a265e048b32f9d484bd5e352b0f679020bd12baee307bb9e",
   "inputs": {
     "dependencies": [
       {
@@ -42,27 +42,27 @@
     "files": [
       [
         "Cargo.toml",
-        "d5c51c716888b7f6c64084b3b8296b219a663b2a5620068f5b7795fa09278e61"
+        "9e3e86775f870d4ccc43b316e616be5ab64c40f64437aab7399148af90a91a97"
       ],
       [
         "SPEC.md",
-        "fa3bcbfb225bd547ee762970d2461fe39e35f5ece9c867bdd41bd3d9ed626383"
+        "91c0b8608f5627333cc3fbdd046bf6b7b01c61e38f6a87d83ac57c729f5fe318"
       ],
       [
         "src/lib.rs",
-        "10ecff5a5744eae0f3ed532367e99ea9aced7fe78d949e94b66ab56d7ed3599c"
+        "e6f6e792b97d801b5154d02cdfd221949865760d03956a953d40e5591d5f533f"
       ],
       [
         "src/model.rs",
-        "e27a58b39497cf47ab990032e42daab47f9cdc0b6c84d7ec92b39157ca242ba4"
+        "ed0819e8b04bf84357619bc14706bf3c6b2244a08de8934f5ca47c1da016ceeb"
       ],
       [
         "src/tests.rs",
-        "2a503a0c75ef5f9bf11ed492f37a515dfc043e708c2c5f158643b07a713643b9"
+        "be06877021b1477bce4fe4ed26c4302cc4a03560ed2d877e4bf9a3c1f3112996"
       ],
       [
         "tests/contract.rs",
-        "7f5696ff9c163266d059c738e7be6443ad3625f5d8ccfb7002ab4cb5404b177a"
+        "9a2965fc20440e2be9b8ab41c171d0050e730a4060e677c8d8a5d6294b402f51"
       ],
       [
         "tests/record_place.rs",
@@ -73,12 +73,12 @@
     "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
   },
   "result": {
-    "count": 28,
+    "count": 30,
     "failed": 0,
     "ignored": 0,
-    "passed": 28
+    "passed": 30
   },
-  "surface_hash": "30a9345645ce80f1a389fef4561003f431a4c61c3fda14855faa97ea9f775a7f",
+  "surface_hash": "9aaf4093b86a0888a265e048b32f9d484bd5e352b0f679020bd12baee307bb9e",
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.12"
+  "version": "0.0.13"
 }

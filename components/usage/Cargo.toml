@@ -1,0 +1,21 @@
+[package]
+name = "lico-usage"
+version = "0.0.1"
+edition = "2021"
+description = "How many tokens each program used on each day, counted from the records Claude Code and Codex keep themselves: a record is read once, and later only what was added to it."
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+lico-util = { path = "../util" }
+memchr = { version = "=2.8.3", default-features = false, features = ["std"] }
+serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
+
+[package.metadata.lico]
+purpose = "Count the tokens each program used on each day from the records the programs keep themselves, read each record once and later only what was added to it, and keep the sums in one small file. It asks no provider, opens no conversation for a person and owns no session or account."
+spec = "SPEC.md"
+depends = ["lico-util"]
+external = []
+budget = { mib = 256, seconds = 30 }

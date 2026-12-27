@@ -9,6 +9,13 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.96 — 2026-12-27 (`M33-P21`)
+
+- **The Dashboard has a tab `Usage`.** Four numbers at the top: conversations open now (and at work), ended, put away, and how many the search index holds. Below, columns with the tokens each program used by day, by week or by month; the pointer on a column says its numbers. A table says today, this week and this month.
+- **What is counted:** Claude and Codex from the records the programs keep themselves, half a year back and also outside Lico; Agy and local models from this version on, as their turns end. Tokens read again from the cache are most of a long conversation and stand apart.
+- **It costs nothing until it is looked at:** the first look reads the records once with the lowest priority; later only what was added is read. Nothing leaves this computer.
+- `lico-usage 0.0.1` (new), `lico-core 0.0.38`, `lico-agy 0.0.15`, `lico-local 0.0.13`, `lico-host-guard 0.0.11`, `lico-gui-primitives 0.0.22`.
+
 ## 0.10.95 — 2026-12-27 (`M33-P20`)
 
 - **A project keeps its session's name in its own `.lico` folder.** Type a name in the new-session window and choose `Keep as this project's name`: from then on a session you open in that folder without a name is called that, and an agent that is asked for "the session of that project" opens it, or finds the one that is open. The file is `.lico/project.json`; it can go into git, and it gives a name and nothing more, never a permission or a command. An `agent_project.json` with a `title` is read as well. Lico makes the folder only when you keep something.

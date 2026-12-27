@@ -2,7 +2,7 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [हिन्दी](README.hi.md) | [Español](README.es.md) | [العربية](README.ar.md) | [Français](README.fr.md) | [Português](README.pt.md) | [Bahasa Indonesia](README.id.md) | **Русский** | [Deutsch](README.de.md) | [日本語](README.ja.md) | [Tiếng Việt](README.vi.md) | [한국어](README.ko.md)
 
-Сверхлёгкое нативное десктопное рабочее место для оркестрации CLI-агентов (`v0.10.95`)
+Сверхлёгкое нативное десктопное рабочее место для оркестрации CLI-агентов (`v0.10.96`)
 
 **Lico** — это лёгкое нативное десктопное приложение для управления и контроля долгоживущих консольных ИИ-агентов программирования (Claude Code, Codex, `agy`), работающих в разных каталогах, учётных записях и на удалённых машинах, из одного окна.
 

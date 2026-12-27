@@ -11,6 +11,8 @@ use winit::keyboard::{Key, NamedKey};
 use super::board_ui::{Look, Mark, TabLook};
 use super::chatcard::age_label;
 use super::controls::wrap_cols;
+use super::numbers_ui::{Numbers, NUMBERS, TITLE};
+use super::numbers_view::{CLOSE, SPANS};
 use super::panel::{Panel, Step};
 use super::App;
 
@@ -70,6 +72,8 @@ pub(crate) enum Row {
     PutOff,
     /// From a card back to the list.
     Back,
+    /// The line of the day, the week and the month of the tab `Usage`: the same keys.
+    Spans,
     /// The line of the four tabs: Left and Right choose one when the arrows are on it, a press goes to the next.
     Tabs,
 }
@@ -115,6 +119,8 @@ pub struct Dashboard {
     /// The screen of one question that came up by itself (`question.rs`): the expanded card alone, and which part of its background is shown.
     pub solo: bool,
     pub part: usize,
+    /// The tab after the four of the cards (`numbers_ui.rs`).
+    pub numbers: Numbers,
 }
 
 /// `text` on one line, cut at `SHOWN` characters.
@@ -199,6 +205,11 @@ impl Dashboard {
         })
     }
 
+    /// The name the host has for the tab of the cards that is on the screen (on the tab `Usage`: the first one, whose count is what matters there).
+    pub(crate) fn card_tab(&self) -> &'static str {
+        TABS.get(self.tab).unwrap_or(&TABS[0]).0
+    }
+
     /// How many cards a page holds.
     pub(crate) fn per(&self) -> usize {
         if self.per_page == 0 {
@@ -218,7 +229,7 @@ impl Dashboard {
     pub(crate) fn shown_tabs(&self) -> Vec<usize> {
         let c = self.tab_counts();
         let filled = c[..3].iter().filter(|n| **n > 0).count();
-        (0..TABS.len()).filter(|i| *i == self.tab || matches!(i, 0 | 2) || (*i == 1 && c[1] > 0) || (*i == 3 && filled > 1)).collect()
+        (0..TABS.len()).filter(|i| *i == self.tab || matches!(i, 0 | 2) || (*i == 1 && c[1] > 0) || (*i == 3 && filled > 1)).chain([NUMBERS]).collect()
     }
 
     /// The drawn tab `by` places from the one on the screen: none past an end, unless `round`.
@@ -239,7 +250,7 @@ impl Dashboard {
         let mut lines: Vec<Line> = Vec::new();
         let space = |lines: &mut Vec<Line>| lines.push(Line { text: " ".into(), row: Row::Nothing, look: Look::Plain });
         let counts = self.tab_counts();
-        let tabs: Vec<TabLook> = self.shown_tabs().into_iter().map(|at| TabLook { at, name: TABS[at].1.to_string(), count: counts[at], active: at == self.tab, focused: false }).collect();
+        let tabs: Vec<TabLook> = self.shown_tabs().into_iter().map(|at| TabLook { at, name: TABS.get(at).map_or(TITLE, |t| t.1).to_string(), count: counts.get(at).copied().unwrap_or(0), active: at == self.tab, focused: false }).collect();
         let words = |t: &TabLook| if t.count > 0 { format!("{} {}", t.name, t.count) } else { t.name.clone() };
         let tab_text = tabs.iter().map(|t| if t.active { format!("[{}]", words(t)) } else { words(t) }).collect::<Vec<_>>().join("   ");
         lines.push(Line { text: tab_text, row: Row::Tabs, look: Look::Tabs(tabs) });
@@ -247,6 +258,19 @@ impl Dashboard {
         if !self.line.is_empty() {
             lines.push(Line { text: format!("  {}", self.line), row: Row::Nothing, look: Look::Dim(self.line.clone()) });
             space(&mut lines);
+        }
+        if self.tab == NUMBERS {
+            let at = lines.len();
+            let mut body = self.numbers.lines((2 * self.per()).saturating_sub(11).clamp(6, 16), false);
+            let spans = body.iter().position(|l| l.row == Row::Spans).map(|i| i + at);
+            if let Some(Line { look: Look::Numbers(view), .. }) = body.first_mut() {
+                view.focused = self.focus.is_some() && self.focus == spans;
+            }
+            lines.append(&mut body);
+            if self.focus == Some(0) {
+                lines[0].look.focus(self.tab);
+            }
+            return lines;
         }
         if self.cards.is_empty() {
             let said = match (counts[3], self.tab) {
@@ -414,6 +438,7 @@ impl App {
             Row::Back => self.dashboard_back(),
             Row::Earlier => self.dashboard_turn(false),
             Row::Later => self.dashboard_turn(true),
+            Row::Spans => self.numbers_span(None, 1),
             Row::Tabs => {
                 let next = self.dashboard_ref().map_or(0, |d| d.tab_beside(1, true));
                 self.dashboard_tab(next);
@@ -437,7 +462,10 @@ impl App {
         let rows = self.dashboard_rows();
         let stops = Dashboard::stops(&rows);
         let on_tabs = focus.and_then(|f| rows.get(f)).is_some_and(|r| r.1 == Row::Tabs);
+        let on_spans = focus.and_then(|f| rows.get(f)).is_some_and(|r| r.1 == Row::Spans);
         match key {
+            Key::Named(NamedKey::ArrowLeft) if on_spans => self.numbers_span(None, -1),
+            Key::Named(NamedKey::ArrowRight) if on_spans => self.numbers_span(None, 1),
             Key::Named(NamedKey::ArrowLeft) if on_tabs => {
                 let to = self.dashboard_ref().map_or(0, |d| d.tab_beside(-1, false));
                 self.dashboard_tab(to);
@@ -518,7 +546,11 @@ impl App {
     /// A click on a tab of the drawn row of tabs, or on the cross beside them.
     pub(crate) fn board_click(&mut self, action: &super::controls::Action) -> bool {
         let super::controls::Action::BoardTab(i) = action else { return false };
-        if *i < TABS.len() { self.dashboard_tab(*i) } else { self.panel_close() } // (the cross at the right end)
+        match *i {
+            CLOSE => self.panel_close(), // (the cross at the right end)
+            i if i >= SPANS => self.numbers_span(Some(i - SPANS), 0),
+            i => self.dashboard_tab(i),
+        }
         self.dirty = true;
         true
     }
@@ -533,7 +565,7 @@ impl App {
         let tabs: Vec<Value> = TABS.iter().enumerate().map(|(i, (id, word))| json!({"id": id, "name": word, "count": counts[i], "active": i == d.tab, "rect": rect(i)})).collect();
         json!({
             "dir": d.dir, "solo": d.solo, "open": open, "waiting": waiting, "answered": answered, "cards": cards, "expanded": d.expanded, "chosen": d.chosen, "changing": d.changing, "tell": d.tell, "focus": d.focus, "top": d.top, "line": d.line,
-            "tab": TABS[d.tab.min(TABS.len() - 1)].0, "tabs": tabs, "rev": d.rev, "page": d.trail.len(), "more": d.next.is_some(), "per_page": d.per(), "watching": d.held != 0, "pictured": !self.ui.toolbar_geom.board.is_empty(),
+            "tab": TABS.get(d.tab).map_or("usage", |t| t.0), "tabs": tabs, "usage": d.numbers.json(rect(NUMBERS), &self.ui.toolbar_geom.board), "rev": d.rev, "page": d.trail.len(), "more": d.next.is_some(), "per_page": d.per(), "watching": d.held != 0, "pictured": !self.ui.toolbar_geom.board.is_empty(),
             "close": self.ui.toolbar_geom.board.iter().find(|b| b.0 == "close").map(|b| json!(b.2)),
         })
     }

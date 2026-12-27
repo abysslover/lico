@@ -150,7 +150,7 @@ changes = 9
 
 [[solid]]
 file = "components/core/src/core.rs"
-source = "ce6bc36d7d4583ee1dd733c596a204148b9007d121e825e6df74db2ecee669ce"
+source = "515f1fa3366c3a1f0233a2138e3aafe5b96640d5d98209b8d01add5cd6eb2830"
 tests = "b368b066e9d27dd0109433df56f1899b7b6bf022d705a706b1fdf319c7fc940f"
 changes = 94
 

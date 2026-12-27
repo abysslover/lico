@@ -107,7 +107,7 @@ def test_the_dashboard_lists_the_cards_of_the_folder_and_one_send_answers_a_card
             assert opened["title"] == f"Dashboard  {work.name}", opened["title"]
             shown = wait_for(lambda: (d := dashboard(w)) and d["open"] == 2 and d)
             assert (shown["waiting"], shown["answered"]) == (0, 0), shown
-            assert w.ui()["panel"]["body"][0] == "[Unanswered 2]   Decided", w.ui()["panel"]["body"]
+            assert w.ui()["panel"]["body"][0] == "[Unanswered 2]   Decided   Usage", w.ui()["panel"]["body"]
             assert not any("Esc" in line for line in w.ui()["panel"]["body"]), "a cross closes the screen, no words about a key"
             shot(w, "dashboard_1_cards.png")
             assert dashboard(w)["tab"] == "unanswered" and dashboard(w)["pictured"], dashboard(w)

@@ -26,6 +26,7 @@ mod bots_ops; // `bot.pin`, `bot.unpin`, `bot.list` and the keep-alive of the pi
 mod bots_refresh; // the listener of slash commands that asks a pinned Bot to bring its note up to date, and `bot.refresh` (`ipc/bots_refresh.rs`, M25-P28c-3): a part of this module too
 mod bots_chats; // the index of the conversations of this machine as the host uses it: the plan of a search and the build in the background (`ipc/bots_chats.rs`, M25-P28c-4b): a part of this module too
 mod find_words; // `find.words`: the search of the conversations of this machine, for the window's word search and `lico find` (`ipc/find_words.rs`, M25-P28e)
+mod numbers; // `numbers.read`: the tokens of the days, the sessions and the search index in numbers, for the Dashboard (`ipc/numbers.rs`, M33-P21)
 mod bots_read; // `bot.find` and `bot.session`: what a pinned Bot reads of its folder (`ipc/bots_read.rs`, M25-P28c): a part of this module too
 mod bots_pieces; // the long records read in pieces as the host uses them: what the build reads of a record, what a search reads of the pieces the index names, and what that costs (`ipc/bots_pieces.rs`, M25-P28e): a part of this module too
 pub(crate) use choices::turn_over as choice_after_turn; // what was chosen while a turn ran (M33-P05)
@@ -74,7 +75,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
         return served; // an operation of an adapter (the browser): its own check, for both doors
     }
     let required: &[&str] = match op {
-        "hello" | "capabilities" | "status" | "session.list" | "resources" | "account.list" | "host.stop" | "session.options" | "picture.slot" | "real_screen.stop" | "ssh.hosts" | "llm.discover" | "session.chats" | "call.list" | "bot.list" => &[],
+        "hello" | "capabilities" | "status" | "session.list" | "resources" | "account.list" | "host.stop" | "session.options" | "picture.slot" | "real_screen.stop" | "ssh.hosts" | "llm.discover" | "session.chats" | "call.list" | "bot.list" | "numbers.read" => &[],
         "bot.pin" => &[], // two shapes, `bot_pin_shape`: a new session (`dir`, `kind`, `account`) or one that is there (`session`, `generation`, `dir`)
         "bot.unpin" => &["bot"],
         "bot.move" => &["bot", "dir"],
@@ -149,6 +150,8 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("bot.find", "query") => matches!(value, Value::String(s) if !s.is_empty() && s.chars().count() <= lico_search::bot_find::MAX_QUERY),
             ("bot.find", "kind") => bots_read::Kinds::parse(value.as_str()).is_some() && value.is_string(),
             ("bot.find", "limit") => in_range(value, 1, lico_search::bot_find::MAX_LIMIT as i64),
+            ("numbers.read", "after_rev") => value.as_u64().is_some(),
+            ("numbers.read", "hold_ms") => in_range(value, 0, numbers::HOLD_MAX_MS),
             ("find.words", "query") => matches!(value, Value::String(s) if !s.is_empty() && s.chars().count() <= lico_search::bot_find::MAX_QUERY),
             ("find.words", "limit") => in_range(value, 1, lico_search::bot_find::MAX_LIMIT as i64),
             ("find.words", "after") => matches!(value, Value::String(s) if !s.is_empty() && s.chars().count() <= 160),
@@ -478,6 +481,7 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
         "bot.unpin" => bots_ops::unpin(shared, text(request, "bot")),
         "bot.move" => bots_ops::move_bot(shared, text(request, "bot"), text(request, "dir")),
         "bot.list" => bots_ops::list(shared),
+        "numbers.read" => numbers::read(shared, request.get("after_rev").and_then(Value::as_u64), Duration::from_millis(request.get("hold_ms").and_then(Value::as_u64).unwrap_or(0))),
         "bot.find" => bots_read::bot_of(shared, text(request, "bot")).and_then(|bot| bots_read::find(shared, &bot, text(request, "query"), request.get("kind").and_then(Value::as_str), int(request, "limit").map(|n| n as usize))),
         "find.words" => match (request.get("ssh_host").and_then(Value::as_str), int(request, "limit").map(|n| n as usize), request.get("after").and_then(Value::as_str)) {
             (Some(host), limit, after) => find_words::there::find(shared, host, text(request, "query"), limit, after), // the chats kept on that computer (M30-P03)

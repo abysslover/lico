@@ -204,7 +204,7 @@ fn a_record_of_the_agent_keeps_its_raw_line_for_the_peer_turn_and_a_note_is_the_
 fn a_usage_update_counts_the_turn_and_one_without_the_count_says_nothing() {
     let usage = |body: Value| crate::conn::usage_of(&json!({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "s", "update": body}}));
     let turn = json!({"inputTokens": 100, "outputTokens": 30, "cachedReadTokens": 20, "cachedWriteTokens": 5, "thoughtTokens": 25, "totalTokens": 155});
-    assert_eq!(usage(json!({"sessionUpdate": "usage_update", "used": 9, "size": 1000, "_meta": {"antigravity": {"turnUsage": turn}}})), Some((125, 30)), "what was read from and written to the cache is read too");
+    assert_eq!(usage(json!({"sessionUpdate": "usage_update", "used": 9, "size": 1000, "_meta": {"antigravity": {"turnUsage": turn}}})), Some((125, 20, 30)), "what was read from and written to the cache is read too");
     let fill = |body: Value| crate::conn::fill_of(&json!({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "s", "update": body}}));
     assert_eq!(fill(json!({"sessionUpdate": "usage_update", "used": 9, "size": 1000})), Some((9, 1000)), "how full the conversation is (M31-P07f)");
     assert_eq!(fill(json!({"sessionUpdate": "plan", "used": 9, "size": 1000})), None, "only a usage update");

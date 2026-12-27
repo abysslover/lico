@@ -1,7 +1,7 @@
 # M33 - Markdown Is Shown In Its Shape
 
 - Status: in_progress
-- Version: 1.0.20
+- Version: 1.0.21
 - Project: Lico
 - Updated: 2026-12-27
 - Follows: M32
@@ -47,6 +47,7 @@ A Markdown file opened in Lico is shown as it is meant to be read: headings, bol
 | M33-P18 | `lico gui` opens the window as quietly as `lico`, and `--verbose` shows what it does; every text of the person has its mark in the record (added by the owner's words of 2026-12-27) | the command line, a conversation another session writes to | built (`lico 0.10.93`), the inspection is open |
 | M33-P19 | The front of the repository: README in 13 languages, a film, the sponsor file and a first release (the owner's instructions of 2026-12-27); what the person writes is always taken and a draft outlives the window; pictures for agy and Codex | the page of the repository, the draft of the release, a session with many messages waiting, a text in the box over a restart, a picture pasted into an agy session | built (`lico 0.10.94`), the inspection is open |
 | M33-P20 | The session of a project, opened under its own name by an agent or in the window; an offer of an agent is a question for the Dashboard; a script runs from its name (added by the owner's words of 2026-12-27) | an agent asked to open a project's session, the new-session window, the menu of a `.sh` file | built (`lico 0.10.95`), the inspection is open |
+| M33-P21 | The Dashboard shows numbers: the tokens each program used by day, week and month as pictures, the sessions, the search index (the owner's words of 2026-12-27) | the tab `Usage` of the Dashboard | built (`lico 0.10.96`), the inspection is open |
 
 ## Asked for and not begun
 
@@ -55,7 +56,7 @@ In the order they are to be built; each gets its own phase, branch and install.
 | What | The owner's words | What the owner can inspect |
 |---|---|---|
 | Work in the background goes on while a long conversation gets its empty context | card 7 of 2026-12-27 | a conversation near its limit with a task that runs |
-| The Dashboard shows numbers: the tokens used by each program by day, week and month, as pictures; the state of the search index; how many sessions are active, finished and archived; where it helps, what each session sent out | 2026-12-27 | the Dashboard |
+| The Dashboard says what each session sent out of this computer, where that can be seen | 2026-12-27 | the Dashboard |
 | A call of more than two agents: who takes part, seen at the left; `@name` reaches anyone from anywhere; a renamed session is still known; what was asked goes along when a conversation goes on | 2026-12-27 | the Call tab |
 | Drawings in Markdown, the most used first: character drawings, pictures, `<br>` and folded parts, then Mermaid flowcharts, sequences, states and tables of data | 2026-12-27 | a `.md` file of a project |
 | An arrow back and a cross in every screen that only `Esc` leaves | 2026-12-27 | the panels |

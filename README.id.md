@@ -2,7 +2,7 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [हिन्दी](README.hi.md) | [Español](README.es.md) | [العربية](README.ar.md) | [Français](README.fr.md) | [Português](README.pt.md) | **Bahasa Indonesia** | [Русский](README.ru.md) | [Deutsch](README.de.md) | [日本語](README.ja.md) | [Tiếng Việt](README.vi.md) | [한국어](README.ko.md)
 
-Workbench desktop native super ringan untuk mengelola alur kerja agen CLI (`v0.10.95`)
+Workbench desktop native super ringan untuk mengelola alur kerja agen CLI (`v0.10.96`)
 
 **Lico** adalah workbench desktop native yang ringan untuk memantau dan mengelola agen koding CLI yang berjalan lama (seperti Claude Code, Codex, dan `agy`) di berbagai folder, akun, dan mesin jarak jauh dari satu jendela.
 

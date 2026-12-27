@@ -72,6 +72,14 @@ pub(crate) struct HostModel {
     max_images: usize,
     key_needed: bool,
     reported_drops: usize,
+    /// The tokens of the conversation at the end of the last answer: the next request sends them again.
+    held: u64,
+}
+
+/// Of a prompt of `prompt` tokens, what is new and what was sent before, when the last answer ended at `held` tokens. A shorter prompt is another conversation (the oldest turns were left out).
+pub(crate) fn new_and_again(prompt: u64, held: u64) -> (u64, u64) {
+    let again = if prompt >= held { held } else { 0 };
+    (prompt - again, again)
 }
 
 enum Attempt {
@@ -105,6 +113,7 @@ impl HostModel {
             max_images: DEFAULT_MAX_IMAGES,
             key_needed: false,
             reported_drops: 0,
+            held: 0,
         }
     }
 
@@ -205,6 +214,13 @@ impl HostModel {
         }
         let req = http::Request { addr: self.connect_addr, method: http::Method::Post, path: encoded.path, headers: &headers, body: &encoded.body };
         let mut decoder = wire::Decoder::new(api, wire::Framing::Stream);
+        let said = std::cell::Cell::new(None);
+        let mut sink = |event: wire::Event| {
+            if let wire::Event::Done(done) = &event {
+                said.set(done.usage);
+            }
+            sink(event)
+        };
         let status = std::cell::Cell::new(0u16);
         let (mut error_body, mut stopped) = (Vec::new(), false);
         let result = http::send_with_head(
@@ -234,6 +250,11 @@ impl HostModel {
             let mut bytes = std::mem::take(a).into_bytes();
             bytes.iter_mut().for_each(|b| *b = 0);
             std::hint::black_box(&bytes);
+        }
+        if let Some(usage) = said.get() {
+            let (fresh, again) = new_and_again(usage.prompt_tokens, self.held);
+            self.held = usage.prompt_tokens.saturating_add(usage.completion_tokens);
+            self.surface.used(fresh, again, usage.completion_tokens);
         }
         match result {
             Ok(_) if status.get() == 200 => {

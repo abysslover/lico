@@ -23,6 +23,7 @@ mod login_cards;
 mod choices_cards;
 #[path = "board_cards.rs"]
 pub(crate) mod board_cards;
+mod numbers_paint;
 #[cfg(test)]
 #[path = "toprows_tests.rs"]
 mod toprows_tests;

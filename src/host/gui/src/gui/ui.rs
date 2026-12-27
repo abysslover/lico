@@ -397,7 +397,7 @@ impl App {
                 self.browser_move(); self.terminal_drag();
                 self.dirty |= self.tab_drag_move();
                 self.browser_pointer();
-                self.dirty |= self.hover_moved() | self.path_hover_moved() | self.window_btn_hover_moved() | self.toolbar_hover_moved() | self.file_link_moved();
+                self.dirty |= self.hover_moved() | self.path_hover_moved() | self.window_btn_hover_moved() | self.toolbar_hover_moved() | self.file_link_moved() | self.numbers_hover_moved();
                 if self.chat_bar_drag(position.y as f32) || self.ed_mouse_drag(position.x as f32, position.y as f32) {
                     return true;
                 }

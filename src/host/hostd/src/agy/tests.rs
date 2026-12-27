@@ -238,11 +238,11 @@ fn a_turn_ends_one_input_less_not_busy_when_none_follows_and_what_was_asked_is_o
         s.add_approval(7, "ls".into());
     }
     wire.asked.lock().unwrap().insert(7, json!(5));
-    host.apply(&wire.wire, 100, false, vec![Effect::Usage { input: 100, output: 10 }, Effect::Usage { input: 250, output: 40 }]);
+    host.apply(&wire.wire, 100, false, vec![Effect::Usage { input: 100, again: 60, output: 10 }, Effect::Usage { input: 250, again: 200, output: 40 }]);
     let tokens = || crate::tokens::persisted_pair(&session.lock().unwrap().id);
     assert_eq!(tokens(), Some((250, 40)), "the program counts a turn from its start: the later count takes the place of the earlier one");
     host.apply(&wire.wire, 100, false, vec![Effect::Turn { ok: true, more: true }]);
-    host.apply(&wire.wire, 100, false, vec![Effect::Usage { input: 30, output: 5 }]);
+    host.apply(&wire.wire, 100, false, vec![Effect::Usage { input: 30, again: 0, output: 5 }]);
     assert_eq!(tokens(), Some((280, 45)), "the next turn counts from nothing and is added to what the turns before used");
     {
         let s = session.lock().unwrap();
@@ -254,6 +254,9 @@ fn a_turn_ends_one_input_less_not_busy_when_none_follows_and_what_was_asked_is_o
     host.apply(&wire.wire, 100, false, vec![Effect::Turn { ok: false, more: false }]);
     assert!(!session.lock().unwrap().busy);
     assert_eq!(wire.pending.load(std::sync::atomic::Ordering::SeqCst), 1);
+    let mut day = lico_usage::Used::default();
+    lico_usage::turns(shared.cfg.registry_dir.parent().unwrap()).into_values().for_each(|programs| day.add(programs["agy"]));
+    assert_eq!(day, lico_usage::Used { fresh: 80, again: 200, out: 45 }, "each turn that ended is in the sums of the days (M33-P21)");
 }
 
 #[test]
@@ -268,7 +271,7 @@ fn words_that_joined_the_turn_are_one_input_less_and_the_turn_goes_on_with_its_t
         s.peer_turn.turns.extend([crate::peer_turn::Turn::default(), crate::peer_turn::Turn::default()]);
         s.finished_seq
     };
-    host.apply(&wire.wire, 100, false, vec![Effect::Usage { input: 100, output: 10 }, Effect::Joined, Effect::Usage { input: 30, output: 5 }]);
+    host.apply(&wire.wire, 100, false, vec![Effect::Usage { input: 100, again: 0, output: 10 }, Effect::Joined, Effect::Usage { input: 30, again: 0, output: 5 }]);
     let s = session.lock().unwrap();
     assert_eq!((s.busy, s.finished_seq, s.peer_turn.turns.len()), (true, before, 1), "no end of a turn: nothing says that the session is done");
     assert_eq!(wire.pending.load(std::sync::atomic::Ordering::SeqCst), 1);

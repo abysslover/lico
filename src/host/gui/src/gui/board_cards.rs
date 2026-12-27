@@ -11,7 +11,9 @@ use super::super::super::{App, BACKGROUND};
 use super::icons::{self, Icon};
 use super::login_cards::{DIM, OK};
 use super::picker::{FILL, GREY_INK, INK, LIT, RING};
-use super::super::super::dashboard_ui::{one_row, Line, Row, TABS};
+use super::super::super::dashboard_ui::{one_row, Line, Row};
+use super::super::super::numbers_view::CLOSE;
+use super::numbers_paint;
 use super::super::filelink::cardlink::Drawn;
 use super::super::super::theme::tone;
 
@@ -184,7 +186,7 @@ impl App {
         let boxes = choice_boxes(looks, ranges, mouse, (x0 + (IN_CARD as f32 - 1.0) * cw, x1));
         for (i, look) in looks.iter().enumerate() {
             let Some((y0, y1)) = ranges[i] else { continue };
-            if *look == Look::Plain {
+            if matches!(look, Look::Plain | Look::Under) {
                 continue;
             }
             let line = [x0 - 3.0 * s, y0, clear, y1];
@@ -192,7 +194,12 @@ impl App {
             let room = ((y1 - y0) * ROOM).floor();
             let over = |r: &[f32; 4]| mouse.0 >= r[0] && mouse.0 < r[2] && mouse.1 >= r[1] && mouse.1 < r[3];
             match look {
-                Look::Plain => {}
+                Look::Plain | Look::Under => {}
+                Look::Numbers(view) => {
+                    let end = ranges[i..(i + view.lines).min(ranges.len())].iter().flatten().last().map_or(y1, |r| r.1);
+                    let mut canvas = numbers_paint::Canvas { buf: &mut *buf, size: (width, height), fs: &mut *fs, swash: &mut *swash, controls: &mut *controls, mouse, s };
+                    numbers_paint::paint(&mut canvas, view, [x0, y0, x1, end], (y1 - y0, label_h), &mut geom);
+                }
                 Look::Dim(words) => {
                     controls::fill(buf, width, height, line, ground);
                     controls.text(fs, swash, buf, width, height, x0 + INDENT as f32 * cw, ty, x1 as i32, words, Color(DIM));
@@ -211,7 +218,7 @@ impl App {
                     controls::fill(buf, width, height, line, ground);
                     controls::fill(buf, width, height, cross, if over(&cross) { LIT } else { FILL });
                     controls.text(fs, swash, buf, width, height, cross[0] + pad, ty, cross[2] as i32, "\u{d7}", Color(INK));
-                    controls.target(cross, Action::BoardTab(TABS.len()));
+                    controls.target(cross, Action::BoardTab(CLOSE));
                     geom.push(("close", 0, cross));
                     for ((t, words), (l, r)) in tabs.iter().zip(&words).zip(&boxes) {
                         let rect = [*l, y0 + air, *r, bottom];

@@ -67,6 +67,9 @@ impl Surface for Rig {
         self.said.lock().unwrap().asked.push((name.to_string(), Value::Object(arguments.clone())));
         self.answers.lock().unwrap().pop_front().unwrap_or_else(|| Err("nobody answered".into()))
     }
+    fn used(&self, fresh: u64, again: u64, out: u64) {
+        self.said.lock().unwrap().events.push(format!("used:{fresh}+{again}>{out}"));
+    }
     fn finish(&self, ok: bool, lines: &[String]) {
         self.said.lock().unwrap().finished.push((ok, lines.to_vec()));
         self.turn_done.notify_all();
@@ -190,6 +193,20 @@ fn a_message_streams_the_answer_line_by_line_to_the_host_and_both_sides_into_the
     let names: Vec<&str> = sent["tools"].as_array().unwrap().iter().map(|t| t["function"]["name"].as_str().unwrap()).collect();
     assert_eq!(names, ["alpha", "beta"], "the tools the host offers, in its order");
     assert_eq!(chat_reqs(&fake)[0].header("authorization"), None, "no key unless the server asks for one");
+    link.stop();
+}
+
+#[test]
+fn what_an_answer_used_is_told_and_what_was_sent_before_is_told_apart() {
+    let said = |prompt, completion| sse(&[text("ok"), Piece::Finish("stop".into()), Piece::Usage { prompt, completion }, Piece::End]);
+    let fake = Fake::start(Script::new().times(1, "POST", CHAT, said(100, 20)).times(1, "POST", CHAT, said(150, 5)).on("POST", CHAT, sse(&[text("ok"), Piece::Finish("stop".into()), Piece::End]))).unwrap();
+    let rig = rig("used", fake.addr(), Api::OpenAi, 0);
+    let mut link = start(&rig, &Arc::new(MemKeys::default()));
+    for n in 0..3 {
+        link.send_input(&format!("r{n}"), "go on").unwrap();
+        rig.wait_turns(n + 1);
+    }
+    assert_eq!(rig.events().iter().filter(|e| e.starts_with("used:")).collect::<Vec<_>>(), ["used:100+0>20", "used:30+120>5"], "a server that says no numbers is not counted");
     link.stop();
 }
 

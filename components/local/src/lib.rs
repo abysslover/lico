@@ -114,6 +114,8 @@ pub trait Surface: Send + Sync + 'static {
     fn tools(&self, vision: bool) -> Vec<ToolDef>;
     /// Runs a tool of the host for the model. `Err` is a refusal in words the model reads.
     fn call(&self, name: &str, arguments: &Map<String, Value>, vision: bool) -> Result<Answer, String>;
+    /// What one answer of the server used, when the server says it: the tokens the model read for the first time, those of the conversation it had read before, and those it wrote.
+    fn used(&self, _fresh: u64, _again: u64, _out: u64) {}
     /// The end of a turn: the plain lines for the window, and everything the host does when a turn ends. `ok` is true for a finished or waiting turn, false for every other end.
     fn finish(&self, ok: bool, lines: &[String]);
 }

@@ -328,6 +328,13 @@ impl Surface for HostSurface {
         hosttools::call(&self.shared, &self.id, name, arguments, vision)
     }
 
+    /// No record of a program says what a model of the person's own used, so it is added to the sums of the day (M33-P21).
+    fn used(&self, fresh: u64, again: u64, out: u64) {
+        if let Some(state) = self.shared.cfg.registry_dir.parent() {
+            lico_usage::turn_used(state, "local", lico_usage::Used { fresh, again, out });
+        }
+    }
+
     /// What the window shows when a turn ends, the same steps as the provider adapters take: the end lines, the peer reply, the idle state, the deferred replies, the notice.
     fn finish(&self, ok: bool, lines: &[String]) {
         let (peer_done, name, cwd) = {

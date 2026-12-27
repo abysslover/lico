@@ -1,6 +1,6 @@
 [package]
 name = "lico-gui"
-version = "0.10.95"
+version = "0.10.96"
 edition = "2021"
 rust-version = "1.89"
 license = "MIT"
@@ -15,6 +15,7 @@ lico-host = { path = "../hostd" }
 lico-reach = { path = "../../../components/reach" }
 lico-util = { path = "../../../components/util" }
 lico-search = { path = "../../../components/search" }
+lico-usage = { path = "../../../components/usage" }
 lico-text = { path = "../../../components/text" }
 lico-claude-record = { path = "../../../components/claude-record" }
 winit = { version = "=0.30.13", default-features = false, features = ["x11", "wayland", "wayland-dlopen", "rwh_06"] }

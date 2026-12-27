@@ -10,6 +10,10 @@ HISTORY = {"type": ["object", "null"], "required": {"state": {"type": STR, "enum
 # another computer of the person, by the name of the person's ssh configuration (`find.words` there, M30-P03)
 _SSH_HOST = {"type": STR, "min_length": 1, "max_length": 128, "charset": "model"}
 
+COUNT = {"type": INT, "minimum": 0}
+_DAY = {"type": STR, "min_length": 10, "max_length": 10}
+_TOKENS = {"type": "array", "max_items": 3, "items": COUNT}
+
 BOT_INVENTORY = {
     "bot.pin": {"state": "host", "mutates": True},
     "bot.unpin": {"state": "host", "mutates": True}, "bot.move": {"state": "host", "mutates": True},
@@ -17,6 +21,7 @@ BOT_INVENTORY = {
     "bot.find": {"state": "host", "mutates": False}, "bot.session": {"state": "host", "mutates": False}, "bot.memory": {"state": "host", "mutates": False},
     "bot.refresh": {"state": "host", "mutates": True},
     "find.words": {"state": "host", "mutates": False},
+    "numbers.read": {"state": "host", "mutates": False},
 }
 
 BOT_REPLIES = {
@@ -54,7 +59,15 @@ BOT_REPLIES = {
                         "hits": {"type": "array", "items": {"type": "object", "required": {"handle": {"type": STR, "max_length": 160}, "program": {"type": STR, "enum": ["claude", "codex", "agy", "local"]}, "at": {"type": INT, "minimum": 0}, "title": {"type": STR, "max_length": 200},
                                                                                         "folder": {"type": [STR, "null"], "max_length": MAX_PATH}, "account": {"type": [STR, "null"], "max_length": 64}, "session": {"type": [STR, "null"], "max_length": 64}, "said": {"type": [STR, "null"], "max_length": 400}}, "optional": {"ssh_host": _SSH_HOST}}},
                         "matched": {"type": INT, "minimum": 0}, "looked": {"type": INT, "minimum": 0}, "next": {"type": [STR, "null"], "max_length": 160}, "history": HISTORY}, {**COMMON_REPLY_OPTIONAL, "ssh_host": _SSH_HOST}),
+    # what the Dashboard says in numbers (M33-P21). `days`, the newest first (null: not counted yet): for each program `[read for the first time, read again from the cache, written]` in tokens; `counting`: the bytes read and to read of the count that runs;
+    # `sessions` and `index` only in an answer to a request without `after_rev`: the conversations that are open (of them at work), ended and put away; and how many of the conversations of this machine the search index holds as they are now
+    "numbers.read": _obj({"v": _V, "ok": _OK, "rev": COUNT}, {**COMMON_REPLY_OPTIONAL, "unchanged": {"type": BOOL}, "today": _DAY,
+                          "days": {"type": ["array", "null"], "max_items": 190, "items": {"type": "object", "required": {"day": _DAY, "used": {"type": "object", "required": {}, "optional": {name: _TOKENS for name in ("claude", "codex", "agy", "local")}}}, "optional": {}}},
+                          "counting": {"type": ["object", "null"], "required": {"read": COUNT, "of": COUNT}, "optional": {}},
+                          "sessions": {"type": "object", "required": {"open": COUNT, "working": COUNT, "ended": COUNT, "archived": COUNT}, "optional": {}},
+                          "index": {"type": "object", "required": {"building": {"type": BOOL}, "held": COUNT, "of": COUNT, "built": COUNT}, "optional": {}}}),
 }
+
 
 BOT_REQUESTS = {
     # a pinned Bot (M25-P28a): `dir` is an absolute folder, `kind` the program the person chose, `bot` an address (`lico://bot/<12 hex>`), the bare 12 hex digits or the place of the Bot (`lico://bots/<path>`)
@@ -74,6 +87,8 @@ BOT_REQUESTS = {
     "bot.refresh": _obj({"bot": {"type": STR, "min_length": 12, "max_length": 40}}, _COMMON_REQ),
     # the word search (M25-P28e): `query` is one to eight words (at most 64 characters each, 200 in all), `limit` how many hits to show, `after` the name a reply gave as `next`
     "find.words": _obj({"query": {"type": STR, "min_length": 1, "max_length": 200}}, {**_COMMON_REQ, "limit": {"type": INT, "minimum": 1, "maximum": 30}, "after": {"type": STR, "min_length": 1, "max_length": 160}, "ssh_host": _SSH_HOST}),
+    # `after_rev`: wait (at most `hold_ms`) for a number other than this one; a request without it also begins to count what was added since the last count
+    "numbers.read": _obj({}, {**_COMMON_REQ, "after_rev": COUNT, "hold_ms": {"type": INT, "minimum": 0, "maximum": 20000}}),
 }
 
 

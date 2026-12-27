@@ -5,8 +5,9 @@
 use serde_json::{json, Value};
 
 use super::board_ui::page_rows;
-use super::dashboard_ui::{refusal, CardView, Dashboard, OTHER, TABS};
+use super::dashboard_ui::{refusal, CardView, Dashboard, OTHER};
 use super::jobs::AsyncJob;
+use super::numbers_ui::NUMBERS;
 use super::panel::Step;
 use super::App;
 
@@ -61,7 +62,12 @@ impl App {
             self.dirty = true;
             return;
         }
-        let mut request = json!({"op": "decision.list", "dir": d.dir, "tab": TABS[d.tab.min(TABS.len() - 1)].0, "limit": d.per()});
+        if d.tab == NUMBERS {
+            self.numbers_ask(false);
+            self.dirty = true;
+            return;
+        }
+        let mut request = json!({"op": "decision.list", "dir": d.dir, "tab": d.card_tab(), "limit": d.per()});
         if let Some(cursor) = d.trail.last() {
             request["cursor"] = json!(cursor);
         }
@@ -128,7 +134,7 @@ impl App {
             return;
         }
         let Some(d) = self.dashboard_ref().filter(|d| d.held == 0) else { return };
-        let request = json!({"op": "decision.list", "dir": d.dir, "tab": TABS[d.tab.min(TABS.len() - 1)].0, "limit": d.per(), "after_rev": d.rev, "hold_ms": HOLD_MS});
+        let request = json!({"op": "decision.list", "dir": d.dir, "tab": d.card_tab(), "limit": d.per(), "after_rev": d.rev, "hold_ms": HOLD_MS});
         let id = self.spawn_host_call(request, HOLD_WAIT, |req_id| AsyncJob::Dashboard { req_id });
         if let Some(d) = self.dashboard_mut() {
             d.held = id;
@@ -139,10 +145,19 @@ impl App {
     pub(crate) fn on_dashboard_async(&mut self, req_id: u64, reply: Value) {
         let Some(d) = self.dashboard_mut().filter(|d| d.held == req_id) else { return };
         d.held = 0;
+        if self.numbers_came(&reply) {
+            return;
+        }
         if reply["ok"] != json!(1) {
             return;
         }
         if reply["unchanged"] != json!(true) {
+            if self.dashboard_ref().is_some_and(|d| d.tab == NUMBERS) {
+                self.dashboard_absorb(&reply, false); // (the counts of the other tabs)
+                self.dashboard_watch();
+                self.dirty = true;
+                return;
+            }
             self.dashboard_load();
         } else {
             self.dashboard_watch();
@@ -151,19 +166,20 @@ impl App {
 
     /// A tab is chosen: its first page.
     pub(crate) fn dashboard_tab(&mut self, to: usize) {
-        let to = to.min(TABS.len() - 1);
+        let to = to.min(NUMBERS);
         let Some(d) = self.dashboard_mut() else { return };
         if d.tab == to {
             return;
         }
         (d.tab, d.top, d.expanded, d.chosen, d.changing, d.earlier, d.line) = (to, 0, None, None, false, None, String::new());
+        (d.held, d.numbers.asking) = (0, false); // (what is out was asked for the tab before)
         d.trail.clear();
         self.dashboard_load();
     }
 
     /// The pages turn: within the cards held, else by the host's cursor (one page forward, or back to the cursor before).
     pub(crate) fn dashboard_turn(&mut self, later: bool) {
-        let Some(d) = self.dashboard_mut() else { return };
+        let Some(d) = self.dashboard_mut().filter(|d| d.tab != NUMBERS) else { return };
         d.focus = None;
         let per = d.per();
         if later {

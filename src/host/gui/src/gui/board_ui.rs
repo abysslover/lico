@@ -142,6 +142,9 @@ pub(crate) enum Look {
     Said(String),
     /// The box the note is written in (it shows what is typed).
     Note,
+    /// The tab `Usage`: one picture over this line and the lines `Under` after it (`numbers_paint.rs`).
+    Numbers(Box<super::numbers_view::View>),
+    Under,
 }
 
 impl Look {
@@ -154,7 +157,7 @@ impl Look {
                 }
             }
             Look::Row { focused, .. } | Look::Radio { focused, .. } | Look::Check { focused, .. } | Look::Button { focused, .. } | Look::Pager { focused, .. } => *focused = true,
-            Look::Plain | Look::Dim(_) | Look::Middle(_) | Look::Said(_) | Look::More(_) | Look::Note => {}
+            Look::Plain | Look::Dim(_) | Look::Middle(_) | Look::Said(_) | Look::More(_) | Look::Note | Look::Numbers(_) | Look::Under => {}
         }
     }
 }
