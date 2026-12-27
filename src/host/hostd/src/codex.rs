@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
+mod anew;
 mod after_turn;
 mod start_words;
 mod goal;
@@ -46,6 +47,7 @@ enum Pending {
     Compact(Vec<String>), // `thread/compact/start` (M31-P07v): every request it answers
     Interrupt, // `turn/interrupt` (M31-P07r): the turn's own end says what came of it
     Steer(String, String, Vec<String>), // request id, its text and its pictures (data addresses): a refused steer starts a turn instead
+    Anew(anew::Asked), // `thread/start` in a program that runs: the conversation goes on in an empty context
     Goal(goal::Step), // `thread/goal/*` and `thread/settings/update` (M31-P13)
 }
 
@@ -487,17 +489,13 @@ fn response(shared: &Shared, s: &mut Session, id: &Value, message: &Value, cwd: 
                 goal::opened(shared, s, thread);
             } else if let Some(reason) = failed {
                 // its own words (a provider that is no longer configured, a thread it cannot find) are said in the record, and the wait of the start ends here (`M25-P35`)
-                let words = if reason.contains("already has an active writer") {
-                    "[this conversation is open in another window, a codex in a terminal for example: close it there, and about a minute later what you write here goes on]".to_string()
-                } else {
-                    format!("[Codex would not {}: {reason}]", if s.codex_thread.is_some() { "continue this conversation" } else { "start" })
-                };
-                record(s, &words);
+                record(s, &start_words::refused(&reason, s.codex_thread.is_some()));
                 if !goal::not_opened(s) {
                     if let Some(link) = codex_mut(&mut s.codex) { link.refused = true; }
                 }
             }
         }
+        Pending::Anew(asked) => anew::opened(s, asked, message),
         Pending::Goal(step) => goal::answered(s, step, &message["result"], failed, cwd),
         Pending::Models if failed.is_none() => offers::models(s, &message["result"]),
         Pending::Skills if failed.is_none() => offers::skills(s, &message["result"]),
@@ -762,6 +760,9 @@ impl crate::program::Program for Codex {
     }
     fn interrupt(&self, s: &mut Session) -> Result<(), &'static str> {
         interrupt(s)
+    }
+    fn begin_anew(&self, s: &mut Session, _opening: &str, then: crate::program::Then) -> Result<mpsc::Receiver<crate::program::Emptied>, &'static str> {
+        anew::begin(s, then)
     }
     fn start(&self, shared: &lico_driver::Opaque, session: &Arc<Mutex<Session>>, resume: Option<String>) -> Result<(), &'static str> {
         start_with_resume(&host(shared)?, session, resume)

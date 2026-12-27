@@ -12,7 +12,7 @@ use lico_procs::{Input, Output, Pipes};
 use lico_text::lines::{self, Line};
 use serde_json::{json, Value};
 
-use super::{codex_ref, goal, handle_message, kill, left_running, omitted, record, Link, Pending, MAX_PROVIDER_LINE};
+use super::{anew, codex_ref, goal, handle_message, kill, left_running, omitted, record, Link, Pending, MAX_PROVIDER_LINE};
 use crate::core::Shared;
 use crate::program::{hand_over_link, taken_pipes, write_out, Out};
 use crate::session::{Session, State};
@@ -111,6 +111,7 @@ fn words(asked: &Pending) -> Vec<&str> {
         Pending::Compact(requests) => std::iter::once("compact").chain(requests.iter().map(String::as_str)).collect(),
         Pending::Interrupt => vec!["interrupt"],
         Pending::Steer(request, text, pictures) => ["steer", request, text].into_iter().chain(pictures.iter().map(String::as_str)).collect(),
+        Pending::Anew(_) => vec!["anew"], // (what this host wanted to do then ends with it; the opening waits in its file for the next message)
         Pending::Goal(step) => step.words(),
     }
 }
@@ -127,6 +128,7 @@ fn asked(words: &[String]) -> Option<Pending> {
         ("turn", [request]) => Pending::Turn(request.clone()),
         ("compact", requests) => Pending::Compact(requests.to_vec()),
         ("interrupt", []) => Pending::Interrupt,
+        ("anew", []) => Pending::Anew(anew::Asked::of_another_host()),
         ("goal", step) => Pending::Goal(goal::Step::of(step)?),
         ("steer", [request, text, pictures @ ..]) => Pending::Steer(request.clone(), text.clone(), pictures.to_vec()),
         _ => return None,

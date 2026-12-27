@@ -606,6 +606,7 @@ def test_a_person_who_writes_to_a_session_that_answers_another_one_does_not_take
     reply = wait_for(lambda: [r for r in records(world.log, asker) if r.startswith(">> [peer reply from ")])
     assert len(reply) == 1
     wait_for(lambda: "echo: a word of my own" in records(world.log, helper))
+    wait_for(lambda: any("tick 14" in line for line in records(world.log, asker)))   # the record shortens the shown reply; the whole of it is in what the double says back
     current(world, asker, asker_generation)
     lines = records(world.log, asker)
     assert any("tick 14" in line for line in lines) and not any("a word of my own" in line for line in lines), lines

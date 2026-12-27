@@ -211,7 +211,8 @@ def handle(message):
             out({"id": rid, "error": {"code": -32600, "message": "This chat uses model provider \u201cgone-provider\u201d, which is no longer configured. Restore this provider\u2019s configuration to continue.",
                                       "data": {"type": "modelProviderNotConfigured", "modelProvider": "gone-provider"}}})
             return
-        tid = params.get("threadId", "th-1")
+        active["begun"] = active.get("begun", 0) + (method == "thread/start")
+        tid = params.get("threadId") or f"th-{active['begun']}"     # a second one in the same program is another conversation; what the first left running goes on (0.180.0)
         active["thread"] = tid
         out({"id": rid, "result": {"thread": thread_object(tid), "reasoningEffort": "medium"}})      # the effort it runs with when nobody chose one (0.180.0)
         if method == "thread/start":
@@ -312,7 +313,7 @@ def handle(message):
             count()
             notify("item/agentMessage/delta", {"threadId": active["thread"], "turnId": tid, "itemId": "left", "delta": "it runs\n"})
             count()
-            scheduled.append((time.monotonic(), ("left", (tid, item))))
+            scheduled.append((time.monotonic(), ("left", (tid, item, active["thread"]))))
             if text == "left":
                 notify("turn/completed", {"threadId": active["thread"], "turn": {"id": tid, "items": [], "status": "completed"}})
                 active["turn"] = None
@@ -487,7 +488,7 @@ while True:
                 scheduled.append((now + 0.02, item[1]))
                 continue
             ended = {**text[1], "source": "unifiedExecStartup", "status": "completed", "exitCode": 3, "aggregatedOutput": "one\nall made\n"}
-            notify("item/completed", {"threadId": active["thread"], "turnId": text[0], "completedAtMs": 2, "item": ended})
+            notify("item/completed", {"threadId": text[2], "turnId": text[0], "completedAtMs": 2, "item": ended})
         elif kind == "goal":
             end = f"{args.received}.goal_end"
             if active["turn"] != text:                                     # it was stopped

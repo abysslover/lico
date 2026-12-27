@@ -2,7 +2,7 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [हिन्दी](README.hi.md) | [Español](README.es.md) | [العربية](README.ar.md) | [Français](README.fr.md) | [Português](README.pt.md) | [Bahasa Indonesia](README.id.md) | [Русский](README.ru.md) | **Deutsch** | [日本語](README.ja.md) | [Tiếng Việt](README.vi.md) | [한국어](README.ko.md)
 
-Eine ultraleichte native Desktop-Workbench für agentische CLI-Workflows (`v0.10.98`)
+Eine ultraleichte native Desktop-Workbench für agentische CLI-Workflows (`v0.10.99`)
 
 **Lico** ist eine schlanke, native Desktop-Workbench, um langlebige CLI-Coding-Agenten wie Claude Code, Codex und `agy` über mehrere Ordner, Konten und Remote-Maschinen hinweg in einem einzigen Fenster zu steuern und zu überwachen.
 
@@ -22,6 +22,8 @@ Lico ist bewusst weder eine vollständige IDE noch eine eingebettete Browser-Run
   - Call Rooms, geteilte Kontext-Erwähnungen (`@AgentName`) und anbieterübergreifende Sitzungen
   - Echtzeit-Tracking von Tokens und Kontingenten (5 Stunden & 7 Tage), Freigaben und Berechtigungsmodi
   - GUI (`lico gui`), CLI (`lico`), Loopback-HTTP (`/v1`) und Loopback-MCP-Tools teilen denselben Host-Vertrag
+- **Entscheidungen als Karten im Dashboard:** Wenn ein Agent eine Entscheidung von Ihnen braucht, geht die Frage nicht im Gespräch unter: Er legt eine Entscheidungskarte ins Dashboard, mit dem Hintergrund, den Vor- und Nachteilen jeder Möglichkeit und seiner Empfehlung. Ihre Antwort kommt als Nachricht bei dem Agenten an, der gefragt hat, und die Arbeit geht weiter.
+- **Lokale Modelle, auf diesem Rechner oder über SSH:** Lico findet Modellserver mit der Schnittstelle von Ollama oder OpenAI auf diesem Rechner oder auf einem anderen aus Ihrer SSH-Konfiguration. Wählen Sie einen aus, und das Gespräch beginnt. Liegt er auf einem anderen Rechner, baut Lico den SSH-Tunnel selbst auf, und die Aufzeichnung des Gesprächs bleibt auf jenem Rechner. Server auf einem anderen Rechner, die einen Schlüssel verlangen, werden noch nicht unterstützt.
 - **Lokale Volltextsuche mit Index:** Über das Lupensymbol oder `lico find WORDS` lassen sich alle Gespräche von Claude, Codex und `agy` (Titel, Ordner, Beiträge) durchsuchen – per lokalem FM-Index mit niedrigster Hintergrundpriorität (32-MiB-Segmente ab 64 MiB Verlauf) sowie Remote-Suche per `--ssh-host HOST` innerhalb der SSH-Verbindung (8 s Limit).
 - **Offizielle Authentifizierung & strikte Kontoisolation:** Nutzt ausschließlich offizielle Login-Flows und speichert App-Geheimnisse nur im OS-Schlüsselbund (fail closed ohne Klartext-Fallback). Ein Wechsel des Standardkontos ändert laufende Aufgaben nicht; bei Limit- oder Anmeldefehlern erfolgt niemals ein automatischer Wechsel auf ein anderes Konto oder kostenpflichtige Abrechnung.
 
@@ -36,6 +38,15 @@ Lico ist bewusst weder eine vollständige IDE noch eine eingebettete Browser-Run
 
 - Anbieter-CLIs (`claude`, `codex` usw.) müssen separat installiert sein.
 - Für den Build aus dem Quellcode ist die Rust-Toolchain (`cargo`) erforderlich.
+
+### Fertige Version herunterladen
+
+Programmdateien für Linux x86_64 gibt es unter [Releases](https://github.com/abysslover/lico/releases). Rust ist nicht nötig; benötigt wird glibc 2.35 oder neuer (zum Beispiel Ubuntu 22.04 oder neuer). Eine veröffentlichte Version kann älter sein als der Quellcode: Die Versionsnummer auf dieser Seite ist die des Quellcodes.
+
+```sh
+tar -xzf lico-v*-linux-x86_64.tar.gz
+./lico/lico
+```
 
 ### Aus dem Quellcode bauen
 

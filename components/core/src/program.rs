@@ -41,6 +41,12 @@ pub trait Program: Send + Sync {
     fn interrupt(&self, _s: &mut Session) -> Reply {
         Err("option_unavailable")
     }
+    /// The conversation is emptied in the program that runs and `opening` is put into the new one without a turn (M33-P24): what it runs in the background goes on, and its end comes to the new conversation.
+    /// `then` is called at that moment, with whether the opening is inside: before anything of the new conversation is recorded. The receiver hears how it ended; one that hears nothing more has lost the
+    /// program. A program whose background work is told by the host leaves the opening to the next message.
+    fn begin_anew(&self, _s: &mut Session, _opening: &str, _then: Then) -> Result<Receiver<Emptied>, &'static str> {
+        Err("option_unavailable")
+    }
     /// A new process for a session, resuming `resume` when it is given.
     fn start(&self, shared: &Opaque, session: &Arc<Mutex<Session>>, resume: Option<String>) -> Reply;
     /// A disconnected session brought back as the same conversation (`[provider reconnected]`).
@@ -56,6 +62,18 @@ pub trait Program: Send + Sync {
     fn take_over(&self, _shared: &Opaque, _session: &Arc<Mutex<Session>>, _pid: u32, _given: &Value, _input: std::fs::File, _output: std::fs::File) -> Reply {
         Err("session_disconnected")
     }
+}
+
+/// What the host does the moment a conversation is empty.
+pub type Then = Box<dyn FnOnce(&mut Session, bool) + Send>;
+
+/// How the emptying of a conversation ended (`Program::begin_anew`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Emptied {
+    Yes,
+    /// A turn of the program's own (the end of a background task) came before it: the opening does not know of that turn.
+    AfterATurn,
+    No,
 }
 
 /// A line for a program, and the input it carries, which is `submitted` once the line is written.

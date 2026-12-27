@@ -1,7 +1,7 @@
 # M33 - Markdown Is Shown In Its Shape
 
 - Status: in_progress
-- Version: 1.0.24
+- Version: 1.0.25
 - Project: Lico
 - Updated: 2026-12-27
 - Follows: M32
@@ -50,6 +50,7 @@ A Markdown file opened in Lico is shown as it is meant to be read: headings, bol
 | M33-P21 | The Dashboard shows numbers: the tokens each program used by day, week and month as pictures, the sessions, the search index (the owner's words of 2026-12-27) | the tab `Usage` of the Dashboard | built (`lico 0.10.96`), the inspection is open |
 | M33-P22 | An agent reaches a session by the short id that Lico's own headers show, and a Bot of agy asks only for what may write (the owner's words of 2026-12-27) | the tools `send` and `history`, a Bot of agy | built (`lico 0.10.97`), the inspection is open |
 | M33-P23 | A conversation that waits for its limit says when the limit comes back (seen by the owner on 2026-12-27) | the state in the header, over the input and in the list | built (`lico 0.10.98`), the inspection is open |
+| M33-P24 | A conversation with background work goes on by itself too, without a compaction (card 7, the owner's answer A of 2026-12-27) | the program stays, its conversation is emptied, the end of the work comes to the new one | built (`lico 0.10.99`), the inspection is open |
 
 ## Asked for and not begun
 

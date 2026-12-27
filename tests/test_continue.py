@@ -211,6 +211,63 @@ def test_near_its_limit_a_conversation_goes_on_by_itself_with_no_turn_and_the_ne
             host.stop()
 
 
+def test_with_background_work_the_program_stays_its_conversation_is_emptied_and_the_end_of_the_work_comes_to_the_new_one():
+    with private_dir() as directory:
+        folder = Path(directory) / "work"
+        folder.mkdir()
+        host, log = three_programs(directory)
+        try:
+            conn = Conn(host.socket)
+            sid = session_with_a_turn(conn, log, folder, "claude", "writer")
+            for runs, left in (("bg:2:end", 1), ("bg:2", 2)):                       # a task ends before the person writes again, or none does
+                before = provider_of(conn, sid)
+                seen = len(lines(log, sid))
+                person_says(conn, sid, before["generation"], runs)
+                wait_for(lambda: provider_of(conn, sid).get("background") == 2, timeout=20)
+                person_says(conn, sid, before["generation"], FULL["claude"].replace("tokens:3", f"tokens:{3 + left}"))  # (another text, for another number of the request)
+                wait_for(lambda: any(line.startswith("[new context]") for line in lines(log, sid)[seen:]), timeout=20)
+                if left == 1:
+                    wait_for(lambda: any("the task has ended" in line for line in lines(log, sid)[seen:]), timeout=20)
+                else:
+                    person_says(conn, sid, before["generation"], "what is next")
+                    wait_for(lambda: any(line == "what is next" or line.endswith("what is next") and "echo" in line for line in lines(log, sid)[seen:]), timeout=20)
+                wait_for(lambda: not list(Path(directory).rglob(f"openings/{sid}*")), timeout=20)
+                after, record = provider_of(conn, sid), lines(log, sid)[seen:]
+                assert after["generation"] == before["generation"] and after["state"] == "running" and after.get("background") == left, (before, after)
+                new = record[record.index(next(line for line in record if line.startswith("[new context]"))):]
+                answer = "\n".join(new)
+                assert sum(line.startswith("echo: [from lico") for line in new) == 1 and "fix the build" in answer and "b1 (command, since " in answer and "goes on. The end of each of these comes to you as always" in answer, answer
+                assert sum(line == "[turn completed]" for line in new) == 1 and not any(line.startswith(">> [from lico") for line in new), new
+        finally:
+            host.stop()
+
+
+def test_codex_goes_on_in_a_new_thread_of_the_program_that_runs_and_the_end_of_its_command_brings_the_hand_over():
+    with private_dir() as directory:
+        folder = Path(directory) / "work"
+        folder.mkdir()
+        host, log = three_programs(directory)
+        try:
+            conn = Conn(host.socket)
+            sid = session_with_a_turn(conn, log, folder, "codex", "writer")
+            before = provider_of(conn, sid)
+            person_says(conn, sid, before["generation"], "left")
+            wait_for(lambda: provider_of(conn, sid).get("background") == 1, timeout=20)
+            person_says(conn, sid, before["generation"], FULL["codex"])
+            wait_for(lambda: any(line.startswith("[new context]") for line in lines(log, sid)), timeout=20)
+            opening = next(Path(directory).rglob(f"openings/{sid}"))
+            assert provider_of(conn, sid).get("background") == 1 and "(command, since " in opening.read_text(), "it goes on, and the new conversation is told of it"
+            (Path(directory) / "codex_received.txt.end").touch()
+            wait_for(lambda: not list(Path(directory).rglob(f"openings/{sid}*")), timeout=20)
+            after, record = provider_of(conn, sid), lines(log, sid)
+            assert after["generation"] == before["generation"] and after["state"] == "running" and not after.get("background"), (before, after)
+            new = record[record.index(next(line for line in record if line.startswith("[new context]"))):]
+            answer = "\n".join(new)
+            assert "echo: [from lico" in answer and "fix the build" in answer and "make all" in answer and "all made" in answer and new.count("[turn completed]") == 1, answer
+        finally:
+            host.stop()
+
+
 def test_when_no_new_program_starts_the_session_stays_on_its_earlier_conversation_and_is_not_tried_again():
     with private_dir() as directory:
         folder = Path(directory) / "work"

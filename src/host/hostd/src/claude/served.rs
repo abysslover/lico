@@ -101,6 +101,7 @@ pub(super) fn take_over(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, pid
         usage_seq: said["usage_seq"].as_u64().unwrap_or(0),
         context: context::Context::new((!there).then(|| settings_file(shared, account.as_deref())).flatten()),
         words_wait: said["words_wait"] == true,
+        anew: None,
         turn_issue: crate::account_issue::named(&json!({"error": said["turn_issue"]})),
     };
     super::request_usage(&mut link); // the figures of the account are in no file: a quiet session would show none until its next turn

@@ -17,10 +17,10 @@ pub fn begins_at(compacts_at: Option<u64>, window: Option<u64>, limit: u64) -> u
     own.min(limit)
 }
 
-/// Whether the session rests, so that another program can take its place unnoticed: no turn, no background work, no question, nothing that waits for the program and no session that waits for an answer. A goal
-/// of Codex is of its conversation and would be lost with it.
+/// Whether the session rests, so that another program can take its place unnoticed: no turn, no question, nothing that waits for the program and no session that waits for an answer. A goal
+/// of Codex is of its conversation and would be lost with it. What a program runs in the background ends with it: only Claude and Codex empty their conversation without an end of the program (M33-P24).
 pub fn rests(s: &Session) -> bool {
-    let quiet = s.state == State::Running && !s.purged && !s.busy && !s.going_on && s.background == 0 && s.approvals.is_empty();
+    let quiet = s.state == State::Running && !s.purged && !s.busy && !s.going_on && (s.background == 0 || matches!(s.provider, "claude" | "codex")) && s.approvals.is_empty();
     let nothing_waits = s.waiting.is_empty() && !s.compacting && s.choice.is_empty() && !s.choosing && s.peer_turn.owes_nothing();
     let no_goal = !s.offered.said.goal.as_ref().is_some_and(|goal| goal.active());
     matches!(s.provider, "claude" | "codex" | "agy") && s.codex_thread.is_some() && quiet && nothing_waits && no_goal
@@ -48,9 +48,8 @@ mod tests {
             s
         };
         assert!(rests(&made()));
-        let stands_in_the_way: [(&str, fn(&mut Session)); 11] = [
+        let stands_in_the_way: [(&str, fn(&mut Session)); 10] = [
             ("a turn", |s| s.busy = true),
-            ("background work", |s| s.background = 1),
             ("a question", |s| s.approvals.push((1, "x".into()))),
             ("an input that waits", |s| s.waiting.push(("r".into(), "x".into()))),
             ("a compaction", |s| s.compacting = true),
@@ -65,6 +64,11 @@ mod tests {
             let mut s = made();
             put(&mut s);
             assert!(!rests(&s), "{what}");
+        }
+        for (provider, goes_on) in [("claude", true), ("codex", true), ("agy", false)] {
+            let mut s = made();
+            (s.provider, s.background) = (provider, 1);
+            assert_eq!(rests(&s), goes_on, "background work of {provider}");
         }
     }
 }

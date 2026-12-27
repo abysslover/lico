@@ -9,6 +9,14 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.99 — 2026-12-27 (`M33-P24`)
+
+- **A conversation goes on without being compacted also while something runs in the background.** A session of Claude or Codex with a command, a sub-agent or a watch in the background was left out of 0.10.92's change and was still compacted. Now its program stays and only the conversation in it is emptied, in less than a second. The background work goes on, and its end comes to the new conversation, which was told of it. agy still waits for the end of its background work.
+- **The line `[new context]` stands before everything of the new conversation,** also when a task ends in that very moment.
+- **The hand-over is given again to another process only.** It is remembered on the disk which process has it, so a new build of the host knows it too.
+- **The READMEs name the ready-made program, the decision cards of the Dashboard and the local models,** in all thirteen languages.
+- `lico-core 0.0.39`, `lico-calls 0.0.25`.
+
 ## 0.10.98 — 2026-12-27 (`M33-P23`)
 
 - **A conversation that waits for its limit says so.** An agent that has used up its allowance and waits in an open turn was shown as `working`, or `silent`. Now the line under the conversation, the line over the input and the list say when the limit comes back: `waits for the limit until 16:44`, with the date when it is another day.

@@ -50,8 +50,19 @@ full IDE, an embedded browser runtime, or an autonomous cloud scheduler.
   processes, output draining, and durable event logs independently of the window.
   Closing or hiding `lico gui` never stops running work; hidden tabs release UI
   resources and reattach from a host snapshot plus subsequent events.
+- **A decision is a card, not a line lost in a conversation.** An agent that
+  needs the person's choice puts a decision card on the Dashboard: the
+  background, each option with what speaks for it and against it, and the
+  agent's own recommendation. The person picks one; the answer reaches the agent
+  that asked as a message, and its work goes on.
+- **Local models, on this computer or over SSH.** Lico finds model servers that
+  speak the Ollama or the OpenAI interface, on this computer or on another one of
+  the person's SSH configuration. Pick one and a conversation begins. For another
+  computer Lico makes the SSH tunnel itself, and the record of the conversation
+  is kept on that computer. A server on another computer that asks for a key is
+  not supported yet.
 - **Measured lightweight single executable.** Lico ships as one self-contained
-  Rust binary (`lico`, `0.10.98`) with a hand-drawn native client rather than a
+  Rust binary (`lico`, `0.10.99`) with a hand-drawn native client rather than a
   bundled webview. Resource budgets are enforced by automated measurement: an
   idle window stays well under `50 MiB` RSS (`~26 MiB` window;
   `~11 MiB` host), scaling from `10` to `100` background sessions adds
@@ -88,6 +99,16 @@ full IDE, an embedded browser runtime, or an autonomous cloud scheduler.
   evidence.
 
 ## Build and quick start
+
+Ready-made programs for Linux x86_64 are on the
+[Releases](https://github.com/abysslover/lico/releases) page. They need no Rust, only
+glibc 2.35 or newer (Ubuntu 22.04 or newer, for example). A release can be older
+than the source: the version named above is the one of the source.
+
+```sh
+tar -xzf lico-v*-linux-x86_64.tar.gz
+./lico/lico
+```
 
 Build the single executable from a clean public clone (Rust `1.89` or newer):
 

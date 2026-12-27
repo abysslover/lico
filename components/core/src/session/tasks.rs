@@ -86,6 +86,11 @@ impl Tasks {
         self.ended.truncate(ENDED);
     }
 
+    /// The ones that run now.
+    pub fn running(&self) -> &[Task] {
+        &self.running
+    }
+
     /// The process is gone, and all it ran with it.
     pub fn clear(&mut self) {
         *self = Tasks::default();

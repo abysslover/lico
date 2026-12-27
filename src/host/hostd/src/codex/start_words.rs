@@ -31,3 +31,11 @@ mod tests {
         assert!(!has_own_words("") && !has_own_words("model = \"x\"\n# developer_instructions = \"no\"\n"));
     }
 }
+
+/// What the record says when the program does not open the conversation, with its own reason; `known`: one that was there before.
+pub(super) fn refused(reason: &str, known: bool) -> String {
+    if reason.contains("already has an active writer") {
+        return "[this conversation is open in another window, a codex in a terminal for example: close it there, and about a minute later what you write here goes on]".to_string();
+    }
+    format!("[Codex would not {}: {reason}]", if known { "continue this conversation" } else { "start" })
+}

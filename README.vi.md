@@ -2,7 +2,7 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [हिन्दी](README.hi.md) | [Español](README.es.md) | [العربية](README.ar.md) | [Français](README.fr.md) | [Português](README.pt.md) | [Bahasa Indonesia](README.id.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [日本語](README.ja.md) | **Tiếng Việt** | [한국어](README.ko.md)
 
-Bàn làm việc desktop native siêu nhẹ để điều phối các quy trình agent CLI (`v0.10.98`)
+Bàn làm việc desktop native siêu nhẹ để điều phối các quy trình agent CLI (`v0.10.99`)
 
 **Lico** là một ứng dụng desktop native gọn nhẹ giúp bạn quản lý và giám sát trong một cửa sổ duy nhất các agent lập trình dòng lệnh chạy dài hạn (như Claude Code, Codex, `agy`) trải rộng trên nhiều thư mục, tài khoản và máy từ xa.
 
@@ -22,6 +22,8 @@ Lico không hướng tới việc trở thành một IDE cồng kềnh, một ru
   - Call Rooms, nhắc ngữ cảnh dùng chung `@AgentName`, tạo phiên xuyên nhà cung cấp
   - Theo dõi token & hạn mức theo thời gian thực (5 giờ và 7 ngày hằng tuần), kiểm soát phê duyệt và chế độ quyền
   - GUI (`lico gui`), CLI (`lico`), HTTP loopback (`/v1`) và công cụ MCP loopback dùng chung một hợp đồng host
+- **Quyết định bằng thẻ trên Dashboard:** Khi agent cần bạn lựa chọn, câu hỏi không bị chìm trong hội thoại: agent đặt một thẻ quyết định lên Dashboard, gồm bối cảnh, ưu và nhược điểm của từng phương án cùng khuyến nghị của nó. Câu trả lời của bạn được gửi dưới dạng tin nhắn tới agent đã hỏi và công việc tiếp tục.
+- **Mô hình cục bộ, trên máy này hoặc qua SSH:** Lico tìm các máy chủ mô hình dùng giao diện Ollama hoặc OpenAI trên máy này hoặc trên máy khác trong cấu hình SSH của bạn. Chọn một máy chủ là hội thoại bắt đầu. Với máy khác, Lico tự tạo đường hầm SSH và bản ghi hội thoại được giữ trên máy đó. Máy chủ ở máy khác yêu cầu khóa hiện chưa được hỗ trợ.
 - **Tìm kiếm toàn bộ hội thoại bằng chỉ mục cục bộ:** Nhấn biểu tượng kính lúp hoặc chạy `lico find WORDS` để tìm kiếm mọi hội thoại của Claude, Codex, `agy` (tiêu đề, thư mục, nội dung) nhờ FM-index cục bộ xây dựng ở mức ưu tiên thấp nhất trong nền (lịch sử vượt 64 MiB được chia mảnh 32 MiB), hỗ trợ tìm trên máy từ xa qua `--ssh-host HOST` ngay trong kết nối SSH (giới hạn 8 giây).
 - **Xác thực chính thức & cô lập tài khoản nghiêm ngặt:** Chỉ sử dụng luồng đăng nhập chính thức của nhà cung cấp và lưu bí mật ứng dụng duy nhất trong keyring hệ điều hành (fail closed, không lưu văn bản thuần). Đổi tài khoản mặc định không ảnh hưởng tác vụ đang chạy và không bao giờ tự động chuyển sang tài khoản khác hay chế độ trả phí khi hết hạn mức hoặc gặp lỗi.
 
@@ -36,6 +38,15 @@ Lico không hướng tới việc trở thành một IDE cồng kềnh, một ru
 
 - Cần cài đặt riêng các CLI chính thức của nhà cung cấp (`claude`, `codex`, v.v.).
 - Cần bộ công cụ Rust (`cargo`) để biên dịch từ mã nguồn.
+
+### Tải bản phát hành
+
+Tệp chạy cho Linux x86_64 có tại [Releases](https://github.com/abysslover/lico/releases). Không cần Rust; cần glibc 2.35 trở lên (ví dụ Ubuntu 22.04 trở lên). Bản phát hành có thể cũ hơn mã nguồn: phiên bản ghi trên trang này là phiên bản của mã nguồn.
+
+```sh
+tar -xzf lico-v*-linux-x86_64.tar.gz
+./lico/lico
+```
 
 ### Biên dịch từ mã nguồn
 

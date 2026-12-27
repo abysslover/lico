@@ -18,8 +18,9 @@ use std::sync::{Arc, Mutex};
 use lico_text::{clip, sanitize};
 use crate::core::{self, Shared};
 use lico_text::lines;
-use crate::session::{tasks::Task, Session, State, MAX_APPROVALS};
+use crate::session::{Session, State, MAX_APPROVALS};
 
+mod anew;
 mod context;
 mod served;
 mod unasked;
@@ -49,6 +50,7 @@ pub struct Link {
     usage_seq: u64,
     context: context::Context, // when to ask where the program makes the conversation shorter by itself
     words_wait: bool, // the person wrote while a turn runs, and the program has not taken it yet (`make_way`)
+    anew: Option<anew::Anew>, // the conversation is being emptied while its background work goes on
     turn_issue: Option<&'static str>, // what the assistant message of the turn in progress named as an issue of the account (`account_issue`), until the result of the turn
 }
 
@@ -119,18 +121,6 @@ fn interrupt(s: &mut Session) -> Result<(), &'static str> {
 /// 2.1.358 (M31-P07u): the words reached the model 0.1 s later and not at the end of the command, the command went on, and its end was told to the agent; with no command it changes nothing.
 fn make_way(link: &mut Link) {
     let _ = send(link, json!({"type": "control_request", "request_id": format!("lico-way-{}", lico_util::random::random_hex(4)), "request": {"subtype": "background_tasks"}}), None);
-}
-
-/// The background tasks that run, from the program's word that they changed, which names all of them; the ones it keeps for itself (`ambient`) are not the person's.
-fn background_of(message: &Value) -> Vec<Task> {
-    let kind = |t: &Value| match t["task_type"].as_str() {
-        Some("local_bash") => "command",
-        Some(kind) if kind.contains("agent") => "agent",
-        _ => "task",
-    };
-    let text = |t: &Value, key: &str| t[key].as_str().unwrap_or("").to_string();
-    let one = |t: &Value| Task { id: text(t, "task_id"), what: text(t, "description"), kind: kind(t), since: t["start_time"].as_u64().unwrap_or(0) / 1000 };
-    message["tasks"].as_array().into_iter().flatten().filter(|t| t["ambient"] != true).map(one).collect()
 }
 
 fn record(s: &mut Session, line: &str) {
@@ -440,7 +430,7 @@ fn spawn(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<Str
         s.process_group = true;
         s.broker_stop = broker;
         s.provider = "claude";
-        let mut link = Link { tx, pending_inputs: HashMap::new(), approvals: HashMap::new(), usage_seq: 0, context: context::Context::new(settings_file), words_wait: false, turn_issue: None, pipes, key: grant_key.clone(), broker: broker_of };
+        let mut link = Link { tx, pending_inputs: HashMap::new(), approvals: HashMap::new(), usage_seq: 0, context: context::Context::new(settings_file), words_wait: false, anew: None, turn_issue: None, pipes, key: grant_key.clone(), broker: broker_of };
         request_models(&mut link);
         request_usage(&mut link);
         context::started(&s.id, &mut link);
@@ -520,15 +510,14 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
         return;
     }
     s.heard();
+    if anew::heard(&mut s, message) {
+        return;
+    }
     let mut notify_event: Option<(bool, String, Option<String>, Option<String>)> = None; // (is_approval, id, name, cwd)
     let mut peer_done = None;
     match message["type"].as_str() {
         Some("system") if message["subtype"] == "init" => {
-            // the id is handed back as an argument on resume: letters, digits, dash and underscore only, never a leading dash
-            if let Some(id) = message["session_id"].as_str().filter(|id| !id.is_empty() && id.len() <= 64 && !id.starts_with('-') && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')) {
-                s.codex_thread = Some(id.to_string());
-                crate::flags::mark_dirty();
-            }
+            conversation_named(&mut s, message);
             let model = clip(message["model"].as_str().unwrap_or(""), 60);
             if !model.is_empty() {
                 s.model = Some(sanitize(&model));
@@ -624,7 +613,7 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
             record(&mut s, crate::tokens::COMPACTED);
         }
         Some("system") if message["subtype"] == "background_tasks_changed" => {
-            let tasks = background_of(message);
+            let tasks = anew::background_of(message);
             s.background = tasks.len() as u32;
             s.tasks.run_now(tasks, crate::session::now_secs());
         }
@@ -705,6 +694,14 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
     }
 }
 
+/// The number of the conversation is handed back as an argument on resume: letters, digits, dash and underscore only, never a leading dash.
+fn conversation_named(s: &mut Session, message: &Value) {
+    if let Some(id) = message["session_id"].as_str().filter(|id| !id.is_empty() && id.len() <= 64 && !id.starts_with('-') && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')) {
+        s.codex_thread = Some(id.to_string());
+        crate::flags::mark_dirty();
+    }
+}
+
 fn control_request(s: &mut Session, message: &Value) -> bool {
     // the request id is echoed back to the provider, so it must stay small
     let Some(request_id) = message["request_id"].as_str().filter(|id| !id.is_empty() && id.len() <= 64).map(str::to_string) else { return false };
@@ -771,6 +768,9 @@ impl crate::program::Program for Claude {
             link.words_wait = true;
             make_way(link);
         }
+    }
+    fn begin_anew(&self, s: &mut Session, opening: &str, then: crate::program::Then) -> Result<mpsc::Receiver<crate::program::Emptied>, &'static str> {
+        anew::begin(s, opening, then)
     }
     fn start(&self, shared: &lico_driver::Opaque, session: &Arc<Mutex<Session>>, resume: Option<String>) -> Result<(), &'static str> {
         start_with_resume(&host(shared)?, session, resume)

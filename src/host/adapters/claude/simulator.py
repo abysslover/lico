@@ -233,9 +233,9 @@ def read_line():
         return {}
 
 
-def init():
+def init(again=False):
     global started
-    if not started:
+    if again or not started:
         started = True
         out({"type": "system", "subtype": "init", "uuid": str(uuid.uuid4()), "session_id": session, "claude_code_version": "2.1.310",
              "cwd": os.getcwd(), "tools": ["Bash"], "mcp_servers": [], "model": "simulator", "permissionMode": "default",
@@ -284,9 +284,45 @@ def mcp(server, method, params=None, number=None):
         return error.code, error.read().decode()
 
 
+tasks = []                                                         # what runs in the background
+put = []                                                           # what was put into the conversation without a turn
+ends_when_told = False
+
+
+def event(kind, **more):
+    out({"type": kind, "uuid": str(uuid.uuid4()), "session_id": session, **more})
+
+
+def no_turn(message, text):
+    """`/clear`, and words that ask for no answer, as 2.1.358 takes them: neither is a turn, what runs in the background goes on, and its end begins a turn in the conversation that is there then."""
+    global session, ends_when_told
+    event("command_lifecycle", command_uuid=message["uuid"], state="started")
+    if text == "/clear":
+        event("conversation_reset", new_conversation_id=str(uuid.uuid4()), trigger="clear", user_message_uuid=message["uuid"])
+        session = str(uuid.uuid4())
+        put.clear()
+        event("system", subtype="background_tasks_changed", tasks=tasks)
+    else:
+        put.append(text)
+    init(again=True)
+    event("user", parent_tool_use_id=None, isReplay=True, message={"role": "user", "content": "<command-name>/clear</command-name>"} if text == "/clear" else message["message"], **({} if text == "/clear" else {"uuid": message["uuid"]}))
+    out({**result(), "result": "", "num_turns": 0})
+    event("command_lifecycle", command_uuid=message["uuid"], state="completed")
+    if put and ends_when_told:
+        ends_when_told = False
+        event("system", subtype="task_notification", task_id=tasks.pop(0)["task_id"], status="completed", summary="the task has ended")
+        event("system", subtype="background_tasks_changed", tasks=tasks)
+        init(again=True)
+        say("echo: " + "\n".join(put) + "\nthe task has ended")
+        put.clear()
+        out(result())
+
+
 def turn(message):
-    global usage_state
+    global usage_state, tasks, ends_when_told
     text = "".join(b.get("text", "") for b in message["message"]["content"] if b.get("type") == "text")
+    if text == "/clear" or message.get("shouldQuery") is False:
+        return no_turn(message, text)
     # as 2.1.358: that it began on a message is said of every one, and a command (`/compact`) is not replayed under the number it came with
     out({"type": "command_lifecycle", "command_uuid": message["uuid"], "state": "started", "uuid": str(uuid.uuid4()), "session_id": session})
     if text != "/compact":
@@ -376,6 +412,7 @@ def turn(message):
         out(result())
     elif text.startswith("bg:"):
         tasks = [{"task_id": f"b{k}", "task_type": "local_bash", "description": "wait"} for k in range(int(text.split(":")[1]))]
+        ends_when_told = text.endswith(":end")                      # the first of them ends right after the conversation was emptied and told of it
         out({"type": "system", "subtype": "background_tasks_changed", "tasks": tasks + [{"task_id": "own", "task_type": "watch", "description": "its own", "ambient": True}], "uuid": str(uuid.uuid4()), "session_id": session})
         out(result())
     elif text.startswith("slow:") or (text.startswith("[from session ") and "\nslow:" in text):
@@ -571,7 +608,8 @@ def turn(message):
         say("tool %s %s" % mcp(SERVER, "tools/call", {"name": "send", "arguments": parsed_args}, 4))
         out(result())
     else:
-        say("echo: " + text)
+        say("echo: " + "\n".join([*put, text]))
+        put.clear()
         out(result())
 
 

@@ -83,7 +83,7 @@ def test_the_last_result_is_kept_with_its_age_shown_again_without_a_scan_and_sca
                 fresh = wait_for(lambda: (d := _find(w)) and d["state"] == "done" and d["cached"] is False and d)
                 assert fresh["age_s"] <= 2
                 n = sum(s.connections for s in servers)
-                w.click(*_centre(fresh["rects"]["scan"]))
+                w.click(*_centre(w.settled()["sidebar"]["llm_find"]["rects"]["scan"]))   # (the place in the frame that shows the answer, not in the one before it)
                 wait_for(lambda: sum(s.connections for s in servers) > n)
         finally:
             for s in servers:

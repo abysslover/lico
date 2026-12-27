@@ -1,6 +1,6 @@
 # Ending and restarting a session (세션 종료 및 재시작)
 
-Version: 1.3.0
+Version: 1.4.0
 
 This page is kept up to date. It says what the two marks of a session mean, what the ways to end or shorten a session do, and when to take which.
 
@@ -23,7 +23,11 @@ Near its limit a conversation of Claude, Codex or agy is **not compacted**. When
 | Codex | four fifths of the window of the model: 207k of 258k | 245k (measured) |
 | agy | your limit: 300k | none by itself |
 
-It is never later than your own limit. **It waits** while something runs in the background, a question or an approval is open, another session waits for the answer, or a goal of Codex is active: these belong to the running program and would be lost. One single answer that grows past the point of the program is still compacted by the program.
+It is never later than your own limit. **It waits** while a question or an approval is open, another session waits for the answer, or a goal of Codex is active: these belong to the running program and would be lost.
+
+**Background work** of Claude and Codex goes on (since 0.10.99): the program stays, only its conversation is emptied, and the end of each command, sub-agent or watch comes to the new one, which was told of them. A session of agy waits for the end of its background work.
+
+One single answer that grows past the point of the program is still compacted by the program.
 
 If the new program does not start, the earlier conversation is taken up again, and Lico does not try again for this session until it is started anew. To switch it off: More > Settings > "Long conversations go on by themselves", or `lico settings --go-on off`. A session of a local model, and one on another computer that cannot be read, is as before.
 

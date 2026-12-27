@@ -2,7 +2,7 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [हिन्दी](README.hi.md) | [Español](README.es.md) | [العربية](README.ar.md) | [Français](README.fr.md) | [Português](README.pt.md) | **Bahasa Indonesia** | [Русский](README.ru.md) | [Deutsch](README.de.md) | [日本語](README.ja.md) | [Tiếng Việt](README.vi.md) | [한국어](README.ko.md)
 
-Workbench desktop native super ringan untuk mengelola alur kerja agen CLI (`v0.10.98`)
+Workbench desktop native super ringan untuk mengelola alur kerja agen CLI (`v0.10.99`)
 
 **Lico** adalah workbench desktop native yang ringan untuk memantau dan mengelola agen koding CLI yang berjalan lama (seperti Claude Code, Codex, dan `agy`) di berbagai folder, akun, dan mesin jarak jauh dari satu jendela.
 
@@ -22,6 +22,8 @@ Lico tidak dirancang menjadi IDE besar, runtime browser tertanam (Electron / Web
   - Call Rooms, penyebutan konteks bersama `@AgentName`, dan pembuatan sesi lintas penyedia
   - Pelacakan token & kuota real-time (5 jam dan mingguan 7 hari), persetujuan, serta mode izin
   - GUI (`lico gui`), CLI (`lico`), HTTP loopback (`/v1`), dan alat MCP loopback berbagi kontrak host yang sama
+- **Keputusan lewat kartu di Dashboard:** Saat agen membutuhkan pilihan Anda, pertanyaannya tidak terkubur di dalam percakapan: agen menaruh kartu keputusan di Dashboard, berisi latar belakang, kelebihan dan kekurangan setiap pilihan, serta rekomendasinya. Jawaban Anda sampai sebagai pesan ke agen yang bertanya, lalu pekerjaan berlanjut.
+- **Model lokal, di komputer ini atau lewat SSH:** Lico mencari server model dengan antarmuka Ollama atau OpenAI di komputer ini atau di komputer lain dalam konfigurasi SSH Anda. Pilih satu dan percakapan pun dimulai. Untuk komputer lain, Lico membuat sendiri terowongan SSH dan catatan percakapan disimpan di komputer tersebut. Server di komputer lain yang meminta kunci belum didukung.
 - **Pencarian Riwayat Lokal Berbasis Indeks:** Gunakan ikon kaca pembesar atau `lico find WORDS` untuk mencari seluruh percakapan Claude, Codex, dan `agy` (judul, folder, pesan) menggunakan FM-index lokal berprioritas terendah di latar belakang (pecahan 32 MiB untuk riwayat > 64 MiB), serta pencarian mesin jarak jauh lewat `--ssh-host HOST` di dalam koneksi SSH (batas 8 detik).
 - **Autentikasi Resmi & Isolasi Akun Ketat:** Hanya memakai alur login resmi penyedia dan menyimpan rahasia aplikasi hanya di keyring OS (fail closed tanpa fallback teks biasa). Mengubah akun default tidak memengaruhi tugas yang sedang berjalan, dan tidak pernah otomatis berpindah akun atau mode berbayar saat kuota habis atau terjadi galat.
 
@@ -36,6 +38,15 @@ Lico tidak dirancang menjadi IDE besar, runtime browser tertanam (Electron / Web
 
 - CLI resmi penyedia (`claude`, `codex`, dll.) harus dipasang secara terpisah.
 - Membutuhkan toolchain Rust (`cargo`) untuk build dari kode sumber.
+
+### Unduh rilis
+
+Biner untuk Linux x86_64 tersedia di [Releases](https://github.com/abysslover/lico/releases). Rust tidak diperlukan; dibutuhkan glibc 2.35 atau lebih baru (misalnya Ubuntu 22.04 atau lebih baru). Rilis bisa lebih lama daripada kode sumber: versi yang tertulis di halaman ini adalah versi kode sumber.
+
+```sh
+tar -xzf lico-v*-linux-x86_64.tar.gz
+./lico/lico
+```
 
 ### Build dari Kode Sumber
 
