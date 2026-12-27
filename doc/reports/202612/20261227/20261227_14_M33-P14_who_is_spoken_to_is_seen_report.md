@@ -1,7 +1,8 @@
 # M33-P14 Report: Who Is Spoken To Is Seen
 
 - Status: done (2026-12-27)
-- Version: 1.0.0
+- Published: 2026-12-27, pull request #114, main at 198b7edb
+- Version: 1.0.1
 - Plan: [M33-P14 plan](../../../plans/202612/20261227/20261227_13_M33-P14_who_is_spoken_to_is_seen_plan.md) (1.0.0)
 - Branch: `phase/M33-P14-who-is-spoken-to-is-seen`
 - Release: `lico 0.10.89`
