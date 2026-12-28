@@ -1,4 +1,4 @@
-# lico-records 0.0.1: the specification
+# lico-records 0.0.2: the specification
 
 **Purpose.** Read a conversation that began outside Lico from the program's own record into one shape: what was said, by whom and when, with the versions of the program that wrote it, the folder it worked in and the title it gave; and refuse by name what was not measured. The three records are Claude Code's `<home>/projects/<project folder>/<id>.jsonl`, Codex's `<home>/sessions/YYYY/MM/DD/rollout-<time>-<id>.jsonl` (or the same compressed, `.jsonl.zst`) and agy's `<home>/.gemini/antigravity-cli/conversations/<id>.db`. It reads and never writes, and it owns no account, session, name or command. It is written for the hand-over of a conversation to a new session, the opening of a tab, the search of the conversations of a machine and the command that checks the lists of measured versions.
 

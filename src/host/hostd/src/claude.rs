@@ -9,15 +9,15 @@
 //! acknowledged when the provider replays the user message with the uuid the host gave it.
 
 use serde_json::{json, Value};
+use lico_os::Bare as _;
 use std::any::Any;
 use std::collections::HashMap;
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, SyncSender};
 use std::sync::{Arc, Mutex};
 
-use lico_text::{clip, sanitize};
+use lico_text::{clip, lines, sanitize};
 use crate::core::{self, Shared};
-use lico_text::lines;
 use crate::session::{Session, State, MAX_APPROVALS};
 
 mod anew;
@@ -303,7 +303,7 @@ fn spawn(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<Str
         (cmd, None)
     } else {
         let workspace = crate::folders::working_dir(shared, session)?;
-        let mut command = Command::new(&shared.cfg.claude);
+        let mut command = Command::new(lico_os::resolve_program(&shared.cfg.claude));
         command.args(&shared.cfg.claude_args).args([
             "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--replay-user-messages",
         ]);
@@ -329,7 +329,7 @@ fn spawn(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<Str
                 command.args([flag, value]);
             }
         }
-        command.current_dir(&workspace).env_clear();
+        command.current_dir(&workspace).env_bare();
         for key in ["PATH", "LANG"] {
             if let Some(value) = std::env::var_os(key) {
                 command.env(key, value);
@@ -338,8 +338,7 @@ fn spawn(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<Str
         // The tool connection is on the loopback. A proxy that the person's own Claude settings give the program (the `env` block of the user settings, which
         // `--setting-sources user` still reads) would catch that connection and the tool would fail without a word, so the loopback is exempt at every start and
         // every resume. A `NO_PROXY` the person's settings set themselves replaces this one: the host does not read that.
-        command.env("NO_PROXY", LOOPBACK).env("no_proxy", LOOPBACK);
-        command.env("LICO_SESSION", &id); // the id of its own session, so that what the program starts can name the session it runs in (`M31-P04`): a name of Lico's own, nothing of the host
+        command.env("NO_PROXY", LOOPBACK).env("no_proxy", LOOPBACK).env("LICO_SESSION", &id); // loopback exempt from user proxy; LICO_SESSION names this session (`M31-P04`)
         match bound {
             // a session bound to an account sees only that account's private home
             Some(account) => {
@@ -348,7 +347,7 @@ fn spawn(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<Str
                     (accounts.homes(&account).ok_or("busy")?, accounts.credential_ref(&account))
                 };
                 let mut given = with_ultracode(crate::claude_home::compaction_for(&homes.provider_home), ultracode); // measured with 2.1.358: `--settings` counts as a setting of the person (`autocompactSource`)
-                command.env("HOME", homes.home).env(homes.variable, homes.provider_home).envs(crate::account_keys::given(shared, &account));
+                command.env_home(&homes.home).env(homes.variable, homes.provider_home).envs(crate::account_keys::given(shared, &account));
                 if let Some(reference) = credential {
                     // the key reaches the provider only through a helper that asks this session's broker: the command names a
                     // private socket, never the key, and the provider gets no part of the keyring's bus
@@ -397,6 +396,7 @@ fn spawn(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<Str
             }
         }
         command.arg("--mcp-config").arg(&grant.path).args(["--allowedTools", "mcp__lico__*"]);
+        crate::session_tmp::apply(shared, "claude", &id, &mut command);
         (command, Some(grant.key))
     };
     let release_grant = |gk: &Option<String>| {

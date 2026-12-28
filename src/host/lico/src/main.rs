@@ -11,7 +11,7 @@ use std::io::IsTerminal;
 
 use lico_cli::bare;
 use lico_gui as gui;
-use lico_host::{account_keys, address_open, archive_cli, board_ops, browser, cli, credcmd, host, ident, local, mcp_stdio, memory, records, sandbox_ops, terminal, xjob};
+use lico_host::{account_keys, address_open, archive_cli, board_ops, browser, cli, credcmd, host, ident, local, mcp_stdio, memory, provider_install, records, sandbox_ops, terminal, xjob};
 
 /// The window apart from this terminal, which gets one line and is free again (`lico`, `lico gui`).
 fn open_window(args: &[String]) {
@@ -22,7 +22,25 @@ fn open_window(args: &[String]) {
     }
 }
 
+/// The names of the folders the program asks for, where Windows keeps such things.
+#[cfg(windows)]
+fn windows_names() {
+    lico_os::cleanup_old_exe();
+    let of = |name: &str| std::env::var_os(name).map(std::path::PathBuf::from);
+    if let (None, Some(home)) = (of("HOME"), of("USERPROFILE")) { std::env::set_var("HOME", home); }
+    if let Some(local) = of("LOCALAPPDATA") {
+        let root = local.join("lico");
+        let _ = std::fs::create_dir_all(&root);
+        lico_os::restrict_private(&root);
+        for (name, place) in [("XDG_RUNTIME_DIR", "run"), ("XDG_STATE_HOME", "state"), ("XDG_CONFIG_HOME", "config")] {
+            if of(name).is_none() { let dir = root.join(place); let _ = std::fs::create_dir_all(&dir); lico_os::restrict_private(&dir); std::env::set_var(name, dir); }
+        }
+    }
+}
+
 fn main() {
+    #[cfg(windows)]
+    windows_names();
     memory::init_allocator();
     lico_host::register_programs(); // the two programs a provider session runs, in the port the host owns (M28-P07a)
     lico_host::register_parts(); // what takes a share in the life of a session without the kernel naming it, in the registry the host owns (M28-P07b)
@@ -32,6 +50,7 @@ fn main() {
     account_keys::register(); // the entries of the keyring an account may read (M33-P28)
     board_ops::register(); // the operations of the decision board (M27-P01): nothing is opened until a board is asked for
     sandbox_ops::register(); // generic sandbox runner operations (M29-P03): read from owner-only sandboxes.json
+    provider_install::register(); // on-demand user-space provider CLI installer (M34-P09)
     local::register(); // the session kind `local` (M16-P06): the host's own keys, in the keyring
     let args: Vec<String> = std::env::args().collect();
     let name = std::path::Path::new(&args[0]).file_name().and_then(|n| n.to_str()).unwrap_or("lico").to_string();

@@ -376,7 +376,11 @@ fn within_caps(shared: &Shared, caller: &str) -> Result<(), String> {
 /// What the person's yes does: make the session, once.
 pub(crate) fn perform(shared: &Arc<Shared>, caller: &str, target: &str, prompt: &str) -> Result<String, String> {
     perform_with(shared, caller, target, prompt, &|spec| {
-        let made = crate::new_session::session_create(shared, spec.kind, 0, 0, 0, spec.account.as_deref(), spec.mode, spec.settings.clone())?;
+        let made = crate::new_session::session_create(shared, spec.kind, 0, 0, 0, spec.account.as_deref(), spec.mode, spec.settings.clone());
+        if spec.settings.resume_latest || spec.settings.resume_id.is_some() {
+            crate::lifecycle::log_resume("session.create", "", spec.settings.resume_id.as_deref(), spec.settings.resume_latest, false, Some("host:agent_create"), &made);
+        }
+        let made = made?;
         let id = made["session"].as_str().unwrap_or_default().to_string();
         RESUMED.with(|slot| *slot.borrow_mut() = Some(made));
         Ok(id)

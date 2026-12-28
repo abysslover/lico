@@ -4,7 +4,7 @@
 
 use serde_json::{json, Map, Value};
 use std::net::{TcpListener, TcpStream};
-use std::os::fd::AsRawFd;
+use lico_os::fd::AsRawFd;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -156,10 +156,16 @@ fn route(shared: &Arc<Shared>, request: &Request) -> Result<Map<String, Value>, 
                 }
                 let map = crate::ipc::completed_create(shared, &map).map_err(bad)?; // a conversation kept on another computer, named: the note there completes the request
                 let kind = crate::wire::text(&map, "kind").to_string();
-                crate::new_session::session_create(shared, &kind, int(&map, "rate").unwrap_or(0) as u64, int(&map, "history").unwrap_or(0) as u64,
+                let res = crate::new_session::session_create(shared, &kind, int(&map, "rate").unwrap_or(0) as u64, int(&map, "history").unwrap_or(0) as u64,
                                      int(&map, "payload").unwrap_or(shared.cfg.payload as i64) as usize,
                                      map.get("account").and_then(|a| a.as_str()), crate::wire::text(&map, "mode"),
-                                     crate::folders::settings_of_request(&map))
+                                     crate::folders::settings_of_request(&map));
+                let rid = map.get("resume_id").and_then(Value::as_str);
+                let latest = map.get("resume_latest").and_then(Value::as_bool).unwrap_or(false);
+                if rid.is_some() || latest {
+                    crate::lifecycle::log_resume("session.create", "", rid, latest, true, map.get("via").and_then(Value::as_str), &res);
+                }
+                res
             }
             _ => return Err((405, "bad_request")),
         },

@@ -2,7 +2,7 @@
 
 use crate::{valid_id, valid_net, valid_rel_path, Error, Profile};
 use std::io::Read;
-use std::os::unix::process::CommandExt;
+use lico_os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};

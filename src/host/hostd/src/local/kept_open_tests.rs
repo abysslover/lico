@@ -39,7 +39,7 @@ fn a_second_lico_opens_the_conversation_the_first_made_shows_what_was_said_and_g
     let (ssh, _) = far_ssh(&dir.join("far"));
     let work = dir.join("far/far_home/work");
     std::fs::create_dir_all(&work).unwrap();
-    let work = std::fs::canonicalize(&work).unwrap().to_str().unwrap().to_string();
+    let work = lico_os::real_path(&work).unwrap().to_str().unwrap().to_string();
     let kind: &'static str = Box::leak(format!("local-two-{}", lico_util::random::random_hex(4)).into_boxed_str());
     lico_driver::register(Arc::new(Port::with_kind(Arc::new(MemKeys::default()), kind)));
     let (one, two) = (host(&dir, "one", &ssh, kind), host(&dir, "two", &ssh, kind));
@@ -144,7 +144,7 @@ fn a_conversation_another_lico_has_open_is_not_deleted_and_one_whose_computer_is
     let (ssh, calls, silent) = watched_ssh(&dir, &mock);
     let work = dir.join("far/far_home/work");
     std::fs::create_dir_all(&work).unwrap();
-    let work = std::fs::canonicalize(&work).unwrap().to_str().unwrap().to_string();
+    let work = lico_os::real_path(&work).unwrap().to_str().unwrap().to_string();
     let kind: &'static str = Box::leak(format!("local-delete-{}", lico_util::random::random_hex(4)).into_boxed_str());
     lico_driver::register(Arc::new(Port::with_kind(Arc::new(MemKeys::default()), kind)));
     let (one, two) = (host(&dir, "one", &ssh, kind), host(&dir, "two", &ssh, kind));

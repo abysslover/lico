@@ -24,7 +24,7 @@ fn the_program_runs_in_the_folder_with_fixed_arguments_and_a_clean_environment_a
     assert!(argv.ends_with(&["acp", "--disable-telemetry"]) && !argv.contains(&"--dangerously-skip-permissions"), "{argv:?}");
     assert_eq!(start["cwd"], work.to_str().unwrap());
     // the variables of the host, of the keyring and of tokens never reach it
-    let kept = ["PATH", "LANG", "HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "LICO_SESSION"];
+    let kept = ["PATH", "LANG", "HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "TMPDIR", "LICO_SESSION"];
     assert!(start["env"].as_array().unwrap().iter().all(|name| kept.contains(&name.as_str().unwrap())), "{}", start["env"]);
     let pid = conn.agent_pid(&sid);
     assert_eq!(environ(pid)["LICO_SESSION"], sid, "the program is told which session it is");

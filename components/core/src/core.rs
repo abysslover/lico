@@ -3,9 +3,10 @@
 //! error code; nothing here depends on how the request arrived.
 
 use serde_json::{json, Map, Value};
+use lico_os::Bare as _;
 use std::collections::HashMap;
 use std::io::Write;
-use std::os::unix::process::CommandExt;
+use lico_os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -28,6 +29,7 @@ pub const OPS: &[&str] = &[
     "project.show", "project.move", "board.show", "board.cards", "board.card.get", "board.card.put", "board.card.withdraw", "board.note.get", "board.note.put", "board.search", "board.check", "board.aside", "board.purge",
     "decision.list", "decision.get", "decision.answer", "decision.change",
     "sandbox.profiles", "sandbox.list", "sandbox.new", "sandbox.put", "sandbox.run", "sandbox.inspect", "sandbox.pull", "sandbox.clean", "sandbox.tui_cmd",
+    "provider.install", "provider.install.status", "provider.install.cancel",
 ];
 pub const REPLAY_CHUNK: usize = 256;
 const MAX_EVENTS: usize = 256;
@@ -138,7 +140,7 @@ pub fn start_session(shared: &Arc<Shared>, producing: bool, rate: u64, history: 
         command.arg(if shared.cfg.realistic_text { "--realistic-text" } else { "--text" });
         session.lock().unwrap().text_mode = true;
     }
-    command.env_clear(); // an agent gets no part of the host's environment
+    command.env_bare(); // an agent gets no part of the host's environment
     for key in ["PATH", "LANG"] {
         if let Some(value) = std::env::var_os(key) {
             command.env(key, value);
@@ -310,6 +312,7 @@ pub fn status(shared: &Shared) -> Reply {
     let list: Vec<Arc<Mutex<Session>>> = shared.sessions.read().unwrap().clone();
     let entries: Vec<Value> = list.iter().map(|s| status_entry(shared, &s.lock().unwrap())).collect();
     let mut reply = obj(json!({"pid": std::process::id(), "build": build_id(), "sessions": entries}));
+    #[cfg(not(windows))]
     if lico_driver::ops_served("host.renew") {
         reply.insert("renews".into(), json!(1)); // it can become another build in place, and its programs go on (M31-P12)
     }
@@ -322,7 +325,11 @@ pub fn status(shared: &Shared) -> Reply {
 pub fn build_id() -> &'static str {
     static ID: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     ID.get_or_init(|| {
-        let h = std::fs::File::open("/proc/self/exe").map_or(crate::wire::FNV_BASIS, |f| crate::wire::fnv1a(f).0); // in pieces: the file is the whole program
+        #[cfg(windows)]
+        let opened = std::env::current_exe().ok().and_then(|p| std::fs::File::open(p).ok());
+        #[cfg(not(windows))]
+        let opened = std::fs::File::open("/proc/self/exe").ok();
+        let h = opened.map_or(crate::wire::FNV_BASIS, |f| crate::wire::fnv1a(f).0); // in pieces: the file is the whole program
         format!("{h:016x}")
     })
 }
@@ -589,6 +596,7 @@ pub fn drop_connection(shared: &Shared, conn: &Arc<Sub>) {
     }
 }
 
+#[cfg(not(windows))]
 fn proc_kb(path: &str, key: &str) -> Option<i64> {
     std::fs::read_to_string(path).ok()?.lines().find(|l| l.starts_with(key))?.split_whitespace().nth(1)?.parse().ok()
 }
@@ -601,7 +609,11 @@ pub fn resources(shared: &Shared) -> Reply {
         let s = s.lock().unwrap();
         if s.state == State::Running {
             running += 1;
-            if let Some(rss) = proc_kb(&format!("/proc/{}/status", s.agent_pid), "VmRSS:") {
+            #[cfg(windows)]
+            let rss = lico_os::sys::process_memory_kb(s.agent_pid).map(|(_, r)| r as i64);
+            #[cfg(not(windows))]
+            let rss = proc_kb(&format!("/proc/{}/status", s.agent_pid), "VmRSS:");
+            if let Some(rss) = rss {
                 agents.push(json!({"session": s.id, "pid": s.agent_pid, "rss_kb": rss}));
             }
         }
@@ -609,11 +621,23 @@ pub fn resources(shared: &Shared) -> Reply {
         log_bytes += s.disk_bytes();
     }
     let views = shared.views.lock().unwrap().len();
+    #[cfg(windows)]
+    let (rss_kb, pss_kb, threads) = {
+        let (priv_kb, rss) = lico_os::sys::process_memory_kb(std::process::id()).unwrap_or((0, 0));
+        let th = lico_os::sys::process_threads(std::process::id()).unwrap_or(1).max(1) as i64;
+        (rss as i64, priv_kb as i64, th)
+    };
+    #[cfg(not(windows))]
+    let (rss_kb, pss_kb, threads) = (
+        proc_kb("/proc/self/smaps_rollup", "Rss:").unwrap_or(0),
+        proc_kb("/proc/self/smaps_rollup", "Pss:").unwrap_or(0),
+        proc_kb("/proc/self/status", "Threads:").unwrap_or(1).max(1),
+    );
     Ok(obj(json!({
         "pid": std::process::id(), "uptime_s": shared.started.elapsed().as_secs(),
-        "rss_kb": proc_kb("/proc/self/smaps_rollup", "Rss:").unwrap_or(0),
-        "pss_kb": proc_kb("/proc/self/smaps_rollup", "Pss:").unwrap_or(0),
-        "threads": proc_kb("/proc/self/status", "Threads:").unwrap_or(1).max(1),
+        "rss_kb": rss_kb,
+        "pss_kb": pss_kb,
+        "threads": threads,
         "sessions": list.len(), "running_sessions": running, "subscribers": subscribers, "views": views,
         "log_bytes": log_bytes, "agents": agents,
     })))

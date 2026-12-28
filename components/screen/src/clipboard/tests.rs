@@ -157,7 +157,7 @@ fn the_picture_is_written_whole_with_mode_0600_and_nothing_is_left_after_a_failu
     let target = dir.0.join("target.txt");
     std::fs::write(&target, b"CANARY-untouched").unwrap();
     let link = dir.0.join("link.png");
-    std::os::unix::fs::symlink(&target, &link).unwrap();
+    lico_os::unix::fs::symlink(&target, &link).unwrap();
     save(&link, &head(4, 4)).unwrap();
     assert_eq!(std::fs::read(&target).unwrap(), b"CANARY-untouched");
     assert_eq!(std::fs::read(&link).unwrap(), head(4, 4));

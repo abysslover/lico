@@ -12,8 +12,8 @@
 
 use std::fs::File;
 use std::io::{self, Read, Seek, Write};
-use std::os::fd::{AsRawFd, FromRawFd, IntoRawFd, OwnedFd, RawFd};
-use std::os::unix::process::CommandExt;
+use lico_os::fd::{AsRawFd, FromRawFd, IntoRawFd, OwnedFd, RawFd};
+use lico_os::unix::process::CommandExt;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
@@ -135,6 +135,9 @@ impl Gate {
 }
 
 fn pipe() -> io::Result<(File, File)> {
+    if cfg!(windows) {
+        return Err(io::ErrorKind::Unsupported.into()); // no gate: a host is not replaced in place here, and every reader waits in its own read
+    }
     let (read, write) = io::pipe()?;
     Ok((File::from(OwnedFd::from(read)), File::from(OwnedFd::from(write))))
 }

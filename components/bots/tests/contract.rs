@@ -3,7 +3,7 @@
 use lico_bots::bot_cli;
 use lico_bots::bot_memory::{self, Meta, Note, Saved};
 use lico_bots::bots::{self, Bot};
-use std::os::unix::fs::MetadataExt;
+use lico_os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 

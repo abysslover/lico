@@ -41,9 +41,14 @@ fn head(doc: &str) -> Vec<&str> {
 fn the_versions_the_reader_knows_are_named_in_words_and_a_message_of_another_version_refuses_the_whole_record() {
     assert_eq!(READ_VERSIONS, ["2.1.310", "2.1.311"]);
     assert_eq!(versions_text(), "2.1.310 and 2.1.311");
+    let mut newer = user("x", T1);
+    newer["version"] = json!("2.1.358");
+    assert!(render(Cursor::new(bytes(&[user("a", T1), newer, user("b", T2)])), LIMIT).is_ok(), "a newer compatible version with a known shape is read");
     let mut odd = user("x", T1);
-    odd["version"] = json!("2.1.312");
+    odd["version"] = json!("3.0.0");
     assert_eq!(render(Cursor::new(bytes(&[user("a", T1), odd, user("b", T2)])), LIMIT), Err(Fault::Format), "even with a known one after it");
+    let bad = json!({"type": "user", "version": "2.1.358", "timestamp": T1, "message": "not-an-object"});
+    assert_eq!(render(Cursor::new(bytes(&[user("a", T1), bad, user("b", T2)])), LIMIT), Err(Fault::Format), "a malformed shape is refused");
     assert_eq!((Fault::Format.code(), Fault::NotFound.code(), Fault::Ambiguous.code(), Fault::TooLarge.code(), Fault::Unreadable.code()), ("record_format", "record_not_found", "record_ambiguous", "too_large", "busy"));
 }
 
@@ -126,7 +131,7 @@ fn the_record_of_an_id_is_found_in_whatever_project_folder_holds_it_and_two_file
 
 #[test]
 fn an_id_that_is_not_a_plain_name_opens_nothing_and_a_link_is_not_followed_at_any_hop() {
-    use std::os::unix::fs::symlink;
+    use lico_os::unix::fs::symlink;
     let scratch = Scratch::new("ids");
     let home = scratch.0.join("home");
     put(&home, "-work-api", ID, &[user("real", T1)]);

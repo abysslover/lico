@@ -73,11 +73,13 @@ fn the_names_of_hist_corpus_are_there() {
     let _ = std::mem::size_of::<m::Stamp>();
     let _ = std::mem::size_of::<m::Unit>();
     let _ = m::cover;
+    let _ = m::cover_usable;
     let _ = m::dir;
     assert_eq!(m::doc_text(["a", "b"]).is_some(), true, "a list of sayings is turned into one text");
     let _ = m::forget;
     let _ = m::handle_ok;
     let _ = m::load;
+    let _ = m::load_any;
     let _ = m::make_dir;
     let _ = m::narrow;
     let _ = m::opened_in;

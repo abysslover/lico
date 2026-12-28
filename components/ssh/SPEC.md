@@ -1,4 +1,4 @@
-# lico-ssh 0.0.15: the specification
+# lico-ssh 0.0.16: the specification
 
 **Purpose.** Agentless SSH config discovery and non-interactive probing (`ssh`), bounded remote SSH execution with an inverted host policy port (`ssh_remote`, `policy`), the copy of files to the temporary folder of the other computer (`ssh_put`), the conversation record kept in the home of the other computer (`ssh_record`) the list of the records kept there (`ssh_kept`) and the word search in them and in the conversations Claude Code and Codex wrote there (`ssh_kept_find`), and local/remote LLM endpoint discovery (`llm`). `llm::tool` stays in `lico-host` as the thin agent-tool approval adapter.
 

@@ -12,7 +12,7 @@ fn folder() -> PathBuf {
 
 /// Puts another file at the place, as an editor does.
 fn write(path: &Path, text: &str) {
-    use std::os::unix::fs::PermissionsExt;
+    use lico_os::unix::fs::PermissionsExt;
     let new = path.with_extension("new");
     std::fs::write(&new, text).unwrap();
     std::fs::set_permissions(&new, std::fs::Permissions::from_mode(0o600)).unwrap();
@@ -69,7 +69,7 @@ fn a_file_that_cannot_be_used_changes_nothing_and_the_window_says_why() {
         assert_eq!((a.ui.look.colors.len(), a.ui.look.line_gap), (1, 1), "the last one that could be used stays: {text}");
     }
     write(&path, "{}");
-    std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o666)).unwrap();
+    std::fs::set_permissions(&path, lico_os::unix::fs::PermissionsExt::from_mode(0o666)).unwrap();
     a.look_read(&path);
     assert!(a.ui.look.trouble.as_deref().is_some_and(|t| t.contains("others may write it")));
     write(&path, "{}");

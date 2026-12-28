@@ -16,7 +16,7 @@ fn said(program: &Path, args: &[&str]) -> String {
 
 fn main() {
     let top = var("CARGO_MANIFEST_DIR").join("../..").canonicalize().expect("the workspace is two folders above");
-    for path in ["Cargo.toml", "Cargo.lock", "components/far/Cargo.toml", "components/far/src", "components/util/Cargo.toml", "components/util/src", "components/ssh/build.rs"] {
+    for path in ["Cargo.toml", "Cargo.lock", "components/far/Cargo.toml", "components/far/src", "components/os/Cargo.toml", "components/os/src", "components/util/Cargo.toml", "components/util/src", "components/ssh/build.rs"] {
         println!("cargo:rerun-if-changed={}", top.join(path).display());
     }
     let sysroot = PathBuf::from(said(&var("RUSTC"), &["--print", "sysroot"]));

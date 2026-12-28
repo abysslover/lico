@@ -1,4 +1,4 @@
-# lico-sandbox-runner 0.0.1 - specification
+# lico-sandbox-runner 0.0.2 - specification
 
 ## Purpose
 

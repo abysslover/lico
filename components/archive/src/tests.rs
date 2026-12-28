@@ -2,7 +2,7 @@ use super::manifest::{self, Entry};
 use super::sources::{self, Limits};
 use super::*;
 use std::fs;
-use std::os::unix::fs::{symlink, PermissionsExt};
+use lico_os::unix::fs::{symlink, PermissionsExt};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 struct Scratch(PathBuf);
@@ -193,7 +193,7 @@ fn the_walk_stops_at_its_limits_and_says_so_and_never_walks_the_archive_itself()
     fs::create_dir_all(&inside).unwrap();
     put(&inside.join("copy.jsonl"), b"x");
     let meta = fs::metadata(&inside).unwrap();
-    let (found, _, _) = sources::walk(&sources::roots(h), Limits::default(), Some((std::os::unix::fs::MetadataExt::dev(&meta), std::os::unix::fs::MetadataExt::ino(&meta))));
+    let (found, _, _) = sources::walk(&sources::roots(h), Limits::default(), Some((lico_os::unix::fs::MetadataExt::dev(&meta), lico_os::unix::fs::MetadataExt::ino(&meta))));
     assert!(!found.iter().any(|f| f.path.contains("archive-here")), "the archive's own folder is never walked");
 }
 

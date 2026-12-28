@@ -1,4 +1,4 @@
-# lico-search 0.0.1 - specification
+# lico-search 0.0.2 - specification
 
 Written for: `lico-search 0.0.1` (M28-P02). The code is the five modules that lived in the host library as `bot_find`, `bot_corpus`, `bot_index`, `hist_corpus` and `hist_pieces`, moved verbatim with their 101 unit tests.
 

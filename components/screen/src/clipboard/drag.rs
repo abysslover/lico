@@ -182,7 +182,7 @@ fn forms(offered: &[Atom], names: &Names) -> Vec<Form> {
 
 /// The local files of a `text/uri-list` (RFC 2483): lines, `#` is a remark; `file:///path` and `file://host/path` are files, anything else (a web address) is not.
 pub fn local_files(list: &[u8]) -> Vec<PathBuf> {
-    use std::os::unix::ffi::OsStringExt;
+    use lico_os::unix::ffi::OsStringExt;
     let file = |line: &[u8]| {
         let rest = line.strip_prefix(b"file://")?;
         let path = &rest[rest.iter().position(|b| *b == b'/')?..];

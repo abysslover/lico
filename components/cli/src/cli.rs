@@ -54,6 +54,8 @@ pub const USAGE: &str = "usage: lico [--socket PATH] <command>\n\
                  a terminal: your own shell on a pty, with no window yet (it runs as you; only this socket opens one, never the HTTP door); show prints the screen (--text: as plain text)\n\
   sandbox profiles | list --profile P | new --profile P --job ID [--net off|allowlist|web] [--ssd] | put --profile P --job ID --src PATH | run --profile P --job ID [--net ...] [--timeout N] [--thinking] PROMPT|- | inspect --profile P --job ID | pull --profile P --job ID --dest PATH [--file REL] [--force] | clean --profile P --job ID [--all] | tui-cmd --profile P --job ID [--mode tui|shell] [--net ...]\n\
                  drive an owner-configured sandbox profile from <state_dir>/sandboxes.json (socket-only)\n\
+  provider install claude|codex|agy | status [claude|codex|agy] | cancel claude|codex|agy\n\
+                 install a missing provider CLI from its official user-space HTTPS installer, check status, or cancel (socket-only)\n\
   project show [DIR] | move PROJECT DIR      the project of a folder (its git root; an id the host keeps, so a moved folder is the same project)\n\
   board show|check|cards [--state S] [--after N] [--limit N] | card N | card put TITLE [--body T] [--options JSON] [--card N --ver V] | card withdraw N --ver V | note KEY | note put KEY TEXT [--ver V] | search WORDS [--limit N] [--project ID]\n\
                  the decision board of a project (a sqlite file in the state folder, never in the project): `board aside --project ID` keeps a damaged one beside a new one, `board purge --project ID` deletes it, each after you type the id; `board` never answers a card\n\
@@ -163,6 +165,9 @@ pub(crate) fn flag(args: &[String], name: &str) -> Option<String> {
 
 fn random_token() -> String {
     let mut bytes = [0u8; 6];
+    #[cfg(windows)]
+    lico_os::sys::random(&mut bytes);
+    #[cfg(not(windows))]
     std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut bytes)).unwrap_or_else(|_| die(3, "no randomness"));
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
@@ -302,7 +307,7 @@ pub fn run_with(args: Vec<String>, browser: &dyn BrowserCliPort, display: &dyn D
             } else if is_global {
                 request["global"] = json!(true);
             } else if let Some(raw) = cwd_opt {
-                if ssh_host.is_some() || raw == "~" || raw.starts_with("~/") || raw.starts_with('/') {
+                if ssh_host.is_some() || raw == "~" || raw.starts_with("~/") || lico_os::rooted(&raw) {
                     request["cwd"] = json!(raw);
                 } else {
                     let abs = std::env::current_dir().map(|d| d.join(&raw)).unwrap_or_else(|_| raw.clone().into());
@@ -329,7 +334,7 @@ pub fn run_with(args: Vec<String>, browser: &dyn BrowserCliPort, display: &dyn D
         ["session", "resume", id] => {
             let mut conn = connect(&socket);
             let generation = session_generation(&mut conn, id);
-            expect_ok(call(&mut conn, json!({"op": "session.resume", "session": id, "generation": generation})));
+            expect_ok(call(&mut conn, json!({"op": "session.resume", "session": id, "generation": generation, "via": "cli"})));
         }
         ["session", "rebind", id, account] => {
             let mut conn = connect(&socket);
@@ -638,6 +643,10 @@ pub fn run_with(args: Vec<String>, browser: &dyn BrowserCliPort, display: &dyn D
                 std::process::exit(2);
             }
         }
+        ["provider", rest @ ..] => {
+            let request = crate::provider_cli::request(rest).unwrap_or_else(|_| die(1, USAGE));
+            expect_ok(call(&mut connect(&socket), request));
+        }
         ["llm", "discover", rest @ ..] => {
             let mut request = json!({"op": "llm.discover"});
             let mut idx = 0;
@@ -718,5 +727,14 @@ mod tests {
     fn windows_and_old_mac_line_ends_become_lf() {
         assert_eq!(super::with_lf("a\r\nb\rc\n\r\n\r\rd"), "a\nb\nc\n\n\n\nd");
         assert_eq!(super::with_lf("plain\ttext 한글\n"), "plain\ttext 한글\n");
+    }
+
+    #[test]
+    fn random_token_returns_twelve_lowercase_hex_chars() {
+        let a = super::random_token();
+        let b = super::random_token();
+        assert_eq!(a.len(), 12);
+        assert!(a.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c)), "{a}");
+        assert_ne!(a, b);
     }
 }

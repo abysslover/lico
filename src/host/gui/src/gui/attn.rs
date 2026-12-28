@@ -21,7 +21,7 @@ const CLICK_FRESH_MS: u64 = 15_000;
 fn workspace_root(row: &Row) -> &str {
     let raw = if !row.worktree_repo.is_empty() { row.worktree_repo.as_str() } else { row.cwd.as_str() };
     let trimmed = raw.trim_end_matches('/');
-    if trimmed.is_empty() && raw.starts_with('/') { "/" } else { trimmed }
+    if trimmed.is_empty() && lico_os::rooted(raw) { "/" } else { trimmed }
 }
 
 fn workspace_heading(root: &str, all_roots: &[String]) -> String {

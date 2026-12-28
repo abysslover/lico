@@ -351,7 +351,7 @@ fn engine_probe() {
     let engine_dir = PathBuf::from(std::env::var("LICO_ENGINE_DIR").expect("LICO_ENGINE_DIR")).canonicalize().unwrap();
     let out = PathBuf::from(std::env::var("LICO_PROBE_OUT").expect("LICO_PROBE_OUT"));
     std::fs::create_dir_all(&out).unwrap();
-    let out = out.canonicalize().unwrap();
+    let out = lico_os::real_path(&out).unwrap();
     assert!(engine_dir.join("obscura").exists() && engine_dir.join("obscura-worker").exists());
     m("env", json!({"landlock_abi": lico_sandbox::abi_version().ok(), "strace": Path::new("/usr/bin/strace").exists()}));
     let fx = fixture();
@@ -656,7 +656,7 @@ fn engine_proxy_probe() {
     let engine_dir = PathBuf::from(std::env::var("LICO_ENGINE_DIR").expect("LICO_ENGINE_DIR")).canonicalize().unwrap();
     let out = PathBuf::from(std::env::var("LICO_PROBE_OUT").expect("LICO_PROBE_OUT"));
     std::fs::create_dir_all(&out).unwrap();
-    let out = out.canonicalize().unwrap();
+    let out = lico_os::real_path(&out).unwrap();
     m("env", json!({"landlock_abi": lico_sandbox::abi_version().ok(), "strace": Path::new("/usr/bin/strace").exists()}));
     let fx = fixture();
     let fxp = fx.port;

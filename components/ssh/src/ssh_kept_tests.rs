@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::ssh_record::tests::Far;
-use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use lico_os::unix::fs::{MetadataExt, PermissionsExt};
 
 const A: &str = "s00000000000000aa";
 const B: &str = "s00000000000000bb";
@@ -80,7 +80,7 @@ fn a_link_a_record_open_to_others_a_note_that_is_no_note_and_a_name_that_is_none
     far.with_record(B, b"{\"v\":1,\"t\":\"user\",\"text\":\"open\"}\n", 0o644);
     far.with_record("Not_A_Name", b"", 0o600);
     std::fs::write(far.dir.join("elsewhere"), b"{\"v\":1,\"t\":\"user\",\"text\":\"not here\"}\n").unwrap();
-    std::os::unix::fs::symlink(far.dir.join("elsewhere"), far.record(C)).unwrap();
+    lico_os::unix::fs::symlink(far.dir.join("elsewhere"), far.record(C)).unwrap();
     // notes: one too long, then one that is a link to a note, then one that is no object
     let about = far.folder().join(format!("{A}.about"));
     for text in [format!("{{\"title\":\"{}\"}}", "x".repeat(NOTE_MAX)), "[1,2]".to_string(), "not json".to_string()] {
@@ -91,7 +91,7 @@ fn a_link_a_record_open_to_others_a_note_that_is_no_note_and_a_name_that_is_none
     }
     std::fs::remove_file(&about).unwrap();
     std::fs::write(far.dir.join("a_note"), b"{\"title\":\"through a link\"}").unwrap();
-    std::os::unix::fs::symlink(far.dir.join("a_note"), &about).unwrap();
+    lico_os::unix::fs::symlink(far.dir.join("a_note"), &about).unwrap();
     assert_eq!(list(&far.shared, "far", "local", None).unwrap().kept[0].about, None);
     // a folder open to others is refused whole, as `hold` refuses it
     std::fs::set_permissions(far.folder(), std::fs::Permissions::from_mode(0o755)).unwrap();

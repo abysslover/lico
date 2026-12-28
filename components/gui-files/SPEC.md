@@ -1,4 +1,4 @@
-# lico-gui-files 0.0.2: the specification
+# lico-gui-files 0.0.3: the specification
 
 **Purpose.** Provide pure GUI helpers for folder validation and filesystem operations (`dirops`), archive listing/vetting and `zip`/`unzip`/`tar` execution (`archive`), and sidebar tab labels and palette colors (`sidebar_tabs`), with zero dependency on `lico-gui`, `lico-host`, or any window/UI state.
 

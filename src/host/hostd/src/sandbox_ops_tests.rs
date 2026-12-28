@@ -4,7 +4,7 @@ use super::{outside_state_dir, run_op, valid, NAMES};
 use crate::handoff::Scratch;
 use serde_json::{json, Map, Value};
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
+use lico_os::unix::fs::PermissionsExt;
 
 fn req(v: Value) -> Map<String, Value> {
     v.as_object().cloned().unwrap()
@@ -54,7 +54,7 @@ fn outside_state_dir_blocks_direct_nested_and_symlinked_paths() {
     let outside_file = outside.join("ok.txt");
     fs::write(&outside_file, "ok").unwrap();
     let escape_link = outside.join("link_into_state");
-    std::os::unix::fs::symlink(&state_file, &escape_link).unwrap();
+    lico_os::unix::fs::symlink(&state_file, &escape_link).unwrap();
 
     assert_eq!(outside_state_dir(&state, state.to_str().unwrap(), true).err(), Some("path_forbidden"));
     assert_eq!(outside_state_dir(&state, state_file.to_str().unwrap(), true).err(), Some("path_forbidden"));

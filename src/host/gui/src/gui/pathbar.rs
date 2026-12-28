@@ -87,8 +87,8 @@ impl App {
         let sb = &self.ui.sidebar;
         match self.ui.controls.hit_at(self.ui.mouse.0 as f32, self.ui.mouse.1 as f32)? {
             Action::SidebarEntry(i) => sb.entries.get(i).map(|e| path_text(sb.ssh_host.as_deref(), &sb.cwd, Some(&e.name))),
-            Action::SidebarChatEntry(i) => {
-                let item = sb.chats.items.get(i)?;
+            Action::SidebarChatEntry(key) => {
+                let item = sb.chats.entry_by_key(&key)?;
                 if item.global {
                     return Some(BOTS_PATH.to_string());
                 }

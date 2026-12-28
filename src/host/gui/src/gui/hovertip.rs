@@ -126,9 +126,9 @@ impl App {
     }
 
     /// The parts of a card of the Chats tab: its picture at the left, and the marks at its right end (as wide as the click on the square is).
-    fn said_of_card(&self, idx: usize, x: f32, y: f32) -> Option<Said> {
+    fn said_of_card(&self, x: f32, y: f32) -> Option<Said> {
         let s = self.ui.scale.max(1.0);
-        let g = self.ui.sidebar.chats.entries_geom.iter().find(|g| g.index == idx)?;
+        let g = self.ui.sidebar.chats.entries_geom.iter().find(|g| inside(g.rect, x, y))?;
         let lay = &g.card.layout;
         let marks = if lay.context[2] > 0.0 { lay.context[0] } else { lay.glyph[0] } - 3.0 * s;
         let lines = if inside(lay.icon, x, y) {
@@ -143,7 +143,8 @@ impl App {
                 _ => Vec::new(),
             }
         } else {
-            let it = self.ui.sidebar.chats.items.get(idx)?;
+            // by its names: a list that came after the cards were drawn may have another conversation at that place
+            let it = self.ui.sidebar.chats.items.iter().find(|it| (&it.provider, &it.provider_session, &it.account) == (&g.provider, &g.provider_session, &g.account))?;
             return Some(Said { talk: Some(talktip::name_of(it)), ..Said::new(g.rect, Side::Right, self.talk_lines(it)) });
         };
         Some(Said::new(g.rect, Side::Right, lines))
@@ -178,11 +179,9 @@ impl App {
                 let button = self.toolbar_entries().into_iter().find(|b| b.id == *id && b.icon.is_some())?;
                 under(words(&[&button.label, use_of(id), button.reason.unwrap_or("")]))
             }
-            Action::SidebarChatEntry(idx) => self.said_of_card(*idx, x, y),
-            Action::Context(id) => match self.ui.sidebar.chats.entries_geom.iter().find(|g| inside(g.rect, x, y)) {
-                Some(card) => self.said_of_card(card.index, x, y),
-                None => under(self.marks_of(id)), // the `Ctx` of the line at the bottom
-            },
+            Action::SidebarChatEntry(_) => self.said_of_card(x, y),
+            Action::Context(_) if self.ui.sidebar.chats.entries_geom.iter().any(|g| inside(g.rect, x, y)) => self.said_of_card(x, y),
+            Action::Context(id) => under(self.marks_of(id)), // the `Ctx` of the line at the bottom
             Action::Tab(_) | Action::BrowserTab(_) | Action::TerminalTab(_) => self.said_of_picture(&hit.action, x, y),
             action => under(words(&word_of(action, self.window_is_maximized()))),
         };

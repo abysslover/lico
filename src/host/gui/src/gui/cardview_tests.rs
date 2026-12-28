@@ -588,7 +588,7 @@ fn the_question_of_the_program_keeps_its_keys_and_is_answered_at_once() {
 #[test]
 fn an_answer_the_host_did_not_confirm_is_not_called_unanswered_and_the_list_is_asked_for_at_once() {
     use std::io::Read;
-    use std::os::unix::net::UnixStream;
+    use lico_os::unix::net::UnixStream;
     const WORDS: &str = "The host has not said yet whether it took your answer; the list shows it when it has.";
     // the host takes the connection, reads the answer and says nothing that is a reply: the window cannot know whether the answer was taken
     let silent = || json!({"nothing": "that answers"});

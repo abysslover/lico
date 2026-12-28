@@ -5,6 +5,7 @@
 //! that goes away is reported as disconnected, never as idle.
 
 use serde_json::{json, Value};
+use lico_os::Bare as _;
 use std::any::Any;
 use std::collections::HashMap;
 use std::process::{Command, Stdio};
@@ -19,8 +20,12 @@ mod start_words;
 mod goal;
 mod left_running;
 mod offers;
+mod port;
 mod served;
 use after_turn::go_on;
+pub use port::register;
+#[cfg(test)]
+pub use port::Codex;
 
 use crate::core::{self, Shared};
 use crate::session::{InputState, Session, State, MAX_APPROVALS};
@@ -245,13 +250,13 @@ fn spawn_provider(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: O
         } else {
             None
         };
-        let mut command = Command::new(&shared.cfg.codex);
+        let mut command = Command::new(lico_os::resolve_program(&shared.cfg.codex));
         for arg in &shared.cfg.codex_args {
             if arg != "--lico-mcp" {
                 command.arg(arg);
             }
         }
-        command.current_dir(&workspace).env_clear();
+        command.current_dir(&workspace).env_bare();
         for key in ["PATH", "LANG"] {
             if let Some(value) = std::env::var_os(key) {
                 command.env(key, value);
@@ -277,7 +282,7 @@ fn spawn_provider(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: O
         match acct_homes {
             // a session bound to an account sees only that account's private home: its own HOME and its own provider home
             Some(homes) => {
-                command.env("HOME", homes.home).env(homes.variable, homes.provider_home).envs(bound.as_deref().and_then(|account| crate::account_keys::given(shared, account)));
+                command.env_home(&homes.home).env(homes.variable, homes.provider_home).envs(bound.as_deref().map(|account| crate::account_keys::given(shared, account)).unwrap_or_default());
             }
             // a session without an account keeps the host's own provider home (the owner's, as before accounts existed), and is given three names of the desktop session
             // with it, when the host has them (`M31-P01`, as a session of Claude Code: the runtime folder of the login, the session bus, the socket of the ssh agent)
@@ -289,6 +294,7 @@ fn spawn_provider(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: O
                 }
             }
         }
+        crate::session_tmp::apply(shared, "codex", &session_id, &mut command);
         (command, workspace.to_string_lossy().to_string())
     };
     command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
@@ -737,64 +743,4 @@ fn notification(s: &mut Session, method: &str, params: &Value) -> bool {
         _ => {} // thread state and everything else is not shown
     }
     false
-}
-
-/// The Codex program behind the port the host owns (`program`).
-pub struct Codex;
-
-impl crate::program::Program for Codex {
-    fn kind(&self) -> &'static str {
-        "codex"
-    }
-    fn note(&self, s: &mut Session, line: &str) {
-        note(s, line);
-    }
-    fn send_input(&self, s: &mut Session, request_id: &str, text: &str, pictures: Vec<crate::program::Picture>) -> Result<(), &'static str> {
-        send_input(s, request_id, text, pictures.into_iter().map(|p| format!("data:{};base64,{}", p.mime, p.base64)).collect())
-    }
-    fn answer(&self, s: &mut Session, number: i64, allow: bool) -> Result<(), &'static str> {
-        answer(s, number, allow)
-    }
-    fn interrupt(&self, s: &mut Session) -> Result<(), &'static str> {
-        interrupt(s)
-    }
-    fn begin_anew(&self, s: &mut Session, _opening: &str, then: crate::program::Then) -> Result<mpsc::Receiver<crate::program::Emptied>, &'static str> {
-        anew::begin(s, then)
-    }
-    fn carry_goal(&self, s: &mut Session, goal: &lico_offered::Goal) {
-        goal::carry(s, goal);
-    }
-    fn start(&self, shared: &lico_driver::Opaque, session: &Arc<Mutex<Session>>, resume: Option<String>) -> Result<(), &'static str> {
-        start_with_resume(&host(shared)?, session, resume)
-    }
-    fn resume(&self, shared: &lico_driver::Opaque, session: &Arc<Mutex<Session>>) -> Result<(), &'static str> {
-        resume(&host(shared)?, session)
-    }
-    /// Codex has no separate restart: a disconnected session starts again on its own thread, as `bots_ops` always did.
-    fn restart_after_change(&self, shared: &lico_driver::Opaque, session: &Arc<Mutex<Session>>) -> Result<(), &'static str> {
-        let thread = {
-            let s = session.lock().unwrap();
-            if s.state != State::Disconnected {
-                return Err("busy");
-            }
-            s.codex_thread.clone()
-        };
-        start_with_resume(&host(shared)?, session, thread)
-    }
-    fn hand_over(&self, session: &Arc<Mutex<Session>>, until: Instant) -> Option<lico_driver::Given> {
-        served::hand_over(session, until)
-    }
-    fn take_over(&self, shared: &lico_driver::Opaque, session: &Arc<Mutex<Session>>, pid: u32, given: &Value, input: std::fs::File, output: std::fs::File) -> Result<(), &'static str> {
-        served::take_over(&host(shared)?, session, pid, given, input, output)
-    }
-}
-
-/// The host's shared state behind the opaque handle of the port; a handle that is not the host's is a fault of the caller.
-fn host(shared: &lico_driver::Opaque) -> Result<Arc<Shared>, &'static str> {
-    shared.clone().downcast::<Shared>().map_err(|_| "engine_failed")
-}
-
-/// Puts the Codex program in the registry of the port (`lib.rs`: `register_programs`).
-pub fn register() {
-    crate::program::register(Arc::new(Codex));
 }

@@ -12,10 +12,11 @@
 //! link, a regular file), at most 1 MiB, only text (no NUL in its first 4 KiB), never when its name says it is a secret (`secret_name`) or when it holds a private key; the hits come with the line.
 //! One call reads at most 64 MiB, looks at at most 20,000 files and ends at its deadline; what was cut is said (`cut`), so that no short answer passes for the whole.
 
+use lico_os::Bare as _;
 use std::borrow::Cow;
 use std::collections::HashSet;
 use std::io::Read;
-use std::os::unix::fs::OpenOptionsExt;
+use lico_os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -280,7 +281,7 @@ fn git(root: &Path, args: &[&str], cap: usize, wait: Duration) -> Option<(Vec<u8
 /// optional lock, one locale.
 fn hardened(program: &str) -> Command {
     let mut cmd = Command::new(program);
-    cmd.env_clear().env("GIT_TERMINAL_PROMPT", "0").env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_OPTIONAL_LOCKS", "0").env("LC_ALL", "C");
+    cmd.env_bare().env("GIT_TERMINAL_PROMPT", "0").env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_OPTIONAL_LOCKS", "0").env("LC_ALL", "C");
     if let Some(path) = std::env::var_os("PATH") {
         cmd.env("PATH", path);
     }
@@ -341,7 +342,7 @@ pub struct Candidate {
 
 /// The nanoseconds since the epoch at which a file changed.
 pub fn changed_at(meta: &std::fs::Metadata) -> i64 {
-    use std::os::unix::fs::MetadataExt;
+    use lico_os::unix::fs::MetadataExt;
     meta.mtime().saturating_mul(1_000_000_000).saturating_add(meta.mtime_nsec())
 }
 

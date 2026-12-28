@@ -1,7 +1,7 @@
 //! The record kept on another computer, as the host holds it: a stand-in for `ssh` runs the far end here, in a home of its own, so nothing leaves this machine.
 
 use super::*;
-use std::os::unix::fs::PermissionsExt;
+use lico_os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 

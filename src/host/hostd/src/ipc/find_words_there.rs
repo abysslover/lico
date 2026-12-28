@@ -153,7 +153,7 @@ fn answer(shared: &Shared, host: &str, terms: &Terms, search: Search, unasked: u
         .iter()
         .map(|hit| json!({"handle": hit.handle, "program": hit.program, "at": hit.at, "title": hit.title, "folder": hit.folder, "account": hit.account, "session": hit.open, "said": hit.said, "ssh_host": host}))
         .collect();
-    Ok(obj(json!({"words": terms.words(), "cut": cut, "text": text, "hits": hits, "matched": matched, "looked": search.looked, "next": next, "history": Value::Null, "ssh_host": host})))
+    Ok(obj(json!({"words": terms.words(), "cut": cut, "text": text, "hits": hits, "matched": matched, "looked": search.looked, "unreadable": 0, "next": next, "history": Value::Null, "ssh_host": host})))
 }
 
 /// The accounts of this host on the computer `host` whose program keeps conversations the far end reads: the name of each and its program.

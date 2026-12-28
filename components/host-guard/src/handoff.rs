@@ -6,7 +6,7 @@
 //! name, and a link is never followed. Files go after 30 days, and the oldest first when what is left is over 256 MiB (`doomed`, a pure plan; `sweep` carries it out).
 
 use std::io::Write;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use lico_os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
 use crate::project_file;
@@ -46,6 +46,7 @@ fn invalid(what: &str) -> std::io::Error {
 /// A folder of ours: made if it is not there (0700), and a link in its place is refused.
 fn own_dir(path: &Path) -> std::io::Result<()> {
     std::fs::DirBuilder::new().recursive(true).mode(0o700).create(path)?;
+    lico_os::restrict_private(path);
     if std::fs::symlink_metadata(path)?.is_dir() {
         Ok(())
     } else {
@@ -194,7 +195,7 @@ impl Scratch {
 /// The permission bits of a folder or a file, for the tests of the modes the host makes things with.
 #[cfg(any(test, feature = "testing"))]
 pub fn mode_of(path: &Path) -> u32 {
-    use std::os::unix::fs::PermissionsExt;
+    use lico_os::unix::fs::PermissionsExt;
     std::fs::metadata(path).unwrap().permissions().mode() & 0o777
 }
 
@@ -208,7 +209,7 @@ impl Drop for Scratch {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::PermissionsExt;
+    use lico_os::unix::fs::PermissionsExt;
 
     const DAY: u64 = 86_400;
     const NOW: u64 = 100 * DAY;
@@ -275,7 +276,7 @@ mod tests {
             assert!(store(&root.0, A, date, time, sender, kind, b"x").is_err(), "{date:?} {time:?} {sender:?} {kind:?}");
         }
         let elsewhere = Scratch::new("elsewhere");
-        std::os::unix::fs::symlink(&elsewhere.0, root.0.join(A)).unwrap();
+        lico_os::unix::fs::symlink(&elsewhere.0, root.0.join(A)).unwrap();
         assert!(store(&root.0, A, "20261027", "101500", "person", "message", b"x").is_err(), "an inbox that is a link");
         assert!(std::fs::read_dir(&elsewhere.0).unwrap().next().is_none(), "nothing was written through it");
         remove_inbox(&root.0, A);

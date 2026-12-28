@@ -15,6 +15,8 @@
 //! A chat that is open in a tab of Lico is Lico's own and is never "elsewhere"; a remote chat is not looked at. The process list is read from `/proc` (comm first, the rest
 //! only for the three program names) and kept for two seconds, and the check is made only for the items of a returned page and for the chat a creation would continue.
 
+#![cfg_attr(windows, allow(dead_code))]
+
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
@@ -28,6 +30,7 @@ pub(super) const PROCESS_IN_FOLDER: &str = "process_in_folder";
 /// The programs whose processes are looked at.
 const LOOKED_AT: [&str; 3] = ["claude", "codex", "agy"];
 
+#[cfg(not(windows))]
 extern "C" {
     fn geteuid() -> u32;
     fn sysconf(name: i32) -> i64;
@@ -63,6 +66,7 @@ pub(super) struct View<'a> {
     pub sure: bool,            // the process list and the records were read whole, and the transcript is kept on a disk of this machine
 }
 
+#[cfg(not(windows))]
 fn read_small(path: &Path) -> Option<Vec<u8>> {
     use std::io::Read;
     let mut buf = Vec::new();
@@ -70,6 +74,7 @@ fn read_small(path: &Path) -> Option<Vec<u8>> {
     Some(buf)
 }
 
+#[cfg(not(windows))]
 fn boot_time() -> Option<i64> {
     let text = std::fs::read_to_string("/proc/stat").ok()?;
     text.lines().find_map(|l| l.strip_prefix("btime ")).and_then(|v| v.trim().parse().ok())
@@ -78,6 +83,7 @@ fn boot_time() -> Option<i64> {
 /// `(parent, start time in clock ticks since boot, ending)` out of a `/proc/<pid>/stat` line (the name in parentheses may hold spaces: the fields count from the last `)`). A process
 /// that has ended and only waits to be collected is none. One that is `ending` (the kernel's `PF_EXITING`) has already lost its folder and its command line and gives back its memory,
 /// which takes a tenth of a second for a large one (M33-P10).
+#[cfg_attr(windows, allow(dead_code))]
 fn stat_line(text: &str) -> Option<(u32, u64, bool)> {
     const PF_EXITING: u64 = 4;
     let fields: Vec<&str> = text[text.rfind(')')? + 1..].split_whitespace().collect();
@@ -88,6 +94,12 @@ fn stat_line(text: &str) -> Option<(u32, u64, bool)> {
 }
 
 fn stat_read(pid: u32) -> Option<(u32, u64, bool)> {
+    #[cfg(windows)]
+    {
+        let _ = pid;
+        return None;
+    }
+    #[cfg(not(windows))]
     stat_line(&String::from_utf8_lossy(&read_small(Path::new(&format!("/proc/{pid}/stat")))?))
 }
 
@@ -113,32 +125,39 @@ fn is_ours(pid: u32, host: u32) -> bool {
 
 /// The same-user `claude`, `codex` and `agy` processes that run and are not this host's own.
 fn read_procs() -> Procs {
-    let (host, me) = (std::process::id(), unsafe { geteuid() });
-    let (tick, boot) = (unsafe { sysconf(2) }.max(1), boot_time());
-    let mut list = Vec::new();
-    let Ok(dir) = std::fs::read_dir("/proc") else { return Procs::default() };
-    for entry in dir.flatten() {
-        let Some(pid) = entry.file_name().to_str().and_then(|n| n.parse::<u32>().ok()) else { continue };
-        let Some(comm) = read_small(&entry.path().join("comm")) else { continue };
-        let provider = String::from_utf8_lossy(&comm).trim().to_string();
-        if !LOOKED_AT.contains(&provider.as_str()) {
-            continue;
-        }
-        if std::os::unix::fs::MetadataExt::uid(&match entry.metadata() { Ok(m) => m, Err(_) => continue }) != me || is_ours(pid, host) {
-            continue;
-        }
-        let Some((_, ticks)) = stat_of(pid) else { continue };
-        let cwd = std::fs::read_link(entry.path().join("cwd")).ok().map(|p| p.to_string_lossy().into_owned());
-        let args: Vec<String> = read_small(&entry.path().join("cmdline")).map(|b| b.split(|c| *c == 0).filter(|a| !a.is_empty()).map(|a| String::from_utf8_lossy(a).into_owned()).collect()).unwrap_or_default();
-        if (cwd.is_none() || args.is_empty()) && stat_of(pid).map(|(_, again)| again) != Some(ticks) {
-            continue; // it ended while it was read: not a process whose folder cannot be read
-        }
-        if !a_writer(&provider, &args) {
-            continue;
-        }
-        list.push(Proc { provider, pid, cwd, args, start: boot.map(|boot| boot + (ticks as i64) / tick), ticks });
+    #[cfg(windows)]
+    {
+        return Procs::default(); // fail-closed: Windows has no /proc cwd/cmdline inspection, so recent writes stay guarded
     }
-    Procs { list, whole: true }
+    #[cfg(not(windows))]
+    {
+        let (host, me) = (std::process::id(), unsafe { geteuid() });
+        let (tick, boot) = (unsafe { sysconf(2) }.max(1), boot_time());
+        let mut list = Vec::new();
+        let Ok(dir) = std::fs::read_dir("/proc") else { return Procs::default() };
+        for entry in dir.flatten() {
+            let Some(pid) = entry.file_name().to_str().and_then(|n| n.parse::<u32>().ok()) else { continue };
+            let Some(comm) = read_small(&entry.path().join("comm")) else { continue };
+            let provider = String::from_utf8_lossy(&comm).trim().to_string();
+            if !LOOKED_AT.contains(&provider.as_str()) {
+                continue;
+            }
+            if lico_os::unix::fs::MetadataExt::uid(&match entry.metadata() { Ok(m) => m, Err(_) => continue }) != me || is_ours(pid, host) {
+                continue;
+            }
+            let Some((_, ticks)) = stat_of(pid) else { continue };
+            let cwd = std::fs::read_link(entry.path().join("cwd")).ok().map(|p| p.to_string_lossy().into_owned());
+            let args: Vec<String> = read_small(&entry.path().join("cmdline")).map(|b| b.split(|c| *c == 0).filter(|a| !a.is_empty()).map(|a| String::from_utf8_lossy(a).into_owned()).collect()).unwrap_or_default();
+            if (cwd.is_none() || args.is_empty()) && stat_of(pid).map(|(_, again)| again) != Some(ticks) {
+                continue; // it ended while it was read: not a process whose folder cannot be read
+            }
+            if !a_writer(&provider, &args) {
+                continue;
+            }
+            list.push(Proc { provider, pid, cwd, args, start: boot.map(|boot| boot + (ticks as i64) / tick), ticks });
+        }
+        Procs { list, whole: true }
+    }
 }
 
 fn procs() -> Arc<Procs> {
@@ -179,6 +198,18 @@ fn names(proc: &Proc, session: &str) -> bool {
     proc.args.iter().any(|a| a == session || a.strip_suffix(session).is_some_and(|head| head.ends_with('=')))
 }
 
+/// The on-disk mtime of `item`'s transcript file when available, falling back to `item.updated_at`.
+/// Keeps live-write detection accurate even when `updated_at` reflects the last spoken message timestamp.
+fn written_at(item: &ChatItem) -> i64 {
+    item.file
+        .as_deref()
+        .and_then(|f| std::fs::symlink_metadata(f).ok())
+        .and_then(|m| m.modified().ok())
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(item.updated_at as i64)
+}
+
 /// Why `item` is thought to be written by another program, if it is (see the top of this file).
 pub(super) fn judge(item: &ChatItem, now: i64, view: &View) -> Option<&'static str> {
     if item.open_session.is_some() || item.ssh_host.is_some() || !item.recorded {
@@ -190,7 +221,7 @@ pub(super) fn judge(item: &ChatItem, now: i64, view: &View) -> Option<&'static s
     if view.records.iter().filter(runs).any(|r| r.session == session) || mine().any(|p| names(p, session)) {
         return Some(PROCESS_HAS_SESSION);
     }
-    let written = item.updated_at as i64;
+    let written = written_at(item);
     let fresh = now - written <= write_window_secs();
     let folder = item.cwd.as_deref().map(norm_path);
     // no record of a running process names this chat (above), so a process that has one holds another conversation
@@ -270,7 +301,7 @@ pub(super) fn mark(items: &mut [ChatItem]) {
             with_theirs.extend_from_slice(records);
             &with_theirs
         };
-        let fresh = now - item.updated_at as i64 <= write_window_secs();
+        let fresh = now - written_at(item) <= write_window_secs();
         let sure = seen.whole && read && (!fresh || kept_here(item));
         item.live = judge(item, now, &View { procs: &seen.list, records, sure });
     }

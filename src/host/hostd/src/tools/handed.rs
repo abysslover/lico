@@ -2,8 +2,8 @@
 //! address and the key, so both must stay what they are.
 
 use std::net::TcpListener;
-use std::os::fd::{AsRawFd, RawFd};
-use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+use lico_os::fd::{AsRawFd, RawFd};
+use lico_os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::PathBuf;
 use std::sync::Arc;
 

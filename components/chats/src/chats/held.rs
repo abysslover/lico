@@ -10,6 +10,8 @@
 //!   Claude process that runs in the folder of the chat being judged, and from the home so found only that process's own record is read.
 //! - whether a transcript is kept on a disk of this machine (`/proc/self/mountinfo`): the writer of a file of a network file system may run on another machine.
 
+#![cfg_attr(windows, allow(dead_code, unused_imports))]
+
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -39,14 +41,21 @@ const MAX_RECORDS: usize = 512;
 
 /// Where the pid numbers of this process count, written as Claude Code writes it.
 pub(super) fn domain() -> Option<&'static str> {
-    static DOMAIN: OnceLock<Option<String>> = OnceLock::new();
-    DOMAIN
-        .get_or_init(|| {
-            let machine = std::fs::read_to_string("/etc/machine-id").ok()?;
-            let space = std::fs::read_link("/proc/self/ns/pid").ok()?;
-            Some(format!("linux:{}:{}", machine.trim(), space.to_string_lossy()))
-        })
-        .as_deref()
+    #[cfg(windows)]
+    {
+        return None;
+    }
+    #[cfg(not(windows))]
+    {
+        static DOMAIN: OnceLock<Option<String>> = OnceLock::new();
+        DOMAIN
+            .get_or_init(|| {
+                let machine = std::fs::read_to_string("/etc/machine-id").ok()?;
+                let space = std::fs::read_link("/proc/self/ns/pid").ok()?;
+                Some(format!("linux:{}:{}", machine.trim(), space.to_string_lossy()))
+            })
+            .as_deref()
+    }
 }
 
 /// The conversation a record names and, when it is counted in `domain`, the number and the start of its process. `None`: not a record that can be read.
@@ -110,7 +119,7 @@ const HOME_NAMES: [&[u8]; 2] = [b"CLAUDE_CONFIG_DIR=", b"HOME="];
 /// `CLAUDE_CONFIG_DIR` names, else `.claude` of its `HOME`; the first entry of a name counts. Only the values of these two names are copied out of the buffer the bytes are
 /// read into. `None`: it could not be read to its end, or what it says is not an absolute path (a name that is there and says none is not passed over for the other).
 pub(super) fn home_in(mut environ: impl Read) -> Option<PathBuf> {
-    use std::os::unix::ffi::OsStringExt;
+    use lico_os::unix::ffi::OsStringExt;
     let mut found: [Option<Vec<u8>>; 2] = [None, None];
     let (mut buf, mut kept, mut skip, mut total) = ([0u8; 4096], Vec::<u8>::new(), false, 0usize);
     loop {
@@ -160,6 +169,12 @@ pub(super) fn home_in(mut environ: impl Read) -> Option<PathBuf> {
 
 /// The Claude home the running process `pid` uses (`home_in` of its environment).
 pub(super) fn home_of(pid: u32) -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        let _ = pid;
+        return None;
+    }
+    #[cfg(not(windows))]
     home_in(std::fs::File::open(format!("/proc/{pid}/environ")).ok()?)
 }
 
@@ -206,8 +221,15 @@ pub(super) fn on_a_disk_here(path: &str, mounts: &str) -> bool {
 
 /// Whether the transcript `file` is kept on a disk of this machine; what cannot be found out is not.
 pub(super) fn kept_here(file: &Path) -> bool {
-    let (Ok(real), Ok(mounts)) = (std::fs::canonicalize(file), std::fs::read_to_string("/proc/self/mountinfo")) else { return false };
-    on_a_disk_here(&real.to_string_lossy(), &mounts)
+    #[cfg(windows)]
+    {
+        return lico_os::real_path(file).is_ok_and(|real| lico_os::sys::is_local_drive(&real));
+    }
+    #[cfg(not(windows))]
+    {
+        let (Ok(real), Ok(mounts)) = (lico_os::real_path(file), std::fs::read_to_string("/proc/self/mountinfo")) else { return false };
+        on_a_disk_here(&real.to_string_lossy(), &mounts)
+    }
 }
 
 #[cfg(test)]

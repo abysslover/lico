@@ -76,9 +76,9 @@ fn the_tunnel_in_a_process_of_its_own() {
         std::thread::sleep(Duration::from_millis(200));
         std::process::exit(255);
     }
-    let parent = std::os::unix::process::parent_id();
+    let parent = lico_os::unix::process::parent_id();
     std::thread::spawn(move || {
-        while std::os::unix::process::parent_id() == parent {
+        while lico_os::unix::process::parent_id() == parent {
             std::thread::sleep(Duration::from_millis(500));
         }
         std::process::exit(0); // the test ended without closing it

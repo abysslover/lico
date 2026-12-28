@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
-use std::os::unix::fs::MetadataExt;
+use lico_os::unix::fs::MetadataExt;
 use std::path::Path;
 
 extern "C" {
@@ -199,17 +199,17 @@ mod tests {
             std::fs::create_dir_all(&fd).unwrap();
             std::fs::write(root.join(pid).join("comm"), format!("{comm}\n")).unwrap();
             for (i, inode) in inodes.iter().enumerate() {
-                std::os::unix::fs::symlink(format!("socket:[{inode}]"), fd.join(format!("{}", 3 + i))).unwrap();
+                lico_os::unix::fs::symlink(format!("socket:[{inode}]"), fd.join(format!("{}", 3 + i))).unwrap();
             }
         }
-        std::os::unix::fs::symlink("/dev/null", root.join("100/fd/9")).unwrap();
+        lico_os::unix::fs::symlink("/dev/null", root.join("100/fd/9")).unwrap();
         std::fs::create_dir_all(root.join("net")).unwrap();
-        std::fs::set_permissions(root.join("200/fd"), std::os::unix::fs::PermissionsExt::from_mode(0)).unwrap();
+        std::fs::set_permissions(root.join("200/fd"), lico_os::unix::fs::PermissionsExt::from_mode(0)).unwrap();
         let got = owners(&root);
         assert_eq!(got.get(&11).map(String::as_str), Some("llama-server"));
         assert_eq!(got.get(&12).map(String::as_str), Some("llama-server"));
         assert!(!got.contains_key(&33), "the fd folder of the other process could not be read");
-        std::fs::set_permissions(root.join("200/fd"), std::os::unix::fs::PermissionsExt::from_mode(0o700)).unwrap();
+        std::fs::set_permissions(root.join("200/fd"), lico_os::unix::fs::PermissionsExt::from_mode(0o700)).unwrap();
         assert!(listeners(&root).is_none(), "no table: unknown, not empty");
         let _ = std::fs::remove_dir_all(&root);
     }

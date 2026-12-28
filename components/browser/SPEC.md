@@ -1,4 +1,4 @@
-# lico-browser 0.0.2: the specification of the browser adapter
+# lico-browser 0.0.3: the specification of the browser adapter
 
 Version 2.3.0 (M31-P18: an engine that draws 3D gets the graphics card; 2.2.0 was M28-P06i: the adapter became the component `lico-browser`, no change of behaviour; 2.1.0 was M20-P02: the engine is asked for JPEG frames and shots, quality 90, and `lico-frame` 0.2.0 reads them; 2.0.0 was M20-P01: the engine is Moli, held by the component `lico-engine`; 1.0.0 was M17-P06 with Obscura). Plan and approvals: `doc/plans/202611/20261117/20261117_19_M17-P06_browser_host_adapter_plan.md` (approved by the lead under the owner's delegation, mails 149 and 150). **MEASURED** facts about the engine are in the two measurement notes of M17; marks below say what is proved by a test of this crate.
 

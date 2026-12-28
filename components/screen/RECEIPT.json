@@ -5,28 +5,32 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 31.6,
-    "peak_mib": 179.3,
-    "wall_s": 10.38
+    "compile_s": 47.0,
+    "peak_mib": 221.1,
+    "wall_s": 14.18
   },
   "date": "2026-12-28",
-  "hash": "5f3c077f076051c5e1014f79c79ec66775eee3909a553e02c1d67b0d26983531",
+  "hash": "58e73482cfa6be9d790a10cbcc2b181eac6d67dc01b594a069d794997db59f68",
   "inputs": {
     "dependencies": [
       {
-        "hash": "a0a71a73ed4d002649e60a2815def3c408c6ff02ee369ffa3222d60fdc2af913",
+        "hash": "67d6038bb3ef5c4d5382980dce7691b6888a24d3133054f63a1dc77b4d0d8086",
         "name": "lico-frame"
       },
       {
-        "hash": "7bf74ca57731a1504dc30ace18bb37a65e55c39684277575435f0fe7f7e32f7b",
+        "hash": "541eef8cea986187aeb6e490d5084e1c3c56d3b32caa7b738b74e5755fdba6ce",
         "name": "lico-host-fs"
       },
       {
-        "hash": "4840f83a0c1885153f08e2569bd35a9f1eff32294d81895ce57955e236f151b9",
+        "hash": "31d3b146236da21a05f1d439af1f8b8ac3aa27ce52088538249b18b713542b18",
+        "name": "lico-os"
+      },
+      {
+        "hash": "943d514d3233b948ac3f4bcd307cc120d1f45b3bbd1d783ebcf393e57a0a41cf",
         "name": "lico-png"
       },
       {
-        "hash": "4e34df4b387712c148052b395407908e22bfc3228a0f8f49a17f1ed92e08b6d4",
+        "hash": "71bb5faf0d052d5188c38d0fd61d9b7e66655623bd5977611c5f0f8682be9761",
         "name": "lico-util"
       }
     ],
@@ -39,11 +43,11 @@
     "files": [
       [
         "Cargo.toml",
-        "f926ddfd7e41140c7b8f1a593ba60270c181cbc61631752be0d5cc4109f05a05"
+        "e50e1036bebbc68248eee0f41f9151592d44db3ffd463a610d47207114bf9b37"
       ],
       [
         "SPEC.md",
-        "e6449a7801c5f85a117d9d8d7871bc8b5c392f6eb52ad438b1a35bad7c27f734"
+        "b6e5ebcbd2c41c2f5df4a128286f4d26fe93b1c45d575fdb093561a497be10cb"
       ],
       [
         "src/capture/layout.rs",
@@ -55,7 +59,7 @@
       ],
       [
         "src/capture/out.rs",
-        "5de186b984f39d651ee37d6b477270f8600172a54337e2e4799b7701e52b37b6"
+        "f71dc934dcd48c1a0e42ba52ecd3ce3b90dd6a63ecad224eed2e22f8fda994b7"
       ],
       [
         "src/capture/shrink.rs",
@@ -63,19 +67,19 @@
       ],
       [
         "src/capture/tests.rs",
-        "364cc4f4a5108255b1c0cd6bc20e6745ba6a1b6384da91034a1600ef5d5798cc"
+        "79782d05df5494eb379a87a8fb5a5ebcc1c643f3ebef19a597bfc2a7acd0ebd9"
       ],
       [
         "src/capture/tests_x.rs",
-        "f6f5647025daa3ff799ce4b552ec80b6846ba894e53b03574399ffe5f52f2bbd"
+        "53b4c8afc00da1ca003bc5d531ea1f2bad0e5d76eb724afba9cd5b8ee6c60f50"
       ],
       [
         "src/clipboard/drag.rs",
-        "d8899ce076a8ea6b9086b2c10d5609661f0f7271563aa87c475bc4aeb0cd187d"
+        "371fa0c4eb0d62ff3c1c4d9911211eefc05ee48b0fe5a15a376366e9968f21d4"
       ],
       [
         "src/clipboard/drag_tests.rs",
-        "a01c96c15b78c2e5a4ca138958a4d08cd3d6b536e8fde23f40989374574fb626"
+        "0dbac717130a6d31c6bc7ce285d7b7861c20aefa03f22b89fb9a7d0e94061312"
       ],
       [
         "src/clipboard/job.rs",
@@ -83,11 +87,11 @@
       ],
       [
         "src/clipboard/mod.rs",
-        "11bcdfcbf2b7b08a530eaba453ce4174ff48591e2f0f6a75c332fb01bbe3dd36"
+        "9ef874c21178c0d866b04471ec9407c8d2d38b64ab8f1d0b5731264ee428e7c8"
       ],
       [
         "src/clipboard/tests.rs",
-        "1c68816d146e7f0f772f0058a0fc63e6ab2a991fd4837bacb29e5ea7432e07a4"
+        "864030aae926cfd60172d49dbce4c526ce500ff218618da145e8e7510e11b1c5"
       ],
       [
         "src/clipboard/tests_x.rs",
@@ -95,11 +99,11 @@
       ],
       [
         "src/clipboard/write.rs",
-        "c94ae59a321588abc0c9f0a9853bd27d29288e0851f35a240ed0943a4751dc0b"
+        "7171acfa55d908f29e55df0fcf4c2321cc3be2933b18b86031729d8bd9dc048e"
       ],
       [
         "src/clipboard/write_tests.rs",
-        "3807ca60ae9dcb420a9b5124c13d1eb1d858b7c39b5c74449c8b213a0a132da5"
+        "59bdb5d782c7ef2f01f00faf5049dba90aacec16737d804a67afa49cc964130e"
       ],
       [
         "src/clipboard/x_support.rs",
@@ -123,15 +127,15 @@
       ],
       [
         "src/pasted/mod.rs",
-        "4db30c376a5469d48a2afc28beac01e7dafd8c90f631fbb27a6d06abdd5384a8"
+        "6469d038db623c2bb47711176dfff1676b4e3a89b6792051e919a63bbd59be1b"
       ],
       [
         "src/pasted/tests.rs",
-        "d54488f727e549fa52ac6ce946273c6ac02b99a8520e2881e2bd7a046555b178"
+        "3474795aeb96c000184f3e0e59c40a014df88f3f21911ca579c599867d167518"
       ],
       [
         "src/test_support.rs",
-        "a97dcb16128530e4c1c8eb672de72ca14022986cd26b53c82539b6cc429ff230"
+        "84cc729ea16558482902f1cf6c5cc04602c7cec3517555853853a953038cc9ff"
       ],
       [
         "src/testgate.rs",
@@ -139,7 +143,7 @@
       ],
       [
         "src/vdisplay/mod.rs",
-        "ce02aaac8bbdfb8d8789f6045fdc5364d9634f59c17e7fac32c56c9cbdae565d"
+        "0d31d0f35e01ab73f3f8bffa086419d5a9f90cf02dfff86689fb2cb677526b46"
       ],
       [
         "src/xjob.rs",
@@ -159,7 +163,7 @@
     "ignored": 0,
     "passed": 63
   },
-  "surface_hash": "5f3c077f076051c5e1014f79c79ec66775eee3909a553e02c1d67b0d26983531",
+  "surface_hash": "58e73482cfa6be9d790a10cbcc2b181eac6d67dc01b594a069d794997db59f68",
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.8"
+  "version": "0.0.9"
 }

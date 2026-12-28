@@ -30,7 +30,7 @@ fn open_window(socket: &str) -> App {
 }
 
 fn words(a: &App) -> &Words {
-    a.ui.panel.as_ref().and_then(|p| p.words.as_ref()).expect("the window is open")
+    a.words_ref().expect("the window is open")
 }
 
 fn body(a: &App) -> Vec<String> {
@@ -226,7 +226,7 @@ fn a_cut_with_no_page_to_go_on_from_does_not_promise_more_and_says_the_answer_ma
 fn a_search_made_without_the_index_says_so_and_not_that_the_time_ran_out() {
     let said = |rows: &[(String, Row)]| rows.iter().filter(|r| r.0 == INDEX_NOT_READY).count();
     let late = |rows: &[(String, Row)]| rows.iter().any(|r| r.0.contains("could not read everything in time"));
-    let with_hits = Words { trail: vec![None], asked: "alpha".into(), hits: vec![hit("claude:a", None, None)], cut: true, unindexed: true, ..Default::default() };
+    let with_hits = Words { trail: vec![None], asked: "alpha".into(), hits: vec![hit("claude:a", None, None)], cut: true, index_state: IndexState::NotReady, ..Default::default() };
     let rows = rows_of(&with_hits);
     assert_eq!((said(&rows), late(&rows)), (1, false), "{rows:?}");
     let nothing = Words { hits: vec![], ..with_hits.clone() };
@@ -242,9 +242,9 @@ fn a_search_made_without_the_index_says_so_and_not_that_the_time_ran_out() {
 
 #[test]
 fn the_sentence_about_the_index_is_told_only_when_something_was_left_unread() {
-    let all_read = Words { trail: vec![None], hits: vec![hit("claude:a", None, None)], cut: false, unindexed: true, ..Default::default() };
+    let all_read = Words { trail: vec![None], hits: vec![hit("claude:a", None, None)], cut: false, index_state: IndexState::NotReady, ..Default::default() };
     assert!(rows_of(&all_read).iter().all(|r| r.0 != INDEX_NOT_READY), "a machine with few conversations is read whole, with or without the index");
-    let ready = Words { cut: true, unindexed: false, ..all_read };
+    let ready = Words { cut: true, index_state: IndexState::Ready, ..all_read };
     assert!(rows_of(&ready).iter().all(|r| r.0 != INDEX_NOT_READY), "a time cut with the index ready is a time cut");
 }
 
@@ -254,22 +254,26 @@ fn the_state_of_the_index_in_the_answer_decides_whether_the_window_says_it_is_no
     let mut a = app(1.0, false);
     a.words_toggle();
     for (history, expected) in [
-        (json!({"state": "building"}), true),
-        (json!({"state": "none"}), true),
-        (json!({"state": "fresh"}), false),
-        (json!({"state": "partial"}), false),
-        (json!({}), false),
-        (Value::Null, false),
+        (json!({"state": "building", "ready": false}), IndexState::NotReady),
+        (json!({"state": "building"}), IndexState::NotReady),
+        (json!({"state": "none", "ready": false}), IndexState::NotReady),
+        (json!({"state": "none"}), IndexState::NotReady),
+        (json!({"state": "building", "ready": true, "covered": 50}), IndexState::Updating),
+        (json!({"state": "partial", "ready": true, "late": 2}), IndexState::Updating),
+        (json!({"state": "fresh", "ready": true}), IndexState::Ready),
+        (json!({"state": "partial", "ready": true}), IndexState::Ready),
+        (json!({}), IndexState::Ready),
+        (Value::Null, IndexState::Ready),
     ] {
         let mut reply = page(vec![hit_json("claude:a", "One", None, None)], 1, None);
         (reply["cut"], reply["history"]) = (cut.clone(), history.clone());
         a.on_words_async(0, reply);
-        assert_eq!(words(&a).unindexed, expected, "{history}");
+        assert_eq!(words(&a).index_state, expected, "{history}");
     }
     let mut reply = page(vec![], 0, None);
     (reply["cut"], reply["history"]) = (json!(["time"]), Value::Null);
     a.on_words_async(0, reply);
-    assert!(words(&a).cut && !words(&a).unindexed, "a late answer carries no index state");
+    assert!(words(&a).cut && words(&a).index_state == IndexState::Ready, "a late answer carries no index state");
 }
 
 #[test]
@@ -277,11 +281,12 @@ fn a_refusal_forgets_that_the_last_answer_was_made_without_the_index() {
     let mut a = app(1.0, false);
     a.words_toggle();
     let mut reply = page(vec![hit_json("claude:a", "One", None, None)], 1, None);
-    (reply["cut"], reply["history"]) = (json!(["chats: the newest 40 were read, the older ones by title only"]), json!({"state": "building"}));
+    (reply["cut"], reply["history"]) = (json!(["chats: the newest 40 were read, the older ones by title only"]), json!({"state": "none"}));
     a.on_words_async(0, reply);
-    assert!(words(&a).unindexed);
+    assert_eq!(words(&a).index_state, IndexState::NotReady);
     a.on_words_async(0, json!({"ok": 0, "error": "busy"}));
-    assert!(!words(&a).unindexed && words(&a).hits.is_empty());
+    assert_eq!(words(&a).index_state, IndexState::Ready);
+    assert!(words(&a).hits.is_empty());
 }
 
 // the window with a host that answers from a script
@@ -382,14 +387,15 @@ fn a_host_that_does_not_answer_is_a_sentence_too() {
 }
 
 #[test]
-fn an_answer_that_comes_after_the_screen_was_closed_is_dropped() {
+fn an_unsolicited_or_stale_answer_is_dropped() {
     let mut a = app(1.0, false);
     a.on_words_async(1, page(vec![hit_json("claude:a", "One", None, None)], 1, None));
     assert!(a.ui.panel.is_none());
+    assert!(a.ui.words.get(&None).is_none(), "no request 1 was ever in flight");
     a.words_toggle();
-    a.ui.panel.as_mut().unwrap().step = Step::Rename; // another screen is open now: the answer is not for it
+    a.ui.words.current_mut().pending = 2;
     a.on_words_async(1, page(vec![hit_json("claude:a", "One", None, None)], 1, None));
-    assert!(words(&a).hits.is_empty());
+    assert!(words(&a).hits.is_empty() && words(&a).pending == 2, "stale request 1 must not clobber in-flight request 2");
 }
 
 #[test]
@@ -409,7 +415,7 @@ fn shown_hits(a: &mut App, n: usize) {
     let hits: Vec<Value> = (0..n).map(|i| hit_json(&format!("claude:h{i}"), &format!("Title {i}"), None, None)).collect();
     a.words_toggle();
     a.on_words_async(0, page(hits, n as u64, None));
-    a.ui.panel.as_mut().unwrap().words.as_mut().unwrap().trail = vec![None];
+    a.words_mut().unwrap().trail = vec![None];
 }
 
 #[test]
@@ -510,7 +516,7 @@ fn enter_on_a_hit_closes_the_screen_and_asks_the_host_to_resume_that_conversatio
     assert!(a.ui.panel.is_none(), "the screen is gone");
     let asked = host.join().unwrap();
     let create = asked.iter().find(|r| r["op"] == "session.create").unwrap_or_else(|| panic!("no session.create in {asked:?}"));
-    assert_eq!((create["kind"].as_str(), create["resume_id"].as_str(), create["cwd"].as_str()), (Some("codex"), Some("abc-1"), Some("/work/proj")));
+    assert_eq!((create["kind"].as_str(), create["resume_id"].as_str(), create["cwd"].as_str(), create["via"].as_str()), (Some("codex"), Some("abc-1"), Some("/work/proj"), Some("gui:search")));
 }
 
 #[test]
@@ -547,11 +553,16 @@ fn a_click_on_a_line_of_no_hit_is_not_taken_and_a_click_on_more_turns_the_page()
 fn the_dump_of_the_window_tells_whether_the_answer_was_made_without_the_index() {
     let mut a = app(1.0, false);
     a.words_toggle();
-    for (state, expected) in [("building", true), ("fresh", false)] {
+    for (history, unindexed, updating) in [
+        (json!({"state": "none", "ready": false}), true, false),
+        (json!({"state": "building", "ready": false}), true, false),
+        (json!({"state": "building", "ready": true, "covered": 40}), false, true),
+        (json!({"state": "fresh", "ready": true}), false, false),
+    ] {
         let mut reply = page(vec![hit_json("claude:a", "One", None, None)], 1, None);
-        (reply["cut"], reply["history"]) = (json!(["chats: the newest 40 were read, the older ones by title only"]), json!({"state": state}));
+        (reply["cut"], reply["history"]) = (json!(["chats: the newest 40 were read, the older ones by title only"]), history.clone());
         a.on_words_async(0, reply);
-        assert_eq!(a.words_json()["unindexed"], json!(expected), "{state}");
+        assert_eq!((a.words_json()["unindexed"].clone(), a.words_json()["updating"].clone()), (json!(unindexed), json!(updating)), "{history}");
     }
 }
 

@@ -192,7 +192,7 @@ impl Bench {
 }
 
 /// Tests are not to read what the person keeps: a list of accounts counted all their conversations, which took 20 seconds. The tests that start cargo still find it.
-fn home_of_its_own(test: &mut Command, home: &Path) -> Result<(), String> {
+pub(crate) fn home_of_its_own(test: &mut Command, home: &Path) -> Result<(), String> {
     std::fs::create_dir(home).map_err(|e| format!("{}: {e}", home.display()))?;
     let theirs = std::env::var_os("HOME").map(PathBuf::from);
     for (name, folder) in [("CARGO_HOME", ".cargo"), ("RUSTUP_HOME", ".rustup")] {

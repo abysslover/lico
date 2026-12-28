@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 use std::fmt;
-use std::os::unix::ffi::OsStrExt;
+use lico_os::unix::ffi::OsStrExt;
 use std::path::{Component, Path, PathBuf};
 
 /// The first Landlock ABI with TCP port rules. Without them the child could connect anywhere on the machine, so a kernel with a lower ABI is refused, not run with less.

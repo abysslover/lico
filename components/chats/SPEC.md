@@ -1,4 +1,4 @@
-# lico-chats 0.0.23: the specification
+# lico-chats 0.0.25: the specification
 
 **Purpose.** Discover and index Claude, Codex, and agy chats across local and SSH accounts or native provider homes, seed and follow resumed transcripts, serve session history/stamps readback, expose native account entries, and run provider record checks without depending on `lico-host`.
 

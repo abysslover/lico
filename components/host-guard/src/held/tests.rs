@@ -24,7 +24,7 @@ impl Proc {
         fs::write(dir.join("stat"), format!("{pid} ({comm}) S {ppid} 1 1 0 -1 0")).unwrap();
         fs::write(dir.join("cmdline"), command.join("\0")).unwrap();
         for (n, target) in fds.iter().enumerate() {
-            std::os::unix::fs::symlink(target, dir.join("fd").join(n.to_string())).unwrap();
+            lico_os::unix::fs::symlink(target, dir.join("fd").join(n.to_string())).unwrap();
         }
     }
 

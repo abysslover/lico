@@ -144,7 +144,11 @@ fn a_conversation_is_one_card_with_the_session_that_holds_it_and_a_session_witho
     let [card] = &cards(&mut conn)[..] else { panic!("one card") };
     assert!(card["provider_session"] == conversation() && card["open_session"] == sid && card["open_state"] == "running", "{card}");
     assert!(card["account"].is_null() && card["account_label"].is_null() && card["cwd"] == work.to_str().unwrap(), "{card}");
-    assert!(card["updated_at"].as_f64().unwrap() > filed, "it is as recent as its session: {card}");
+    assert_eq!(card["updated_at"], filed, "to open it is not to speak in it");
+    say(&mut conn, &sid, generation, "m1", "new words");
+    texts_of(&host.log, &sid, "echo: new words");
+    let [card] = &cards(&mut conn)[..] else { panic!("one card") };
+    assert!(card["updated_at"].as_f64().unwrap() > filed, "now it is as recent as its session: {card}");
 
     let (fresh, _) = new_session(&mut conn, "agy", json!({"cwd": work}));
     let number = number_of(&folder, &fresh);

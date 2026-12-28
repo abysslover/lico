@@ -1,7 +1,7 @@
 //! M22-P05c: the remembered pages (the store): what is kept, in what order, how many, and how the file is read and written.
 
 use super::{forget, load, remember, strip_fragment, Page, FILE, MAX_FILE, MAX_PAGES, MAX_TITLE};
-use std::os::unix::fs::{symlink, PermissionsExt};
+use lico_os::unix::fs::{symlink, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 fn state(name: &str) -> PathBuf {

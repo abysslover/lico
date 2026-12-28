@@ -4,7 +4,7 @@
 
 use lico_util::shape::refused_char;
 use serde_json::{Map, Value};
-use std::os::unix::net::UnixStream;
+use lico_os::unix::net::UnixStream;
 
 #[repr(C)]
 struct Ucred {
@@ -19,12 +19,19 @@ extern "C" {
 }
 
 pub fn peer_is_owner(stream: &UnixStream) -> bool {
-    use std::os::fd::AsRawFd;
-    let mut cred = Ucred { pid: 0, uid: u32::MAX, gid: 0 };
-    let mut len = std::mem::size_of::<Ucred>() as u32;
-    // SOL_SOCKET = 1, SO_PEERCRED = 17 on Linux
-    let rc = unsafe { getsockopt(stream.as_raw_fd(), 1, 17, &mut cred, &mut len) };
-    same_owner(rc, cred.uid, unsafe { getuid() })
+    use lico_os::fd::AsRawFd;
+    #[cfg(windows)]
+    {
+        lico_os::sys::peer_is_mine(stream.as_raw_fd())
+    }
+    #[cfg(not(windows))]
+    {
+        let mut cred = Ucred { pid: 0, uid: u32::MAX, gid: 0 };
+        let mut len = std::mem::size_of::<Ucred>() as u32;
+        // SOL_SOCKET = 1, SO_PEERCRED = 17 on Linux
+        let rc = unsafe { getsockopt(stream.as_raw_fd(), 1, 17, &mut cred, &mut len) };
+        same_owner(rc, cred.uid, unsafe { getuid() })
+    }
 }
 
 /// The peer is the owner only when the system answered the question (`rc` 0) and named the user of this process.

@@ -38,7 +38,7 @@ pub(super) fn scan_ssh_chats(
         if !valid_path_shape(c) {
             return Err("bad_request");
         }
-        if c != "~" && !c.starts_with("~/") && !c.starts_with('/') {
+        if c != "~" && !c.starts_with("~/") && !lico_os::rooted(c) {
             return Err("folder_not_absolute");
         }
     }
@@ -57,7 +57,7 @@ pub(super) fn scan_ssh_chats(
             let parsed: Value = serde_json::from_str(raw_json).map_err(|_| "folder_unreadable")?;
             let canon = parsed["cwd"]
                 .as_str()
-                .filter(|s| s.starts_with('/') && valid_path_shape(s))
+                .filter(|s| lico_os::rooted(s) && valid_path_shape(s))
                 .map(|s| norm_path(s).to_string());
             let is_glob = raw_cwd.is_none();
             let mut out = Vec::new();
@@ -300,7 +300,7 @@ pub fn seed_resumed_transcript(shared: &Shared, s: &mut Session, resume_id: &str
     if let Some(pos) = followed_to {
         lico_agy_store::cursor::write_pos(&s.log_view().dir, &s.id, pos); // where a follower of a conversation that another process holds goes on from (`M25-P32`)
     }
-    s.last_active_at = lico_core::session::now_secs();
+    s.last_active_at = turns.iter().rev().find_map(|t| t.2).unwrap_or(0);
 }
 
 #[cfg(test)]

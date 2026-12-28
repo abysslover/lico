@@ -1,12 +1,12 @@
 use super::*;
-use std::os::unix::fs::PermissionsExt;
+use lico_os::unix::fs::PermissionsExt;
 
 /// A private folder of one test, with the folders of a test host under `host` and the folders of a person beside it.
 fn world(name: &str) -> (std::path::PathBuf, std::sync::Arc<Shared>) {
     let root = std::env::temp_dir().join(format!("lico_folder_check_{name}_{}", lico_util::random::random_hex(6)));
     let root = {
         std::fs::create_dir_all(&root).unwrap();
-        std::fs::canonicalize(&root).unwrap()
+        lico_os::real_path(&root).unwrap()
     };
     let shared = crate::test_support::shared(&root.join("host"));
     for own in ["registry", "cred", "work", "handoff"] {
@@ -51,9 +51,9 @@ fn every_folder_of_the_hosts_own_state_and_what_is_inside_one_is_protected_also_
         std::fs::create_dir_all(&inner).unwrap();
         assert_eq!(check_folder(&shared, &text(&inner)), Err("folder_protected"), "inside {own}");
         let link = root.join(format!("link to {own}"));
-        std::os::unix::fs::symlink(&inner, &link).unwrap();
+        lico_os::unix::fs::symlink(&inner, &link).unwrap();
         assert_eq!(check_folder(&shared, &text(&link)), Err("folder_protected"), "a link into {own}");
-        assert!(is_own_state(&shared, &std::fs::canonicalize(&inner).unwrap()) && !is_own_state(&shared, &root), "{own}");
+        assert!(is_own_state(&shared, &lico_os::real_path(&inner).unwrap()) && !is_own_state(&shared, &root), "{own}");
     }
     std::fs::remove_dir_all(&root).unwrap();
 }
@@ -67,7 +67,7 @@ fn a_folder_of_a_person_is_answered_as_its_canonical_path_and_a_folder_that_hold
     assert_eq!(check_folder(&shared, &text(&project)), Ok(text(&project)));
     assert_eq!(check_folder(&shared, &format!("{}/../my project/.", text(&project))), Ok(text(&project)), "dots are resolved");
     let link = root.join("link");
-    std::os::unix::fs::symlink(&project, &link).unwrap();
+    lico_os::unix::fs::symlink(&project, &link).unwrap();
     assert_eq!(check_folder(&shared, &text(&link)), Ok(text(&project)), "a link is answered as what it names");
     assert_eq!(check_folder(&shared, &text(&root.join("host"))), Ok(text(&root.join("host"))), "the folder that holds the host's folders (a home folder) is allowed");
     assert_eq!(check_folder(&shared, &text(&root)), Ok(text(&root)));

@@ -10,7 +10,7 @@
 
 use std::collections::HashMap;
 use std::fs::File;
-use std::os::unix::fs::FileExt;
+use lico_os::unix::fs::FileExt;
 
 use super::sqlite::Refused;
 

@@ -169,6 +169,7 @@ impl Services {
         if page.is_empty() {
             lines.push(match (self.reading, self.failure.as_str(), self.state.as_str()) {
                 (true, ..) => "Reading the names in the keyring...".into(),
+                (_, "option_unavailable", _) if cfg!(windows) => "Account keyring sharing is not available on Windows.".into(),
                 (_, "option_unavailable", _) => "The sessions of this account run on another computer, where this keyring is not.".into(),
                 (_, "", "closed") => "The keyring of this computer is locked, or there is none.".into(),
                 (_, "", "ready") if self.names.is_empty() => "The keyring has no entry with the name of a service.".into(),
@@ -184,8 +185,10 @@ impl Services {
         if matches!(self.state.as_str(), "ready") {
             lines.push(ADD.into());
         }
-        lines.push("Type to filter   Arrows  move   Enter or a click  allow, take away".into());
-        lines.push("A session that is open now must be opened again before it sees its first key.".into());
+        if !cfg!(windows) && self.failure != "option_unavailable" {
+            lines.push("Type to filter   Arrows  move   Enter or a click  allow, take away".into());
+            lines.push("A session that is open now must be opened again before it sees its first key.".into());
+        }
         lines
     }
 }
@@ -321,7 +324,8 @@ impl App {
         }
         let copied = super::ui::clip::fetch_selection(None, b"CLIPBOARD", LONGEST).map_err(|why| if why == "empty" { "Nothing was kept: the clipboard has no text." } else { "Nothing was kept: what is on the clipboard is too long for a key." });
         let key = copied.as_deref().map_err(|why| *why).and_then(key_of).map(|key| key.as_bytes().to_vec());
-        self.services_give(key, Path::new("/proc/self/exe")); // this very program, also when a newer one was installed in its place
+        let own = if cfg!(windows) { std::env::current_exe().unwrap_or_default() } else { std::path::PathBuf::from("/proc/self/exe") };
+        self.services_give(key, &own); // this very program, also when a newer one was installed in its place
     }
 
     fn services_give(&mut self, key: Result<Vec<u8>, &'static str>, program: &Path) {

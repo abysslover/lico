@@ -1,4 +1,4 @@
-# lico-png 1.0.0 — specification
+# lico-png 1.0.1 — specification
 
 Approved by the owner on 2026-11-14 (M15-P03, the interface specification shown before anything moved). This file is the contract; `tests/contract.rs` states each line below as a test and uses only the names listed under API and Test support. Nothing in the crate outside these names is contract.
 

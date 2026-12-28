@@ -6,7 +6,7 @@
 //! file: each writes only the drafts that changed in it. A pasted picture is not kept.
 
 use std::collections::BTreeMap;
-use std::os::unix::fs::OpenOptionsExt;
+use lico_os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
 use super::App;

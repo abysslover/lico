@@ -1,4 +1,4 @@
-# lico-archive 0.0.3: the specification
+# lico-archive 0.0.4: the specification
 
 **Purpose.** Keep Lico's own byte-exact copy of every conversation the programs (Claude Code, Codex, agy) keep, in a folder the person names, so that what a program removes by its own policy, without asking, is not lost. The copy is made by one steady pass that is paced and bounded, never writes to a source and never deletes what it has kept; and the pass says, in counts and sizes only, what it did. It owns the command `lico archive` and the schedule that runs it from the host; it reads no conversation, only copies the files.
 

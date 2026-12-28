@@ -16,6 +16,7 @@ mod map;
 mod reads;
 
 use serde_json::{json, Value};
+use lico_os::Bare as _;
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -89,6 +90,10 @@ pub struct Begin {
     pub home: Option<PathBuf>,
     /// The address of a bus for a session that has a `home` (the host's door to the entries of the keyring its account may read). None: it is given none.
     pub bus: Option<String>,
+    /// A private `gh` configuration folder for a session that has a `home` (given only when its account is allowed a `gh:*` entry of the keyring). None: it is given none.
+    pub gh_config: Option<PathBuf>,
+    /// An isolated per-session temporary directory: passed as `TMPDIR` on Unix and `TEMP`/`TMP`/`TMPDIR` on Windows. None: no temp directory variable is added.
+    pub tmp_dir: Option<PathBuf>,
     /// The MCP servers the program is given when it opens the conversation (M25-P40): the stdio entries it starts itself. Empty for a session that is offered no tool.
     pub servers: Vec<Value>,
     /// The id of the session, as the host names it: the program is told it as `LICO_SESSION`, so that what it starts can name the session it runs in.
@@ -173,16 +178,16 @@ impl Agy {
 
     /// The command of one session. `home` is the home of the account the session is bound to (`M25-P11`): the program then runs in it, as the sign-in of that account does, and no place of the
     /// person's own (the `XDG_*` names) reaches it, so that what it keeps under its home is the account's and nothing else is read. With no account the person's own places are passed as before.
-    fn command(&self, workspace: &Path, home: Option<&Path>, session: &str) -> Command {
-        let mut command = self.program_in(workspace, home, &FIXED_ARGS);
+    fn command(&self, workspace: &Path, home: Option<&Path>, tmp_dir: Option<&Path>, session: &str) -> Command {
+        let mut command = self.program_in(workspace, home, tmp_dir, &FIXED_ARGS);
         command.env("LICO_SESSION", session);
         command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
         command
     }
 
-    fn program_in(&self, folder: &Path, home: Option<&Path>, words: &[&str]) -> Command {
-        let mut command = Command::new(&self.program);
-        command.args(&self.args).args(words).current_dir(folder).env_clear();
+    fn program_in(&self, folder: &Path, home: Option<&Path>, tmp_dir: Option<&Path>, words: &[&str]) -> Command {
+        let mut command = Command::new(lico_os::resolve_program(&self.program));
+        command.args(&self.args).args(words).current_dir(folder).env_bare();
         let passed: &[&str] = if home.is_some() { &["PATH", "LANG"] } else { &KEPT_ENV };
         for key in passed {
             if let Some(value) = std::env::var_os(key) {
@@ -190,7 +195,12 @@ impl Agy {
             }
         }
         if let Some(home) = home {
-            command.env("HOME", home);
+            command.env_home(home);
+        }
+        if let Some(tmp_dir) = tmp_dir {
+            command.env("TMPDIR", tmp_dir);
+            #[cfg(windows)]
+            command.env("TEMP", tmp_dir).env("TMP", tmp_dir);
         }
         command
     }
@@ -198,7 +208,7 @@ impl Agy {
     /// What is left of the person's limits, in the program's own words (`agy usage --json`, M31-P16). Measured with 1.6.4: it takes about four seconds, starts no conversation and spends no turn.
     /// None when it does not answer within `wait`, or with something that is no JSON.
     pub fn usage(&self, home: Option<&Path>, wait: Duration) -> Option<Value> {
-        let mut command = self.program_in(&std::env::temp_dir(), home, &["usage", "--json"]);
+        let mut command = self.program_in(&std::env::temp_dir(), home, None, &["usage", "--json"]);
         command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
         let mut child = lico_procs::spawn_provider_process(command).ok()?;
         let stdout = child.stdout.take()?;
@@ -218,9 +228,14 @@ impl Agy {
     /// when the process has ended and been reaped (the host puts what must end with the start in it).
     pub fn start(&self, surface: Arc<dyn Surface>) -> Result<Box<dyn Link>, &'static str> {
         let begin = surface.begin()?;
-        let mut command = self.command(&begin.workspace, begin.home.as_deref(), &begin.session);
-        if let Some(bus) = begin.bus.as_ref().filter(|_| begin.home.is_some()) {
-            command.env("DBUS_SESSION_BUS_ADDRESS", bus);
+        let mut command = self.command(&begin.workspace, begin.home.as_deref(), begin.tmp_dir.as_deref(), &begin.session);
+        if begin.home.is_some() {
+            if let Some(bus) = begin.bus.as_ref() {
+                command.env("DBUS_SESSION_BUS_ADDRESS", bus);
+            }
+            if let Some(gh_config) = begin.gh_config.as_ref() {
+                command.env("GH_CONFIG_DIR", gh_config);
+            }
         }
         let mut child = lico_procs::spawn_provider_process(command).map_err(|_| "busy")?;
         let pid = child.id();

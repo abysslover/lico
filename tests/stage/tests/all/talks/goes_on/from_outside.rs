@@ -53,8 +53,8 @@ fn packed_place(home: &Path, day: &str, id: &str) -> PathBuf {
 fn left_behind(folder: &Folder) -> PathBuf {
     let (cwd, home) = (place(folder, "work"), folder.join("home"));
     let claude = |id: &str| seeds::claude_place(&home.join(".claude"), "-work-old", id);
-    seeds::record(&claude(CLAUDE), &of_claude(&cwd, "2.1.330"), AT);
-    seeds::record(&claude("aaaa-version"), &of_claude(&cwd, "2.1.999"), AT);
+    seeds::record(&claude(CLAUDE), &of_claude(&cwd, "2.1.358"), AT);
+    seeds::record(&claude("aaaa-version"), &of_claude(&cwd, "3.0.0"), AT);
     seeds::record(&claude("aaaa-silent"), &[json!({"type": "ai-title", "aiTitle": "nothing said"})], AT);
     seeds::record(&seeds::codex_place(&home.join(".codex"), "2026-11-01", CODEX), &of_codex(&cwd, CODEX), AT);
     seeds::file(&packed_place(&home, "2026-11-01", NEEDS_WORDS), &WITH_A_DICTIONARY, AT);

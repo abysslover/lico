@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::test_shared::{config, shared_with, Scratch, World};
-use std::os::unix::fs::symlink;
+use lico_os::unix::fs::symlink;
 use std::sync::Arc;
 
 const AWAY: &str = "away";

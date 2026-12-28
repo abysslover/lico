@@ -78,6 +78,12 @@ pub(super) fn read(shared: &Shared, item: &ChatItem, mask: u64) -> Result<Found,
     read_in(program, &home, id, mask, PIECE_BYTES)
 }
 
+/// One piece `k` of the conversation `item` (the newest `READ_BYTES` of what was said in it), for early-exit newest-first piece searching (`M33-P32`).
+pub(super) fn read_piece(shared: &Shared, item: &ChatItem, k: u64) -> Result<Found, Refusal> {
+    let (program, home, id) = source(shared, item).ok_or(Refusal::NotFound)?;
+    lico_records::piece(program, &home, id, k, READ_BYTES, BIG_FILE, PIECE_BYTES)
+}
+
 /// `read` with the size of a piece given (the tests cut small records into small pieces).
 pub(super) fn read_in(program: &str, home: &Path, id: &str, mask: u64, size: u64) -> Result<Found, Refusal> {
     merged(|k| lico_records::piece(program, home, id, k, READ_BYTES, BIG_FILE, size), mask)

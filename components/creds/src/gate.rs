@@ -9,7 +9,7 @@
 //! - The secrets are passed as they come and overwritten after; one that a client asks for in the enciphered way is not readable here.
 
 use std::io::Write;
-use std::os::unix::net::UnixStream;
+use lico_os::unix::net::UnixStream;
 
 use crate::dbus::{self, wipe, written, Conn, Error, RawMessage, Value};
 

@@ -172,8 +172,20 @@ struct Module {
     by_path: bool,
 }
 
-/// `mod name;` / `mod name {` declarations: (name, `#[path]`, under `#[cfg(test)]`, inline, position).
-fn declared_mods(raw: &[char], text: &[char]) -> Vec<(String, Option<String>, bool, bool, usize)> {
+/// The file an attribute names with `path = ".."`.
+fn path_of(attr: &str) -> Option<String> {
+    attr[attr.find("path")?..].split('"').nth(1).map(str::to_string)
+}
+
+/// The files a `mod` line names itself: always, and only where a condition holds (`#[cfg_attr(windows, path = "..")]`), which then stands in for the usual one.
+#[derive(Default)]
+struct Named {
+    always: Option<String>,
+    on_condition: Vec<String>,
+}
+
+/// `mod name;` / `mod name {` declarations: (name, the files it names, under `#[cfg(test)]`, inline, position).
+fn declared_mods(raw: &[char], text: &[char]) -> Vec<(String, Named, bool, bool, usize)> {
     let mut out = Vec::new();
     let n = text.len();
     let mut i = 0;
@@ -211,7 +223,7 @@ fn declared_mods(raw: &[char], text: &[char]) -> Vec<(String, Option<String>, bo
                 } else if p >= 3 && starts_with(text, p - 3, "pub") && (p == 3 || !is_ident(text[p - 4])) {
                     start = p - 3;
                 }
-                let mut attrs = String::new();
+                let (mut named, mut cfg_test) = (Named::default(), false);
                 p = back(start);
                 while p > 0 && text[p - 1] == ']' {
                     let mut depth = 0i32;
@@ -233,16 +245,16 @@ fn declared_mods(raw: &[char], text: &[char]) -> Vec<(String, Option<String>, bo
                     if k == 0 || text[k - 1] != '#' {
                         break;
                     }
-                    attrs.push_str(&s(&raw[k - 1..p]));
+                    let attr = s(&raw[k - 1..p]);
+                    cfg_test |= attr.contains("cfg(test)");
+                    if attr.starts_with("#[cfg_attr") {
+                        named.on_condition.extend(path_of(&attr));
+                    } else {
+                        named.always = path_of(&attr).or(named.always);
+                    }
                     p = back(k - 1);
                 }
-                let path_attr = attrs.find("path").and_then(|at| {
-                    let rest = &attrs[at..];
-                    let q1 = rest.find('"')?;
-                    let q2 = rest[q1 + 1..].find('"')?;
-                    Some(rest[q1 + 1..q1 + 1 + q2].to_string())
-                });
-                out.push((name, path_attr, attrs.contains("cfg(test)"), text[j] == '{', i));
+                out.push((name, named, cfg_test, text[j] == '{', i));
             }
             i = j.max(i + 3);
         } else {
@@ -271,12 +283,18 @@ fn build_tree(root_file: &Path) -> Result<(BTreeMap<String, Module>, BTreeMap<Pa
         let dir_file = by_path || file.file_name().is_some_and(|n| n == "mod.rs");
         let parent = file.parent().unwrap_or(Path::new("."));
         let base = if dir_file { parent.to_path_buf() } else { parent.join(file.file_stem().unwrap_or_default()) };
-        for (name, path_attr, cfg_test, inline, _) in declared_mods(raw, text) {
+        for (name, named, cfg_test, inline, _) in declared_mods(raw, text) {
             if inline {
                 continue;
             }
-            let by_path = path_attr.is_some();
-            let child_file = match path_attr {
+            let cp = if path.is_empty() { name.clone() } else { format!("{path}::{name}") };
+            for other in named.on_condition.iter().map(|p| parent.join(p)).filter(|file| file.exists()) {
+                let at = format!("{cp}::{}", other.file_stem().unwrap_or_default().to_string_lossy());
+                modules.insert(at.clone(), Module { file: other, test: test || cfg_test, by_path: true });
+                todo.push(at);
+            }
+            let by_path = named.always.is_some();
+            let child_file = match named.always {
                 Some(p) => parent.join(p),
                 None => {
                     let a = base.join(format!("{name}.rs"));
@@ -293,7 +311,6 @@ fn build_tree(root_file: &Path) -> Result<(BTreeMap<String, Module>, BTreeMap<Pa
             if !child_file.exists() {
                 continue;
             }
-            let cp = if path.is_empty() { name.clone() } else { format!("{path}::{name}") };
             modules.insert(cp.clone(), Module { file: child_file, test: test || cfg_test, by_path });
             todo.push(cp);
         }

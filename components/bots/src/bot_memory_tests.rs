@@ -2,7 +2,7 @@
 //! note as it was. The state folders are made under the temporary directory; nothing here names a folder of the owner.
 
 use super::*;
-use std::os::unix::fs::{symlink, PermissionsExt};
+use lico_os::unix::fs::{symlink, PermissionsExt};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 static N: AtomicUsize = AtomicUsize::new(0);

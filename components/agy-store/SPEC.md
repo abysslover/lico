@@ -1,4 +1,4 @@
-# lico-agy-store 0.0.2: the specification
+# lico-agy-store 0.0.3: the specification
 
 **Purpose.** Read the conversation store that `agy` keeps without the program and without a SQLite library: where the store of a session is, a page of its steps with the numbers Lico gives them, the times of steps, a follower that reads only what is new, and the small cursor files of the scroll. It owns no session, no socket and no policy, and it never writes the store. It is the reader of one of the three programs (Claude, Codex, agy) whose own files Lico reads; the reader of Claude's files and that of Codex's are separate parts (M28-P05d).
 

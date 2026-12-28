@@ -1,6 +1,6 @@
 [package]
 name = "lico-screen-tools"
-version = "0.0.4"
+version = "0.0.5"
 edition = "2021"
 description = "Host screen tools (capture, clipboard_read, clipboard_write, computer), helper job runner, real-screen grants, virtual display adapter, clipboard write relay, pasted picture adapter, and xjob dispatch."
 publish = false
@@ -13,6 +13,7 @@ path = "src/lib.rs"
 testing = []
 
 [dependencies]
+lico-os = { path = "../../components/os" }
 lico-core = { path = "../core" }
 lico-host-fs = { path = "../host-fs" }
 lico-host-guard = { path = "../host-guard" }
@@ -30,6 +31,6 @@ lico-screen-tools = { path = ".", features = ["testing"] }
 [package.metadata.lico]
 purpose = "Provide host-side screen tools (capture, clipboard_read, clipboard_write, computer), XTEST computer-use executor, real-screen 15-minute grants, clipboard write relay, helper process runner, virtual display adapter, pasted picture adapter, and xjob dispatch behind the ScreenToolsHost port."
 spec = "SPEC.md"
-depends = ["lico-core", "lico-host-fs", "lico-host-guard", "lico-screen", "lico-text", "lico-util"]
+depends = ["lico-core", "lico-host-fs", "lico-host-guard", "lico-screen", "lico-text", "lico-util", "lico-os"]
 external = ["Xvfb", "sh", "sleep"]
 budget = { mib = 256, seconds = 30 }

@@ -400,8 +400,8 @@ pub(super) fn draw_card(controls: &mut Controls, fs: &mut FontSystem, swash: &mu
 impl App {
     /// The hint row's sentence for the card under the pointer.
     pub(crate) fn chat_hover_hint(&self, cols: usize) -> Option<String> {
-        let idx = self.ui.mem.chat_hover?;
-        let it = self.ui.sidebar.chats.items.get(idx)?;
+        let key = self.ui.mem.chat_hover.as_ref()?;
+        let it = self.ui.sidebar.chats.entry_by_key(key)?;
         let row = it.open_session.as_ref().and_then(|sid| self.ui.rows.iter().find(|r| &r.session == sid));
         let now = self.clock_now();
         Some(hint_of(it, state_of(it, row, now), row, now, cols))

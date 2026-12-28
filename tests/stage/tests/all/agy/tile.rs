@@ -1,5 +1,5 @@
 //! The picture of agy in New session (M23-P04c, M25-P05): it is there when the program is found on this machine, and a click starts a session in the folder on the left, or in the Bots place when the
-//! wizard is the Bot session's. The window looks for a file named `agy`; the host runs the stand-in.
+//! wizard is the Bot session's. The host looks for a file named `agy` and tells the window; what it runs is the stand-in.
 
 use lico_stage::agy::{by_start, on_the_path, put_program, starts};
 use lico_stage::http::ToolDoor;
@@ -9,16 +9,21 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-/// A desk with a host that runs agy.
+/// A desk with a host that runs agy and finds one.
 fn desk() -> Desk {
+    desk_after(on_the_path)
+}
+
+/// The same where `placed` decides what the host finds: it has the `PATH` of its start.
+fn desk_after(placed: impl FnOnce(&Desk)) -> Desk {
     let desk = Desk::new();
+    placed(&desk);
     desk.host(0, &Programs::new().with(&desk.folder, "agy", &[]).args(&desk.folder));
     desk
 }
 
-/// A window with `project` on the left, on a desk that finds agy.
+/// A window with `project` on the left.
 fn in_the_project(desk: Desk, project: &Path, view: &str) -> Window {
-    on_the_path(&desk);
     desk.last_in(project, json!({"last_view": view}));
     desk.open()
 }
@@ -102,11 +107,12 @@ fn agy_starts_in_the_folder_the_left_shows_after_a_walk_and_not_in_the_one_that_
 
 #[test]
 fn a_grey_picture_says_that_agy_is_not_installed_and_opens_nothing_and_each_opening_looks_for_it_again() {
-    let desk = desk();
     // on the PATH, but one cannot be run and the other is a folder
-    put_program(&desk.folder.join("bin"), "not a program\n", 0o644);
-    std::fs::create_dir_all(desk.folder.join("bin2/agy")).unwrap();
-    desk.path_first(Path::new(&format!("{}:{}", desk.folder.join("bin").display(), desk.folder.join("bin2").display())));
+    let desk = desk_after(|desk| {
+        put_program(&desk.folder.join("bin"), "not a program\n", 0o644);
+        std::fs::create_dir_all(desk.folder.join("bin2/agy")).unwrap();
+        desk.path_first(Path::new(&format!("{}:{}", desk.folder.join("bin").display(), desk.folder.join("bin2").display())));
+    });
     let window = desk.open();
     let panel = new_session_panel(&window);
     let grey = &panel["form"]["tiles"][1];

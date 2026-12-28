@@ -3,7 +3,7 @@
 use super::browser_view::{call_watch, caption, engine_text, page_rect, BTab};
 use serde_json::{json, Value};
 use std::io::{Read, Write};
-use std::os::unix::net::UnixListener;
+use lico_os::unix::net::UnixListener;
 use std::sync::Arc;
 
 fn tab(row: Value, local: bool) -> BTab {

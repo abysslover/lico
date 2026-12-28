@@ -470,7 +470,7 @@ fn failure_scenario(f: &Fixture, p: &Painter) {
     let victim = f.dir.0.join("victim.txt");
     std::fs::write(&victim, b"keep").unwrap();
     let out = f.dir.0.join("c900.png");
-    std::os::unix::fs::symlink(&victim, &out).unwrap();
+    lico_os::unix::fs::symlink(&victim, &out).unwrap();
     run(&Request { kind: Kind::Region { x: 0, y: 0, w: 20, h: 20 }, out: out.clone() }, &f.opts()).unwrap();
     assert_eq!(std::fs::read(&victim).unwrap(), b"keep");
     assert!(!std::fs::symlink_metadata(&out).unwrap().file_type().is_symlink());

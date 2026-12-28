@@ -188,6 +188,8 @@ fn a_click_on_a_card_of_agy_shows_the_conversation_and_the_program_starts_with_t
     wait_until(|| starts(&window.folder).len() == 2);
     assert!(ran_in(1).contains("/workspaces/"), "{}", ran_in(1));
 
+    // what was just spoken to goes to the top: a place read before that is the place of the other card
+    cards(&window, |all| all[0]["provider_session"] == gone.as_str());
     window.click(centre(&card(&window, &here, "open")["rect"]));
     window.until(|u| u["selected"] == made["session"]);
     assert!(sessions(&window).len() == 2 && starts(&window.folder).len() == 2, "the session that has it is shown, and no third one");

@@ -7,8 +7,9 @@
   },
   "unsubscribe": {"session": {"type": "string", "max_length": 64}},
   "session.resume": {
-    "//": ["`carry_on`: its turn was cut by a new version of the host, and it is told to go on (M31-P07l)"], "session": {"type": "string", "max_length": 64},
-    "generation": {"type": "integer", "minimum": 1}, "carry_on?": {"type": "boolean"}
+    "//": ["`carry_on`: its turn was cut by a new version of the host, and it is told to go on (M31-P07l)", "`via`: where in Lico it was asked for, for the log of the host (M34-P11)"], "session": {"type": "string", "max_length": 64},
+    "generation": {"type": "integer", "minimum": 1}, "carry_on?": {"type": "boolean"},
+    "via?": {"type": "string", "enum": ["gui:card", "gui:search", "gui:ctrl_r", "gui:menu", "gui:enter", "gui:auto", "cli", "http"]}
   },
   "session.purge": {
     "session": {"type": "string", "max_length": 64}, "generation": {"type": "integer", "minimum": 1}, "worktree?": {"type": "string", "enum": ["keep", "remove"]},
@@ -27,7 +28,8 @@
     "name?": {"type": "string", "max_length": 60, "no_control": true, "no_hidden": true, "no_blank": "trimmed"},
     "model?": {"type": "string", "min_length": 1, "max_length": 60, "charset": "model"}, "effort?": {"type": "string", "min_length": 1, "max_length": 16, "charset": "lower"},
     "resume_id?": {"type": "string", "min_length": 1, "max_length": 64, "charset": "id"}, "resume_latest?": {"type": "boolean"}, "start?": {"type": "boolean"},
-    "keep_name?": {"type": "boolean"}
+    "keep_name?": {"type": "boolean"},
+    "via?": {"type": "string", "enum": ["gui:card", "gui:search", "gui:ctrl_r", "gui:menu", "gui:enter", "gui:auto", "cli", "http"]}
   },
   "session.rename": {"session": {"type": "string", "max_length": 64}, "name": {"type": "string", "max_length": 60, "no_control": true, "no_hidden": true, "no_blank": "trimmed"}},
   "session.place": {"session": {"type": "string", "max_length": 64}, "before?": {"type": "string", "max_length": 64}},
@@ -179,6 +181,9 @@
   "real_screen.stop": {"session?": {"type": "string", "max_length": 64}},
   "call.list": {"include_closed?": {"type": "boolean"}},
   "call.get": {"call": {"type": "string", "min_length": 1, "max_length": 64, "charset": "id"}},
+  "provider.install": {"provider": {"type": "string", "enum": ["claude", "codex", "agy"]}},
+  "provider.install.status": {"provider?": {"type": "string", "enum": ["claude", "codex", "agy"]}},
+  "provider.install.cancel": {"provider": {"type": "string", "enum": ["claude", "codex", "agy"]}},
   "call.start": {
     "from": {"type": "string", "max_length": 64}, "to": {"type": "string", "max_length": 64},
     "text?": {"type": "string", "min_length": 1, "max_bytes": 65536, "no_control": true, "allow": "\n\t"}

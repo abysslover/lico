@@ -1,4 +1,4 @@
-# lico-screen 0.0.7: the specification
+# lico-screen 0.0.9: the specification
 
 **Purpose.** Encapsulate screen capture (`capture`), X11 clipboard read/write (`clipboard`), what is dragged onto a window (`clipboard::drag`), a picture made small enough for the programs (`fit`), pasted picture attachment slots (`pasted`), per-session virtual `Xvfb` displays (`vdisplay`), and helper-process `xjob` dispatch (`xjob`).
 

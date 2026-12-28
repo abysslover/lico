@@ -17,7 +17,7 @@ fn map(value: Value) -> Map<String, Value> {
 fn made(w: &World, name: &str) -> String {
     let dir = w.dir.0.join(name);
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::canonicalize(&dir).unwrap().to_str().unwrap().to_string()
+    lico_os::real_path(&dir).unwrap().to_str().unwrap().to_string()
 }
 
 #[test]

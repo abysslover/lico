@@ -85,7 +85,8 @@
           "tab": {"type": "string", "max_length": 16}, "by": {"type": "string", "max_length": 60}, "did": {"type": "string", "max_length": 32}, "ms": {"type": "integer", "minimum": 0}
         }
       }
-    }
+    },
+    "providers_installed?": {"fields": {"claude": {"type": "boolean"}, "codex": {"type": "boolean"}, "agy": {"type": "boolean"}}}
   },
   "session.create": {
     "session": {"type": "string"}, "generation": {"type": "integer", "minimum": 1}, "resumed?": {"type": "boolean"}, "already_open?": {"type": "boolean"}, "name_kept?": {"type": "boolean"}, "folder_gone?": {"type": "boolean"},
@@ -284,7 +285,26 @@
       }
     },
     "matched": {"type": "integer", "minimum": 0}, "looked": {"type": "integer", "minimum": 0}, "next": {"type": ["string", "null"], "max_length": 160}, "history": {"is": "history"},
-    "ssh_host?": {"is": "ssh_host"}
+    "ssh_host?": {"is": "ssh_host"}, "unreadable?": {"type": "integer", "minimum": 0}
+  },
+  "provider.install": {
+    "provider": {"type": "string", "enum": ["claude", "codex", "agy"]}, "status": {"type": "string", "enum": ["already_installed", "installing"]},
+    "url": {"type": "string", "max_length": 2048}, "target_dir": {"type": "string", "max_length": 1024}, "manual_cmd": {"type": "string", "max_length": 400},
+    "installed": {"type": "boolean"}, "installed_path": {"type": ["string", "null"], "max_length": 1024}
+  },
+  "provider.install.status": {
+    "//": ["asked with a `provider`: the fields of that one; without: `installed`, whether each of them is there, and `installs`, how each stands (M34-P09)"],
+    "provider?": {"type": "string", "enum": ["claude", "codex", "agy"]}, "state?": {"is": "install_state"}, "url?": {"type": "string", "max_length": 2048},
+    "target_dir?": {"type": "string", "max_length": 1024}, "stage?": {"type": "string", "max_length": 400}, "detail?": {"type": "string", "max_length": 400},
+    "manual_cmd?": {"type": "string", "max_length": 400},
+    "installed?": {"type": ["boolean", "object"], "fields": {"claude": {"type": "boolean"}, "codex": {"type": "boolean"}, "agy": {"type": "boolean"}}},
+    "installed_path?": {"type": ["string", "null"], "max_length": 1024},
+    "installs?": {"fields": {"claude": {"is": "install"}, "codex": {"is": "install"}, "agy": {"is": "install"}}}
+  },
+  "provider.install.cancel": {
+    "provider": {"type": "string", "enum": ["claude", "codex", "agy"]}, "state": {"is": "install_state"}, "url": {"type": "string", "max_length": 2048},
+    "target_dir": {"type": "string", "max_length": 1024}, "stage": {"type": "string", "max_length": 400}, "detail": {"type": "string", "max_length": 400},
+    "manual_cmd": {"type": "string", "max_length": 400}, "installed": {"type": "boolean"}, "installed_path": {"type": ["string", "null"], "max_length": 1024}
   },
   "numbers.read": {
     "//": [

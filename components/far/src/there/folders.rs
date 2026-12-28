@@ -1,7 +1,7 @@
 //! The folders of that computer: what is in one, the beginning of a file, and whether a folder can be worked in. The folder of Lico's accounts is refused.
 
 use std::io::Read;
-use std::os::unix::fs::MetadataExt;
+use lico_os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};

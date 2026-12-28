@@ -332,7 +332,7 @@ fn the_key_command_refuses_a_bad_endpoint_and_a_bad_command_before_it_touches_th
 
 #[test]
 fn tunneled_ssh_session_forwards_tool_call_closes_and_resumes_tunnel_and_rejects_unreachable() {
-    use std::os::unix::fs::PermissionsExt;
+    use lico_os::unix::fs::PermissionsExt;
     crate::seed_for_tests();
     let dir = std::env::temp_dir().join(format!("lico_local_tun_{}", lico_util::random::random_hex(6)));
     let mut cfg = crate::test_shared::config(&dir);
@@ -471,7 +471,7 @@ fn local_session_rejects_vision_tools_and_grounds_explicit_cwd_in_system_prompt(
     let created = crate::new_session::session_create(&w.shared, w.kind, 0, 0, 4096, None, "auto", cfg).unwrap();
     let id = created["session"].as_str().unwrap().to_string();
     let generation = created["generation"].as_i64().unwrap();
-    let canonical = std::fs::canonicalize(&folder).unwrap().to_string_lossy().into_owned();
+    let canonical = lico_os::real_path(&folder).unwrap().to_string_lossy().into_owned();
 
     // capture / computer must refuse directly without queueing an approval card.
     for tool in ["capture", "computer"] {

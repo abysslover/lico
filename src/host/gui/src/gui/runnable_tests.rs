@@ -6,7 +6,7 @@ use crate::gui::panel::files_ui::{Explorer, FileItem};
 use crate::gui::panel::Step;
 use crate::gui::scroll_oracle::app;
 use std::io::{BufRead, BufReader, Write};
-use std::os::unix::net::UnixListener;
+use lico_os::unix::net::UnixListener;
 use std::path::PathBuf;
 use std::time::Duration;
 

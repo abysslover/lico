@@ -69,7 +69,7 @@ fn answer(terms: &Terms, out: &Chats, next: Option<String>) -> Reply {
     }
     next_line(&mut text, next.as_deref());
     Ok(obj(json!({
-        "words": terms.words(), "cut": cut, "text": text, "hits": hits_json(out), "matched": out.matched, "looked": out.looked, "next": next, "history": history_json(out.history.as_ref()),
+        "words": terms.words(), "cut": cut, "text": text, "hits": hits_json(out), "matched": out.matched, "looked": out.looked, "unreadable": out.passed, "next": next, "history": history_json(out.history.as_ref()),
     })))
 }
 

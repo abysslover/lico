@@ -1,4 +1,4 @@
-# lico-procs 0.0.2: the specification
+# lico-procs 0.0.3: the specification
 
 **Purpose.** Start and stop the programs a host hosts, and keep them while the host becomes another build of itself. One long-lived thread spawns every provider process, so that the parent-death signal follows a thread that lives as long as the host and not a request thread that ends with its connection. For a host it is the main thread, and the same thread replaces the program (`renew`): the signal follows the thread, so the programs go on. A provider has a process group of its own and dies with its host. The providers of the host are listed with the start time of each, outside every session lock, so that a stop reaches a provider even when its session is stuck behind a lock. A signal reaches a group only while the pid is still the process that was noted. It owns no session, account, socket or policy; it is `std` and seven C functions (`kill`, `prctl`, `setsid`, `poll`, `fcntl`, `waitpid`, `memfd_create`).
 

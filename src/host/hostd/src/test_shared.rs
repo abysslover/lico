@@ -72,3 +72,9 @@ pub(crate) fn call_in(
 ) -> Result<String, String> {
     crate::calls::send_with(&w.shared, from, args, window, now, held)
 }
+
+/// The folder of the tool keys is one for the whole process (`tools::reset`), which is one host: the tests that set it, each a host of its own, go one after the other.
+pub fn alone_with_the_tools() -> std::sync::MutexGuard<'static, ()> {
+    static ALONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    ALONE.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}

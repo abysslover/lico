@@ -200,8 +200,11 @@ fn conversations(shared: &Shared, state: &Path, chats: &[ChatItem]) -> (Value, V
     let archived = chats.iter().filter(|c| crate::chats::archived::is(&c.provider, &c.provider_session)).count();
     let ended = chats.iter().filter(|c| c.open_state != Some("running") && !crate::chats::archived::is(&c.provider, &c.provider_session)).count();
     let stamps: Vec<_> = chats.iter().filter_map(|c| stamp_of(shared, c)).collect();
-    let manifest = hist_corpus::load(state);
-    let held = manifest.as_ref().map_or(0, |m| hist_corpus::cover(m, &stamps).iter().flatten().count());
+    let (manifest, legacy) = match hist_corpus::load_any(state) {
+        Some((m, l)) => (Some(m), l),
+        None => (None, false),
+    };
+    let held = manifest.as_ref().map_or(0, |m| hist_corpus::cover_usable(m, &stamps, legacy).iter().flatten().count());
     let index = json!({"building": building(state), "held": held, "of": stamps.len(), "built": manifest.map_or(0, |m| m.built)});
     (json!({"open": open, "working": working, "ended": ended, "archived": archived}), index)
 }

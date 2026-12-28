@@ -7,8 +7,8 @@ use lico_procs::DOORS;
 use serde_json::json;
 use std::collections::HashMap;
 use std::io::Write;
-use std::os::fd::{AsRawFd, IntoRawFd};
-use std::os::unix::net::UnixListener;
+use lico_os::fd::{AsRawFd, IntoRawFd};
+use lico_os::unix::net::UnixListener;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
@@ -108,8 +108,8 @@ fn serve(args: Vec<String>) {
         text: args.iter().any(|a| a == "--text" || a == "--realistic-text"),
         realistic_text: args.iter().any(|a| a == "--realistic-text"),
     };
-    let lock = {
-        use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
+    let (lock, startup_keep) = {
+        use lico_os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
         // the socket lives in a directory only its owner can enter
         match std::fs::metadata(&socket_dir) {
             Ok(meta) if meta.is_dir() && meta.mode() & 0o077 == 0 && meta.uid() == unsafe { getuid() } => {}
@@ -120,10 +120,10 @@ fn serve(args: Vec<String>) {
         let lock = if let Some(taken) = &taken {
             taken.lock
         } else {
-            if std::os::unix::net::UnixStream::connect(&socket).is_ok() {
+            if lico_os::unix::net::UnixStream::connect(&socket).is_ok() {
                 refuse("a host is already running on this socket");
             }
-            use std::os::unix::fs::OpenOptionsExt;
+            use lico_os::unix::fs::OpenOptionsExt;
             let lock = std::fs::OpenOptions::new().create(true).truncate(false).write(true).mode(0o600).open(format!("{socket}.lock")).unwrap_or_else(|_| refuse("cannot open the lock beside the socket"));
             if unsafe { flock(lock.as_raw_fd(), 2 | 4) } != 0 {
                 refuse("a host is already starting on this socket");
@@ -149,10 +149,15 @@ fn serve(args: Vec<String>) {
         }
         crate::stamps::sweep(&log_dir, &keep); // the files of the times of sessions nobody knows go with their logs
         lico_agy_store::cursor::sweep(&log_dir, &keep); // and the files of where a conversation of agy was opened
+        std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&base).expect("state dir");
+        lico_os::restrict_private(&base);
         std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&log_dir).expect("log dir");
         std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&cfg.registry_dir).expect("registry dir");
         std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&cfg.workspace_root).expect("workspace root");
         std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&cfg.handoff_dir).expect("handoff dir");
+        for dir in [&base, &log_dir, &cfg.registry_dir, &cfg.workspace_root, &cfg.handoff_dir] {
+            lico_os::restrict_private(dir);
+        }
         crate::handoff::sweep(&cfg.handoff_dir, session::now_secs()); // received files older than their time go at start, and the oldest of all when the folders of all sessions together are over their budget
         if taken.is_none() {
             crate::pasted::prepare(&cfg.handoff_dir).expect("pasted dir"); // 0700, and every file a window left in it is removed
@@ -160,7 +165,8 @@ fn serve(args: Vec<String>) {
             crate::tools::reset(base.join("tools")).expect("tools dir");
         }
         let _ = std::fs::set_permissions(&log_dir, std::fs::Permissions::from_mode(0o700));
-        lock
+        lico_os::restrict_private(&log_dir);
+        (lock, keep)
     };
     // the loopback port is taken here, before any session starts and before the ready line: `auto` asks the system for a free one, and a port that is taken
     // ends the host with a word instead of leaving one that said `ready` and has no listener
@@ -168,6 +174,8 @@ fn serve(args: Vec<String>) {
     let wanted_port = wanted_http_port(&http_port).unwrap_or_else(|why| refuse(why));
     let left = taken.as_mut().map(|taken| taken.http.take());
     let http_listener = if left.is_some() { None } else { wanted_port }.map(|wanted| http_api::bind(wanted).unwrap_or_else(|why| refuse(&format!("cannot take the loopback port 127.0.0.1:{wanted}: {why}"))));
+    #[cfg(windows)]
+    lico_os::sys::end_children_with_me();
     raise_descriptor_limit();
     let sessions: usize = arg("--sessions", "1").parse().expect("sessions");
     let producing: usize = arg("--producing", "1").parse().expect("producing");
@@ -220,22 +228,24 @@ fn serve(args: Vec<String>) {
     let ids: Vec<String> = shared.sessions.read().unwrap().iter().map(|s| s.lock().unwrap().id.clone()).collect();
     let ready_again = left_socket.is_some(); // its socket and its token are the ones the windows know, and nobody reads a second ready line
     let listener = left_socket.unwrap_or_else(|| {
-        use std::os::unix::fs::PermissionsExt;
+        use lico_os::unix::fs::PermissionsExt;
         let _ = std::fs::remove_file(&socket);
         let previous = unsafe { umask(0o077) }; // never group- or world-accessible, even briefly
         let listener = UnixListener::bind(&socket).expect("bind");
         unsafe { umask(previous) };
         std::fs::set_permissions(&socket, std::fs::Permissions::from_mode(0o600)).expect("socket mode");
+        lico_os::restrict_private(std::path::Path::new(&socket));
         listener
     });
     // the control credential for the loopback listener goes to a private file, never to a log, argv or the ready line
     let http = left.flatten().or_else(|| http_listener.map(|listener| {
-        use std::os::unix::fs::OpenOptionsExt;
+        use lico_os::unix::fs::OpenOptionsExt;
         let token_file = arg("--http-token-file", "");
         assert!(!token_file.is_empty(), "--http-token-file is required with --http-port");
         let token = lico_util::random::random_hex(16);
         let _ = std::fs::remove_file(&token_file); // never reuse an existing file or follow a link planted there
         let mut file = std::fs::OpenOptions::new().create_new(true).write(true).mode(0o600).open(&token_file).expect("token file");
+        lico_os::restrict_private(std::path::Path::new(&token_file));
         file.write_all(token.as_bytes()).expect("token file");
         (listener, token)
     }));
@@ -255,6 +265,21 @@ fn serve(args: Vec<String>) {
     if !ready_again {
         println!("{ready}");
         let _ = std::io::stdout().flush();
+        let (shared, state) = (
+            shared.clone(),
+            shared.cfg.registry_dir.parent().map(PathBuf::from).unwrap_or_else(|| base.clone()),
+        );
+        thread::spawn(move || {
+            crate::session_tmp::sweep_orphans_with(&state, |id| {
+                startup_keep.contains(id)
+                    || shared
+                        .sessions
+                        .read()
+                        .unwrap_or_else(|p| p.into_inner())
+                        .iter()
+                        .any(|s| s.lock().unwrap_or_else(|p| p.into_inner()).id == id)
+            });
+        });
     }
     let active = Arc::new(AtomicUsize::new(0));
     loop {

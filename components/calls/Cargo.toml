@@ -1,6 +1,6 @@
 [package]
 name = "lico-calls"
-version = "0.0.30"
+version = "0.0.31"
 edition = "2021"
 description = "Session transfers, handoff formatting, agent send/history tools, pending human approvals, session input and mention routing, persistent call rooms, and continuation records, without host state ownership."
 publish = false
@@ -13,6 +13,7 @@ path = "src/lib.rs"
 testing = []
 
 [dependencies]
+lico-os = { path = "../../components/os" }
 lico-claude-record = { path = "../claude-record" }
 lico-core = { path = "../core" }
 lico-driver = { path = "../driver" }
@@ -31,6 +32,6 @@ lico-host-guard = { path = "../host-guard", features = ["testing"] }
 [package.metadata.lico]
 purpose = "Implement session transfers, handoff formatting, agent send and history tools, pending human approvals, session input and mention routing, persistent call rooms, and continuation file builders behind the CallsHost port."
 spec = "SPEC.md"
-depends = ["lico-claude-record", "lico-core", "lico-driver", "lico-host-guard", "lico-text", "lico-util"]
+depends = ["lico-claude-record", "lico-core", "lico-driver", "lico-host-guard", "lico-text", "lico-util", "lico-os"]
 external = []
 budget = { mib = 256, seconds = 30 }

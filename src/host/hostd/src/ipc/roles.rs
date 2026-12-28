@@ -10,7 +10,7 @@
 
 use serde_json::{json, Value};
 use std::io::Write;
-use std::os::unix::fs::OpenOptionsExt;
+use lico_os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -62,7 +62,7 @@ pub fn listed(shared: &Shared, found: &Arc<Mutex<Session>>) -> Option<Value> {
 
 /// The whole text in the place of the file, at once (a reader sees the old text or the new one), readable by its owner only, as the program keeps it.
 fn write(path: &Path, text: &str) -> std::io::Result<()> {
-    let target = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf()); // a settings file that is a link stays a link
+    let target = lico_os::real_path(path).unwrap_or_else(|_| path.to_path_buf()); // a settings file that is a link stays a link
     let dir = target.parent().ok_or(std::io::ErrorKind::NotFound)?;
     std::fs::create_dir_all(dir)?;
     let part = dir.join(format!(".settings.lico-{}", std::process::id()));

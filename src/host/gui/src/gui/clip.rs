@@ -13,7 +13,17 @@ use super::super::controls::FileSpot;
 /// The text of a selection (`CLIPBOARD` or `PRIMARY`) as UTF-8, asked for through our own helper window on a connection of its own, within 500 ms.
 /// An incremental transfer or more than `limit` bytes is refused rather than cut. On `display` (`None`: `$DISPLAY`; the unit tests name a private one).
 pub(in crate::gui) fn fetch_selection(display: Option<&str>, name: &[u8], limit: usize) -> Result<String, &'static str> {
-    use x11rb::connection::Connection;
+    #[cfg(windows)]
+    {
+        let _ = display;
+        if name != b"CLIPBOARD" {
+            return Err("empty");
+        }
+        return lico_os::clipboard::read_text(limit);
+    }
+    #[cfg(not(windows))]
+    {
+        use x11rb::connection::Connection;
     use x11rb::protocol::xproto::{AtomEnum, ConnectionExt, CreateWindowAux, WindowClass};
     use x11rb::protocol::Event;
     let (conn, screen) = x11rb::connect(display).map_err(|_| "empty")?;
@@ -54,6 +64,7 @@ pub(in crate::gui) fn fetch_selection(display: Option<&str>, name: &[u8], limit:
         }
     }
     Err("empty")
+    }
 }
 
 // ---- the owner of the CLIPBOARD selection -----------------------------------------------------------------------------------
@@ -245,6 +256,28 @@ fn serve_with(display: Option<&str>, rx: mpsc::Receiver<Job>, report: &dyn Fn(St
 }
 
 fn serve_with_stall(display: Option<&str>, rx: mpsc::Receiver<Job>, report: &dyn Fn(String), between: &dyn Fn(), stall: Duration) {
+    #[cfg(windows)]
+    {
+        let _ = (display, between, stall);
+        while let Ok(Job { req, source, clipboard: want_clip, .. }) = rx.recv() {
+            let outcome = resolve(source).and_then(|taken| {
+                if want_clip {
+                    let wrote = match &taken.held {
+                        Held::Text(bytes) => lico_os::clipboard::write_text(&String::from_utf8_lossy(bytes)),
+                        Held::Png(bytes) => lico_os::clipboard::write_png(bytes),
+                    };
+                    wrote.map_err(|e| (e, String::new()))?;
+                }
+                Ok(taken)
+            });
+            if let Some(req) = &req {
+                report(outcome_line(req, &outcome));
+            }
+        }
+        return;
+    }
+    #[cfg(not(windows))]
+    {
     use x11rb::connection::{Connection, RequestConnection};
     use x11rb::protocol::xproto::{AtomEnum, ChangeWindowAttributesAux, ConnectionExt, CreateWindowAux, EventMask, PropMode, Property, SelectionNotifyEvent, WindowClass, SELECTION_NOTIFY_EVENT};
     use x11rb::protocol::Event;
@@ -397,6 +430,7 @@ fn serve_with_stall(display: Option<&str>, rx: mpsc::Receiver<Job>, report: &dyn
         if !busy {
             thread::sleep(Duration::from_millis(5));
         }
+    }
     }
 }
 
@@ -587,7 +621,7 @@ impl super::super::App {
             (Some("clip.write"), Some(req)) => {
                 let source = match (v["kind"].as_str(), v["text"].as_str(), v["path"].as_str()) {
                     (Some("text"), Some(text), None) => Some(Source::Text(text.to_string())),
-                    (Some("image"), None, Some(path)) if path.starts_with('/') => Some(Source::File(PathBuf::from(path))),
+                    (Some("image"), None, Some(path)) if lico_os::rooted(path) => Some(Source::File(PathBuf::from(path))),
                     _ => None,
                 };
                 let sent = source

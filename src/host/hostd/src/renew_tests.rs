@@ -23,7 +23,7 @@ fn a_renewal_names_the_build_it_replaces_the_program_and_its_build_and_nothing_e
 
 #[test]
 fn only_a_file_of_the_owner_with_the_named_content_is_a_program_to_become() {
-    use std::os::unix::fs::PermissionsExt;
+    use lico_os::unix::fs::PermissionsExt;
     let path = std::env::temp_dir().join(format!("lico_renew_{}", lico_util::random::random_hex(6)));
     lico_testkit::stand_in(&path, "a program");
     let id = format!("{:016x}", crate::wire::fnv1a(&b"a program"[..]).0);

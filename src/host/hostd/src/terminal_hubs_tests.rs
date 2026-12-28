@@ -25,7 +25,7 @@ fn the_socket_opens_a_terminal_and_the_http_door_never_does() {
     let tag = lico_util::random::random_hex(6);
     let dir = std::env::temp_dir().join(format!("lico_term_hubs_{tag}"));
     let shared = crate::test_shared::shared(&dir);
-    let work = std::fs::canonicalize({
+    let work = lico_os::real_path({
         let work = std::env::temp_dir().join(format!("lico_term_hubs_work_{tag}"));
         std::fs::create_dir_all(&work).unwrap();
         work
@@ -75,7 +75,7 @@ fn the_port_serves_the_names_asks_the_validator_and_the_stop_of_the_host_ends_ev
     assert!(port.valid("terminal.list", &req(json!({"op": "terminal.list"}))) && !port.valid("terminal.list", &req(json!({"op": "terminal.list", "tab": "t1"}))));
     let tag = lico_util::random::random_hex(6);
     let dir = std::env::temp_dir().join(format!("lico_term_stop_{tag}"));
-    let work = std::fs::canonicalize({
+    let work = lico_os::real_path({
         let work = std::env::temp_dir().join(format!("lico_term_stop_work_{tag}"));
         std::fs::create_dir_all(&work).unwrap();
         work

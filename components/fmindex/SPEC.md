@@ -1,4 +1,4 @@
-# lico-fmindex 0.0.1 - specification
+# lico-fmindex 0.0.2 - specification
 
 Written in M26-P01 (the first crate cut out of `lico`; the plan is `doc/plans/202612/20261210/20261210_04_M26-P01_first_crate_fmindex_plan.md`), after the interface specification of the plan, which the owner approved with the answer A of the card OD-220 and the chat word of 2026-12-10. This file is the contract: `src/tests.rs` states each line below as a test, and the host relies on nothing that is not written here. The first version is `0.0.1` (the version rules: `spec/versioning.md`).
 

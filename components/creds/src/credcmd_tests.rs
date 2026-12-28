@@ -4,8 +4,8 @@
 
 use super::*;
 use crate::test_support::{folder, serve, service, Bytes, Seen, WELCOME};
-use std::os::linux::net::SocketAddrExt;
-use std::os::unix::net::{SocketAddr, UnixListener, UnixStream};
+use lico_os::linux::net::SocketAddrExt;
+use lico_os::unix::net::{SocketAddr, UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 

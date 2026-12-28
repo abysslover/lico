@@ -77,7 +77,7 @@ fn the_sub_agents_of_a_claude_conversation_are_the_regular_jsonl_files_of_its_ow
     for name in ["agent-a.jsonl", "agent-b.jsonl", "agent-c.jsonl", "notes.txt", "agent-d.jsonl.tmp"] {
         fs::write(dir.join(name), "{}\n").unwrap();
     }
-    std::os::unix::fs::symlink(dir.join("agent-a.jsonl"), dir.join("linked.jsonl")).unwrap();
+    lico_os::unix::fs::symlink(dir.join("agent-a.jsonl"), dir.join("linked.jsonl")).unwrap();
     assert_eq!(claude_files(&record, "cl-1"), 3, "a folder, a link and a file of another kind are no sub-agents");
     assert_eq!(claude_files(&record, "cl-other"), 0, "another conversation has its own folder");
 }

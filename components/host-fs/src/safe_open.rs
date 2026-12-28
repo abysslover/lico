@@ -10,7 +10,7 @@
 
 use std::fs::File;
 use std::io::Read;
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+use lico_os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::Path;
 
 use lico_util::flags::{O_NOFOLLOW, O_NONBLOCK};

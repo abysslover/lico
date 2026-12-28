@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::test_support::Scratch;
-use std::os::unix::fs::symlink;
+use lico_os::unix::fs::symlink;
 
 /// The 33 bytes `png_size` reads: signature, IHDR length and type, width, height, the rest of IHDR and its CRC.
 fn header(w: u32, h: u32) -> Vec<u8> {
@@ -90,7 +90,7 @@ fn a_slot_is_an_empty_0600_file_in_a_0700_folder_and_the_ninth_is_busy() {
         let reply = slot(&handoff).unwrap();
         let (name, path) = (reply["name"].as_str().unwrap().to_string(), PathBuf::from(reply["path"].as_str().unwrap()));
         assert!(valid_name(&name) && path.is_absolute() && path.file_name().unwrap() == name.as_str());
-        assert_eq!(path.parent().unwrap(), std::fs::canonicalize(&dir).unwrap());
+        assert_eq!(path.parent().unwrap(), lico_os::real_path(&dir).unwrap());
         assert_eq!((mode(&path), std::fs::metadata(&path).unwrap().len()), (0o600, 0));
         names.push(name);
     }

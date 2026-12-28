@@ -5,7 +5,7 @@
 
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
-use std::os::unix::fs::PermissionsExt;
+use lico_os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -374,13 +374,13 @@ fn browser_engine_ends_with_the_last_tab_and_never_starts_without_one() {
 }
 
 /// A watch the way a window sends it, on a connection of its own: the request is written and the answer is read later (or never).
-fn send_watch(socket: &str, tab: &str, seq: u64, frame_seq: u64) -> std::os::unix::net::UnixStream {
-    let mut c = std::os::unix::net::UnixStream::connect(socket).unwrap();
+fn send_watch(socket: &str, tab: &str, seq: u64, frame_seq: u64) -> lico_os::unix::net::UnixStream {
+    let mut c = lico_os::unix::net::UnixStream::connect(socket).unwrap();
     writeln!(c, "{}", json!({"op": "browser.watch", "tab": tab, "seq": seq, "frame_seq": frame_seq, "frame": true})).unwrap();
     c
 }
 
-fn read_answer(mut c: std::os::unix::net::UnixStream, secs: u64) -> Option<Value> {
+fn read_answer(mut c: lico_os::unix::net::UnixStream, secs: u64) -> Option<Value> {
     c.set_read_timeout(Some(Duration::from_secs(secs))).unwrap();
     let mut line = Vec::new();
     let mut byte = [0u8; 1];
@@ -566,9 +566,9 @@ fn browser_engine_installs_itself_when_a_tab_is_opened_and_runs() {
     let mut rest = String::new();
     cli_err.read_to_string(&mut rest).unwrap();
     assert!(cli.wait().unwrap().success(), "{rest}");
-    assert!(rest.contains("the engine is installed and the tab is starting"), "{rest}");
+    assert!(["starting", "ready"].iter().any(|phase| rest.contains(&format!("the engine is installed and the tab is {phase}"))), "{rest}");
     let printed: Value = serde_json::from_str(out.trim()).unwrap();
-    assert_eq!(printed["phase"], json!("starting"), "the command ends when the engine has been installed and the tab is being started: {out}");
+    assert!(printed["phase"] == json!("starting") || printed["phase"] == json!("ready"), "the command ends when the engine has been installed and the tab is being started, which a quick engine has done by then: {out}");
     let tab = rig.wait(20, "the page of the installed engine", || Some(rig.tab("b1")).filter(|t| t["has_frame"] == json!(true) && t["title"] == json!("A fake page") && t["phase"] == json!("ready")));
     assert_eq!(tab["unpinned"], json!(false), "the engine in the pinned place is the one whose hash was checked: {tab}");
     assert_eq!(server.hits.load(Ordering::SeqCst), 1, "one download");

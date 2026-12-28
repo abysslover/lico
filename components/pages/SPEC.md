@@ -1,4 +1,4 @@
-# lico-pages 0.0.1: the specification
+# lico-pages 0.0.2: the specification
 
 **Purpose.** Keep the remembered pages of a browser tab: the address, title and time of the pages a tab has shown, newest first, at most 100, in the owner-only file `browser_pages.json` of a state directory. Read it (a missing, damaged, group-readable, other-owner, over-sized or link file reads as an empty list and says nothing), remember a page (the address without its fragment, one entry for an address, a title cleaned and cut, an address that carries a secret by name never kept), forget all. It owns no tab, engine, operation or list of chats: the browser adapter decides what to remember and when, the chats decide how to show it.
 

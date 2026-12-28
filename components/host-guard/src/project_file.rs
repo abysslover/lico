@@ -6,7 +6,7 @@
 //! The receiver may work elsewhere, so the host notes in the receiver's own folder which files it was given (`GIVEN`), and `inbox_read` reads those and no other file of a project.
 
 use std::io::Write;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use lico_os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -79,6 +79,7 @@ pub fn keep(project: &Path, date: &str, title: &str, kind: &str, content: &[u8])
         at.push(name);
         folder(&at, if n + 1 < PLACE.len() { 0o755 } else { 0o700 })?; // the project's other things in `.lico` are as open as the project is
     }
+    lico_os::restrict_private(&at);
     match std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(at.join(".gitignore")) {
         Ok(mut file) => file.write_all(IGNORE.as_bytes())?,
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
@@ -87,6 +88,7 @@ pub fn keep(project: &Path, date: &str, title: &str, kind: &str, content: &[u8])
     for name in [&date[..6], date] {
         at.push(name);
         folder(&at, 0o700)?;
+        lico_os::restrict_private(&at);
     }
     {
         let _one = NUMBERS.lock().unwrap_or_else(|e| e.into_inner());

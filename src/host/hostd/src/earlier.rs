@@ -4,7 +4,7 @@
 //! chat of its own. No record is changed, moved or deleted.
 
 use std::io::{Read, Write};
-use std::os::unix::fs::OpenOptionsExt;
+use lico_os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 use std::sync::Arc;
 

@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::test_support::{bus, failed, folder, other, returned, serve, Bytes, WELCOME};
-use std::os::unix::net::UnixListener;
+use lico_os::unix::net::UnixListener;
 
 /// A bus whose answer comes a byte at a time; `None` is a read that a signal interrupted.
 struct Halting(Vec<Option<u8>>);
@@ -228,7 +228,7 @@ fn the_client_names_its_user_then_greets_and_a_call_is_written_as_the_wire_says(
     drop(conn);
     let seen = serving.join().unwrap();
     // each digit of the number of the user as two characters: a 3 and the digit
-    let user = std::os::unix::fs::MetadataExt::uid(&std::fs::metadata("/proc/self").unwrap());
+    let user = lico_os::unix::fs::MetadataExt::uid(&std::fs::metadata("/proc/self").unwrap());
     let digits: String = user.to_string().chars().map(|digit| format!("3{digit}")).collect();
     assert_eq!((seen.auth, seen.began, seen.calls.len()), (format!("AUTH EXTERNAL {digits}"), true, 2));
     let hello = Bytes::new().raw(&[b'l', 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0x6d, 0, 0, 0]);

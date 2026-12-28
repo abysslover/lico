@@ -6,9 +6,11 @@
 //! mount; while it is still out, every other question about that mount is answered at once with "does not answer", and when it comes back the mount answers again. Nothing of this process ever
 //! stands on the mount before it has answered.
 
+#![cfg_attr(windows, allow(dead_code, unused_imports))]
+
 use std::collections::HashMap;
 use std::ffi::OsString;
-use std::os::unix::ffi::{OsStrExt, OsStringExt};
+use lico_os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Condvar, Mutex};
@@ -110,6 +112,7 @@ fn entered(path: &Path, mounts: &[PathBuf], link: &dyn Fn(&Path) -> Option<PathB
     None
 }
 
+#[cfg(not(windows))]
 fn mount_of(path: &Path) -> Option<PathBuf> {
     let mounts = mounts_of(&std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default());
     entered(path, &mounts, &|at| std::fs::read_link(at).ok())
@@ -117,11 +120,17 @@ fn mount_of(path: &Path) -> Option<PathBuf> {
 
 /// Whether the path is on a mount of the network kind, whose answer may have to be waited for.
 pub fn far(path: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        return !lico_os::sys::is_local_drive(path);
+    }
+    #[cfg(not(windows))]
     mount_of(path).is_some()
 }
 
 /// The program that is sent to look: what the path is and, for a folder, the first of its names. That it comes back is the answer; what it says does not count. It stands in the root folder, holds
 /// no file of this process, and gets the path as an argument, never as a word of the script.
+#[cfg(not(windows))]
 fn looker(path: &Path) -> Command {
     let mut command = Command::new("/bin/sh");
     command.args(["-c", "stat -L -- \"$1\"; ls -U1 -- \"$1/\" | head -n 1", "lico-look"]).arg(std::ffi::OsStr::from_bytes(path.as_os_str().as_bytes()));
@@ -172,6 +181,12 @@ fn asked(mount: &Path, wait: Duration, command: &dyn Fn() -> Command) -> bool {
 /// Whether `path` can be looked at without waiting for ever: at once for a path of this machine, and for one on a network mount when the mount answers within `wait` (counted from the moment it was
 /// asked, so a mount that is known to be silent costs nothing).
 pub fn answers(path: &Path, wait: Duration) -> bool {
+    #[cfg(windows)]
+    {
+        let _ = (path, wait);
+        return true;
+    }
+    #[cfg(not(windows))]
     mount_of(path).is_none_or(|mount| asked(&mount, wait, &|| looker(path)))
 }
 

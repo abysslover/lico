@@ -22,6 +22,7 @@ pub use lico_calls::{
 mod calls_host;
 
 pub mod account_keys; // the entries of the keyring an account may read (M33-P28)
+pub mod account_skills; // read-only global skills mirror for isolated account homes (M34-P10)
 mod accounts;
 pub mod address_open; // a web address in the person's own browser (M33-P27)
 mod admin;
@@ -74,6 +75,7 @@ mod notify;
 #[cfg(test)]
 mod lead_table_tests;
 mod put_away;
+pub mod provider_install;
 mod registry;
 mod renew; // the host becomes another build of itself and its programs go on (M31-P12)
 pub mod sandbox_ops;
@@ -81,6 +83,7 @@ mod screen_tools_host;
 #[cfg(test)]
 mod screen_tools_host_tests;
 mod search;
+pub mod session_tmp;
 mod signin;
 pub mod terminal;
 #[cfg(test)]
@@ -108,5 +111,6 @@ pub(crate) fn seed_for_tests() {
     ONCE.call_once(|| {
         register_programs();
         register_parts();
+        provider_install::register();
     });
 }

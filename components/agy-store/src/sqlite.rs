@@ -8,7 +8,7 @@
 //! it that holds frames) is not read at all, see `mod.rs`.
 
 use std::fs::File;
-use std::os::unix::fs::{FileExt, MetadataExt};
+use lico_os::unix::fs::{FileExt, MetadataExt};
 
 use super::wal::{Resume, Wal};
 

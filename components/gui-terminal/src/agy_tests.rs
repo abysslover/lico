@@ -1,7 +1,7 @@
 //! Whether `agy` is found on this machine (`M23-P04c`): a folder of the `PATH` or one of the two folders of the home, an executable regular file, nothing else.
 
 use std::ffi::OsStr;
-use std::os::unix::fs::PermissionsExt;
+use lico_os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -68,13 +68,13 @@ fn a_file_that_cannot_run_a_folder_a_dangling_link_and_a_relative_entry_are_not_
     program(&d.at("noexec"), 0o644);
     std::fs::create_dir_all(d.at("dir/agy")).unwrap();
     std::fs::create_dir_all(d.at("gone")).unwrap();
-    std::os::unix::fs::symlink(d.at("nowhere"), d.at("gone/agy")).unwrap();
+    lico_os::unix::fs::symlink(d.at("nowhere"), d.at("gone/agy")).unwrap();
     for folder in ["noexec", "dir", "gone"] {
         assert!(!installed(Some(d.at(folder).as_os_str()), None), "{folder}");
     }
     program(&d.at("real"), 0o755);
     std::fs::create_dir_all(d.at("links")).unwrap();
-    std::os::unix::fs::symlink(d.at("real/agy"), d.at("links/agy")).unwrap();
+    lico_os::unix::fs::symlink(d.at("real/agy"), d.at("links/agy")).unwrap();
     assert!(installed(Some(d.at("links").as_os_str()), None), "a link to a program counts");
     // a relative entry of the PATH is the folder the window happens to be in: never looked in, though it resolves from here
     let up = "../".repeat(std::env::current_dir().unwrap().components().count() - 1);

@@ -1,6 +1,7 @@
 //! Archives for the Directories menu (`M24-P10c`): what is an archive by its name, a free name beside it, the vetting of what an archive holds before anything is written, and the two runs (`compress_within`, `extract_within`) that call the system's own `zip`, `unzip` and `tar`.
 //! Standard library only, no window. An archive is somebody else's file: its members are listed and vetted first (no name that starts at the root or goes up, no link, device or pipe, no more than 100,000 items or 8 GiB), the tools run with a list of arguments (no shell), a cleared environment and a time limit, and what a run made is removed when it fails.
 
+use lico_os::Bare as _;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -204,7 +205,7 @@ pub fn tar_listing(text: &str) -> Result<Vec<Member>, String> {
 
 /// The full path of a tool in the short list of places the window runs tools from; None when it is not there or the name is not a plain name.
 pub fn find_tool(name: &str) -> Option<PathBuf> {
-    use std::os::unix::fs::PermissionsExt;
+    use lico_os::unix::fs::PermissionsExt;
     if name.is_empty() || name.contains('/') || name.contains('\0') {
         return None;
     }
@@ -253,7 +254,7 @@ fn read_cut(mut pipe: impl Read, keep: usize, stop: bool) -> (Vec<u8>, bool) {
 
 /// Runs a tool in `cwd` with no shell, a cleared environment (the short `PATH` and a UTF-8 language) and no input, and waits for it for `limit`. What it writes is kept up to `keep_out` bytes (0: thrown away; an answer longer than that is an error); its error text is kept up to 4 KiB. A run past the limit is killed.
 pub fn run(mut cmd: Command, cwd: &Path, limit: Duration, keep_out: usize) -> Result<Ran, String> {
-    cmd.current_dir(cwd).env_clear().env("PATH", PATH).env("LANG", lang_from(std::env::var("LANG").ok().as_deref())).stdin(Stdio::null());
+    cmd.current_dir(cwd).env_bare().env("PATH", PATH).env("LANG", lang_from(std::env::var("LANG").ok().as_deref())).stdin(Stdio::null());
     cmd.stdout(if keep_out > 0 { Stdio::piped() } else { Stdio::null() }).stderr(Stdio::piped());
     let began = Instant::now();
     let mut child = cmd.spawn().map_err(|e| format!("the tool could not be started ({})", e.kind()))?;

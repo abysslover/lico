@@ -7,8 +7,8 @@ use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::io::Write;
 use std::net::{TcpListener, TcpStream};
-use std::os::fd::AsRawFd;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
+use lico_os::fd::AsRawFd;
+use lico_os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
@@ -90,7 +90,7 @@ fn write_config(path: &Path, port: u16, key: &str, secret: &str) -> std::io::Res
     let config = json!({"mcpServers": {"lico": {"type": "http", "url": format!("http://127.0.0.1:{port}/mcp"), "headers": {"Authorization": format!("Bearer {key}.{secret}")}}}});
     // O_EXCL: a file that is there is never followed or written into
     let mut file = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(path)?;
-    file.write_all(config.to_string().as_bytes())
+    lico_os::restrict_private(path); file.write_all(config.to_string().as_bytes())
 }
 
 /// The key id and the secret of an `Authorization` header, when they have the shape the host makes.
@@ -219,7 +219,7 @@ fn state() -> MutexGuard<'static, State> {
 pub fn reset(dir: PathBuf) -> std::io::Result<()> {
     std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&dir)?;
     std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))?;
-    remove_configs(&dir);
+    lico_os::restrict_private(&dir); remove_configs(&dir);
     state().dir = Some(dir);
     Ok(())
 }
@@ -515,7 +515,7 @@ fn serve(listener: &TcpListener, shared: Arc<Shared>, port: u16) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::MetadataExt;
+    use lico_os::unix::fs::MetadataExt;
 
     /// A private folder that is gone when the test ends, whether it passes or not.
     struct Folder(PathBuf);

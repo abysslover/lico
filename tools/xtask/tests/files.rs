@@ -55,6 +55,18 @@ fn a_source_that_no_crate_declares_is_named_and_every_way_to_declare_one_counts(
 }
 
 #[test]
+fn a_file_for_another_system_counts_beside_the_one_it_stands_in_for() {
+    let mut tree = Tree::new("systems", &[
+        ("a/src/lib.rs", "#[cfg_attr(windows, path = \"pty_windows.rs\")]\nmod pty;\n"),
+        ("a/src/pty.rs", "mod inner;"), ("a/src/pty/inner.rs", ""), ("a/src/pty_windows.rs", "mod beside;"), ("a/src/beside.rs", ""),
+    ]);
+    assert_eq!(tree.wrong(), Vec::<String>::new());
+    tree.add("a/src/lib.rs", "#[path = \"pty_windows.rs\"]\nmod pty;\n");
+    let told = |file: &str| format!("{file}: no crate declares it, so it is never compiled and a test in it never runs");
+    assert_eq!(tree.wrong(), [told("a/src/pty.rs"), told("a/src/pty/inner.rs")], "without a condition the other file is none of the crate");
+}
+
+#[test]
 fn a_package_outside_the_workspace_and_its_old_resolver_are_named() {
     let mut tree = Tree::new("members", &[("tools/b/Cargo.toml", PACKAGE)]);
     assert_eq!(tree.wrong(), Vec::<String>::new());

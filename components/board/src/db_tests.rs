@@ -1,7 +1,7 @@
 //! Tests of the database of a board (M27-P01): how it opens, its mode, its migrations, the append-only rules, and a damaged file. Each test works in a temporary folder of its own.
 
 use super::*;
-use std::os::unix::fs::MetadataExt;
+use lico_os::unix::fs::MetadataExt;
 use crate::testing::scratch;
 
 #[test]
@@ -18,7 +18,7 @@ fn a_new_database_is_made_owner_only_with_its_folder_and_has_the_version_of_the_
 
 #[test]
 fn a_database_file_with_a_wider_mode_is_narrowed_when_it_is_opened() {
-    use std::os::unix::fs::PermissionsExt;
+    use lico_os::unix::fs::PermissionsExt;
     let dir = scratch();
     let path = dir.join("board.sqlite");
     drop(Board::open(&path).unwrap());

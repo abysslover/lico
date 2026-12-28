@@ -1,7 +1,7 @@
 //! The contract of `lico-testkit`: its two public names and the invariants of `SPEC.md`, through the public names only.
 
 use lico_testkit::{copied, stand_in};
-use std::os::unix::fs::PermissionsExt;
+use lico_os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::Command;
 

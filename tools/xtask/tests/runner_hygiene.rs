@@ -114,7 +114,7 @@ fn job_tmp_dir_allocates_unique_short_subdirs_and_drops_on_panic() {
         fs::write(&ro_file, "x").unwrap();
         #[cfg(unix)]
         {
-            use std::os::unix::fs::PermissionsExt;
+            use lico_os::unix::fs::PermissionsExt;
             fs::set_permissions(&ro_file, fs::Permissions::from_mode(0o400)).unwrap();
             fs::set_permissions(&ro_dir, fs::Permissions::from_mode(0o500)).unwrap();
         }
@@ -278,4 +278,15 @@ fn compile_args_overrides_lico_core_opt_level_only_with_gate_profile() {
     let pair: Vec<&str> = gated.iter().map(String::as_str).collect();
     assert!(pair.windows(2).any(|w| w == ["--profile", "gate"]), "missing --profile gate: {gated:?}");
     assert!(pair.windows(2).any(|w| w == ["--config", "profile.gate.package.lico-core.opt-level=0"]), "missing opt-level=0 override: {gated:?}");
+}
+
+#[test]
+fn a_component_gets_a_home_of_its_own_with_nothing_of_the_person_in_it() {
+    let root = workspace("own-home");
+    component(&root, "homely", "#[test]\nfn it_is_empty() {\n    let home = std::path::PathBuf::from(std::env::var(\"HOME\").unwrap());\n    assert!(home.starts_with(std::env::var(\"LICO_JOB_TMP\").unwrap()) && std::fs::read_dir(&home).unwrap().count() == 0, \"{}\", home.display());\n    assert!(!home.starts_with(std::env::var(\"TMPDIR\").unwrap()) && std::env::var_os(\"CODEX_HOME\").is_none());\n}\n");
+    let jobs = root.join("jobs");
+    let done = std::process::Command::new(env!("CARGO_BIN_EXE_xtask")).args(["test", "homely"]).current_dir(&root).env("LICO_JOB_TMP", &jobs).env("CODEX_HOME", "/theirs").output().unwrap();
+    let said = format!("{}{}", String::from_utf8_lossy(&done.stdout), String::from_utf8_lossy(&done.stderr));
+    assert!(done.status.success() && said.contains("homely: 1 passed, 0 failed"), "{said}");
+    assert_eq!(dir_entries(&jobs), Vec::<PathBuf>::new(), "both folders are gone again");
 }

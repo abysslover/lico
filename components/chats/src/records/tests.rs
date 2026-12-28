@@ -30,7 +30,7 @@ fn the_check_counts_what_was_read_refused_and_failed_and_prints_no_text_no_path_
     let good = [claude("user", "2.1.330", "2026-11-01T10:00:00Z", json!("a secret question")), claude("assistant", "2.1.332", "2026-11-01T10:00:01Z", json!("a secret answer"))];
     let body = |docs: &[String]| docs.iter().map(|d| format!("{d}\n")).collect::<String>();
     put(&dir.0, "claude/projects/-work-proj/aaaa-1.jsonl", body(&good).as_bytes());
-    put(&dir.0, "claude/projects/-work-proj/aaaa-2.jsonl", body(&[claude("user", "2.1.999", "2026-11-01T10:00:00Z", json!("x"))]).as_bytes());
+    put(&dir.0, "claude/projects/-work-proj/aaaa-2.jsonl", body(&[claude("user", "3.0.0", "2026-11-01T10:00:00Z", json!("x"))]).as_bytes());
     put(&dir.0, "claude/projects/-work-proj/aaaa-3.jsonl", body(&[json!({"type": "ai-title", "aiTitle": "nothing said"}).to_string()]).as_bytes());
     put(&dir.0, "claude/projects/-work-proj/not an id.jsonl", b"{}\n");
     put(&dir.0, "codex/sessions/2026/11/01/rollout-2026-11-01T10-00-00-0f3a9c52-1111-4222-8333-444455556666.jsonl", body(&[meta("0.167.0"), message("user", "input_text", "a secret question", "2026-11-01T10:00:00Z")]).as_bytes());
@@ -44,7 +44,7 @@ fn the_check_counts_what_was_read_refused_and_failed_and_prints_no_text_no_path_
     let text = String::from_utf8(out).unwrap();
     assert_eq!(code, 3, "something was refused by name");
     assert!(text.contains("claude: 3 conversations: read 1, nothing said 1, refused by name 1, failed 0\n"), "{text}");
-    assert!(text.contains("  refused: Claude 2.1.999 was not measured: 1\n") && text.contains("  versions read: 2.1.330 1, 2.1.332 1\n"), "{text}");
+    assert!(text.contains("  refused: Claude 3.0.0 was not measured: 1\n") && text.contains("  versions read: 2.1.330 1, 2.1.332 1\n"), "{text}");
     assert!(text.contains("codex: 3 conversations: read 2, nothing said 0, refused by name 1, failed 0\n") && text.contains("  refused: a compressed record that Lico does not decode: 1\n"), "{text}");
     assert!(text.contains("agy: 2 conversations: read 1, nothing said 0, refused by name 1, failed 0\n") && text.contains("a store of agy whose table of steps is not the measured one: 1"), "{text}");
     for hidden in ["secret", "aaaa-1", ID, "0f3a9c52", "work-proj", dir.0.to_str().unwrap()] {
@@ -94,7 +94,7 @@ fn the_check_counts_a_folder_that_is_a_link_as_one_failure_by_name_and_lists_not
     let body: String = good.iter().map(|d| format!("{d}\n")).collect();
     put(&dir.0, "elsewhere/projects/-work-proj/bbbb-1.jsonl", body.as_bytes());
     std::fs::create_dir_all(dir.0.join("claude")).unwrap();
-    std::os::unix::fs::symlink(dir.0.join("elsewhere/projects"), dir.0.join("claude/projects")).unwrap();
+    lico_os::unix::fs::symlink(dir.0.join("elsewhere/projects"), dir.0.join("claude/projects")).unwrap();
     let tally = check::check("claude", &dir.0.join("claude"));
     assert_eq!((tally.listed, tally.read), (0, 0), "the readers do not follow the link, so nothing is listed behind it");
     assert_eq!(tally.failed.get("folder_is_a_link"), Some(&1));

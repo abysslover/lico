@@ -9,6 +9,16 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`cargo xtask accept`).
 
+## 0.11.0, not released yet — 2026-12-29 (`M34`, `M33-P32`, `M33-P33`)
+
+- **Lico is built for Windows 11.** The host, the window, a terminal (`cmd.exe`, PowerShell), the clipboard with text and pictures, and the keys in the Credential Manager of Windows. The files of Lico there belong to the person alone. The browser tab, the renewal of a running host and the shared keyring are not there: the menu says so. **Not tried on a real Windows yet:** typing Korean, and conversations with the real programs.
+- **A missing program is installed from Lico.** When Claude, Codex or Antigravity is not on the computer, a new session offers to install it the official way of its maker, in the home of the person, and shows how it goes. In a shell: `lico provider install|status|cancel`.
+- **Work for `gh` in an account, when the person allows it.** An account that is given the entry `gh:github.com` of the keyring can use the sign-in of GitHub through Lico's door to the keyring. The token is written to no file, the settings it reads cannot be changed, and it is gone at once when the person takes it back. For commits an account has the name and the address of the person, and nothing that signs in.
+- **An account sees the skills of the person.** They are copied into its home to be read only, as new as its last session. What may be a secret is left out, and a skill the account has of its own stays as it is.
+- **A session has a folder for temporary files of its own,** which goes with it.
+- **The search reads records of newer programs.** It knew the versions of Claude and Codex by name and refused every later one. It now looks at the shape of each line. A page no longer ends early because of records that cannot be read, and the window says when the index is still being brought up to date.
+- **A click in Chats opens the card that was clicked,** also when the list changed in the same moment, and to open a chat does not move it up in the list.
+
 ## 0.10.99, on main after its release — 2026-12-29 (`M33-P46`, `M33-P47`)
 
 - **A message for an agy session arrives while it waits for its own work.** Antigravity's program keeps a turn open as long as something of it runs beside it, with a clock of its own (`schedule`) for days. When that turn answered another session, messages of sessions and answers from the Dashboard waited for its end, which did not come: 23 of them stood in one session. Such a turn now counts as answered as soon as the agent has said its words: whoever asked gets the answer, and what waited goes in at once, in its order (`M33-P47`).

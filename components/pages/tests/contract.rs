@@ -2,7 +2,7 @@
 //! written and when it is read, and that two writers never lose a page.
 
 use lico_pages::{forget, load, remember, strip_fragment, Page, FILE, MAX_FILE, MAX_PAGES, MAX_TITLE};
-use std::os::unix::fs::{symlink, PermissionsExt};
+use lico_os::unix::fs::{symlink, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 fn state(name: &str) -> PathBuf {

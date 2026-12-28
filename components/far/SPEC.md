@@ -1,4 +1,4 @@
-# lico-far 0.0.1 - specification
+# lico-far 0.0.2 - specification
 
 Written in M33-P44 (the plan is `doc/plans/202612/20261228/20261228_03_M33-P44_a_helper_program_for_other_computers_plan.md`). Until then Lico sent a Python script with every question to another computer; this component is what those scripts did, as one program.
 

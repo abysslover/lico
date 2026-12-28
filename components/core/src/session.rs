@@ -197,7 +197,7 @@ pub struct Session {
     pub producing: bool,
     pub state: State,
     pub state_at: u64, // when the state last changed (unix seconds); kept after a disconnect
-    pub last_active_at: u64, // when the session last received input, provider output, or state change
+    pub last_active_at: u64, // when the session last received input or provider turn activity (never pure state changes)
     pub auto_title: Option<String>, // derived from the first user prompt (`>> `) when unnamed
     pub codex: Option<Box<dyn std::any::Any + Send>>, // the link of a Codex program (`codex::Link`), erased so that the session names no adapter (`program`)
     pub claude: Option<Box<dyn std::any::Any + Send>>, // the link of a Claude program (`claude::Link`), the same
@@ -412,7 +412,9 @@ impl Session {
     pub fn heard(&mut self) {
         let now = now_secs();
         self.last_event_at = now;
-        self.last_active_at = now.max(self.last_active_at);
+        if self.busy {
+            self.last_active_at = now.max(self.last_active_at);
+        }
     }
 
     pub fn set_state(&mut self, state: State) {
@@ -420,7 +422,6 @@ impl Session {
             let now = now_secs();
             self.state = state;
             self.state_at = now;
-            self.last_active_at = now.max(self.last_active_at);
             if state != State::Running {
                 if state == State::Disconnected { self.keep_deferred(now); }
                 if state == State::Exited { self.choice = Default::default(); } else { self.settle_choice(); }
@@ -453,7 +454,7 @@ impl Session {
         s.credential_generation = entry.credential_generation;
         s.state = State::Disconnected;
         s.state_at = if entry.state_at > 0 { entry.state_at } else { now_secs() };
-        s.last_active_at = entry.last_active_at.max(s.state_at);
+        s.last_active_at = if entry.last_active_at > 0 { entry.last_active_at } else { s.state_at };
         s.auto_title = entry.auto_title.as_deref().filter(|t| !t.trim_start().starts_with('/')).map(str::to_string);
         s.tab_closed = entry.tab_closed;
         s.waiting = entry.waiting.clone();

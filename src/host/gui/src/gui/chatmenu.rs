@@ -199,8 +199,8 @@ impl App {
     /// The Chats card under the pointer, when it is a card of Claude, Codex or agy: the session it is open in (empty when it is not open in Lico) and, then, the conversation as the host reads it
     /// from the program's own files (`M25-P20`), or why it cannot be (a record on another machine, a record that is gone); none anywhere else.
     fn chatmenu_card_at(&self, x: f32, y: f32) -> Option<CardAt> {
-        let Some(Action::SidebarChatEntry(i)) = self.ui.controls.hit_at(x, y) else { return None };
-        let entry = self.ui.sidebar.chats.items.get(i)?;
+        let Some(Action::SidebarChatEntry(key)) = self.ui.controls.hit_at(x, y) else { return None };
+        let entry = self.ui.sidebar.chats.entry_by_key(&key)?;
         if !super::continue_ui::PROGRAMS.contains(&entry.provider.as_str()) {
             return None;
         }

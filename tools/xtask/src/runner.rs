@@ -104,7 +104,7 @@ pub(crate) fn remove_job_tmp(path: &Path) {
 
 #[cfg(unix)]
 fn make_tree_writable(path: &Path) {
-    use std::os::unix::fs::PermissionsExt;
+    use lico_os::unix::fs::PermissionsExt;
     let Ok(meta) = std::fs::symlink_metadata(path) else { return };
     if meta.file_type().is_symlink() {
         return;
@@ -146,21 +146,37 @@ pub(crate) fn page_size() -> u64 {
     Command::new("getconf").arg("PAGESIZE").output().ok().and_then(|o| String::from_utf8_lossy(&o.stdout).trim().parse().ok()).unwrap_or(4096)
 }
 
-/// Snapshot of `/proc`: (`pid -> resident bytes`, `ppid -> direct children`).
+/// Snapshot of processes: (`pid -> resident bytes`, `ppid -> direct children`).
 fn snapshot_procs(page: u64) -> (HashMap<u32, u64>, HashMap<u32, Vec<u32>>) {
     let mut rss = HashMap::new();
     let mut children: HashMap<u32, Vec<u32>> = HashMap::new();
-    let Ok(rd) = std::fs::read_dir("/proc") else { return (rss, children) };
-    for e in rd.flatten() {
-        let Some(pid) = e.file_name().to_str().and_then(|n| n.parse::<u32>().ok()) else { continue };
-        let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else { continue };
-        let Some(after) = stat.rfind(')').map(|i| &stat[i + 1..]) else { continue };
-        let ppid = after.split_whitespace().nth(1).and_then(|f| f.parse::<u32>().ok()).unwrap_or(0);
-        let bytes = std::fs::read_to_string(format!("/proc/{pid}/statm")).ok().and_then(|s| s.split_whitespace().nth(1).and_then(|f| f.parse::<u64>().ok())).unwrap_or(0) * page;
-        rss.insert(pid, bytes);
-        children.entry(ppid).or_default().push(pid);
+    #[cfg(windows)]
+    {
+        let _ = page;
+        for (pid, ppid, _) in lico_os::sys::processes() {
+            if let Some((_, rss_kb)) = lico_os::sys::process_memory_kb(pid) {
+                rss.insert(pid, rss_kb * 1024);
+            }
+            if pid != 0 && pid != ppid {
+                children.entry(ppid).or_default().push(pid);
+            }
+        }
+        return (rss, children);
     }
-    (rss, children)
+    #[cfg(not(windows))]
+    {
+        let Ok(rd) = std::fs::read_dir("/proc") else { return (rss, children) };
+        for e in rd.flatten() {
+            let Some(pid) = e.file_name().to_str().and_then(|n| n.parse::<u32>().ok()) else { continue };
+            let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else { continue };
+            let Some(after) = stat.rfind(')').map(|i| &stat[i + 1..]) else { continue };
+            let ppid = after.split_whitespace().nth(1).and_then(|f| f.parse::<u32>().ok()).unwrap_or(0);
+            let bytes = std::fs::read_to_string(format!("/proc/{pid}/statm")).ok().and_then(|s| s.split_whitespace().nth(1).and_then(|f| f.parse::<u64>().ok())).unwrap_or(0) * page;
+            rss.insert(pid, bytes);
+            children.entry(ppid).or_default().push(pid);
+        }
+        (rss, children)
+    }
 }
 
 /// Resident bytes summed over `root` and every descendant (including reparented orphans already seen in `known`).
@@ -273,6 +289,8 @@ impl WatchGuard<'_> {
 
 fn measured_with(mut command: Command, sampler: &Sampler, job_tmp_base: &Path) -> Result<(String, f64, f64), String> {
     let job_tmp = JobTmpDir::create(job_tmp_base)?;
+    let beside = JobTmpDir::create(job_tmp_base)?; // (not in TMPDIR: a test may count what is there)
+    crate::stage::home_of_its_own(&mut command, &beside.path().join("h"))?;
     command.stdin(Stdio::null()).env("TMPDIR", job_tmp.path());
     let start = Instant::now();
     let child = command.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| e.to_string())?;

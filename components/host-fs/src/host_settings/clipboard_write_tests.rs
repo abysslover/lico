@@ -3,7 +3,7 @@
 
 use super::{clipboard_write_enabled, set_clipboard_write, settings_path, status_json, MAX_SETTINGS_BYTES};
 use crate::test_support::Scratch;
-use std::os::unix::fs::{symlink, PermissionsExt};
+use lico_os::unix::fs::{symlink, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 extern "C" {
@@ -102,7 +102,7 @@ fn the_setting_is_read_at_each_use_so_switching_it_needs_no_restart() {
 
 #[test]
 fn set_clipboard_write_writes_atomically_mode_0600_preserves_other_keys_and_refuses_links() {
-    use std::os::unix::fs::MetadataExt;
+    use lico_os::unix::fs::MetadataExt;
     let d = Scratch::new("set_settings");
     let handoff = d.0.join("state").join("handoff");
     assert_eq!(status_json(&handoff), serde_json::json!({"clipboard_write": false, "agent_panes": true, "notifications": true, "group_by": "account", "font_px": 14}));

@@ -42,3 +42,22 @@ fn a_session_that_is_offered_no_tool_opens_its_conversation_with_an_empty_list_a
     let (open, _) = after_initialize(&mut cleared, now, true, true);
     assert_eq!(open["params"]["mcpServers"], json!([]), "the last word is the one that counts");
 }
+
+#[test]
+fn tmp_dir_is_passed_to_command_for_own_and_account_sessions() {
+    let agy = crate::Agy::new("agy".into(), Vec::new());
+    let workspace = std::path::Path::new("/");
+    let tmp = std::path::Path::new("/tmp/agy/s12345678");
+    let named = |command: &std::process::Command| -> std::collections::BTreeMap<String, String> {
+        command.get_envs().filter_map(|(k, v)| Some((k.to_string_lossy().into_owned(), v?.to_string_lossy().into_owned()))).collect()
+    };
+    for home in [None, Some(std::path::Path::new("/accounts/a1/home"))] {
+        let envs = named(&agy.command(workspace, home, Some(tmp), "s12345678"));
+        assert_eq!(envs.get("TMPDIR").map(String::as_str), Some("/tmp/agy/s12345678"));
+        #[cfg(windows)]
+        {
+            assert_eq!(envs.get("TEMP").map(String::as_str), Some("/tmp/agy/s12345678"));
+            assert_eq!(envs.get("TMP").map(String::as_str), Some("/tmp/agy/s12345678"));
+        }
+    }
+}

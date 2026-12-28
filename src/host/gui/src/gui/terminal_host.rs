@@ -197,7 +197,7 @@ impl App {
 
     /// Looks for `agy` (the picture of New session is grey when it is not found).
     pub(crate) fn agy_look(&mut self) {
-        let found = !cfg!(test) && agy::installed_here();
+        let found = self.ui.provider_install.known("agy").unwrap_or_else(|| !cfg!(test) && agy::installed_here());
         if let Some(p) = self.ui.panel.as_mut() {
             p.agy = found;
         }

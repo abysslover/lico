@@ -9,7 +9,7 @@
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::io::{BufRead, BufReader, Read};
-use std::os::unix::fs::MetadataExt;
+use lico_os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
@@ -195,8 +195,8 @@ fn list(kind: Kind, home: &Path, limit: usize) -> (Vec<Listed>, bool) {
 }
 
 /// When a record was last spoken in; the time of the file when it does not say. A program writes into its record when it only starts or ends, which is no word (M33-P34).
-fn said_at(path: &Path, mtime: u64) -> u64 {
-    super::model::spoken(path).map_or(mtime, |at| at.min(mtime))
+fn said_at(record: &mut std::fs::File, len: u64, mtime: u64) -> u64 {
+    super::model::spoken_in_file(record, len).map_or(mtime, |at| at.min(mtime))
 }
 
 /// A Claude transcript's head: its session id (the file name), its folder and the first thing the person asked. `None` when it has no folder or its name is no session id.
@@ -206,35 +206,38 @@ fn head_claude(path: &Path) -> Option<Scanned> {
     if !valid_provider_session(stem) {
         return None;
     }
-    let (file, _, mtime) = open_regular_nofollow(path)?;
-    let reader = BufReader::new(file.take(MAX_HEAD_BYTES));
+    let (mut file, len, mtime) = open_regular_nofollow(path)?;
     let mut found_cwd: Option<String> = None;
     let mut first_prompt: Option<String> = None;
-    for line in reader.lines().take(MAX_SCAN_LINES).flatten() {
-        if line.trim().is_empty() {
-            continue;
-        }
-        let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
-        if found_cwd.is_none() {
-            if let Some(c) = v.get("cwd").and_then(Value::as_str).filter(|s| s.starts_with('/') && valid_path_shape(s)) {
-                found_cwd = Some(norm_path(c).to_string());
+    {
+        let reader = BufReader::new((&mut file).take(MAX_HEAD_BYTES));
+        for line in reader.lines().take(MAX_SCAN_LINES).flatten() {
+            if line.trim().is_empty() {
+                continue;
             }
-        }
-        if first_prompt.is_none() && v.get("type").and_then(Value::as_str) == Some("user") {
-            if let Some(txt) = claude_msg_text(&v, true) {
-                if derive_auto_title(&txt).is_some() {
-                    first_prompt = Some(txt);
+            let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
+            if found_cwd.is_none() {
+                if let Some(c) = v.get("cwd").and_then(Value::as_str).filter(|s| lico_os::rooted(s) && valid_path_shape(s)) {
+                    found_cwd = Some(norm_path(c).to_string());
                 }
             }
-        }
-        if found_cwd.is_some() && first_prompt.is_some() {
-            break;
+            if first_prompt.is_none() && v.get("type").and_then(Value::as_str) == Some("user") {
+                if let Some(txt) = claude_msg_text(&v, true) {
+                    if derive_auto_title(&txt).is_some() {
+                        first_prompt = Some(txt);
+                    }
+                }
+            }
+            if found_cwd.is_some() && first_prompt.is_some() {
+                break;
+            }
         }
     }
     let cwd = found_cwd?;
     let title = clean_title(first_prompt.as_deref().unwrap_or(""), "claude", stem);
+    let updated_at = said_at(&mut file, len, mtime);
     let kin = super::kin::Kin { own: super::kin::claude_files(path, stem), ..Default::default() };
-    Some((stem.to_string(), cwd, title, said_at(path, mtime), path.to_path_buf(), kin))
+    Some((stem.to_string(), cwd, title, updated_at, path.to_path_buf(), kin))
 }
 
 /// A Codex transcript's head: its thread id (the `session_meta` record, else the file name), its folder and the first thing the person asked. A compressed record (`.jsonl.zst`, `M25-P34`) is
@@ -245,53 +248,60 @@ fn head_codex(path: &Path) -> Option<Scanned> {
         Some(stem) => (stem, true),
         None => (name.strip_suffix(".jsonl")?, false),
     };
-    let (file, len, mtime) = open_regular_nofollow(path)?;
-    let reader: Box<dyn Read> = if packed { Box::new(lico_zstd::Frames::new(file.take(len), u64::MAX).take(MAX_CODEX_HEAD_BYTES)) } else { Box::new(file.take(MAX_CODEX_HEAD_BYTES)) };
-    let reader = BufReader::new(reader);
+    let (mut file, len, mtime) = open_regular_nofollow(path)?;
     let mut meta_id: Option<String> = None;
     let mut kin = super::kin::Kin::default();
     let mut found_cwd: Option<String> = None;
     let mut first_prompt: Option<String> = None;
-    for line in reader.lines().take(MAX_SCAN_LINES).flatten() {
-        if line.trim().is_empty() {
-            continue;
-        }
-        let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
-        let vtype = v.get("type").and_then(Value::as_str).unwrap_or("");
-        if vtype == "session_meta" {
-            kin = v.get("payload").map(super::kin::of_codex_meta).unwrap_or_default();
-            if let Some(id) = v.pointer("/payload/id").and_then(Value::as_str).filter(|s| valid_provider_session(s)) {
-                meta_id = Some(id.to_string());
+    {
+        let reader: Box<dyn Read> = if packed {
+            Box::new(lico_zstd::Frames::new((&mut file).take(len), u64::MAX).take(MAX_CODEX_HEAD_BYTES))
+        } else {
+            Box::new((&mut file).take(MAX_CODEX_HEAD_BYTES))
+        };
+        let reader = BufReader::new(reader);
+        for line in reader.lines().take(MAX_SCAN_LINES).flatten() {
+            if line.trim().is_empty() {
+                continue;
             }
-            if let Some(c) = v.pointer("/payload/cwd").and_then(Value::as_str).filter(|s| s.starts_with('/') && valid_path_shape(s)) {
-                found_cwd = Some(norm_path(c).to_string());
-            }
-        } else if found_cwd.is_none() {
-            if let Some(c) = v.get("cwd").and_then(Value::as_str).filter(|s| s.starts_with('/') && valid_path_shape(s)) {
-                found_cwd = Some(norm_path(c).to_string());
-            }
-        }
-        if first_prompt.is_none() {
-            if let Some((true, txt)) = codex_msg_text(&v) {
-                if derive_auto_title(&txt).is_some() {
-                    first_prompt = Some(txt);
+            let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
+            let vtype = v.get("type").and_then(Value::as_str).unwrap_or("");
+            if vtype == "session_meta" {
+                kin = v.get("payload").map(super::kin::of_codex_meta).unwrap_or_default();
+                if let Some(id) = v.pointer("/payload/id").and_then(Value::as_str).filter(|s| valid_provider_session(s)) {
+                    meta_id = Some(id.to_string());
                 }
-            } else if vtype == "event_msg" && v.pointer("/payload/type").and_then(Value::as_str) == Some("user_message") {
-                if let Some(m) = v.pointer("/payload/message").and_then(Value::as_str) {
-                    if !is_codex_system_text(m) && derive_auto_title(m).is_some() {
-                        first_prompt = Some(m.to_string());
+                if let Some(c) = v.pointer("/payload/cwd").and_then(Value::as_str).filter(|s| lico_os::rooted(s) && valid_path_shape(s)) {
+                    found_cwd = Some(norm_path(c).to_string());
+                }
+            } else if found_cwd.is_none() {
+                if let Some(c) = v.get("cwd").and_then(Value::as_str).filter(|s| lico_os::rooted(s) && valid_path_shape(s)) {
+                    found_cwd = Some(norm_path(c).to_string());
+                }
+            }
+            if first_prompt.is_none() {
+                if let Some((true, txt)) = codex_msg_text(&v) {
+                    if derive_auto_title(&txt).is_some() {
+                        first_prompt = Some(txt);
+                    }
+                } else if vtype == "event_msg" && v.pointer("/payload/type").and_then(Value::as_str) == Some("user_message") {
+                    if let Some(m) = v.pointer("/payload/message").and_then(Value::as_str) {
+                        if !is_codex_system_text(m) && derive_auto_title(m).is_some() {
+                            first_prompt = Some(m.to_string());
+                        }
                     }
                 }
             }
-        }
-        if found_cwd.is_some() && first_prompt.is_some() && meta_id.is_some() {
-            break;
+            if found_cwd.is_some() && first_prompt.is_some() && meta_id.is_some() {
+                break;
+            }
         }
     }
     let cwd = found_cwd?;
     let prov_sid = meta_id.or_else(|| codex_stem_id(stem))?;
     let title = clean_title(first_prompt.as_deref().unwrap_or(""), "codex", &prov_sid);
-    Some((prov_sid, cwd, title, if packed { mtime } else { said_at(path, mtime) }, path.to_path_buf(), kin))
+    let updated_at = if packed { mtime } else { said_at(&mut file, len, mtime) };
+    Some((prov_sid, cwd, title, updated_at, path.to_path_buf(), kin))
 }
 
 fn slot(kind: Kind, home: &Path) -> Arc<Mutex<Home>> {
@@ -510,8 +520,8 @@ mod tests {
         fs::write(nested.join("agent-1.jsonl"), "{}\n").unwrap(); // deeper than a Claude record lives: not listed
         let elsewhere = scratch("elsewhere");
         claude_record(&elsewhere, "q", "cl-outside", "/work/y", "outside", 9_000);
-        std::os::unix::fs::symlink(elsewhere.join("projects").join("q"), home.join("projects").join("linked")).unwrap();
-        std::os::unix::fs::symlink(elsewhere.join("projects").join("q").join("cl-outside.jsonl"), dir.join("cl-link.jsonl")).unwrap();
+        lico_os::unix::fs::symlink(elsewhere.join("projects").join("q"), home.join("projects").join("linked")).unwrap();
+        lico_os::unix::fs::symlink(elsewhere.join("projects").join("q").join("cl-outside.jsonl"), dir.join("cl-link.jsonl")).unwrap();
         let (listed, cut) = list(Kind::Claude, &home, LIST_MAX);
         let names: Vec<String> = listed.iter().map(|(p, _)| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
         assert_eq!(names, ["cl-real.jsonl"], "neither a linked folder, a linked file, another extension nor another depth is listed");
@@ -695,6 +705,36 @@ mod tests {
         let again = claude_home(&home);
         assert_eq!(ids(&again), ["cl-b", "cl-a"]);
         assert!(!again.left_out);
+        fs::remove_dir_all(&home).unwrap();
+    }
+
+    #[test]
+    fn touching_a_claude_jsonl_mtime_or_appending_metadata_does_not_advance_updated_at_past_last_spoken() {
+        let home = scratch("resume_touch");
+        let dir = home.join("projects").join("p");
+        fs::create_dir_all(&dir).unwrap();
+        let old = dir.join("cl-old.jsonl");
+        let newer = dir.join("cl-newer.jsonl");
+        let old_ts = lico_util::time::parse_iso8601_ts("2026-10-01T10:00:00Z").unwrap();
+        let newer_ts = lico_util::time::parse_iso8601_ts("2026-11-01T10:00:00Z").unwrap();
+        fs::write(&old, "{\"type\":\"user\",\"cwd\":\"/work/a\",\"timestamp\":\"2026-10-01T09:59:00Z\",\"message\":{\"role\":\"user\",\"content\":\"old task\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-10-01T10:00:00Z\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"done\"}]}}\n").unwrap();
+        fs::write(&newer, "{\"type\":\"user\",\"cwd\":\"/work/a\",\"timestamp\":\"2026-11-01T10:00:00Z\",\"message\":{\"role\":\"user\",\"content\":\"newer task\"}}\n").unwrap();
+        at(&old, old_ts);
+        at(&newer, newer_ts);
+        let mut index = Home::default();
+        assert_eq!(counted_update(&mut index, &home, Kind::Claude), 2);
+        assert_eq!(ids(&index.read()), ["cl-newer", "cl-old"]);
+        // Simulate `claude --resume`: touch mtime and append a cost-state line with a much later timestamp.
+        let mut body = fs::read_to_string(&old).unwrap();
+        body.push_str("{\"type\":\"cost-state\",\"timestamp\":\"2026-12-28T05:00:00Z\",\"totalCostUSD\":0.1}\n");
+        fs::write(&old, body).unwrap();
+        at(&old, newer_ts + 86_400 * 50);
+        assert_eq!(counted_update(&mut index, &home, Kind::Claude), 1, "only touched file is re-read");
+        assert_eq!(counted_update(&mut index, &home, Kind::Claude), 0, "subsequent read hits cache");
+        let read = index.read();
+        let old_entry = read.found.iter().find(|r| r.0 == "cl-old").unwrap();
+        assert_eq!(old_entry.3, old_ts, "updated_at remains last spoken timestamp despite newer mtime");
+        assert_eq!(ids(&read), ["cl-newer", "cl-old"], "old chat stays below newer spoken chat");
         fs::remove_dir_all(&home).unwrap();
     }
 }

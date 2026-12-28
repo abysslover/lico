@@ -46,7 +46,7 @@ pub fn valid_tab_id(v: &Value) -> bool {
 
 /// An absolute path for a picture: no control character, no `..`, at most 1024 bytes.
 pub fn valid_shot_path(v: &Value) -> bool {
-    matches!(v, Value::String(s) if s.starts_with('/') && s.len() <= 1024 && !s.chars().any(char::is_control) && !s.split('/').any(|p| p == ".." || p == ".") && !s.ends_with('/'))
+    matches!(v, Value::String(s) if lico_os::rooted(s) && s.len() <= 1024 && !s.chars().any(char::is_control) && !s.split(['/', '\\']).any(|p| p == ".." || p == ".") && !s.ends_with(['/', '\\']))
 }
 
 pub fn valid(op: &str, request: &Map<String, Value>) -> bool {
@@ -187,6 +187,9 @@ impl Browser {
                     }
                 }
                 Err(Problem::Absent { dir }) => {
+                    if cfg!(windows) {
+                        return Err("option_unavailable"); // pinned Linux moli engine is not available on Windows; use `browser own`
+                    }
                     if may_install && !engine::auto_install_off(&at.state_dir) {
                         if !self.begin_install(shared, at.clone()) {
                             return Err("engine_failed");
@@ -445,7 +448,7 @@ impl Browser {
 
 /// Writes `image` as a PNG to a new file (mode 0600, never over an existing file); returns its size.
 fn write_png(path: &str, image: &lico_frame::Image) -> Result<(u32, u32), &'static str> {
-    use std::os::unix::fs::OpenOptionsExt;
+    use lico_os::unix::fs::OpenOptionsExt;
     let file = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(path).map_err(|e| match e.kind() {
         std::io::ErrorKind::AlreadyExists => "exists",
         std::io::ErrorKind::NotFound => "bad_request",

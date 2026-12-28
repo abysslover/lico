@@ -1,7 +1,7 @@
 //! What a drop does to the chat that is open. The protocol is tested in `lico_screen::clipboard::drag`, the real window in `tests/stage/tests/all/window/input/picture_paste.rs`.
 
 use std::ffi::OsString;
-use std::os::unix::ffi::OsStringExt as _;
+use lico_os::unix::ffi::OsStringExt as _;
 
 use super::super::scroll_oracle::app;
 use super::super::ui::Row;

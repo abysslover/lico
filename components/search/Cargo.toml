@@ -1,6 +1,6 @@
 [package]
 name = "lico-search"
-version = "0.0.1"
+version = "0.0.2"
 edition = "2021"
 description = "Words search of a Bot's folder and of the conversations of this machine: the reading rules, the FM-index corpora (manifests, segments, units), and the build of an index on a thread of its own."
 publish = false
@@ -13,6 +13,7 @@ path = "src/lib.rs"
 testing = []
 
 [dependencies]
+lico-os = { path = "../../components/os" }
 lico-fmindex = { path = "../fmindex" }
 
 [dev-dependencies]
@@ -23,6 +24,6 @@ lico-search = { path = ".", features = ["testing"] }
 [package.metadata.lico]
 purpose = "Find words in the files of a folder and in the said text of the conversations of this machine: the reading rules and the redaction of secrets, the manifests and segments of an FM-index corpus, the units of the conversation index, and the build of an index on a thread of its own. It owns no session, no socket and no operation of the host."
 spec = "SPEC.md"
-depends = ["lico-fmindex"]
+depends = ["lico-fmindex", "lico-os"]
 external = []
 budget = { mib = 256, seconds = 30 }

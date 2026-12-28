@@ -20,7 +20,7 @@ pub fn check_folder(shared: &Shared, text: &str) -> Result<String, &'static str>
     if !lico_reach::answers(path, lico_reach::PATIENCE) {
         return Err(lico_reach::SILENT); // a folder of the network whose other side is gone: only it is refused (`M31-P07w`)
     }
-    let canonical = std::fs::canonicalize(path).map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { "folder_missing" } else { "folder_unreadable" })?;
+    let canonical = lico_os::real_path(path).map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { "folder_missing" } else { "folder_unreadable" })?;
     if !canonical.is_dir() {
         return Err("folder_not_directory");
     }
@@ -38,7 +38,7 @@ pub fn is_own_state(shared: &Shared, canonical: &Path) -> bool {
     let c = &shared.cfg;
     [&c.registry_dir, &c.log_dir, &c.accounts_dir, &c.cred_dir, &c.workspace_root, &c.handoff_dir]
         .into_iter()
-        .any(|own| canonical.starts_with(std::fs::canonicalize(own).unwrap_or_else(|_| own.to_path_buf())))
+        .any(|own| canonical.starts_with(lico_os::real_path(own).unwrap_or_else(|_| own.to_path_buf())))
 }
 
 #[cfg(test)]

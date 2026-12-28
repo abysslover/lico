@@ -1,4 +1,4 @@
-# lico-board 0.0.11 - specification
+# lico-board 0.0.12 - specification
 
 Written for: `lico-board 0.0.2` (M28-P03; 0.0.2, M31-P07n: `ask` and `replace` are refused unless they have options, each option has both `pro` and `con` filled in, and `recommend` begins with the id of one; so since 0.0.9). The code is the three modules that lived in the host library as `board`, `tools_decision` and `decision_tell`, moved verbatim with their 112 unit tests (84, 13 and 15).
 
@@ -57,6 +57,10 @@ Adding a name is a patch. Changing the schema version, a file the component writ
 
 ## Changes
 
+0.0.12: built for Windows: the paths and the random numbers come from `lico-os` (M34).
+
+0.0.11: `asked_in_text`: the start words and the reminder name the question tools of the programs (`ask_question`, `AskUserQuestion`), and an answer that ends with a question and numbered choices (`- [1] ...`) asks the person (M33-P46).
+
 0.0.9: A card whose form is not filled in never reaches the person: `ask` and `replace` without options, or with an option that lacks its `pro` or its `con` (a dash or blanks count as empty), are refused with every empty field named (M33-P36).
 
 0.0.8: The refusal of a card that is not open says what to do instead (M33-P22).
@@ -69,5 +73,3 @@ Adding a name is a patch. Changing the schema version, a file the component writ
 
 0.0.4: a row of a tab carries the words of the answer that stands (`Row::answer`, at most `ANSWER_SHOWN` characters) (M31-P11).
 0.0.3: a project whose folder does not answer is refused with `folder_not_answering` and nobody waits (M31-P07w).
-
-0.0.11: `asked_in_text`: the start words and the reminder name the question tools of the programs (`ask_question`, `AskUserQuestion`), and an answer that ends with a question and numbered choices (`- [1] ...`) asks the person (M33-P46).

@@ -1,4 +1,4 @@
-# lico-sandbox 0.2.0 — specification
+# lico-sandbox 0.2.1 — specification
 
 Written with the P03 plan (M17-P03); approved by the lead under the owner's delegation (the owner away), mails 144 to 146. Marks: **KNOWN FROM DOCUMENTATION** (the Landlock kernel interface: `landlock_create_ruleset`, `landlock_add_rule`, `landlock_restrict_self`, the access-right bits of ABI 1 to 5, `PR_SET_NO_NEW_PRIVS`, `close_range`), **MEASURED** (the denials, by the tests below, on the kernel of this machine, Landlock ABI 4).
 

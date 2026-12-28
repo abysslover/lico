@@ -2,7 +2,7 @@
 //! of the person's own are taken; a folder, a link, a pipe, a file of someone else's, a name that is not text or holds a control character is skipped and counted, never taken.
 
 use std::collections::HashSet;
-use std::os::unix::fs::MetadataExt;
+use lico_os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 /// One program's folder and what is taken from it.
@@ -111,6 +111,7 @@ fn text_name(name: std::ffi::OsString) -> Option<String> {
 /// The files to archive, with what was left out. A root whose folder is missing contributes nothing, and is reported in the second part (`agent`, `label`) as missing so that a missing disk is
 /// never taken for files that went away. `skip` is the archive's own folder (device and inode): it is never walked.
 pub fn walk(roots: &[Root], limits: Limits, skip: Option<(u64, u64)>) -> (Vec<Found>, Skipped, Vec<(&'static str, String)>) {
+    #[cfg(not(windows))]
     let me = std::fs::metadata("/proc/self").map(|m| m.uid()).unwrap_or(u32::MAX);
     let mut found = Vec::new();
     let mut skipped = Skipped::default();
@@ -118,7 +119,7 @@ pub fn walk(roots: &[Root], limits: Limits, skip: Option<(u64, u64)>) -> (Vec<Fo
     let mut seen: HashSet<(u64, u64)> = HashSet::new();
     let mut entries = 0usize;
     for root in roots {
-        let Ok(base) = std::fs::canonicalize(&root.base) else {
+        let Ok(base) = lico_os::real_path(&root.base) else {
             missing.push((root.agent, root.label.clone()));
             continue;
         };
@@ -143,7 +144,11 @@ pub fn walk(roots: &[Root], limits: Limits, skip: Option<(u64, u64)>) -> (Vec<Fo
             if !wanted(root.agent, dir, name) {
                 return;
             }
-            if meta.uid() != me {
+            #[cfg(windows)]
+            let foreign = !lico_os::path_is_mine(path);
+            #[cfg(not(windows))]
+            let foreign = meta.uid() != me;
+            if foreign {
                 skipped.foreign += 1;
                 return;
             }

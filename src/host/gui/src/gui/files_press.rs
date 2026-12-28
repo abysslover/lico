@@ -192,10 +192,23 @@ impl App {
             }
         } else if std::env::var_os("LICO_NO_AUTO_OPEN").is_some() {
             format!("System open suppressed (LICO_NO_AUTO_OPEN): {display_name}")
-        } else if spawn_external("xdg-open", target, tell) {
-            format!("Opened with system default: {display_name}")
         } else {
-            format!("xdg-open is not available: {target}")
+            #[cfg(windows)]
+            {
+                if lico_os::sys::open_url(target).is_ok() {
+                    format!("Opened with system default: {display_name}")
+                } else {
+                    format!("Could not open with system default: {display_name}")
+                }
+            }
+            #[cfg(not(windows))]
+            {
+                if spawn_external("xdg-open", target, tell) {
+                    format!("Opened with system default: {display_name}")
+                } else {
+                    format!("xdg-open is not available: {target}")
+                }
+            }
         });
     }
 

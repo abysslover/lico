@@ -1,6 +1,6 @@
 use super::*;
 use crate::handoff::{mode_of, Scratch};
-use std::os::unix::fs::symlink;
+use lico_os::unix::fs::symlink;
 
 fn project(tag: &str) -> (Scratch, PathBuf) {
     let dir = Scratch::new(tag);

@@ -29,7 +29,7 @@ pub(crate) fn works_on(shared: &Shared, session: &str) -> Option<String> {
 
 /// `paths` of a request: 1 to 32 absolute paths.
 pub(crate) fn valid_paths(value: &Value) -> bool {
-    let absolute = |p: &Value| p.as_str().is_some_and(|s| s.starts_with('/') && lico_util::shape::valid_path_shape(s));
+    let absolute = |p: &Value| p.as_str().is_some_and(|s| lico_os::rooted(s) && lico_util::shape::valid_path_shape(s));
     value.as_array().is_some_and(|list| (1..=PUT_MAX_FILES).contains(&list.len()) && list.iter().all(absolute))
 }
 
@@ -48,7 +48,7 @@ fn outgoing(shared: &Shared, path: &Path) -> Result<Outgoing, &'static str> {
     if !lico_reach::answers(path, lico_reach::PATIENCE) {
         return Err(lico_reach::SILENT);
     }
-    let real = std::fs::canonicalize(path).map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { "file_missing" } else { "file_unreadable" })?;
+    let real = lico_os::real_path(path).map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { "file_missing" } else { "file_unreadable" })?;
     if is_own_state(shared, &real) {
         return Err("folder_protected");
     }

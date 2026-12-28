@@ -1,4 +1,4 @@
-# lico-calls 0.0.30: the specification
+# lico-calls 0.0.31: the specification
 
 **Purpose.** Implement session transfers, handoff formatting, agent `send` and `history` tools, pending human approvals, session input and mention routing, persistent Call Rooms, and continuation file builders, decoupled from `lico-host` via `CallsHost`.
 
@@ -49,6 +49,10 @@ Unit tests across `transfer`, `continuation`, `call_room::ops`, `calls`, `pendin
 
 ## Changes
 
+0.0.31: built for Windows: whether a path is a whole one is asked of `lico-os` (M34).
+
+0.0.30: a reply of another session reaches an agent that only waits for its own work at once, where it waited for the end of the turn (M33-P47).
+
 0.0.28: `continuation::handoff` names what a change ended although the person did not (`Handoff::{ended, goal, swarm}`): the background work that is started again, the goal in the words of another program, and the swarm of agy, whose words begin with `/swarm` (`Swarm`, `asked_for_a_swarm`, `leads`); `input::send_led` sends a text whose first word is a command of the program (M33-P40). `Handoff::cut` with `by_itself`: the work was stopped between two steps, and the words say that it goes on (M33-P41).
 
 0.0.27: `peer_reply::flush_deferred` gives the program of a driver what was held back at every end of a turn, also when another input is there already, and loses nothing when its line is full. The answer of `transfer.send` and of the tool `send` has `held` when the text waits for the end of a turn (`transfer_words::HELD`) (M33-P43).
@@ -78,5 +82,3 @@ Unit tests across `transfer`, `continuation`, `call_room::ops`, `calls`, `pendin
 0.0.15: `input::again` sends once more what waited for a program that was started again; `pending::unasked`: every request of a session goes through without a question unless the person wants to be asked (M31-P07x).
 
 0.0.14: `continuation::handoff`: the words that a new context of the same session begins with; `/compact` waits for the end of the turn (M31-P07v).
-
-0.0.30: a reply of another session reaches an agent that only waits for its own work at once, where it waited for the end of the turn (M33-P47).

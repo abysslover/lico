@@ -59,7 +59,7 @@ fn a_word_of_the_folder_finds_a_conversation_and_the_hit_names_what_the_window_o
     assert_eq!(hit["handle"], json!(handle_of(&items[0])));
     assert_eq!((hit["program"].clone(), hit["at"].clone(), hit["title"].clone()), (json!("claude"), json!(T0), json!("chat")));
     assert_eq!((hit["folder"].clone(), hit["account"].clone(), hit["session"].clone(), hit["said"].clone()), (json!("/work/17_lico/notes"), json!("acct1"), json!("s7"), Value::Null));
-    assert_eq!((reply["matched"].clone(), reply["looked"].clone(), reply["next"].clone()), (json!(1), json!(2), Value::Null));
+    assert_eq!((reply["matched"].clone(), reply["looked"].clone(), reply["unreadable"].clone(), reply["next"].clone()), (json!(1), json!(2), json!(1), Value::Null));
     assert!(reply["history"].is_object(), "the state of the index is said as `bot.find` says it");
     let text = reply["text"].as_str().unwrap();
     assert!(text.starts_with("find: 17_lico\n") && text.contains("(/work/17_lico/notes)"), "{text}");
@@ -189,7 +189,7 @@ fn work_that_is_not_back_is_left_to_end_alone_while_the_call_answers_late_and_th
 fn a_late_answer_says_time_has_found_nothing_looked_at_nothing_and_names_no_page_and_does_not_say_the_list_was_read() {
     let reply = too_late(&Terms::parse("Needle  17_lico").unwrap()).unwrap();
     assert_eq!(reply["words"], json!(["needle", "17_lico"]));
-    assert_eq!((reply["cut"].clone(), reply["hits"].clone(), reply["matched"].clone(), reply["looked"].clone()), (json!(["chats: time"]), json!([]), json!(0), json!(0)));
+    assert_eq!((reply["cut"].clone(), reply["hits"].clone(), reply["matched"].clone(), reply["looked"].clone(), reply["unreadable"].clone()), (json!(["chats: time"]), json!([]), json!(0), json!(0), json!(0)));
     assert_eq!((reply["next"].clone(), reply["history"].clone()), (Value::Null, Value::Null), "no page to go on from and nothing is known of the index");
     let text = reply["text"].as_str().unwrap();
     assert!(text.starts_with("find: needle 17_lico\n") && text.contains("limits: chats: time"), "{text}");

@@ -186,6 +186,22 @@ impl Keyring {
         text.split_whitespace().nth(1).and_then(|count| count.parse().ok()).unwrap_or_else(|| panic!("{text} {}", String::from_utf8_lossy(&said.stderr)))
     }
 
+    /// Keeps a secret as any program of the desktop does.
+    #[track_caller]
+    pub fn keep(&self, service: &str, user: &str, secret: &str) {
+        let mut command = self.0.command("secret-tool");
+        command.args(["store", &format!("--label={service}"), "service", service, "username", user]).stdin(Stdio::piped());
+        let mut child = command.spawn().unwrap();
+        child.stdin.take().unwrap().write_all(secret.as_bytes()).unwrap();
+        assert!(child.wait().unwrap().success(), "{service} was not kept");
+    }
+
+    /// The secret that is kept there now.
+    pub fn kept(&self, service: &str, user: &str) -> Option<String> {
+        let said = self.0.said("secret-tool", &["lookup", "service", service, "username", user]);
+        said.status.success().then(|| String::from_utf8_lossy(&said.stdout).into_owned())
+    }
+
     /// The environment of its clients.
     pub fn env(&self) -> Env {
         self.0.env.clone()

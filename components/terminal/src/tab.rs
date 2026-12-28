@@ -57,6 +57,9 @@ pub struct Tab {
 /// Starts `command` on a new pty of `cols` x `rows`. `cwd`, `shell`, and optional `ssh_host` are what the row shows (the command already has them).
 pub fn start(id: String, command: Command, cwd: String, shell: String, ssh_host: Option<String>, cols: u16, rows: u16) -> Result<Arc<Tab>, &'static str> {
     let (master, slave) = pty::open_pair(cols, rows).map_err(|_| "pty_failed")?;
+    #[cfg(windows)]
+    let pid = { let () = slave; master.start(&command).map_err(|e| { eprintln!("terminal: {e}"); "spawn_failed" })?.id() };
+    #[cfg(not(windows))]
     let pid = pty::spawn(command, slave).map_err(|_| "spawn_failed")?.id();
     let started = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
     let state = State { term: Term::with_scrollback(cols, rows, SCROLLBACK), change: 1, running: true, exit: None };
@@ -133,6 +136,8 @@ impl Tab {
     }
 
     fn ended(&self, code: i32) {
+        #[cfg(windows)]
+        self.master.close();
         let mut st = self.lock();
         st.running = false;
         st.exit = Some(code);
@@ -245,6 +250,8 @@ impl Tab {
         procs::signal_group(self.pid, &self.start, SIGCONT);
         drop(self.lock()); // a watch that checked `closed` just before is waiting now, and the notice below reaches it
         self.changed.notify_all();
+        #[cfg(windows)]
+        self.master.close();
         let (pid, start) = (self.pid, self.start.clone()); // not the tab itself: its pty is freed as soon as its two threads end
         std::thread::spawn(move || {
             std::thread::sleep(KILL_AFTER);

@@ -2,6 +2,7 @@
 
 mod accounts;
 mod approvals;
+mod borrowed;
 mod bot_tool;
 mod chats;
 mod contract;

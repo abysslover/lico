@@ -89,6 +89,9 @@ pub fn split(status: &str) -> (u64, u64) {
 
 /// The figure of this very process (the host's, or the window's): one small read.
 pub fn own() -> Figure {
+    #[cfg(windows)]
+    let (private_kb, rss_kb) = lico_os::sys::process_memory_kb(std::process::id()).unwrap_or((0, 0));
+    #[cfg(not(windows))]
     let (private_kb, rss_kb) = fs::read_to_string("/proc/self/status").map_or((0, 0), |t| split(&t));
     Figure { private_kb, rss_kb, max_rss_kb: rss_kb, main_rss_kb: rss_kb, processes: 1 }
 }
@@ -155,6 +158,39 @@ fn has_children_files() -> bool {
 
 /// The figure of each agent in `roots` with all of its descendants; an agent that is gone is left out.
 pub fn walk(roots: &[u32]) -> BTreeMap<u32, Figure> {
+    #[cfg(windows)]
+    {
+        let mut children: HashMap<u32, Vec<u32>> = HashMap::new();
+        for (pid, parent, _) in lico_os::sys::processes() {
+            if pid != 0 && pid != parent {
+                children.entry(parent).or_default().push(pid);
+            }
+        }
+        let mut found = BTreeMap::new();
+        for &root in roots {
+            let (mut figure, mut stack, mut seen) = (Figure::default(), vec![root], HashSet::new());
+            while let Some(pid) = stack.pop() {
+                if !seen.insert(pid) {
+                    continue;
+                }
+                if let Some((private, rss)) = lico_os::sys::process_memory_kb(pid) {
+                    (figure.private_kb, figure.rss_kb, figure.processes) = (figure.private_kb + private, figure.rss_kb + rss, figure.processes + 1);
+                    figure.max_rss_kb = figure.max_rss_kb.max(rss);
+                    if pid == root {
+                        figure.main_rss_kb = rss;
+                    }
+                }
+                if let Some(kids) = children.get(&pid) {
+                    stack.extend(kids.iter().copied());
+                }
+            }
+            if figure.processes > 0 {
+                found.insert(root, figure);
+            }
+        }
+        return found;
+    }
+    #[cfg(not(windows))]
     walk_with(roots, has_children_files())
 }
 

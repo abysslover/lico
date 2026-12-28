@@ -2,7 +2,7 @@
 //! answers from a script (never a real program).
 
 use std::io::{BufRead, BufReader, Write};
-use std::os::unix::net::UnixListener;
+use lico_os::unix::net::UnixListener;
 
 use serde_json::{json, Value};
 

@@ -204,10 +204,12 @@ impl App {
             ],
             1 => {
                 let two = if sessions >= 2 { None } else { Some("needs two sessions") };
+                let win_browser = cfg!(windows).then_some("not available on Windows; use your own browser");
+                let win_only = cfg!(windows).then_some("not available on Windows");
                 let mut v = vec![
                     Self::entry("New Bot session", "Ctrl+Shift+N", Cmd::NewGlobalSession, None),
-                    Self::entry("New browser tab", "", Cmd::NewBrowser, panel_reason),
-                    Self::entry("New local browser tab", "", Cmd::NewLocalBrowser, panel_reason),
+                    Self::entry("New browser tab", "", Cmd::NewBrowser, panel_reason.or(win_browser)),
+                    Self::entry("New local browser tab", "", Cmd::NewLocalBrowser, panel_reason.or(win_browser)),
                     Self::entry("Reopen closed tab", "", Cmd::ReopenTab, panel_reason),
                     Self::entry("Clear remembered pages", "", Cmd::ForgetPages, panel_reason),
                     Self::entry("Next session", "Ctrl+Tab", Cmd::Next, two),
@@ -231,7 +233,7 @@ impl App {
                 v.push(Self::entry("Continue in...", "", Cmd::ContinueIn, panel_reason.or(self.continue_reason())));
                 v.push(Self::entry("Send again", "", Cmd::SendAgain, panel_reason.or(self.again_reason())));
                 v.push(Self::entry("Find Local LLM servers...", "", Cmd::FindLlm, panel_reason));
-                v.push(Self::entry("Sandbox Runner...", "", Cmd::SandboxRunner, panel_reason));
+                v.push(Self::entry("Sandbox Runner...", "", Cmd::SandboxRunner, panel_reason.or(win_only)));
                 v.push(Self::entry("Allow approval", "Y", Cmd::Allow, pending));
                 v.push(Self::entry("Deny approval", "N", Cmd::Deny, pending));
                 let copy_label = if self.ui.sel.is_none() && self.ui.panel.is_none() && self.ed.has_selection() { "Copy selected text" } else { "Copy selected lines" };
@@ -242,7 +244,7 @@ impl App {
                     Some(r) => format!("Virtual display: stop ({})", r.virtual_display),
                     None => "Virtual display: start".into(),
                 };
-                v.push(Entry { label: vd_label, key: "", cmd: Cmd::ToggleVirtualDisplay, reason: panel_reason.or(self.virtual_display_reason()) });
+                v.push(Entry { label: vd_label, key: "", cmd: Cmd::ToggleVirtualDisplay, reason: panel_reason.or(win_only).or(self.virtual_display_reason()) });
                 v.push(Self::entry(
                     "Stop real-screen control",
                     "Ctrl+Alt+Esc",
@@ -445,7 +447,7 @@ impl App {
             Cmd::Start => self.go_start(),
             Cmd::Allow => self.answer_approval(true),
             Cmd::Deny => self.answer_approval(false),
-            Cmd::Resume => self.resume_session(),
+            Cmd::Resume => self.resume_session_via("gui:menu"),
             Cmd::Rebind => self.open_rebind(),
             Cmd::ToggleMode => self.toggle_session_mode(),
             Cmd::ModelEffort => self.choices_open(super::panel::choices_ui::Group::Model, None),

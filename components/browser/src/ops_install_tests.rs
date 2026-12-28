@@ -7,7 +7,7 @@ use super::ops::tests::world_with;
 use super::ops::Browser;
 use lico_driver::{Opaque, Ops};
 use serde_json::{json, Map, Value};
-use std::os::unix::fs::PermissionsExt;
+use lico_os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;

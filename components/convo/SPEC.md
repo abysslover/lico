@@ -1,4 +1,4 @@
-# lico-convo 0.1.3 — specification
+# lico-convo 0.1.4 — specification
 
 Approved by the owner on 2026-11-17 (M16-P05, shown on the screen before anything was built; questions Q1 to Q4 answered yes). `tests/` states each line as a test. Marks: **SEEN IN CODE**, **KNOWN FROM DOCUMENTATION**, **PROPOSED**.
 

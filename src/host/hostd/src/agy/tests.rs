@@ -88,12 +88,14 @@ fn a_start_asks_the_scratch_folder_the_stored_conversation_the_version_of_the_pr
     let begin = host.begin().unwrap();
     assert_eq!(begin.workspace, shared.cfg.workspace_root.join("s1a1a1a1"));
     assert!(begin.workspace.is_dir(), "the scratch workspace is made");
+    assert!(begin.tmp_dir.as_ref().is_some_and(|d| d.is_dir()), "the isolated per-session tmp dir is made");
     assert_eq!((begin.stored, begin.home, begin.servers.len(), begin.client_version), (None, None, 0, env!("CARGO_PKG_VERSION")), "the version of the program, not of the component");
     session.lock().unwrap().codex_thread = Some("conv-9".into());
     assert_eq!(surface(&shared, &session).begin().unwrap().stored.as_deref(), Some("conv-9"), "the conversation the registry kept is brought back");
     assert!(host.tool.lock().unwrap().is_none(), "no key of a tool was made");
     let note = host.note().expect("a session of the Bots place is told where it is");
     assert!(!note.contains("mcp_lico_bot"), "and is not told of a tool the program was not given: {note}");
+    crate::session_tmp::remove_session(&shared, "s1a1a1a1");
 }
 
 #[test]
@@ -123,11 +125,15 @@ fn a_session_bound_to_an_account_is_started_in_the_home_of_that_account() {
     let home = crate::accounts::of(&shared).lock().unwrap().homes(&account.id).unwrap().home;
     let session = session_of(&shared, "s4a4a4a4", 0);
     session.lock().unwrap().account = Some(account.id.clone());
-    assert_eq!(surface(&shared, &session).begin().unwrap().home, Some(home));
+    let begin = surface(&shared, &session).begin().unwrap();
+    assert_eq!((begin.home, begin.bus, begin.gh_config), (Some(home), None, None));
+    assert!(begin.tmp_dir.as_ref().is_some_and(|d| d.is_dir()));
+    crate::session_tmp::remove_session(&shared, "s4a4a4a4");
 }
 
 #[test]
 fn every_session_is_given_the_tool_server_with_a_key_that_ends_with_the_surface_and_the_note_names_the_tool_bot_in_the_bots_place_only() {
+    let _alone = crate::test_shared::alone_with_the_tools();
     let mut shared = world("tool");
     let state = shared.cfg.registry_dir.parent().unwrap().to_path_buf();
     Arc::get_mut(&mut shared).unwrap().cfg.job_bin = std::env::current_exe().unwrap();
@@ -152,6 +158,8 @@ fn every_session_is_given_the_tool_server_with_a_key_that_ends_with_the_surface_
     assert_eq!(host.begin().unwrap().servers.len(), 1, "a session in a folder that is no Bot's has the tools of talk (M31-P06b)");
     let note = host.note().unwrap();
     assert!(note.starts_with(lico_bots::bots::AGY_NOTE_HEAD) && note.contains("mcp_lico_decision") && note.contains("대시보드") && !note.contains("Bots place") && !note.contains('\n'), "it is told where the person decides (M31-P15), and of no place: {note}");
+    crate::session_tmp::remove_session(&shared, "s5a5a5a5a");
+    crate::session_tmp::remove_session(&shared, "s6a6a6a6");
 }
 
 #[test]

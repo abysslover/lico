@@ -1,4 +1,4 @@
-# lico-creds 0.0.5: the specification
+# lico-creds 0.0.6: the specification
 
 **Purpose.** Manage Lico credentials fail-closed via the desktop Secret Service (`org.freedesktop.secrets`) and an owner-only metadata index. Secrets never appear on command lines, in metadata files, or in logs; they enter `lico-cred` on standard input and leave only on standard output to callers (`helper`, `broker`).
 

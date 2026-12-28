@@ -4,7 +4,7 @@
 //! The units are real files of a temporary state folder, made by the real `Fm`.
 
 use super::*;
-use std::os::unix::fs::{symlink, PermissionsExt};
+use lico_os::unix::fs::{symlink, PermissionsExt};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Once;
 use std::time::Duration;
@@ -112,7 +112,7 @@ fn packed(dir: &Path, no: u64, n: usize, sealed: bool, docs: &[(&str, Option<&st
 fn a_manifest_is_written_and_read_back_as_it_was() {
     let manifest = sample();
     let text = manifest.render().unwrap();
-    assert!(text.starts_with("lico-hist-index 3\nbuilt 1764000000\nleft 2\nunit u1k0.fm 4096 deadbeef01234567 sealed 2\nd t 10 -5 claude:aaa@work\nd b 20 1700000000123456789 codex:bbb\n"), "{text}");
+    assert!(text.starts_with("lico-hist-index 4\nbuilt 1764000000\nleft 2\nunit u1k0.fm 4096 deadbeef01234567 sealed 2\nd t 10 -5 claude:aaa@work\nd b 20 1700000000123456789 codex:bbb\n"), "{text}");
     assert!(text.ends_with("unit u2k2.fm 200 0000000000000008 open 2\nd t 1 2 codex:ddd\nd t 3 4 claude:eee\nend 3 7\n"), "{text}");
     assert_eq!(Manifest::parse(&text), Some(manifest.clone()));
     assert!(text.contains("unit u2k1.fm 100 0000000000000007 sealed 3\nd t 0 0 agy:ccc\nd p0/2 7 8 claude:ooo\nd P1/2 7 8 claude:ooo\n"), "{text}");
@@ -129,7 +129,7 @@ fn a_manifest_is_written_and_read_back_as_it_was() {
 fn a_manifest_that_is_not_whole_or_not_as_it_is_written_is_refused() {
     let good = sample().render().unwrap();
     assert!(Manifest::parse(&good).is_some());
-    let by_hand = |body: &str| format!("lico-hist-index 3\nbuilt 1\nleft 0\n{body}");
+    let by_hand = |body: &str| format!("lico-hist-index 4\nbuilt 1\nleft 0\n{body}");
     let moved = |edit: fn(&mut Manifest)| {
         let mut manifest = sample();
         edit(&mut manifest);
@@ -138,10 +138,11 @@ fn a_manifest_that_is_not_whole_or_not_as_it_is_written_is_refused() {
     let cases: Vec<(&str, String)> = vec![
         ("nothing", String::new()),
         ("no newline at the end", good.trim_end().to_string()),
-        ("the version of the index of 0.9.31, which holds a record over the bound as a long one with no text", good.replace("lico-hist-index 3", "lico-hist-index 1")),
-        ("the version of the index of 0.9.32, which holds the newest text of a record over the bound and no pieces", good.replace("lico-hist-index 3", "lico-hist-index 2")),
-        ("a later version", good.replace("lico-hist-index 3", "lico-hist-index 4")),
-        ("the magic of the other index", good.replace("lico-hist-index 3", "lico-bot-index 1")),
+        ("the version of the index of 0.9.31, which holds a record over the bound as a long one with no text", good.replace("lico-hist-index 4", "lico-hist-index 1")),
+        ("the version of the index of 0.9.32, which holds the newest text of a record over the bound and no pieces", good.replace("lico-hist-index 4", "lico-hist-index 2")),
+        ("the version of the index of 0.9.33, which cached newer-version records as b/l under the old version allow-list", good.replace("lico-hist-index 4", "lico-hist-index 3")),
+        ("a later version", good.replace("lico-hist-index 4", "lico-hist-index 5")),
+        ("the magic of the other index", good.replace("lico-hist-index 4", "lico-bot-index 1")),
         ("a time that is no number", good.replace("built 1764000000", "built soon")),
         ("a negative count", good.replace("left 2", "left -2")),
         ("a unit that has more conversations than it says", good.replacen("sealed 2\n", "sealed 3\n", 1)),
@@ -516,6 +517,27 @@ fn a_record_cut_in_pieces_is_ruled_out_by_its_words_named_piece_by_piece_and_mar
     other.dir();
     let n = narrow(other.path(), &manifest, &covered, &terms("nowhere"), far());
     assert_eq!((n.keep, n.pieces, n.unusable), (vec![true, true, true], vec![Pieces::No; 3], 1));
+}
+
+#[test]
+fn a_legacy_v3_manifest_is_loaded_as_legacy_and_its_big_and_long_entries_are_excluded_from_cover() {
+    let state = State::new();
+    let dir = state.dir();
+    let v4 = sample().render().unwrap();
+    let v3 = v4.replace("lico-hist-index 4", "lico-hist-index 3");
+    std::fs::write(dir.join("manifest"), &v3).unwrap();
+    assert_eq!(load(state.path()), None, "strict load rejects v3");
+    let (loaded, legacy) = load_any(state.path()).expect("load_any accepts v3 for migration");
+    assert!(legacy && loaded == sample());
+    let wanted = vec![
+        stamp("claude:aaa@work", 10, -5),              // Kind::Text
+        stamp("codex:bbb", 20, 1_700_000_000_123_456_789), // Kind::Big
+        stamp("claude:ooo", 7, 8),                     // Kind::Piece
+    ];
+    assert_eq!(cover_usable(&loaded, &wanted, false), vec![Some((0, 0)), Some((0, 1)), Some((1, 1))]);
+    assert_eq!(cover_usable(&loaded, &wanted, true), vec![Some((0, 0)), None, Some((1, 1))], "Big/Long entries are excluded on legacy upgrade");
+    store(&dir, &sample()).unwrap();
+    assert_eq!(load_any(state.path()), Some((sample(), false)), "v4 is not legacy");
 }
 
 #[path = "hist_corpus_narrow_tests.rs"]

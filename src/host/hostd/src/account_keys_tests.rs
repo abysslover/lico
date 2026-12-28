@@ -3,7 +3,7 @@
 use super::*;
 use crate::test_shared::{config, shared_with, Scratch};
 use std::io::Read;
-use std::os::unix::net::UnixStream;
+use lico_os::unix::net::UnixStream;
 
 /// A host with one account, whose credential command says two names, and says its words to a client of the gate. The tag is short: the path of a socket may have 107 bytes.
 fn host(tag: &str) -> (Scratch, Arc<Shared>, String) {
@@ -38,18 +38,22 @@ fn gate_words(address: &str) -> String {
     line.split_once("gate").unwrap().1.trim().to_string()
 }
 
+fn env_of(shared: &Arc<Shared>, account: &str, key: &str) -> Option<String> {
+    given(shared, account).into_iter().find(|(k, _)| *k == key).map(|(_, v)| v)
+}
+
 #[test]
 fn a_session_is_given_a_door_only_when_its_account_may_read_something_and_a_change_acts_at_once() {
     let (_dir, shared, account) = host("k");
-    assert_eq!(given(&shared, &account), None);
+    assert!(given(&shared, &account).is_empty());
     let list = ask(&shared, json!({"op": "account.keys", "account": account})).unwrap();
     assert_eq!((list["keyring"].as_str(), &list["names"][0]), (Some("ready"), &json!({"name": "atlassian-api", "entries": 2, "on": false})));
     ask(&shared, json!({"op": "account.keys.set", "account": account, "name": "bank", "on": true})).unwrap();
     let list = ask(&shared, json!({"op": "account.keys", "account": account})).unwrap();
     assert_eq!(list["names"], json!([{"name": "bank", "entries": 1, "on": true}, {"name": "atlassian-api", "entries": 2, "on": false}]), "what is allowed comes first");
-    let (name, address) = given(&shared, &account).unwrap();
-    assert_eq!(name, "DBUS_SESSION_BUS_ADDRESS");
-    assert_eq!(given(&shared, &account).unwrap().1, address, "one door for all its sessions");
+    let address = env_of(&shared, &account, "DBUS_SESSION_BUS_ADDRESS").unwrap();
+    assert_eq!(env_of(&shared, &account, "GH_CONFIG_DIR"), None, "non-gh service never grants GH_CONFIG_DIR");
+    assert_eq!(env_of(&shared, &account, "DBUS_SESSION_BUS_ADDRESS").as_deref(), Some(address.as_str()), "one door for all its sessions");
     assert_eq!(gate_words(&address), "--service bank");
     ask(&shared, json!({"op": "account.keys.set", "account": account, "name": "atlassian-api", "on": true})).unwrap();
     assert_eq!(gate_words(&address), "--service atlassian-api --service bank", "the same address, the names of now");
@@ -57,7 +61,7 @@ fn a_session_is_given_a_door_only_when_its_account_may_read_something_and_a_chan
         ask(&shared, json!({"op": "account.keys.set", "account": account, "name": name, "on": false})).unwrap();
     }
     assert_eq!(gate_words(&address), "", "a session that has the address finds nothing any more");
-    assert_eq!(given(&shared, &account), None);
+    assert!(given(&shared, &account).is_empty());
 }
 
 #[test]
@@ -66,7 +70,7 @@ fn the_names_are_kept_with_the_account_and_end_with_it() {
     ask(&shared, json!({"op": "account.keys.set", "account": account, "name": "bank", "on": true})).unwrap();
     let again = crate::accounts::Accounts::load(&shared.cfg.accounts_dir).unwrap();
     assert_eq!(again.get(&account).unwrap().services, ["bank"]);
-    let address = given(&shared, &account).unwrap().1;
+    let address = env_of(&shared, &account, "DBUS_SESSION_BUS_ADDRESS").unwrap();
     crate::admin::account_remove(&shared, &account, "end").unwrap();
     assert!(UnixStream::connect(address.strip_prefix("unix:path=").unwrap()).is_err(), "the door closed with the account");
     assert_eq!(ask(&shared, json!({"op": "account.keys", "account": account})), Err("unknown_account"));
@@ -114,4 +118,134 @@ fn a_request_that_is_not_whole_and_an_account_of_another_computer_are_refused() 
     }
     let far = crate::accounts::of(&shared).lock().unwrap().create_with("codex", "Cluster", Some("gpu-box")).unwrap().id;
     assert_eq!(ask(&shared, json!({"op": "account.keys", "account": far})), Err("option_unavailable"));
+}
+
+#[test]
+fn gh_config_is_synthesized_read_only_without_tokens_and_only_for_allowed_hosts() {
+    let dir = Scratch::new("gh_syn");
+    let owner_hosts = dir.0.join("owner_hosts.yml");
+    let owner_content = concat!(
+        "github.com:\n",
+        "    git_protocol: https\n",
+        "    oauth_token: gho_NEVER_COPY_HOST_LEVEL\n",
+        "    users:\n",
+        "        alice:\n",
+        "            oauth_token: gho_NEVER_COPY_USER_LEVEL\n",
+        "        bob:\n",
+        "    user: alice\n",
+        "ghe.corp.invalid:\n",
+        "    git_protocol: ssh\n",
+        "    users:\n",
+        "        corp:\n",
+        "    user: corp\n",
+    );
+    std::fs::write(&owner_hosts, owner_content).unwrap();
+    let account_dir = dir.0.join("a1");
+    std::fs::create_dir_all(&account_dir).unwrap();
+
+    // Not allowed -> no GH_CONFIG_DIR
+    let (none, hosts) = sync_gh_dir_from(&account_dir, &["bank".into()], Some(&owner_hosts));
+    assert_eq!((none, hosts), (None, Vec::<String>::new()));
+    assert!(!account_dir.join("gh").exists());
+
+    // Allowed gh:github.com -> isolated read-only hosts.yml with no token and no other host
+    let (gh_dir, hosts) = sync_gh_dir_from(&account_dir, &["gh:github.com".into()], Some(&owner_hosts));
+    let gh_dir = gh_dir.expect("gh dir synthesized");
+    assert_eq!(gh_dir, account_dir.join("gh"));
+    assert_eq!(hosts, ["github.com"]);
+    assert_eq!(crate::handoff::mode_of(&gh_dir), 0o700);
+    assert_eq!(crate::handoff::mode_of(&gh_dir.join("hosts.yml")), 0o400);
+    assert_eq!(crate::handoff::mode_of(&gh_dir.join("config.yml")), 0o400);
+    let written = std::fs::read_to_string(gh_dir.join("hosts.yml")).unwrap();
+    assert!(written.contains("github.com:") && written.contains("git_protocol: https") && written.contains("user: alice") && written.contains("bob:"), "{written}");
+    assert!(!written.contains("oauth_token") && !written.contains("gho_") && !written.contains("NEVER_COPY"), "tokens must never be copied: {written}");
+    assert!(!written.contains("ghe.corp.invalid"), "disallowed hosts must not leak: {written}");
+
+    // Revoking removes synthesized config and leaves owner's hosts.yml untouched
+    let (revoked, hosts) = sync_gh_dir_from(&account_dir, &[], Some(&owner_hosts));
+    assert_eq!((revoked, hosts), (None, Vec::<String>::new()));
+    assert!(!gh_dir.join("hosts.yml").exists());
+    assert_eq!(std::fs::read_to_string(&owner_hosts).unwrap(), owner_content, "owner hosts.yml untouched");
+}
+
+#[test]
+fn gitconfig_syncs_only_user_identity_and_opt_in_gh_helper_without_clobbering_local_or_custom() {
+    let dir = Scratch::new("git_syn");
+    let owner_cfg = dir.0.join("owner.gitconfig");
+    std::fs::write(
+        &owner_cfg,
+        concat!(
+            "[user]\n",
+            "\tname = \"Jane \\\"JD\\\" Doe\" # comment\n",
+            "\temail = jane@example.invalid\n",
+            "\tsigningkey = SECRETKEY123\n",
+            "[credential]\n",
+            "\thelper = store --file=/secret/creds\n",
+            "[url \"https://token@github.com/\"]\n",
+            "\tinsteadOf = https://github.com/\n",
+            "[include]\n",
+            "\tpath = /secret/extra.gitconfig\n",
+        ),
+    )
+    .unwrap();
+    let home = dir.0.join("home");
+    std::fs::create_dir_all(&home).unwrap();
+
+    // Without gh allowed: only [user] name and email
+    sync_gitconfig_from(&home, std::slice::from_ref(&owner_cfg), &[]);
+    let first = std::fs::read_to_string(home.join(".gitconfig")).unwrap();
+    assert_eq!(crate::handoff::mode_of(&home.join(".gitconfig")), 0o600);
+    assert!(first.starts_with(MANAGED_GITCONFIG) && first.contains("jane@example.invalid"), "{first}");
+    assert!(!first.contains("SECRETKEY123") && !first.contains("store") && !first.contains("insteadOf") && !first.contains("include"), "no host credentials or helpers leak: {first}");
+
+    // Verify real git resolves global identity and repo-local config still overrides it
+    let repo = dir.0.join("repo");
+    std::fs::create_dir_all(&repo).unwrap();
+    let git = |args: &[&str]| {
+        std::process::Command::new("git")
+            .arg("-C")
+            .arg(&repo)
+            .args(args)
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", &home)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .output()
+            .unwrap()
+    };
+    assert!(git(&["init"]).status.success());
+    assert_eq!(String::from_utf8_lossy(&git(&["config", "user.name"]).stdout).trim(), "Jane \"JD\" Doe");
+    assert_eq!(String::from_utf8_lossy(&git(&["config", "user.email"]).stdout).trim(), "jane@example.invalid");
+    assert!(git(&["config", "user.name", "Local Repo"]).status.success());
+    assert!(git(&["config", "user.email", "local@example.invalid"]).status.success());
+    assert_eq!(String::from_utf8_lossy(&git(&["config", "user.name"]).stdout).trim(), "Local Repo", "repo-local identity must win");
+    assert_eq!(String::from_utf8_lossy(&git(&["config", "user.email"]).stdout).trim(), "local@example.invalid", "repo-local identity must win");
+
+    // With gh:github.com allowed: credential helper scoped strictly to https://github.com
+    sync_gitconfig_from(&home, std::slice::from_ref(&owner_cfg), &["github.com".into()]);
+    let with_gh = std::fs::read_to_string(home.join(".gitconfig")).unwrap();
+    assert!(with_gh.contains("[credential \"https://github.com\"]") && with_gh.contains("!gh auth git-credential"), "{with_gh}");
+
+    // Revoking gh removes the credential helper while preserving [user]
+    sync_gitconfig_from(&home, std::slice::from_ref(&owner_cfg), &[]);
+    let after = std::fs::read_to_string(home.join(".gitconfig")).unwrap();
+    assert!(!after.contains("credential") && after.contains("jane@example.invalid"), "{after}");
+
+    // Custom non-managed .gitconfig written by the owner is never overwritten
+    std::fs::write(home.join(".gitconfig"), "[user]\n\tname = Custom\n").unwrap();
+    sync_gitconfig_from(&home, std::slice::from_ref(&owner_cfg), &["github.com".into()]);
+    assert_eq!(std::fs::read_to_string(home.join(".gitconfig")).unwrap(), "[user]\n\tname = Custom\n");
+}
+
+#[test]
+fn account_removal_cleans_up_read_only_gh_config_without_error() {
+    let (dir, shared, account) = host("gh_rm");
+    let owner_hosts = dir.0.join("owner_hosts.yml");
+    std::fs::write(&owner_hosts, "github.com:\n    git_protocol: https\n    users:\n        demo:\n    user: demo\n").unwrap();
+    let folder = crate::accounts::of(&shared).lock().unwrap().folder(&account);
+    let (gh_dir, _) = sync_gh_dir_from(&folder, &["gh:github.com".into()], Some(&owner_hosts));
+    let gh_dir = gh_dir.unwrap();
+    assert_eq!(crate::handoff::mode_of(&gh_dir.join("hosts.yml")), 0o400);
+    crate::admin::account_remove(&shared, &account, "end").unwrap();
+    assert!(!folder.exists(), "account folder with read-only gh config removed cleanly");
 }

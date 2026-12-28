@@ -1,4 +1,4 @@
-# lico-claude-record 0.0.2: the specification
+# lico-claude-record 0.0.3: the specification
 
 **Purpose.** The whole conversation of a Claude Code session, read from the program's own record and turned into the text a receiver reads: who said what and when, every tool call and its result whole, an image by its size, and what was left out said in the head by name and count, so that a shortened record never looks whole. It finds the one file of a session id under a home, reads it line by line with a bound, and never writes. It owns no account, no session and no policy: which home a session has is a question for the host's accounts (`claude_home` in the host).
 

@@ -2,8 +2,8 @@
 //! just enough to talk to a Secret Service. It has no dependency and no background thread.
 
 use std::io::{Read, Write};
-use std::os::linux::net::SocketAddrExt;
-use std::os::unix::net::{SocketAddr, UnixStream};
+use lico_os::linux::net::SocketAddrExt;
+use lico_os::unix::net::{SocketAddr, UnixStream};
 use std::time::Duration;
 
 extern "C" {

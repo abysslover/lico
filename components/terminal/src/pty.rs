@@ -5,9 +5,9 @@
 use std::ffi::{c_char, CStr};
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Write};
-use std::os::fd::{AsRawFd, FromRawFd};
-use std::os::unix::fs::OpenOptionsExt;
-use std::os::unix::process::CommandExt;
+use lico_os::fd::{AsRawFd, FromRawFd};
+use lico_os::unix::fs::OpenOptionsExt;
+use lico_os::unix::process::CommandExt;
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};

@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::ssh_record::tests::Far;
-use std::os::unix::fs::PermissionsExt;
+use lico_os::unix::fs::PermissionsExt;
 
 const A: &str = "s00000000000000aa";
 const B: &str = "s00000000000000bb";
@@ -154,7 +154,7 @@ fn a_link_a_loose_record_and_a_folder_open_to_others_are_not_read() {
     let outside = far.dir.join("outside.jsonl");
     std::fs::write(&outside, line("user", "an apple outside")).unwrap();
     std::fs::set_permissions(&outside, std::fs::Permissions::from_mode(0o600)).unwrap();
-    std::os::unix::fs::symlink(&outside, far.record(C)).unwrap();
+    lico_os::unix::fs::symlink(&outside, far.record(C)).unwrap();
     std::fs::write(far.folder().join("Not A Name.jsonl"), line("user", "an apple under no name")).unwrap();
     let found = asked(&far, &["apple"], 5, None).unwrap();
     assert_eq!((names(&found), found.looked, found.matched), (vec![A], 1, 1));

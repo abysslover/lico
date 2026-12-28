@@ -8,6 +8,7 @@
 //! once, a good turn sets it `true`, a sign-in that ends well sets it `true` and clears the issue of every session of the account. An ask that began before such a change never undoes it
 //! (the epoch of the entry moves with every change).
 
+use lico_os::Bare as _;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
@@ -124,15 +125,15 @@ pub(crate) fn agy_program() -> PathBuf {
 /// The login command line: the provider's own, or the test double given with `--login-bin`.
 pub(crate) fn command_of(shared: &Shared, provider: &str, words: &[&str]) -> Command {
     let mut command = if let Some(bin) = &shared.cfg.login_bin {
-        let mut c = Command::new(bin);
+        let mut c = Command::new(lico_os::resolve_program(bin));
         c.args(&shared.cfg.login_args);
         c
     } else if provider == "claude" {
-        Command::new(&shared.cfg.claude)
+        Command::new(lico_os::resolve_program(&shared.cfg.claude))
     } else if provider == "agy" {
-        Command::new(agy_program())
+        Command::new(lico_os::resolve_program(&agy_program()))
     } else {
-        Command::new(&shared.cfg.codex)
+        Command::new(lico_os::resolve_program(&shared.cfg.codex))
     };
     if shared.cfg.login_bin.is_none() && provider == "claude" {
         command.arg("auth");
@@ -145,7 +146,7 @@ pub(crate) fn command_of(shared: &Shared, provider: &str, words: &[&str]) -> Com
 pub(crate) fn private_environment(command: &mut Command, shared: &Shared, account: &str) -> Result<(), &'static str> {
     let homes = crate::accounts::of(shared).lock().unwrap().homes(account).ok_or("unknown_account")?;
     // BROWSER names a harmless command: the provider's own attempt to open the address then does nothing and the window is the only opener (one tab)
-    command.env_clear().env("HOME", &homes.home).env(homes.variable, &homes.provider_home).env("NO_COLOR", "1").env("BROWSER", "/usr/bin/true");
+    command.env_bare().env_home(&homes.home).env(homes.variable, &homes.provider_home).env("NO_COLOR", "1").env("BROWSER", if cfg!(windows) { "NUL" } else { "/usr/bin/true" });
     for key in ["PATH", "LANG"] {
         if let Some(value) = std::env::var_os(key) {
             command.env(key, value);

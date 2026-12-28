@@ -5,8 +5,8 @@
 //! - Which names are allowed is asked for each connection. After a change `cut` ends the connections that began with the old ones; a library then connects again by itself.
 //! - Nothing runs while no client is connected: the one thread waits in `accept`.
 
-use std::os::unix::fs::{FileTypeExt, PermissionsExt};
-use std::os::unix::net::{UnixListener, UnixStream};
+use lico_os::unix::fs::{FileTypeExt, PermissionsExt};
+use lico_os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -26,8 +26,9 @@ pub struct Credential {
 impl Credential {
     /// The command with the words `words`: it has the bus of the person and nothing else of the host's surroundings.
     pub fn command(&self, words: &[&str]) -> Command {
+        use lico_os::Bare;
         let mut command = Command::new(&self.program);
-        command.args(&self.args).arg("--data-dir").arg(&self.dir).args(words).env_clear().stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        command.args(&self.args).arg("--data-dir").arg(&self.dir).args(words).env_bare().stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
         for key in ["PATH", "DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR"] {
             if let Some(value) = std::env::var_os(key) {
                 command.env(key, value);
@@ -85,7 +86,7 @@ impl Door {
                     for name in names() {
                         command.arg("--service").arg(name);
                     }
-                    let _ = command.stdin(Stdio::from(std::os::fd::OwnedFd::from(client))).status();
+                    let _ = command.stdin(Stdio::from(lico_os::fd::OwnedFd::from(client))).status();
                     drop(command); // it holds the socket too
                     held.lock().unwrap_or_else(|p| p.into_inner()).retain(|(n, _)| *n != number);
                 });
@@ -101,7 +102,7 @@ impl Door {
 
     /// The address of the door, as a program is given the one of its bus.
     pub fn address(&self) -> String {
-        use std::os::unix::ffi::OsStrExt;
+        use lico_os::unix::ffi::OsStrExt;
         let plain = |b: u8| b.is_ascii_alphanumeric() || b"-_/.\\*".contains(&b);
         let path: String = self.path.as_os_str().as_bytes().iter().map(|&b| if plain(b) { (b as char).to_string() } else { format!("%{b:02x}") }).collect();
         format!("unix:path={path}")

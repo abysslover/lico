@@ -4,7 +4,7 @@
 use super::*;
 use crate::test_support::Scratch;
 use std::io::{Cursor, Write};
-use std::os::unix::fs::{symlink, PermissionsExt};
+use lico_os::unix::fs::{symlink, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 extern "C" {

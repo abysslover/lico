@@ -21,7 +21,7 @@ fn open_one(sessions: &[Arc<Mutex<Session>>], host: &str, name: &str) -> Option<
         let s = arc.lock().unwrap();
         let of_host = s.settings.target.as_ref().is_some_and(|t| t.ssh_host.as_deref() == Some(host));
         let holds = s.codex_thread.as_deref().unwrap_or(&s.id) == name;
-        (!s.purged && (s.provider == KIND || s.provider.starts_with("local-")) && of_host && holds).then(|| (s.id.clone(), state_word(s.state), s.settings.name.clone().or_else(|| s.auto_title.clone()), s.last_active_at.max(s.state_at)))
+        (!s.purged && (s.provider == KIND || s.provider.starts_with("local-")) && of_host && holds).then(|| (s.id.clone(), state_word(s.state), s.settings.name.clone().or_else(|| s.auto_title.clone()), s.last_active_at))
     })
 }
 
@@ -65,7 +65,7 @@ pub(super) fn items(shared: &Shared, host: &str, cwd: &str, sessions: &[Arc<Mute
 /// something that is no path).
 fn folder_of(kept: &Kept) -> String {
     let noted = kept.about.as_ref().and_then(|a| a.get("cwd")).and_then(|c| c.as_str());
-    noted.filter(|c| lico_util::shape::valid_path_shape(c) && (*c == "~" || c.starts_with("~/") || c.starts_with('/'))).unwrap_or("~").to_string()
+    noted.filter(|c| lico_util::shape::valid_path_shape(c) && (*c == "~" || c.starts_with("~/") || lico_os::rooted(c))).unwrap_or("~").to_string()
 }
 
 /// Records of `host` that something else named (the word search there, M30-P03) as items of a list: each in the folder its note names, the title as the list

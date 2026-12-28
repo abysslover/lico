@@ -4,7 +4,7 @@ use lico_convo::*;
 use lico_llm_wire::{Message, ToolCall};
 use serde_json::{json, Value};
 use std::fs;
-use std::os::unix::fs::{symlink, PermissionsExt};
+use lico_os::unix::fs::{symlink, PermissionsExt};
 use std::path::PathBuf;
 
 fn scratch(name: &str) -> PathBuf {
@@ -504,8 +504,8 @@ fn the_public_names_are_exactly_these_and_the_limits_have_their_values() {
 fn the_crate_depends_on_the_wire_types_and_serde_json_only_and_touches_no_network_process_or_environment() {
     let manifest = include_str!("../Cargo.toml");
     let deps: Vec<&str> = manifest.split("[dependencies]").nth(1).unwrap().lines().skip(1).take_while(|l| !l.starts_with('[')).filter(|l| !l.trim().is_empty()).collect();
-    assert_eq!(deps.len(), 2, "{deps:?}");
-    assert!(deps.iter().any(|d| d.starts_with("lico-llm-wire ")) && deps.iter().any(|d| d.starts_with("serde_json ")), "{deps:?}");
+    assert_eq!(deps.len(), 3, "{deps:?}");
+    assert!(deps.iter().any(|d| d.starts_with("lico-llm-wire ")) && deps.iter().any(|d| d.starts_with("serde_json ")) && deps.iter().any(|d| d.starts_with("lico-os ")), "{deps:?}");
     for entry in fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/src")).unwrap() {
         let path = entry.unwrap().path();
         let code = fs::read_to_string(&path).unwrap();

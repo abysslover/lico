@@ -5,7 +5,7 @@
 use super::sha256;
 use std::fs::{File, OpenOptions};
 use std::io::{Seek, SeekFrom};
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
+use lico_os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 /// The pinned release of the engine (the record of `lico-engine`), the download page of its archive and the SHA-256 of the archive (for the person who downloads it), and the SHA-256 of the engine file Lico checks.
@@ -216,7 +216,7 @@ pub fn locate(at: &Where, pins: &Pins<'_>) -> Result<Located, Problem> {
 mod tests {
     use super::*;
     use std::io::Write;
-    use std::os::unix::fs::symlink;
+    use lico_os::unix::fs::symlink;
 
     fn home(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("lico_browser_engine_{name}_{}", lico_util::random::random_hex(6)));

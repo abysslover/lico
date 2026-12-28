@@ -3,7 +3,7 @@
 use super::*;
 use crate::ssh_record::tests::Far;
 use crate::testing::{NO_PROGRAMS, OTHER_SYSTEM};
-use std::os::unix::fs::PermissionsExt;
+use lico_os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 /// Writes down what each connection was for.

@@ -54,14 +54,26 @@ impl App {
         self.load_ssh_hosts();
         let _ = self.ed.take();
         self.preedit.clear();
+        self.clear_provider_install_offer();
         self.agy_look(); // is there an `agy` on this machine: the picture of it is grey when there is none
-        if let Some(p) = self.ui.panel.as_mut() {
-            if !matches!(p.provider.as_str(), "claude" | "agy" | "codex") || (p.provider == "agy" && !p.agy) {
-                p.provider = "claude".into();
+        let chosen = self.ui.panel.as_ref().map(|p| {
+            let cur = p.provider.as_str();
+            if matches!(cur, "claude" | "agy" | "codex") && self.provider_is_installed_with_panel(p, cur) {
+                cur.to_string()
+            } else {
+                ["claude", "codex", "agy"].into_iter().find(|k| self.provider_is_installed_with_panel(p, k)).unwrap_or("claude").to_string()
             }
+        });
+        if let (Some(p), Some(prov)) = (self.ui.panel.as_mut(), chosen) {
+            p.provider = prov;
             p.new_ssh_host = None;
             p.step = Step::Label;
             p.notice.clear();
+        }
+        if let Some(prov) = self.ui.panel.as_ref().map(|p| p.provider.clone()) {
+            if !self.provider_is_installed(&prov) {
+                self.offer_provider_install(&prov);
+            }
         }
         self.dirty = true;
     }

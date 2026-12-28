@@ -3,7 +3,7 @@
 //! (`call_socket_within`) is here too, since `M25-P28e` needed the room.
 
 use std::io::{BufRead, BufReader, Write};
-use std::os::unix::net::UnixStream;
+use lico_os::unix::net::UnixStream;
 use std::time::Duration;
 
 use serde_json::{json, Value};
@@ -47,6 +47,10 @@ pub(crate) enum AsyncJob {
     Words { req_id: u64 },
     /// The host's answer to the `decision.list` of the Dashboard that waits for the board to change (`M27-P04c`).
     Dashboard { req_id: u64 },
+    /// On-demand provider auto-installer IPC replies (`M34-P09`).
+    ProviderInstallStart { provider: String },
+    ProviderInstallStatus { req_id: u64, provider: String },
+    ProviderInstallCancel { provider: String },
 }
 
 pub(crate) struct AsyncDone {

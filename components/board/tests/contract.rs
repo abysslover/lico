@@ -9,7 +9,7 @@ use lico_board::store::{Card, NewCard, MAX_BODY, MAX_NOTE, MAX_OPTIONS, MAX_TITL
 use lico_board::tabs::{Cursor, Row, Tab, TabCounts, MAX_PAGE};
 use lico_board::testing::scratch;
 use lico_board::{boards_for, release_all, tools_decision, view, Board, Boards, Error};
-use std::os::unix::fs::MetadataExt;
+use lico_os::unix::fs::MetadataExt;
 
 const OPTIONS: &str = r#"[{"id":"A","text":"yes"},{"id":"B","text":"no"}]"#;
 

@@ -65,8 +65,8 @@ fn the_helpers_at_work_are_counted_under_the_conversation_and_a_click_lists_them
     assert_eq!(of_busy["text"], "the work of busy");
 
     // the conversation is in front already: the helpers alone make the window draw it again
-    let u = window.until(|u| u["helpers"]["button"].is_array());
-    assert!(u["activity_line"] == "2 helpers at work, 1 waits" && u["helpers"]["rows"] == json!([]), "{} {}", u["activity_line"], u["helpers"]);
+    let u = window.until(|u| u["helpers"]["button"].is_array() && u["activity_line"] == "2 helpers at work, 1 waits"); // (a look of the host can fall between two of the files)
+    assert_eq!(u["helpers"]["rows"], json!([]));
     window.click(centre(&u["helpers"]["button"]));
     let list = window.until(|u| u["helpers"]["open"] == true && u["helpers"]["rows"].as_array().is_some_and(|rows| rows.len() == 4))["helpers"].take(); // (the first look of the host can fall between two of the files)
     let rows: Vec<&str> = list["rows"].as_array().unwrap().iter().filter_map(Value::as_str).collect();

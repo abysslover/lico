@@ -4,9 +4,10 @@
 //! receives. What a provider's process tree can reach is therefore that one account's key (which the
 //! provider needs anyway) and nothing else of the keyring. The socket ends with the session's process.
 
+use lico_os::Bare as _;
 use std::io::Write;
-use std::os::linux::net::SocketAddrExt;
-use std::os::unix::net::{SocketAddr, UnixListener};
+use lico_os::linux::net::SocketAddrExt;
+use lico_os::unix::net::{SocketAddr, UnixListener};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -28,7 +29,7 @@ pub fn serve(cred_bin: PathBuf, cred_args: Vec<String>, cred_dir: PathBuf, name:
                     }
                     let _ = stream.set_nonblocking(false);
                     let mut command = Command::new(&cred_bin);
-                    command.args(&cred_args).arg("--data-dir").arg(&cred_dir).args(["helper", "--ref", &reference]).env_clear().stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+                    command.args(&cred_args).arg("--data-dir").arg(&cred_dir).args(["helper", "--ref", &reference]).env_bare().stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
                     for key in ["PATH", "DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR"] {
                         if let Some(value) = std::env::var_os(key) {
                             command.env(key, value);

@@ -27,7 +27,7 @@ fn obj(v: Value) -> Map<String, Value> {
 }
 
 fn abs_path_field(v: &Value) -> bool {
-    matches!(v, Value::String(s) if s.starts_with('/') && s.len() <= 4096 && !s.chars().any(|c| c == '\0' || c.is_control()))
+    matches!(v, Value::String(s) if lico_os::rooted(s) && s.len() <= 4096 && !s.chars().any(|c| c == '\0' || c.is_control()))
 }
 
 fn prompt_field(v: &Value) -> bool {
@@ -94,7 +94,7 @@ pub(crate) fn outside_state_dir(state: &Path, raw: &str, must_exist: bool) -> Re
     if path.components().any(|c| matches!(c, Component::ParentDir)) {
         return Err("path_forbidden");
     }
-    let canon_state = std::fs::canonicalize(state).unwrap_or_else(|_| lex_clean(state));
+    let canon_state = lico_os::real_path(state).unwrap_or_else(|_| lex_clean(state));
     let clean_raw = lex_clean(path);
     if clean_raw == canon_state || clean_raw.starts_with(&canon_state) || clean_raw == state || clean_raw.starts_with(state) {
         return Err("path_forbidden");
@@ -103,7 +103,7 @@ pub(crate) fn outside_state_dir(state: &Path, raw: &str, must_exist: bool) -> Re
         if std::fs::symlink_metadata(path).is_err() {
             return Err("file_missing");
         }
-        let resolved = std::fs::canonicalize(path).map_err(|_| "file_missing")?;
+        let resolved = lico_os::real_path(path).map_err(|_| "file_missing")?;
         if resolved == canon_state || resolved.starts_with(&canon_state) {
             return Err("path_forbidden");
         }
@@ -113,7 +113,7 @@ pub(crate) fn outside_state_dir(state: &Path, raw: &str, must_exist: bool) -> Re
     let mut tail: Vec<std::ffi::OsString> = Vec::new();
     let mut cur = path.to_path_buf();
     loop {
-        if let Ok(resolved) = std::fs::canonicalize(&cur) {
+        if let Ok(resolved) = lico_os::real_path(&cur) {
             let mut full = resolved;
             for seg in tail.into_iter().rev() {
                 full.push(seg);
@@ -245,9 +245,17 @@ impl Ops for SandboxOps {
         valid(op, request)
     }
     fn call(&self, shared: &Opaque, op: &str, request: &Map<String, Value>) -> Reply {
-        let shared = shared.clone().downcast::<crate::core::Shared>().map_err(|_| "settings_failed")?;
-        let state = shared.cfg.registry_dir.parent().ok_or("settings_failed")?;
-        run_op(state, op, request)
+        #[cfg(windows)]
+        {
+            let _ = (shared, op, request);
+            return Err("option_unavailable");
+        }
+        #[cfg(not(windows))]
+        {
+            let shared = shared.clone().downcast::<crate::core::Shared>().map_err(|_| "settings_failed")?;
+            let state = shared.cfg.registry_dir.parent().ok_or("settings_failed")?;
+            run_op(state, op, request)
+        }
     }
     fn stop(&self) {
         stop_all();

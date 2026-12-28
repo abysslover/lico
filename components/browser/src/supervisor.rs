@@ -180,7 +180,7 @@ fn free_port() -> std::io::Result<u16> {
 }
 
 fn scratch_dir(state_dir: &Path) -> std::io::Result<PathBuf> {
-    use std::os::unix::fs::DirBuilderExt;
+    use lico_os::unix::fs::DirBuilderExt;
     let parent = state_dir.join("browser");
     let mut b = std::fs::DirBuilder::new();
     b.recursive(true).mode(0o700);

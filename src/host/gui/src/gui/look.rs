@@ -4,7 +4,7 @@
 //!
 //! The file is looked at when the host says its status, about once a second (`stat`, no more while it is the same). One that cannot be used changes nothing, and the window says why, once.
 
-use std::os::unix::fs::MetadataExt;
+use lico_os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 

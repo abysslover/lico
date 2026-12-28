@@ -1,4 +1,4 @@
-# lico-reach 0.0.1: the specification
+# lico-reach 0.0.2: the specification
 
 **Purpose.** Whether a folder can be looked at without waiting for ever. A look at a folder of a network mount whose other side is gone neither fails nor comes back, and the thread that looked can be neither woken nor killed. Written in M31-P07w, after one such folder had stopped the whole host.
 

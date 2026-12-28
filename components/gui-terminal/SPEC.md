@@ -1,4 +1,4 @@
-# lico-gui-terminal 0.0.7: the specification
+# lico-gui-terminal 0.0.8: the specification
 
 **Purpose.** Provide the GUI terminal tab component: wire screen parser, colour/attribute styling, grid/cell/selection geometry (`screen`), shell vs Lico key routing (`keys`), local `agy` binary discovery (`agy`), terminal tab state machine, blocking watch helper, and host port trait (`view`, `TermHost`), and software pixel grid painting (`paint`), with zero dependency on `lico-gui`, `lico-host`, or `winit`.
 

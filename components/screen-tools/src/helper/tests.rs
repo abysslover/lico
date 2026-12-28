@@ -4,7 +4,7 @@
 
 use super::*;
 use std::fs;
-use std::os::unix::fs::DirBuilderExt;
+use lico_os::unix::fs::DirBuilderExt;
 use std::path::PathBuf;
 
 /// The fake `lico`: `$1` is `xjob`, `$2` says what to do, `$3` is a file the test names (pids go there).

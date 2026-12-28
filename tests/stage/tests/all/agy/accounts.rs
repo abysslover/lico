@@ -83,7 +83,7 @@ fn a_session_runs_in_the_home_of_its_account_else_of_the_default_one_else_of_the
     // no account of agy at all: the home and the environment of the person
     let (alone, _) = new_session(&mut conn, "agy", json!({"cwd": work}));
     let started = wait_for(|| starts(&folder).into_iter().next());
-    let kept = ["PATH", "LANG", "HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "LICO_SESSION", "LC_CTYPE"];
+    let kept = ["PATH", "LANG", "HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "LICO_SESSION", "LC_CTYPE", "TMPDIR"];
     assert!(within(&started["env"], &kept) && started["env"].as_array().unwrap().contains(&json!("XDG_CONFIG_HOME")), "{started}");
     wait_until(|| marks(&own) == 1);
     assert!(conn.session(&alone).get("account").is_none());
@@ -93,7 +93,7 @@ fn a_session_runs_in_the_home_of_its_account_else_of_the_default_one_else_of_the
     assert_eq!(conn.session(&sid)["account"], one, "the first account is the default");
     wait_until(|| marks(&homes(&one)) == 1);
     let env = starts(&folder)[1]["env"].take();
-    assert!(within(&env, &["PATH", "LANG", "HOME", "LC_CTYPE", "LICO_SESSION"]), "no folder of the person's: {env}");
+    assert!(within(&env, &["PATH", "LANG", "HOME", "LC_CTYPE", "LICO_SESSION", "TMPDIR"]), "no folder of the person's: {env}");
     assert_eq!(marks(&own), 1);
     let (other, _) = new_session(&mut conn, "agy", json!({"cwd": work, "account": two}));
     assert_eq!(conn.session(&other)["account"], two);

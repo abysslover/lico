@@ -69,10 +69,13 @@ pub(super) fn parse_window(reader: &mut impl BufRead, id: &str, cap: usize, at: 
             continue;
         };
         match value.get("type").and_then(Value::as_str) {
-            Some("user" | "assistant") => {
+            Some(kind @ ("user" | "assistant")) => {
                 let version = value.get("version").and_then(Value::as_str).unwrap_or("");
                 if !versions::known("claude", version) {
                     return Err(Refusal::UnknownVersion { program: "Claude", version: plain(version) });
+                }
+                if !versions::claude_shape(&value, kind) {
+                    return Err(Refusal::Layout { program: "Claude", what: "message" });
                 }
                 if !seen.iter().any(|s| s == version) {
                     seen.push(version.to_string());

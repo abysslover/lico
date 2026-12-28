@@ -1,6 +1,6 @@
 use lico_sandbox_runner::{build_tui_cmd, clean, find_profile, inspect, list, load_profiles, new_job, parse_inspect, parse_list, pull, push, run_job, valid_id, valid_net, valid_rel_path, Error, CONFIG_FILE};
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
+use lico_os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 fn scratch(name: &str) -> PathBuf {

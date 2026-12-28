@@ -1,4 +1,4 @@
-# lico-terminal 0.0.5: the specification
+# lico-terminal 0.0.6: the specification
 
 **Purpose.** Open a shell on a pty, keep the emulator (`lico-vt`) that reads what the shell writes, and answer seven operations on the terminals of one host: a table of at most eight terminals, each with a reader, a scrollback and a seq that tells a watcher what changed; a close that hangs the group up first and ends it after a second; and a short list of names of the host's environment for the shell, and nothing else. It knows nothing of sessions, accounts, sockets or the host's lists of operations; the folder a terminal opens in is checked by whoever hosts it.
 

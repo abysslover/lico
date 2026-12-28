@@ -6,7 +6,7 @@
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::io::Write;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use lico_os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
 pub const MAX_ACCOUNTS: usize = 64;
@@ -103,9 +103,13 @@ impl Accounts {
         });
         let temporary = self.dir.join(format!(".accounts.{}.tmp", std::process::id()));
         let mut out = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&temporary)?;
+        lico_os::restrict_private(&temporary);
         out.write_all(serde_json::to_string_pretty(&value).map_err(std::io::Error::other)?.as_bytes())?;
         out.sync_all()?;
-        std::fs::rename(&temporary, self.dir.join("accounts.json"))
+        let target = self.dir.join("accounts.json");
+        std::fs::rename(&temporary, &target)?;
+        lico_os::restrict_private(&target);
+        Ok(())
     }
 
     #[cfg(test)]
@@ -130,6 +134,7 @@ impl Accounts {
         let homes = self.homes_of(&id, provider).ok_or("bad_request")?;
         for dir in [&self.dir.join(&id), &homes.home, &homes.provider_home] {
             std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir).map_err(|_| "busy")?;
+            lico_os::restrict_private(dir);
         }
         let account = Account {
             id: id.clone(),
@@ -146,6 +151,9 @@ impl Accounts {
         if self.save().is_err() {
             self.list.pop();
             return Err("busy");
+        }
+        if account.ssh_host.is_none() {
+            crate::account_skills::sync_account(&homes.home, &homes.provider_home, provider);
         }
         Ok(account)
     }
@@ -212,7 +220,9 @@ impl Accounts {
             return Err("busy");
         }
         if !keep_home {
-            let _ = std::fs::remove_dir_all(self.dir.join(id));
+            let folder = self.dir.join(id);
+            crate::account_skills::make_removable(&folder);
+            let _ = std::fs::remove_dir_all(folder);
         }
         crate::quota::forget(id);
         Ok(())

@@ -4,8 +4,8 @@
 use lico_sandbox::*;
 use std::collections::BTreeSet;
 use std::io::Read;
-use std::os::linux::net::SocketAddrExt;
-use std::os::unix::net::{SocketAddr as UnixAddr, UnixListener};
+use lico_os::linux::net::SocketAddrExt;
+use lico_os::unix::net::{SocketAddr as UnixAddr, UnixListener};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -149,7 +149,7 @@ fn fresh(name: &str) -> PathBuf {
     let d = tmp().join(name);
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
-    d.canonicalize().unwrap()
+    lico_os::real_path(&d).unwrap()
 }
 
 fn exe() -> PathBuf {
@@ -266,10 +266,18 @@ fn a_connection_to_a_port_that_is_not_allowed_is_denied_and_to_the_allowed_one_w
 fn a_bind_to_a_port_that_is_not_allowed_is_denied_and_to_the_allowed_one_works() {
     landlock();
     let scratch = fresh("bind");
-    let (free, p1) = listener();
-    drop(free);
-    let c = Confinement { bind_ports: vec![p1], ..base(&scratch) };
-    assert_eq!(run(&c, "bind", &p1.to_string()), Probe::Ok("bound".into()), "the control");
+    // a port that was free a moment ago can be taken by another program of this computer: then the next one is tried
+    let (c, control) = (0..20)
+        .map(|_| {
+            let (free, p1) = listener();
+            drop(free);
+            let c = Confinement { bind_ports: vec![p1], ..base(&scratch) };
+            let control = run(&c, "bind", &p1.to_string());
+            (c, control)
+        })
+        .find(|(_, control)| !matches!(control, Probe::Err(why) if why.starts_with("AddrInUse")))
+        .expect("each of 20 ports was taken by another program");
+    assert_eq!(control, Probe::Ok("bound".into()), "the control");
     let (free2, p2) = listener();
     drop(free2);
     let p = run(&c, "bind", &p2.to_string());
@@ -303,7 +311,7 @@ fn no_descriptor_of_the_parent_is_open_in_the_child() {
     let scratch = fresh("fds");
     // a descriptor that is NOT close-on-exec, made on purpose: nothing of the parent may survive
     let leak = std::fs::File::open("/dev/null").unwrap();
-    let fd = std::os::fd::AsRawFd::as_raw_fd(&leak);
+    let fd = lico_os::fd::AsRawFd::as_raw_fd(&leak);
     extern "C" {
         fn fcntl(fd: i32, cmd: i32, ...) -> i32;
     }
@@ -609,9 +617,9 @@ fn zz_probe() {
         }
         "abstract" => {
             let addr = UnixAddr::from_abstract_name(arg.as_bytes()).unwrap();
-            say(io(std::os::unix::net::UnixStream::connect_addr(&addr)).map(|_| "connected".into()));
+            say(io(lico_os::unix::net::UnixStream::connect_addr(&addr)).map(|_| "connected".into()));
         }
-        "unix" => say(io(std::os::unix::net::UnixStream::connect(&arg)).map(|_| "connected".into())),
+        "unix" => say(io(lico_os::unix::net::UnixStream::connect(&arg)).map(|_| "connected".into())),
         "signal0" => say(if unsafe { kill(arg.parse().unwrap(), 0) } == 0 { Ok("signalled".into()) } else { Err("kill failed".into()) }),
         "parent" => {
             // an unconfined parent of a confined sleeper: it says the sleeper's pid and then waits to be killed

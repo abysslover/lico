@@ -8,7 +8,7 @@
 
 use std::collections::HashSet;
 use std::io::{Read, Write};
-use std::os::unix::fs::OpenOptionsExt;
+use lico_os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -46,7 +46,7 @@ fn place(shared: &Shared, session: &str) -> Option<PathBuf> {
 }
 
 fn keep(path: &std::path::Path, text: &str) -> std::io::Result<()> {
-    use std::os::unix::fs::DirBuilderExt;
+    use lico_os::unix::fs::DirBuilderExt;
     let folder = path.parent().ok_or(std::io::ErrorKind::NotFound)?;
     match std::fs::DirBuilder::new().mode(0o700).create(folder) {
         Err(error) if error.kind() != std::io::ErrorKind::AlreadyExists => return Err(error),

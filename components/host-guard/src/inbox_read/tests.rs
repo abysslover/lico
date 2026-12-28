@@ -1,6 +1,6 @@
 use super::*;
 use crate::handoff::Scratch;
-use std::os::unix::fs::symlink;
+use lico_os::unix::fs::symlink;
 
 const ME: &str = "s0123456789abcdef";
 const OTHER: &str = "s1111111111111111";

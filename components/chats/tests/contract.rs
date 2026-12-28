@@ -108,7 +108,7 @@ fn session_chats_and_latest_work_through_accounts_port() {
     std::fs::create_dir_all(&proj).unwrap();
     std::fs::create_dir_all(&work).unwrap();
     let sid = "11111111-2222-3333-4444-555555556666";
-    let work_canon = std::fs::canonicalize(&work).unwrap();
+    let work_canon = lico_os::real_path(&work).unwrap();
     let rec = json!({
         "type": "user",
         "cwd": work_canon.to_string_lossy(),

@@ -158,8 +158,8 @@ pub fn protected(entry: &Path, home: Option<&Path>) -> bool {
     if silent(Some(parent)).is_err() {
         return true; // what cannot be resolved is not offered for a delete
     }
-    let at = parent.canonicalize().map_or_else(|_| entry.to_path_buf(), |p| p.join(name));
-    home.and_then(|h| h.canonicalize().ok()).is_some_and(|h| h.starts_with(&at))
+    let at = lico_os::real_path(&parent).map_or_else(|_| entry.to_path_buf(), |p| p.join(name));
+    home.and_then(|h| lico_os::real_path(&h).ok()).is_some_and(|h| h.starts_with(&at))
 }
 
 #[cfg(test)]

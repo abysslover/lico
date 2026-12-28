@@ -13,7 +13,7 @@
 use std::collections::{HashMap, HashSet};
 use std::fs::Metadata;
 use std::io::{Read, Seek, SeekFrom};
-use std::os::unix::fs::MetadataExt;
+use lico_os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 

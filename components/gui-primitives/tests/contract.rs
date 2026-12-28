@@ -1,4 +1,4 @@
-use lico_gui_primitives::controls::{fill, wrap_cols, Action, Controls};
+use lico_gui_primitives::controls::{fill, wrap_cols, Action, ChatKey, Controls};
 use lico_gui_primitives::icons::{draw as draw_icon, Icon};
 use lico_gui_primitives::pixels::{blend, keep_rows, rect};
 use lico_gui_primitives::scroll::{decide, Cause, Composed, Extent, Key, LineRec, Now, Overlay, Shift};
@@ -108,13 +108,14 @@ fn theme_scroll_and_icons_contract_surface() {
 
 #[test]
 fn a_picture_that_is_no_button_says_what_it_is_until_a_box_drawn_later_lies_over_it() {
+    let card = Action::SidebarChatEntry(ChatKey { provider: "claude".into(), provider_session: "c1".into(), account: None, ssh_host: None, deleted: false });
     let mut c = Controls::default();
     c.begin(1.0, 14.0);
-    c.target([0.0, 0.0, 100.0, 20.0], Action::SidebarChatEntry(3));
+    c.target([0.0, 0.0, 100.0, 20.0], card.clone());
     c.note([10.0, 0.0, 30.0, 20.0], "The account is signed in");
     assert_eq!(c.note_at(10.0, 0.0), Some(([10.0, 0.0, 30.0, 20.0], "The account is signed in")), "over the card it stands in");
     assert_eq!((c.note_at(9.9, 5.0), c.note_at(30.0, 5.0), c.note_at(15.0, 20.0)), (None, None, None), "and only on the picture");
-    assert_eq!(c.hit_at(15.0, 5.0), Some(Action::SidebarChatEntry(3)), "a click on it is still the card's");
+    assert_eq!(c.hit_at(15.0, 5.0), Some(card), "a click on it is still the card's");
     c.target([20.0, 0.0, 60.0, 40.0], Action::Allow);
     assert!(c.note_at(25.0, 5.0).is_none() && c.note_at(15.0, 5.0).is_some(), "a box that was drawn later hides the part it covers");
     assert_eq!(c.hit_box_at(25.0, 5.0).map(|h| (h.rect, h.action.clone())), Some(([20.0, 0.0, 60.0, 40.0], Action::Allow)), "the box on top, with its place");

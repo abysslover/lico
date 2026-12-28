@@ -29,7 +29,8 @@
     "session.continue": {"in": "host", "changes": true}, "bot.pin": {"in": "host", "changes": true}, "bot.unpin": {"in": "host", "changes": true},
     "bot.move": {"in": "host", "changes": true}, "bot.list": {"in": "host", "changes": false}, "bot.find": {"in": "host", "changes": false}, "bot.session": {"in": "host", "changes": false},
     "bot.memory": {"in": "host", "changes": false}, "bot.refresh": {"in": "host", "changes": true}, "find.words": {"in": "host", "changes": false},
-    "numbers.read": {"in": "host", "changes": false}, "account.credential": {"in": "host", "changes": true}, "account.affected": {"in": "host", "changes": false},
+    "numbers.read": {"in": "host", "changes": false}, "provider.install": {"in": "host", "changes": true}, "provider.install.status": {"in": "host", "changes": false},
+    "provider.install.cancel": {"in": "host", "changes": true}, "account.credential": {"in": "host", "changes": true}, "account.affected": {"in": "host", "changes": false},
     "account.remove": {"in": "host", "changes": true}, "history": {"in": "host", "changes": false}, "stamps": {"in": "host", "changes": false}, "host.stop": {"in": "host", "changes": true},
     "host.renew": {"in": "host", "changes": true}, "session.options": {"in": "host", "changes": false}, "session.rename": {"in": "host", "changes": true},
     "session.place": {"in": "host", "changes": true}, "session.archive": {"in": "host", "changes": true}, "session.close": {"in": "host", "changes": true},
@@ -135,9 +136,18 @@
       "fields": {
         "state": {"type": "string", "enum": ["none", "building", "fresh", "partial"]}, "covered": {"type": "integer", "minimum": 0}, "uncovered": {"type": "integer", "minimum": 0},
         "unread": {"type": "integer", "minimum": 0}, "unusable": {"type": "integer", "minimum": 0}, "late": {"type": "integer", "minimum": 0},
-        "failed": {"type": ["string", "null"], "max_length": 32}
+        "failed": {"type": ["string", "null"], "max_length": 32}, "ready?": {"type": "boolean"}
       }
     },
+    "install": {
+      "//": ["how the installation of one program stands (M34-P09)"],
+      "fields": {
+        "provider": {"type": "string", "enum": ["claude", "codex", "agy"]}, "state": {"is": "install_state"}, "url": {"type": "string", "max_length": 2048},
+        "target_dir": {"type": "string", "max_length": 1024}, "stage": {"type": "string", "max_length": 400}, "detail": {"type": "string", "max_length": 400},
+        "manual_cmd": {"type": "string", "max_length": 400}, "installed": {"type": "boolean"}, "installed_path": {"type": ["string", "null"], "max_length": 1024}
+      }
+    },
+    "install_state": {"type": "string", "enum": ["idle", "downloading", "running", "done", "cancelled", "failed"]},
     "limit": {
       "//": ["the last line of the window (M31-P16)"],
       "fields": {

@@ -5,16 +5,16 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 31.6,
-    "peak_mib": 7.1,
-    "wall_s": 0.22
+    "compile_s": 47.0,
+    "peak_mib": 15.4,
+    "wall_s": 0.18
   },
   "date": "2026-12-28",
-  "hash": "3001146c7a60c6b0c6fc4ec16a4d6d5d25e6408755b2b3649b0f84532cf392c2",
+  "hash": "a79fd7a658f7968d5718df5fe348931b841f1481f725e48b620332ca8b4395d9",
   "inputs": {
     "dependencies": [
       {
-        "hash": "e7cfd8eca1032eb2a7ad2e0ba6eeec3fdbc539b2379fefe9502cad614cdcd6fe",
+        "hash": "4dc53560f28ccc8b39f00526642d2ce3302c2512da08dfb0c4a85a1bf3d48977",
         "name": "lico-core"
       },
       {
@@ -22,11 +22,15 @@
         "name": "lico-driver"
       },
       {
-        "hash": "776a2364027f43c1ed45e03bfa672b39185ba529e8f00da33aae7deda74e2ffd",
+        "hash": "31d3b146236da21a05f1d439af1f8b8ac3aa27ce52088538249b18b713542b18",
+        "name": "lico-os"
+      },
+      {
+        "hash": "84aae28a0572fff34867dadff4231c3927a9aaf8de157dff8076b7bc663d0c80",
         "name": "lico-reach"
       },
       {
-        "hash": "4e34df4b387712c148052b395407908e22bfc3228a0f8f49a17f1ed92e08b6d4",
+        "hash": "71bb5faf0d052d5188c38d0fd61d9b7e66655623bd5977611c5f0f8682be9761",
         "name": "lico-util"
       },
       {
@@ -34,7 +38,7 @@
         "name": "lico-offered (dev)"
       },
       {
-        "hash": "4840f83a0c1885153f08e2569bd35a9f1eff32294d81895ce57955e236f151b9",
+        "hash": "943d514d3233b948ac3f4bcd307cc120d1f45b3bbd1d783ebcf393e57a0a41cf",
         "name": "lico-png (dev)"
       }
     ],
@@ -44,39 +48,39 @@
     "files": [
       [
         "Cargo.toml",
-        "d074cf2014270d0ee8618e25331f361a2e55895bf6e6b07f81ef01d4cde29cb2"
+        "6cb3a572a81e6bc13a9125fe86bb7733b75a8cacec4133b2d613cca8f4ac0a26"
       ],
       [
         "SPEC.md",
-        "6d6ccea4c3ec667ff3039c6003755055baa5aee7acc31bf13052171141fa2406"
+        "8421955bd547af7f270f21cb2bd6852b848bc47794f1a5b3a27eb336dc753594"
       ],
       [
         "src/capture_files.rs",
-        "2839a0f2ab41d7d4e99afd15e6e3e2facea7f47f901618e574c0e607fce11537"
+        "6cf4e1cf7537b094213194373c8530aecc0012c1a3bfc19204b6f2bf171a30bc"
       ],
       [
         "src/capture_files_tests.rs",
-        "3a07285cc8e05a924226bb6d229a01644cb9826314cff0c66cb617224b5cb6fc"
+        "9eb27040c62720cd9be70171f5eab7949223543c20cc8c58b31d6f3301187b5c"
       ],
       [
         "src/folder_check.rs",
-        "a0ae8a656038f91de9b2fd911303a6d3030685f4d0127710e6a689bed2ae91ef"
+        "60673ddbeda474c5fe2b5f81fc98eb5d7c03c5f3206a690fd69e87ab3691a81c"
       ],
       [
         "src/folder_check_tests.rs",
-        "57b04c3e748070c963e90a23bf932064677ac7a4e3d7b794fdba87c7882fcbba"
+        "76c420936c66b96739e9238fbf9db3c209142754b0a5168b2872a59b9529492c"
       ],
       [
         "src/fsview.rs",
-        "b3c7a1c7d7d96068bb7f35f1d0e18e252f2561dbcf682b3a86532a9453fd64ba"
+        "35d7c5ecefd063c14c59bf2d505ef0ac148176f2592fd010dccc1d22d4702484"
       ],
       [
         "src/host_settings/agent_panes_tests.rs",
-        "384d0e08a62d6d2d5c1ee0fba4da823c2867d1bae45d265f9f5851c24c69aec4"
+        "4b38ca5159566ab4d19f8c1d24349e881490da54816080537f2b5d22b73cc265"
       ],
       [
         "src/host_settings/clipboard_write_tests.rs",
-        "6cdf7106bfba41b61a01d275fa6ba92552ab7496793d1e0433d3a2d41b6b2e5f"
+        "fccd35c904e09323b08769e945c5c514e299376c0d3438a3cd6668e08a453ceb"
       ],
       [
         "src/host_settings/edge_tests.rs",
@@ -84,11 +88,11 @@
       ],
       [
         "src/host_settings/mod.rs",
-        "1b5c044fb93531a289c1259a9c8be3809eb8f5a9f94ad48fd994cea0019934c6"
+        "93c7afa3cbb509430840ef05da7d2bcbd0b6fd41578960f78189a6079758a7bd"
       ],
       [
         "src/host_settings/theme_tests.rs",
-        "99d8654b4efd3a4b3992e03314edc788bfdbdbedb65e9fc3fd5245a87396a565"
+        "9ac6a09f7e2833da8206b15334f8526a3d6d7d8c3ef31783f5c8c501fd28dc11"
       ],
       [
         "src/lib.rs",
@@ -112,11 +116,11 @@
       ],
       [
         "src/safe_open.rs",
-        "67aa9531daa146652e240e694a9730cb1cd3c55d280abd930cf672e1d1c2b92b"
+        "c205222c5c52391af90d7a054e9b478ccfedaa3e53e97b53009d92a8ae5a09ef"
       ],
       [
         "src/safe_open_tests.rs",
-        "aadfcf21d1da776c30bfe97af019aac6aeaff991f71b19e8f4109113b8668a83"
+        "a4a4ad97fc639872121ae0e59a1229349e21de456b2a6635b42c4805a3f3da47"
       ],
       [
         "src/settings_record.rs",
@@ -132,11 +136,11 @@
       ],
       [
         "src/worktree.rs",
-        "2292bc849dffa7132dcae2b367eff431395ecfe7fe1d84d7827c243d8b830f41"
+        "ff280f141a034cbfb85ab542bab08b7c7dea05a2a5965a34ad223fad7949d6e4"
       ],
       [
         "tests/contract.rs",
-        "df92185cba2314127767abbdce5739f8fb7774b1d35a42d5bdef0d0a0b166cf0"
+        "03e054491c3f2a9df0b3e7a5afb84013d8246b7f97ed2a55464a52cc72785b2d"
       ]
     ],
     "lock": "c8829ba71ebbc5068b3fe78bf7b3916ab51a975dbda68ea6f508d94e587241b0",
@@ -148,7 +152,7 @@
     "ignored": 0,
     "passed": 65
   },
-  "surface_hash": "7bf74ca57731a1504dc30ace18bb37a65e55c39684277575435f0fe7f7e32f7b",
+  "surface_hash": "541eef8cea986187aeb6e490d5084e1c3c56d3b32caa7b738b74e5755fdba6ce",
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.14"
+  "version": "0.0.15"
 }

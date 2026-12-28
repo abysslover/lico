@@ -249,7 +249,7 @@ struct Rig {
 }
 
 fn plain_folder(path: &str) -> Result<String, &'static str> {
-    std::fs::canonicalize(path).map(|c| c.to_string_lossy().into_owned()).map_err(|_| "folder_missing")
+    lico_os::real_path(path).map(|c| c.to_string_lossy().into_owned()).map_err(|_| "folder_missing")
 }
 
 impl Rig {
@@ -264,7 +264,7 @@ impl Rig {
         eventually("no pty is held from an earlier test", Duration::from_secs(5), || pty_fds() == 0);
         let dir = std::env::temp_dir().join(format!("lico_term_{}", lico_util::random::random_hex(6)));
         std::fs::create_dir_all(&dir).unwrap();
-        let dir = std::fs::canonicalize(dir).unwrap();
+        let dir = lico_os::real_path(dir).unwrap();
         let vars = vec![
             ("PATH".to_string(), std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin".into())),
             ("HOME".to_string(), dir.to_string_lossy().into_owned()),
@@ -396,8 +396,9 @@ fn a_terminal_shows_what_the_program_writes_and_the_line_it_reads_comes_back_ech
 fn the_row_of_the_list_says_what_runs_where_and_what_ended() {
     let rig = Rig::new();
     let tab = rig.open("printf '\\033]0;the title\\007'; pwd; exit 5");
-    // the end of the program is seen at once and its last output a moment later (a reader of its own takes it): the answer is waited for until it holds both
-    let w = rig.until(&tab, "the end and the title", |w| w["running"] == json!(false) && w["title"] == json!("the title"));
+    // the end of the program is seen at once and its last output a moment later (a reader of its own takes it): the answer is waited for until it holds all of it: the title and the folder are two writes
+    let folder = format!("{}\n", rig.dir.to_string_lossy());
+    let w = rig.until(&tab, "the end, the title and the folder", |w| w["running"] == json!(false) && w["title"] == json!("the title") && written(w).starts_with(&folder));
     assert_eq!(w["title"], json!("the title"));
     let list = rig.call(json!({"op": "terminal.list"})).unwrap();
     assert_eq!(list["max_terminals"], json!(8));
@@ -407,7 +408,7 @@ fn the_row_of_the_list_says_what_runs_where_and_what_ended() {
     assert_eq!(row["cwd"], json!(rig.dir.to_string_lossy()));
     assert!(row["pid"].as_u64().unwrap() > 1 && row["started"].as_u64().unwrap() > 1_700_000_000);
     assert!(row["shell"].as_str().unwrap().ends_with("s1.sh"));
-    assert!(written(&w).starts_with(&format!("{}\n", rig.dir.to_string_lossy())), "the shell started in the folder asked for:\n{}", screen(&w));
+    assert!(written(&w).starts_with(&folder), "the shell started in the folder asked for:\n{}", screen(&w));
 }
 
 #[test]

@@ -1,4 +1,4 @@
-# lico-util 0.0.6 - specification
+# lico-util 0.0.7 - specification
 
 Written in M28-P01 (the small shared leaves; the plan is `doc/plans/202612/20261210/20261210_09_M28-P01_shared_leaves_plan.md`) from the code as it stood in the host: every function here is the host's own, moved without a change of behaviour. The `#[allow(dead_code)]` lines the host kept on four of them are gone (a public function of a library needs none).
 

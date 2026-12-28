@@ -10,7 +10,7 @@
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::ffi::c_ulong;
-use std::os::unix::process::CommandExt;
+use lico_os::unix::process::CommandExt;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
@@ -123,14 +123,14 @@ pub fn end_server(server: &mut Child) {
 /// The socket of a display and its number on the disk. (A server that chooses its display itself, `-displayfd`, writes no lock.)
 fn socket_of(display: &str) -> Option<(String, u64)> {
     let path = format!("/tmp/.X11-unix/X{}", display.strip_prefix(':')?);
-    let number = std::os::unix::fs::MetadataExt::ino(&std::fs::symlink_metadata(&path).ok()?);
+    let number = lico_os::unix::fs::MetadataExt::ino(&std::fs::symlink_metadata(&path).ok()?);
     Some((path, number))
 }
 
 /// Takes away the socket that a killed server left, unless another server has the display by now.
 fn remove_socket(display: &str, made: &Option<(String, u64)>) {
     if let Some((path, _)) = socket_of(display).filter(|now| Some(now) == made.as_ref()) {
-        if std::os::unix::net::UnixStream::connect(&path).is_err() {
+        if lico_os::unix::net::UnixStream::connect(&path).is_err() {
             let _ = std::fs::remove_file(path);
         }
     }
@@ -237,6 +237,13 @@ fn spawn_xvfb() -> Result<Entry, &'static str> {
 
 /// Start or reuse the private virtual display of `session`, updating its idle clock.
 pub fn ensure_for_session(session: &str) -> Result<String, &'static str> {
+    #[cfg(windows)]
+    {
+        let _ = session;
+        return Err("option_unavailable");
+    }
+    #[cfg(not(windows))]
+    {
     let mut stale = None;
     {
         let mut map = table();
@@ -275,6 +282,7 @@ pub fn ensure_for_session(session: &str) -> Result<String, &'static str> {
         end_entry(loser);
     }
     Ok(out)
+    }
 }
 
 /// Socket op `display.ensure` (host supplies session running check).

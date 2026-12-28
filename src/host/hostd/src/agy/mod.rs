@@ -125,8 +125,11 @@ impl Surface for HostSurface {
             None => Vec::new(),
         };
         let session = self.session.lock().unwrap().id.clone();
-        let bus = account.as_deref().and_then(|id| crate::account_keys::given(&self.shared, id)).map(|(_, address)| address);
-        Ok(Begin { workspace, stored, home, bus, servers, session, client_version: env!("CARGO_PKG_VERSION") })
+        let extra = account.as_deref().map(|id| crate::account_keys::given(&self.shared, id)).unwrap_or_default();
+        let bus = extra.iter().find(|(k, _)| *k == "DBUS_SESSION_BUS_ADDRESS").map(|(_, v)| v.clone());
+        let gh_config = extra.iter().find(|(k, _)| *k == "GH_CONFIG_DIR").map(|(_, v)| PathBuf::from(v));
+        let tmp_dir = crate::session_tmp::prepare(&self.shared, "agy", &session);
+        Ok(Begin { workspace, stored, home, bus, gh_config, tmp_dir, servers, session, client_version: env!("CARGO_PKG_VERSION") })
     }
 
     fn attach(&self, pid: u32) -> bool {

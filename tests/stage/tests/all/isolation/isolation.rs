@@ -34,7 +34,7 @@ fn a_program_is_given_a_short_list_of_names_and_a_folder_of_its_own() {
     let host = codex(&folder, Start::default().env("LICO_HOST_SECRET", CANARY).env("AWS_SECRET_ACCESS_KEY", CANARY), &[]);
     let mut conn = host.conn();
     // a session without an account runs in the home of the person and is given the three names of the desktop session with it
-    let allowed = ["PATH", "HOME", "LANG", "CODEX_HOME", "LC_CTYPE", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "SSH_AUTH_SOCK", "LICO_SESSION"];
+    let allowed = ["PATH", "HOME", "LANG", "CODEX_HOME", "LC_CTYPE", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "SSH_AUTH_SOCK", "LICO_SESSION", "TMPDIR"];
     let places = folder.join("workspaces");
     let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o7777;
     let mut folders = Vec::new();

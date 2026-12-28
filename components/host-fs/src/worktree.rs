@@ -9,8 +9,9 @@
 //! - Removing `<wt_path>` keeps the git branch (`refs/heads/<branch>`) intact.
 
 use serde_json::{json, Value};
+use lico_os::Bare as _;
 use std::io::Read;
-use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+use lico_os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -40,7 +41,7 @@ pub fn valid_branch_shape(text: &str) -> bool {
 
 fn run_git(args: &[&str]) -> Option<(bool, String)> {
     let mut cmd = Command::new("git");
-    cmd.args(args).env_clear().env("GIT_TERMINAL_PROMPT", "0").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+    cmd.args(args).env_bare().env("GIT_TERMINAL_PROMPT", "0").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
     for key in ["PATH", "LANG"] {
         if let Some(val) = std::env::var_os(key) {
             cmd.env(key, val);
@@ -86,7 +87,7 @@ pub fn git_toplevel(folder: &str) -> Option<String> {
     if !ok {
         return None;
     }
-    let canonical = std::fs::canonicalize(out.trim()).ok()?;
+    let canonical = lico_os::real_path(out.trim()).ok()?;
     canonical.to_str().filter(|s| lico_util::shape::valid_path_shape(s)).map(str::to_string)
 }
 
@@ -129,8 +130,8 @@ pub fn check_worktree_dir(shared: &Shared, id: &str, folder: &str) -> Result<Pat
     if !meta.file_type().is_dir() {
         return Err("folder_protected");
     }
-    let canonical = std::fs::canonicalize(&expected).map_err(|_| "folder_unreadable")?;
-    let given = std::fs::canonicalize(folder).map_err(|_| "folder_missing")?;
+    let canonical = lico_os::real_path(&expected).map_err(|_| "folder_unreadable")?;
+    let given = lico_os::real_path(folder).map_err(|_| "folder_missing")?;
     if canonical != given || std::fs::read_dir(&canonical).is_err() {
         return Err("folder_protected");
     }
@@ -169,7 +170,7 @@ fn create_in(workspace_root: &Path, repo: &str, id: &str, branch: &str) -> Resul
         }
     }
     let _ = std::fs::set_permissions(&wt, std::fs::Permissions::from_mode(0o700));
-    std::fs::canonicalize(&wt).map_err(|_| "worktree_failed")
+    lico_os::real_path(&wt).map_err(|_| "worktree_failed")
 }
 
 /// True when `wt` has modified, staged, or untracked files (or when git cannot inspect `wt`).
@@ -242,7 +243,7 @@ mod tests {
         std::fs::write(dir.join("README.md"), "root\n").unwrap();
         assert!(run_git(&["-C", s, "add", "README.md"]).unwrap().0);
         assert!(run_git(&["-C", s, "commit", "-m", "initial"]).unwrap().0);
-        std::fs::canonicalize(dir).unwrap().to_str().unwrap().to_string()
+        lico_os::real_path(dir).unwrap().to_str().unwrap().to_string()
     }
 
     #[test]

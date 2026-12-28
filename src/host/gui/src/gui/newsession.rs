@@ -83,7 +83,7 @@ pub struct Form {
     pub recent: Vec<String>,
     pub pending_start_req: u64, // non-zero while starting an SSH remote session asynchronously
     /// The Local provider (M16-P07, M29-P02): host choice, discovered servers, and look state. Kept in the window only.
-    pub(super) local: bool,
+    pub(crate) local: bool,
     pub(super) local_hosts: Vec<Option<String>>,
     pub(super) local_host_idx: usize,
     pub(super) host_popup_open: bool,
@@ -97,9 +97,9 @@ pub struct Form {
     pub(super) scanned: bool,
     pub(super) scan_req: u64,
     /// The wizard (`M22-P04b`): which step it is on; none for the one-page form.
-    pub(super) wiz: Option<wizard::Wiz>,
+    pub(crate) wiz: Option<wizard::Wiz>,
     /// The wizard makes the Bot of this folder (`M27-P04`, the robot of the toolbar): the folder is fixed, the start is `bot.pin`, and only Claude, Codex and agy can be picked.
-    pub(super) bot_dir: Option<String>,
+    pub(crate) bot_dir: Option<String>,
     /// The session (and its generation) that goes on in the local model that is chosen here, and then ends (`M33-P09`).
     pub(super) going_on: Option<(String, i64)>,
 }
@@ -333,7 +333,7 @@ impl App {
         if cache_key == already {
             return;
         }
-        let (is_git, repo, project, here) = if is_ssh || folder.is_empty() || !folder.starts_with('/') || !lico_util::shape::valid_path_shape(&folder) || self.socket.is_empty() {
+        let (is_git, repo, project, here) = if is_ssh || folder.is_empty() || !lico_os::rooted(&folder) || !lico_util::shape::valid_path_shape(&folder) || self.socket.is_empty() {
             (false, String::new(), String::new(), false)
         } else {
             let reply = self.host_call_within(json!({"op": "folder.git", "cwd": folder}), 2);
@@ -384,7 +384,7 @@ impl App {
         let folder = self.live(p, f, Field::Folder);
         let trimmed_folder = folder.trim();
         let is_ssh = self.ui.ssh_hosts.contains_key(&p.account);
-        let folder_ok = trimmed_folder.starts_with('/')
+        let folder_ok = lico_os::rooted(trimmed_folder)
             || (is_ssh && (trimmed_folder == "~" || trimmed_folder.starts_with("~/")));
         let branch = self.live(p, f, Field::Branch);
         if p.chosen_account().is_none() {
@@ -444,6 +444,7 @@ impl App {
             return lines;
         }
         lines.push(wizard::settings_note(&p.provider).into());
+        lines.extend(self.provider_install_offer_lines(p));
         lines
     }
 
@@ -597,7 +598,7 @@ impl App {
         self.form_resume();
     }
 
-    fn form_new_account(&mut self) {
+    pub(crate) fn form_new_account(&mut self) {
         self.form_store();
         self.load_ssh_hosts();
         if let Some(p) = self.ui.panel.as_mut() {
@@ -702,6 +703,7 @@ impl App {
             }
             return;
         }
+        if self.provider_install_guard_session(&request) { return; }
         let created_cwd = request.get("cwd").and_then(Value::as_str).map(str::to_string);
         let reply = self.host_call_within(request.clone(), local::start_seconds(&request, 8));
         self.finish_form_start(created_cwd, reply);

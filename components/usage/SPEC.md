@@ -1,4 +1,4 @@
-# lico-usage 0.0.1: the specification
+# lico-usage 0.0.2: the specification
 
 **Purpose.** Count the tokens each program used on each day from the records Claude Code and Codex keep themselves, read each record once and later only what was added to it, and keep the sums in one small file. For programs that keep no such record (Agy, a model of the person's own) the host tells what each turn used as it ends. It asks no provider, opens no conversation for a person and owns no session or account.
 

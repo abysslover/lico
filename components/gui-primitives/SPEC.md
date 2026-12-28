@@ -1,4 +1,4 @@
-# lico-gui-primitives 0.0.32: the specification
+# lico-gui-primitives 0.0.33: the specification
 
 **Purpose.** Provide the Layer-0 rendering primitives for the Lico window: software pixel blitting and clipping, dark/light/system theme colour mapping, scroll-step shift planning, cached `cosmic-text` labels/buttons/hitboxes, and drawn pixel icons, with no dependency on the window state (`App`, `UiState`), host, or OS windowing crates.
 
@@ -37,6 +37,10 @@
 - 0.0.6 (M31-P07r): `Action::StopTurn`.
 
 ## Changes
+
+0.0.33: words for the install of a program, the index of conversations and what Windows does not have (M34).
+
+0.0.32: words for the options of an answered card that were not chosen (M33-P46).
 
 0.0.30: The sentence for a computer that cannot run the helper program of Lico (`remote_unsupported`, which was `remote_python_missing`) (M33-P44). Words for eleven more codes of the browser, the terminals and the clipboard.
 
@@ -85,5 +89,3 @@
 0.0.8: `look`, the person's own colours, asked by `tone` and `tone_ink` before the theme (M31-P20).
 
 0.0.7: `Action::Context` (M31-P07v).
-
-0.0.32: words for the options of an answered card that were not chosen (M33-P46).
