@@ -1,7 +1,8 @@
 # M33-P29 Report: A Key Is Registered And Renewed In The Window
 
 - Status: done (2026-12-28)
-- Version: 1.0.0
+- Published: 2026-12-28, pull request #129, main at 7bc87053
+- Version: 1.0.1
 - Branch: `phase/M33-P29-register-keys`
 - Release: none (the program is newer than the published `lico 0.10.99` and keeps its number: 0.11.0 is kept for Windows)
 
