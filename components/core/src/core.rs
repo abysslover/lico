@@ -311,7 +311,8 @@ pub fn status(shared: &Shared) -> Reply {
     let list: Vec<Arc<Mutex<Session>>> = shared.sessions.read().unwrap().clone();
     let entries: Vec<Value> = list.iter().map(|s| status_entry(shared, &s.lock().unwrap())).collect();
     let mut reply = obj(json!({"pid": std::process::id(), "build": build_id(), "sessions": entries}));
-    if !cfg!(windows) && lico_driver::ops_served("host.renew") {
+    #[cfg(not(windows))]
+    if lico_driver::ops_served("host.renew") {
         reply.insert("renews".into(), json!(1)); // it can become another build in place, and its programs go on (M31-P12)
     }
     crate::hooks::status_host(shared, &mut reply); // `logins_running`, `calls`, `host_memory`, `settings`, `real_screen`, `pane_cues` (the parts of `parts.rs`)

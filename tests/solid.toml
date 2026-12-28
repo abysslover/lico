@@ -149,6 +149,12 @@ tests = "022fe028eac2dd664632b3e1ae41b203e6fe71e9df4d528875597fa585baa2a2"
 changes = 9
 
 [[solid]]
+file = "components/core/src/core.rs"
+source = "9b2c00277b272d28a01b7cb3e3b55faa29ad4cd431dbcd73a3e0f19128a74d82"
+tests = "79050ed0d739b32a2e3919e232547ed568eee6ebdd071fc1be3c42b96dee7364"
+changes = 94
+
+[[solid]]
 file = "components/core/src/echo.rs"
 source = "d9296830428b40863272e2375af18c5e879c7002cf6fbc1680991ceb561852d1"
 tests = "79050ed0d739b32a2e3919e232547ed568eee6ebdd071fc1be3c42b96dee7364"
@@ -213,6 +219,12 @@ file = "components/core/src/stamps/mod.rs"
 source = "b2bd0417d80d32d26dd4d714738e68a001b8683efc45e3eb15d96613c7b2de9b"
 tests = "79050ed0d739b32a2e3919e232547ed568eee6ebdd071fc1be3c42b96dee7364"
 changes = 40
+
+[[solid]]
+file = "components/core/src/wire.rs"
+source = "1f70b70c5370a6fee35b52f2470936d620504286161329b4afb041df51b2973c"
+tests = "79050ed0d739b32a2e3919e232547ed568eee6ebdd071fc1be3c42b96dee7364"
+changes = 33
 
 [[solid]]
 file = "components/creds/src/creds.rs"
@@ -307,14 +319,20 @@ changes = 29
 [[solid]]
 file = "components/records/src/agy.rs"
 source = "101106d5d3dff081edf3d93d694e814144ec56207f9974ff13b42d180a608845"
-tests = "517402976f4d0f0ec7049846694e09ca50b828e22876b0cee315e10f54bcdb54"
+tests = "cc4d8e8f6878338a24eb43b8be23e233ff41a962c96d23bc169c940cb61d4e8e"
 changes = 6
 
 [[solid]]
 file = "components/records/src/until.rs"
 source = "bc356e1ecc47b24e2b752c1cc8c775e43b92df254b124359faeb08119d86af2b"
-tests = "517402976f4d0f0ec7049846694e09ca50b828e22876b0cee315e10f54bcdb54"
+tests = "cc4d8e8f6878338a24eb43b8be23e233ff41a962c96d23bc169c940cb61d4e8e"
 changes = 1
+
+[[solid]]
+file = "components/records/src/versions.rs"
+source = "fcfd694b47db21ef4596bcf698792ee2f53135d278ce5f5d4b9bf00e6817b696"
+tests = "cc4d8e8f6878338a24eb43b8be23e233ff41a962c96d23bc169c940cb61d4e8e"
+changes = 30
 
 [[solid]]
 file = "components/sayings/src/injected.rs"

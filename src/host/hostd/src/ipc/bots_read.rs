@@ -237,7 +237,7 @@ fn search_chats_in_with(items: &[ChatItem], terms: &Terms, limit: usize, deadlin
             for p in (0..lico_search::hist_pieces::MAX_PIECES as u64).rev().filter(|p| dynamic_mask >> p & 1 == 1) {
                 let cost = bots_pieces::piece_cost(&handle, p);
                 if cost > ps.budget {
-                    if !read_any && whole && (out.huge > 0 || !out.hits.is_empty()) {
+                    if whole && out.looked > 1 && (out.huge > 0 || !out.hits.is_empty()) {
                         out.looked -= 1;
                         out.cut = Some("budget");
                         break 'items;
@@ -252,7 +252,7 @@ fn search_chats_in_with(items: &[ChatItem], terms: &Terms, limit: usize, deadlin
                 };
                 match res {
                     Err(_) if Instant::now() >= deadline => {
-                        out.spent += 1;
+                        out.looked -= 1;
                         out.cut = Some("time");
                         break 'items;
                     }

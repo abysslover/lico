@@ -23,7 +23,7 @@ pub const AGY_STEPS: &str = "CREATE TABLE `steps` (`idx` integer,`step_type` int
 
 /// Parse a plain semantic version `M.m.p` with optional `-<pre>` (`[A-Za-z0-9]+` dot-separated segments, ASCII only, <= 40 bytes).
 fn parse_semver(version: &str) -> Option<(u32, u32, u32)> {
-    if version.is_empty() || version.len() > 40 || !version.is_ascii() {
+    if version.len() > 40 || !version.is_ascii() {
         return None;
     }
     let (core, pre) = match version.split_once('-') {
@@ -31,12 +31,12 @@ fn parse_semver(version: &str) -> Option<(u32, u32, u32)> {
         None => (version, None),
     };
     if let Some(pre) = pre {
-        if pre.is_empty() || !pre.split('.').all(|seg| !seg.is_empty() && seg.bytes().all(|b| b.is_ascii_alphanumeric())) {
+        if !pre.split('.').all(|seg| !seg.is_empty() && seg.bytes().all(|b| b.is_ascii_alphanumeric())) {
             return None;
         }
     }
     let mut parts = core.split('.');
-    let parse_num = |s: &str| (!s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())).then(|| s.parse::<u32>().ok()).flatten();
+    let parse_num = |s: &str| s.bytes().all(|b| b.is_ascii_digit()).then(|| s.parse::<u32>().ok()).flatten();
     let (major, minor, patch) = (parse_num(parts.next()?)?, parse_num(parts.next()?)?, parse_num(parts.next()?)?);
     parts.next().is_none().then_some((major, minor, patch))
 }

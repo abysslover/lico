@@ -83,11 +83,45 @@ fn claude_newer_versions_with_known_shape_are_accepted_and_invalid_versions_or_u
         json!({"type": "assistant", "version": "2.1.358", "message": {"role": "user", "content": "wrong role"}}),
         json!({"type": "assistant", "version": "2.1.358", "message": {"role": "assistant", "content": 42}}),
         json!({"type": "assistant", "version": "2.1.358", "message": {"role": "assistant", "content": [{"text": "missing type"}]}}),
+        json!({"type": "assistant", "version": "2.1.358", "message": {"role": "assistant", "content": [{"type": "", "text": "empty type"}]}}),
     ] {
         let refused = claude::parse(lines(&[bad_shape.to_string()]), ID, 1 << 20).unwrap_err();
         assert_eq!(refused, Refusal::Layout { program: "Claude", what: "message" });
         assert_eq!(refused.code(), "unknown_record_version");
     }
+    let valid_edge = [
+        json!({"type": "user", "version": "2.2.0", "message": {"role": "user", "content": null}}).to_string(),
+        json!({"type": "assistant", "version": "2.1.231", "message": {"role": "assistant"}}).to_string(),
+    ];
+    assert_eq!(claude::parse(lines(&valid_edge), ID, 1 << 20).unwrap().versions, ["2.2.0", "2.1.231"]);
+}
+
+#[test]
+fn versions_known_and_shape_guards_enforce_semver_bounds_and_codex_shapes() {
+    assert!(versions::known("claude", "2.1.231"));
+    assert!(versions::known("claude", "2.2.0"));
+    assert!(versions::known("claude", "2.1.330-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")); // 40 bytes
+    assert!(!versions::known("claude", "2.1.330-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")); // 41 bytes
+    assert!(!versions::known("claude", "2.1.330-é"));
+    assert!(!versions::known("claude", "2.1.230"));
+    assert!(!versions::known("claude", "2.0.300"));
+    assert!(!versions::known("claude", "+2.1.330"));
+    assert!(!versions::known("claude", "2.1.330.0"));
+    assert!(!versions::known("claude", "2..330"));
+    assert!(versions::known("codex", "0.151.0"));
+    assert!(versions::known("codex", "1.0.0"));
+    assert!(!versions::known("codex", "0.150.9"));
+    assert!(!versions::known("codex", "0.151.0-alpha..1"));
+    assert!(!versions::known("codex", "0.151.0-alpha_1"));
+    assert!(!versions::known("unknown", "1.0.0"));
+
+    assert!(versions::codex_shape(&json!({"type": "response_item"})));
+    assert!(versions::codex_shape(&json!({"type": "event_msg"})));
+    assert!(versions::codex_shape(&json!({"type": "event_msg", "payload": {"type": "user_message", "message": null}})));
+    assert!(versions::codex_shape(&json!({"type": "turn_context"})));
+    assert!(!versions::codex_shape(&json!({"type": "response_item", "payload": {"type": "message", "role": "", "content": []}})));
+    assert!(!versions::codex_shape(&json!({"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": ""}]}})));
+    assert!(!versions::codex_shape(&json!({"type": "event_msg", "payload": {"type": "agent_message", "message": 99}})));
 }
 
 #[test]
