@@ -57,6 +57,8 @@ pub struct Host {
     pub sessions: Vec<String>,
     /// The loopback port it took, when it was asked for one.
     pub http_port: Option<u16>,
+    /// The line with which it said that it is ready.
+    pub ready: String,
     child: Child,
 }
 
@@ -116,6 +118,7 @@ pub fn host(folder: &Folder, start: Start) -> Host {
         pid: ready["pid"].as_i64().unwrap() as i32,
         sessions: ready["sessions"].as_array().unwrap().iter().map(|s| s.as_str().unwrap().to_string()).collect(),
         http_port: ready["http_port"].as_u64().map(|p| p as u16),
+        ready: line,
         child,
     }
 }

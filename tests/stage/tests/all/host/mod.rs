@@ -1,8 +1,16 @@
-//! The program and its host: the one file it is, its protocol, the record of a session, the folders it runs in, and the model servers it finds.
+//! The program and its host: the one file it is, its protocol and its doors, the record of a session and what reaches it, the folders it runs in, what it uses of the machine, the model servers it
+//! finds, and the work it gives to a program of its own (a picture of the screen, the copy of the conversations).
 
 mod alone;
+mod archive;
+mod capture;
 mod folders;
+mod host_control;
 mod host_core;
+mod input_echo;
 mod models;
 mod other_build;
 mod protocol;
+mod resources;
+mod stale_host;
+mod text_rules;

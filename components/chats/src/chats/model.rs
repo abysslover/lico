@@ -47,23 +47,44 @@ fn of_line(line: &[u8]) -> Option<Last> {
 /// The lines of the record `file`, the last first, each given to `take` until it says that it has enough; `None` for a file that is not a plain one and for a read that failed.
 pub(super) fn backwards(file: &Path, take: &mut dyn FnMut(&[u8]) -> bool) -> Option<()> {
     let (mut record, len, _) = super::open_regular_nofollow(file)?;
-    let (mut end, mut carried): (u64, Vec<u8>) = (len, Vec::new()); // `carried`: the end of a line whose beginning is further back
-    while end > 0 && len - end < FURTHEST {
-        let start = end.saturating_sub(PIECE);
+    lines_back(&mut record, len, (PIECE, FURTHEST), take)
+}
+
+fn last_newline(bytes: &[u8]) -> Option<usize> {
+    let at = bytes.iter().rposition(|&b| b == b'\n');
+    #[cfg(test)]
+    tests::LOOKED_AT.with(|sum| sum.set(sum.get() + bytes.len() - at.unwrap_or(0)));
+    at
+}
+
+/// Each byte is searched for a newline once, however long its line is.
+fn lines_back(record: &mut (impl Read + Seek), len: u64, (size, furthest): (u64, u64), take: &mut dyn FnMut(&[u8]) -> bool) -> Option<()> {
+    let mut end = len;
+    let mut carried: Vec<Vec<u8>> = Vec::new(); // the parts of a line whose beginning is further back, the last first; no newline is in them
+    while end > 0 && len - end < furthest {
+        let start = end.saturating_sub(size);
         let mut piece = vec![0u8; (end - start) as usize];
         record.seek(SeekFrom::Start(start)).ok()?;
         record.read_exact(&mut piece).ok()?;
-        piece.extend_from_slice(&carried);
-        let whole_from = if start == 0 { Some(0) } else { piece.iter().position(|&b| b == b'\n').map(|at| at + 1) };
-        if let Some(from) = whole_from {
-            if piece[from..].split(|&b| b == b'\n').rev().any(&mut *take) {
+        while let Some(at) = last_newline(&piece) {
+            if take(&whole(piece[at + 1..].to_vec(), &mut carried)) {
                 return Some(());
             }
-            piece.truncate(from);
+            piece.truncate(at);
         }
-        (end, carried) = (start, piece);
+        carried.push(piece);
+        end = start;
+    }
+    if end == 0 && len > 0 {
+        take(&whole(Vec::new(), &mut carried));
     }
     Some(())
+}
+
+/// A line from its beginning and the parts after it, of which none is left.
+fn whole(mut line: Vec<u8>, carried: &mut Vec<Vec<u8>>) -> Vec<u8> {
+    carried.drain(..).rev().for_each(|part| line.extend(part));
+    line
 }
 
 /// What the end of the record `file` says, or none: no answer that names a model, a file that is not a plain one, a read that failed.
@@ -100,6 +121,55 @@ pub(super) fn spoken(file: &Path) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    thread_local! {
+        /// How many bytes were searched for a newline.
+        pub(super) static LOOKED_AT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+
+    /// The lines of `text` read back in pieces of `size`, and how many bytes were looked at for them.
+    fn back(text: &[u8], size: u64, furthest: u64, most: usize) -> (Vec<Vec<u8>>, usize) {
+        LOOKED_AT.with(|sum| sum.set(0));
+        let mut lines = Vec::new();
+        lines_back(&mut std::io::Cursor::new(text), text.len() as u64, (size, furthest), &mut |line| {
+            lines.push(line.to_vec());
+            lines.len() == most
+        })
+        .unwrap();
+        (lines, LOOKED_AT.with(|sum| sum.get()))
+    }
+
+    #[test]
+    fn a_line_that_crosses_pieces_is_given_whole_and_once() {
+        let texts = [
+            "a", "\n", "\n\n", "one", "one\n", "\none", "one\ntwo", "one\n\ntwo\n", "a line much longer than a piece\nb\n", "b\na line much longer than a piece",
+            "ab\na line much longer than a piece\ncd\n\n",
+        ];
+        for text in texts {
+            let expected: Vec<Vec<u8>> = text.as_bytes().split(|&b| b == b'\n').rev().map(<[u8]>::to_vec).collect();
+            for size in 1..=text.len() as u64 + 1 {
+                assert_eq!(back(text.as_bytes(), size, u64::MAX, usize::MAX), (expected.clone(), text.len()), "{text:?} in pieces of {size}");
+                for most in 1..=expected.len() {
+                    assert_eq!(back(text.as_bytes(), size, u64::MAX, most).0, expected[..most], "{text:?} in pieces of {size}, enough after {most}");
+                }
+            }
+        }
+        assert_eq!(back(b"", 4, u64::MAX, usize::MAX), (vec![], 0));
+        assert_eq!(back(b"far\nxxxxxxx\nold\nnew", 4, 8, usize::MAX).0, [b"new".to_vec(), b"old".to_vec()], "a line that begins further back than the furthest is not given");
+    }
+
+    #[test]
+    fn each_byte_of_a_line_longer_than_a_piece_is_looked_at_once() {
+        let long = vec![b'x'; 64 * 1024];
+        let read = |text: &[u8], furthest: u64| {
+            let (lines, looked_at) = back(text, 1024, furthest, usize::MAX);
+            (lines.iter().map(Vec::len).collect::<Vec<_>>(), looked_at)
+        };
+        assert_eq!(read(&long, u64::MAX), (vec![long.len()], long.len()));
+        assert_eq!(read(&long, 16 * 1024), (vec![], 16 * 1024), "no line in reach");
+        let ended = [&long[..], b"\n"].concat();
+        assert_eq!(read(&ended, u64::MAX), (vec![0, long.len()], ended.len()), "nor when a newline is behind it");
+    }
 
     #[test]
     fn the_model_of_a_record_is_that_of_its_last_answer_of_the_conversation_itself() {

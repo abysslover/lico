@@ -1,6 +1,6 @@
 //! Whether an account is signed in: its own program says it, and what happens in a turn or a sign-in changes it at once.
 
-use lico_stage::accounts::{account, accounts, login_args};
+use lico_stage::accounts::{account, accounts, login_args, sign_in};
 use lico_stage::{claude_args, host, new_session, texts_of, wait_until, Computers, Conn, Folder, Host, Start};
 use serde_json::{json, Value};
 
@@ -21,13 +21,6 @@ fn checked(conn: &mut Conn, who: &str) -> Value {
 /// What the list says; the list never waits for the program.
 fn listed(conn: &mut Conn, who: &str) -> Value {
     accounts(conn).remove(who).unwrap()["signed_in"].take()
-}
-
-fn sign_in(conn: &mut Conn, who: &str) {
-    conn.ok(json!({"op": "account.login.start", "account": who}));
-    wait_until(|| login(conn, who)["needs_code"] == true);
-    conn.ok(json!({"op": "account.login.input", "account": who, "code": "CANARYCODE9"}));
-    wait_until(|| login(conn, who)["state"] == "succeeded");
 }
 
 #[test]

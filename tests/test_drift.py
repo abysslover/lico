@@ -89,6 +89,6 @@ def test_the_command_line_accepts_in_the_tree_it_is_given_and_checks_afterwards(
     monkeypatch.setattr(drift, "run_live", lambda root, name: ("passed", ""))
     assert drift.main(["accept", "agy"]) == 0
     said = capsys.readouterr().out
-    assert "the pin is 9.9.9 in 7 files" in said and "agy 9.9.9 ok" in said
+    assert "the pin is 9.9.9 in 9 files" in said and "agy 9.9.9 ok" in said
     assert drift.main(["check"]) == 0 and "agy 9.9.9 ok" in capsys.readouterr().out
     assert drift.main(["nonsense"]) == 2

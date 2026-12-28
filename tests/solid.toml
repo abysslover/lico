@@ -1,8 +1,8 @@
 # The source files of components that are SOLID by the tests of their own component: every small change of the file made one of those tests fail
-# (`python -m lico_measure.solid measure PATH`, which writes these lines; never by hand). `source` is the hash of the file and `tests` the hash of
+# (`cargo xtask solid measure PATH`, which writes these lines; never by hand). `source` is the hash of the file and `tests` the hash of
 # the test code of its component at that moment; `changes` is how many changes were built, each one noticed. A change inside a solid file that
 # leaves its promises and the tests of its component as they were selects the component's own tests and no test of the modules that use it
-# (src/lico_measure/solid.py, src/lico_measure/testmap.py). A record that no longer matches selects nothing less: the file is asked about as before.
+# (tools/xtask/src/solid.rs). A record that no longer matches selects nothing less: the file is asked about as before.
 
 [[solid]]
 file = "components/agy-store/src/wal.rs"
@@ -109,7 +109,7 @@ changes = 13
 [[solid]]
 file = "components/chats/src/chats/kin.rs"
 source = "cc787650dd62627e24762a44ab86c46981ae4316be5473aa99030f27d53cb0e5"
-tests = "60e1e52e0a2cdbe80ad1ce18e0a905081fe5ab356754ee3fc984275c94b716ee"
+tests = "b66a7dc252c7a4f34c27fa7fac6cb4966f884ce4f1c76d230f547204f3b41d4e"
 changes = 9
 
 [[solid]]

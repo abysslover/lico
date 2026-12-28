@@ -68,3 +68,25 @@ fn the_window_is_drawn_again_when_only_the_goal_or_the_holder_of_a_resting_conve
         assert!(!a.dirty, "the same again draws nothing: {goal} {holder}");
     }
 }
+
+#[test]
+fn the_window_is_drawn_again_when_only_the_helpers_or_the_tasks_of_the_conversation_in_front_change() {
+    let mut a = app(1.0, false);
+    let status = |more: Value| {
+        let mut row = json!({"session": "s1", "provider": "agy", "state": "running", "activity": "idle"});
+        row.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        json!({"sessions": [row]}).to_string()
+    };
+    a.session = "s1".into();
+    a.ui_status(&status(json!({})));
+    let helper = |state: &str| json!({"helpers": [{"name": "busy", "what": "swarm", "state": state, "at": 7, "text": "paint"}]});
+    let task = |more: Value| json!({"background_tasks": [{"what": "build", "kind": "shell", "since": 7, "ended": more}]});
+    for more in [helper("works"), helper("waits"), json!({}), task(Value::Null), task(json!(9)), json!({})] {
+        a.dirty = false;
+        a.ui_status(&status(more.clone()));
+        assert!(a.dirty, "{more}");
+        a.dirty = false;
+        a.ui_status(&status(more.clone()));
+        assert!(!a.dirty, "the same again draws nothing: {more}");
+    }
+}

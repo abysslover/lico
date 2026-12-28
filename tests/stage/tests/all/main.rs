@@ -2,8 +2,10 @@
 
 mod accounts;
 mod agy;
+mod cli;
 mod far;
 mod host;
+mod isolation;
 mod talks;
 mod tools;
 mod tree;

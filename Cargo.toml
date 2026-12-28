@@ -61,7 +61,7 @@ codegen-units = 16
 # `lico-core`: the build id, a hash of the program's own file, 122 MB in the gate build, that every host takes when it starts (a window was ready after 1.1 s in the gate build and
 # after 0.13 s in the release build).
 # `lico-screen`, `lico-frame`, `lico-png`: a picture over the limit is decoded, shrunk and written (its unit test: 11.7 s without this, 1.2 s with it).
-# `lico-text`: every character of a record goes through it; one of 36 MB is handed over within the ten seconds a client waits (a busy machine took longer without this).
+# `lico-text`, `lico-claude-record`: every character of a record goes through them; one of 36 MB is handed over within the ten seconds a client waits (a busy machine took longer without this).
 [profile.dev.package.lico-gui-primitives]
 opt-level = 2
 [profile.dev.package.lico-core]
@@ -73,6 +73,8 @@ opt-level = 2
 [profile.dev.package.lico-png]
 opt-level = 2
 [profile.dev.package.lico-text]
+opt-level = 2
+[profile.dev.package.lico-claude-record]
 opt-level = 2
 [profile.gate.package.lico-gui-primitives]
 opt-level = 2
@@ -86,6 +88,8 @@ opt-level = 2
 [profile.gate.package.lico-png]
 opt-level = 2
 [profile.gate.package.lico-text]
+opt-level = 2
+[profile.gate.package.lico-claude-record]
 opt-level = 2
 
 [profile.gate.package."*"]

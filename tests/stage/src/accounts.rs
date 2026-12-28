@@ -93,3 +93,19 @@ pub fn that_hold(secret: &str, folders: &[&Path]) -> Vec<PathBuf> {
     let holds = |data: &[u8]| data.windows(secret.len()).any(|part| part == secret.as_bytes());
     folders.iter().flat_map(|at| files_under(at)).filter(|(_, data)| holds(data)).map(|(path, _)| path).collect()
 }
+
+/// Signs an account in, by the stand-in `login code` or `login-agy code`.
+#[track_caller]
+pub fn sign_in(conn: &mut Conn, who: &str) {
+    conn.ok(json!({"op": "account.login.start", "account": who}));
+    give_code(conn, who);
+}
+
+/// Gives the sign-in that waits for a code the right one, and returns when it has ended well.
+#[track_caller]
+pub fn give_code(conn: &mut Conn, who: &str) {
+    let status = |conn: &mut Conn| conn.ok(json!({"op": "account.login.status", "account": who}));
+    crate::wait_until(|| status(conn)["needs_code"] == true);
+    conn.ok(json!({"op": "account.login.input", "account": who, "code": "CANARYCODE9"}));
+    crate::wait_until(|| status(conn)["state"] == "succeeded");
+}

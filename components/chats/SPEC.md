@@ -61,7 +61,7 @@ Operations return `Result<_, &'static str>` (`"bad_request"`, `"unknown_account"
 
 ## Changes
 
-0.0.23: The list of the conversations of Claude Code and Codex on another computer, and the end of one, are asked of the program `lico-far` there; the names of the accounts go on its standard input and their labels stay on this computer (M33-P44).
+0.0.23: The list of the conversations of Claude Code and Codex on another computer, and the end of one, are asked of the program `lico-far` there; the names of the accounts go on its standard input and their labels stay on this computer (M33-P44). A line of a record longer than a piece is read back with each byte looked at once.
 
 0.0.22: `chats::last_said` and the field `said_of` of `session.chats`: one conversation, with the last words of the person and of the agent, read from the end of its record or else from the log of its session (M33-P39).
 

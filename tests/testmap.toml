@@ -22,23 +22,18 @@
 
 [areas]
 "tests/test_activity.py" = ["gui_cards"]
-"tests/test_admin_controls.py" = ["cli", "host_session", "gui_cards"]
 "tests/test_adapter_contract.py" = []
 "tests/test_build_commit.py" = []
 "tests/test_measure_tree.py" = []
 "tests/test_drift.py" = []
 "tests/test_capture_cli.py" = ["screen"]
-"tests/test_archive_cli.py" = ["archive"]
 "tests/test_read_only_held.py" = ["host_held"]
 "tests/test_read_only_window.py" = ["gui_held"]
 "tests/test_seeded_times.py" = ["host_session"]
 "tests/test_follow_held.py" = ["host_held"]
 "tests/test_follow_held_window.py" = ["gui_held"]
-"tests/test_seeded_times_window.py" = ["gui_times"]
 "tests/test_clipboard_read.py" = ["screen"]
 "tests/test_clipboard_write.py" = ["screen"]
-"tests/test_account_screen.py" = ["account"]
-"tests/test_session_choices.py" = ["host_providers"]
 "tests/test_pinned_bot.py" = ["bots"]
 "tests/test_pin_session.py" = ["bots"]
 "tests/test_bot_librarian.py" = ["bots"]
@@ -56,14 +51,9 @@
 "tests/test_agy_chats.py" = ["agy"]
 "tests/test_agy_adapter.py" = ["agy"]
 "tests/test_agy_session.py" = ["agy"]
-"tests/test_agy_accounts.py" = ["agy"]
-"tests/test_agy_account_window.py" = ["agy"]
 "tests/test_agy_resume.py" = ["agy"]
 "tests/test_agy_store_resume.py" = ["agy"]
 "tests/test_agy_store_scroll.py" = ["agy"]
-"tests/test_agy_store_scroll_window.py" = ["agy"]
-"tests/test_agy_scroll_rows_window.py" = ["agy"]
-"tests/test_agy_tile.py" = ["agy"]
 "tests/test_picture_input.py" = ["screen"]
 "tests/test_picture_paste.py" = ["screen"]
 "tests/test_card_window.py" = ["gui_cards"]
@@ -76,17 +66,6 @@
 "tests/test_input_echo.py" = ["host_session"]
 "tests/test_host_control.py" = ["host_control", "synth"]
 "tests/test_host_replacement.py" = ["gui_window"]
-"tests/test_host_resources.py" = ["host_control", "synth"]
-"tests/test_identity.py" = ["smoke", "cli"]
-"tests/test_login_real_shape.py" = ["account"]
-"tests/test_login_window.py" = ["account"]
-"tests/test_login_screen.py" = ["account"]
-"tests/test_lost_login_window.py" = ["account"]
-"tests/test_signed_in_key_window.py" = ["account"]
-"tests/test_model_effort_window.py" = ["gui_wizard"]
-"tests/test_paste_open.py" = ["screen"]
-"tests/test_permission_mode.py" = ["gui_wizard"]
-"tests/test_provider_isolation.py" = ["host_providers", "synth"]
 "tests/test_python_requirement.py" = []
 "tests/test_reference_mapping.py" = []
 "tests/test_resource_scope.py" = []
@@ -100,7 +79,6 @@
 "tests/test_job_tmp.py" = []
 "tests/test_receipt_at_once.py" = []
 "tests/test_send_to_session_window.py" = ["gui_editor"]
-"tests/test_reconnect_window.py" = ["gui_editor"]
 "tests/test_session_memory.py" = ["gui_cards"]
 "tests/test_tab_press_rule.py" = []
 "tests/test_stale_host.py" = ["smoke", "cli", "synth"]
@@ -111,14 +89,11 @@
 "tests/test_tool_send.py" = ["host_tools"]
 "tests/test_transfer.py" = ["host_tools"]
 "tests/test_unicode_clients.py" = ["gui_transcript"]
-"tests/test_xjob.py" = ["cli"]
 "tests/test_remembered_pages.py" = ["browser"]
 "tests/test_board_cli.py" = ["board"]
 "tests/test_decision_cards.py" = ["board"]
 "tests/test_terminal_cli.py" = ["terminal"]
-"tests/test_sandbox_cli.py" = ["sandbox"]
 "tests/test_sandbox_window.py" = ["sandbox"]
-"tests/test_quota_display.py" = ["gui_cards"]
 "tests/test_workspace_restore.py" = ["gui_sidebar"]
 "tests/test_chats_end_to_end.py" = ["chats"]
 "tests/test_llm_dialog_follow_up.py" = ["llm"]
@@ -126,14 +101,12 @@
 "tests/test_local_ssh_window.py" = ["ssh", "screen", "ssh_files"]
 "tests/test_llm_end_to_end.py" = ["llm"]
 "tests/test_llm_end_to_end_m13.py" = ["llm"]
-"tests/test_native_first_run.py" = ["chats"]
 "tests/test_running_elsewhere.py" = ["host_held"]
 "tests/test_running_elsewhere_window.py" = ["gui_held"]
 "tests/test_chat_list_polish.py" = ["chats"]
 "tests/test_two_tabs_home_chats.py" = ["bots"]
 "tests/test_icon_toolbar_wizard.py" = ["gui_wizard"]
 "tests/test_chat_card_state.py" = ["chats"]
-"tests/test_native_end_to_end.py" = ["chats"]
 "tests/test_chats_resume_latest.py" = ["chats"]
 "tests/test_chat_index.py" = ["chats"]
 "tests/test_chats_subagents.py" = ["chats"]
@@ -557,7 +530,6 @@ reason = "a line of agent text and the record it becomes: the reference mapping 
 [[sources]]
 glob = "src/host/adapters/codex/**"
 tests = [
-    "tests/test_admin_controls.py",
     "tests/test_bot_hist_index.py", "tests/test_bot_index.py",
     "tests/test_bot_librarian.py", "tests/test_bot_memory.py", "tests/test_bot_move.py",
     "tests/test_bot_slash.py", "tests/test_bot_switch_window.py", "tests/test_bots_tab_window.py",
@@ -567,12 +539,8 @@ tests = [
     "tests/test_continue_records.py", "tests/test_continue_window.py",
     "tests/test_dashboard_window.py",
     "tests/test_host_replacement.py", "tests/test_input_echo.py",
-    "tests/test_login_window.py", "tests/test_model_effort_window.py",
-    "tests/test_native_first_run.py",
-    "tests/test_permission_mode.py", "tests/test_picture_input.py", "tests/test_picture_paste.py",
+    "tests/test_picture_input.py", "tests/test_picture_paste.py",
     "tests/test_pin_codex_agy.py", "tests/test_pin_session.py", "tests/test_pinned_bot.py",
-    "tests/test_provider_isolation.py", "tests/test_quota_display.py", "tests/test_reconnect_window.py",
-    "tests/test_session_choices.py",
     "tests/test_stamps.py",
     "tests/test_text_rules.py", "tests/test_tool_create.py", "tests/test_transfer.py",
     "tests/test_unicode_clients.py",
@@ -583,12 +551,10 @@ reason = "the simulator of the Codex app server and its capabilities, started by
 glob = "src/host/adapters/agy/**"
 tests = [
     "tests/test_agy_adapter.py", "tests/test_agy_session.py", "tests/test_agy_resume.py",
-    "tests/test_agy_accounts.py", "tests/test_agy_account_window.py",
     "tests/test_bot_hist_index.py",
     "tests/test_bot_index.py", "tests/test_bot_librarian.py", "tests/test_bot_memory.py",
     "tests/test_bot_move.py", "tests/test_bot_slash.py", "tests/test_bot_switch_window.py",
     "tests/test_bots_tab_window.py", "tests/test_dashboard_window.py",
-    "tests/test_login_screen.py", "tests/test_session_choices.py", "tests/test_model_effort_window.py",
     "tests/test_continue_window.py", "tests/test_continue_records.py",
     "tests/test_pin_codex_agy.py", "tests/test_pin_session.py", "tests/test_pinned_bot.py",
 ]
@@ -596,7 +562,7 @@ reason = "the simulator of agy acp and its capabilities, started or read by path
 
 [[sources]]
 glob = "components/agy-store/fixtures/*"
-tests = ["tests/test_agy_store_resume.py", "tests/test_agy_store_scroll.py", "tests/test_agy_store_scroll_window.py", "tests/test_follow_held.py", "tests/test_continue_records.py"]
+tests = ["tests/test_agy_store_resume.py", "tests/test_agy_store_scroll.py", "tests/test_follow_held.py", "tests/test_continue_records.py"]
 reason = "the store of a conversation of agy made with the real SQLite library, and what was said in it: the unit tests of the component `lico-agy-store` include them (`include_bytes!`) and hand them to the tests of the adapter in `lico-records` and `lico-chats`, and the generator is held to the same helper as the host test"
 
 [[sources]]
@@ -629,7 +595,7 @@ reason = "the sequences of an ACP conversation and the records they become: the 
 [[sources]]
 glob = "src/host/adapters/claude/**"
 tests = [
-    "tests/test_activity.py", "tests/test_admin_controls.py",
+    "tests/test_activity.py",
     "tests/test_agent_tools.py", "tests/test_agy_chats.py",
     "tests/test_bot_hist_index.py",
     "tests/test_bot_index.py", "tests/test_bot_librarian.py", "tests/test_bot_memory.py",
@@ -647,17 +613,13 @@ tests = [
     "tests/test_icon_toolbar_wizard.py",
     "tests/test_input_echo.py", "tests/test_llm_dialog_follow_up.py",
     "tests/test_llm_end_to_end.py", "tests/test_llm_end_to_end_m13.py", "tests/test_llm_window.py",
-    "tests/test_local_ssh_window.py", "tests/test_lost_login_window.py",
-    "tests/test_model_effort_window.py",
-    "tests/test_native_end_to_end.py", "tests/test_native_first_run.py",
-    "tests/test_permission_mode.py", "tests/test_picture_input.py",
+    "tests/test_local_ssh_window.py",
+    "tests/test_picture_input.py",
     "tests/test_picture_paste.py", "tests/test_pin_codex_agy.py", "tests/test_pin_session.py",
-    "tests/test_pinned_bot.py", "tests/test_quota_display.py", "tests/test_reconnect_window.py",
+    "tests/test_pinned_bot.py",
     "tests/test_remembered_pages.py", "tests/test_running_elsewhere.py", "tests/test_running_elsewhere_window.py",
-    "tests/test_sandbox_window.py", "tests/test_seeded_times_window.py", "tests/test_send_to_session_window.py",
-    "tests/test_session_choices.py",
+    "tests/test_sandbox_window.py", "tests/test_send_to_session_window.py",
     "tests/test_session_memory.py",
-    "tests/test_signed_in_key_window.py",
     "tests/test_stamps_window.py",
     "tests/test_tool_send.py",
     "tests/test_transfer.py", "tests/test_two_tabs_home_chats.py",

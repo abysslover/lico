@@ -6,6 +6,7 @@
 //! | `fixture` | the turn of the file `--fixture`, with a wait for the answer to its permission request; an answer that is no allow ends it with a line that says so |
 //! | `say:J` | the texts of the JSON list J, each one `agent_message_chunk` |
 //! | `tool:J` | J is `{"tool", "arguments", "server", "fresh"}`: the program starts the stdio server the host gave it (`fresh`: again), speaks to it in the measured order, shows the call as a tool call of kind `other` with NO permission request, and says the answer; every line to and from the server is in `<received>.mcp` |
+//! | `stop:J` | the turn ends with the result J (a JSON object), whatever reason it names |
 //! | `model?` | `on: <family>/<level>`, what a switch left it on |
 //! | `stall` | "stalling", then nothing until the file `<received>.end` is there or the host cancels; a prompt that comes meanwhile joins the turn |
 //! | `background` | a command in the background, and the turn stays open until that ends (`<received>.end`) |
@@ -331,6 +332,7 @@ impl Agy {
             _ => match text.split_once(':') {
                 Some(("say", list)) => serde_json::from_str::<Vec<Value>>(list).expect("say: takes a JSON list").iter().for_each(|part| say(&as_given(part))),
                 Some(("tool", wish)) => say(&self.use_tool(session, wish)),
+                Some(("stop", result)) => return send(json!({"id": id, "result": serde_json::from_str::<Value>(result).expect("stop: takes a JSON object")})),
                 Some(("fill", held)) => {
                     update(session, json!({"sessionUpdate": "usage_update", "used": held.parse::<i64>().unwrap(), "size": 1_048_576}));
                     chunk(session, "filled");

@@ -25,7 +25,7 @@
 //! | `This is a continuation of ...` | it opens the file named there and says the code in it; not with `--reads no` |
 //! | anything else | the words back |
 //!
-//! While the file `<received>.die` is there the program ends as soon as it starts.
+//! While the file `<received>.die` is there the program ends as soon as it starts, and while `<received>.die_at_input` is there, with the first words of the person.
 
 use serde_json::{json, Value};
 use std::collections::VecDeque;
@@ -125,6 +125,7 @@ pub fn run(args: Vec<String>) {
     loop {
         let message = claude.queued.pop_front().unwrap_or_else(|| read(&mut claude.log));
         match message["type"].as_str() {
+            Some("user") if exists(&format!("{}.die_at_input", claude.received)) => exit(3),
             Some("user") => claude.turn(&message),
             Some("control_request") => claude.control(&message),
             _ => {}

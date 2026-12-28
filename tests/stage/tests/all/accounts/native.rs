@@ -1,6 +1,7 @@
 //! `Native`: the home a program had before Lico, with its conversations and its login. It is open until the person turns it off, and nothing of an account reaches it.
 
 use lico_stage::accounts::{account, accounts};
+use lico_stage::agy::{a_conversation, conversation, own};
 use lico_stage::http::ToolDoor;
 use lico_stage::proc::environ;
 use lico_stage::{argv, calls, claude_args, host, new_session, protocol, seeds, wait_until, Conn, Folder, Host, Programs, Start};
@@ -8,9 +9,6 @@ use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-
-const IN_CODEX: &str = "019a3333-4444-7000-8000-0000000000c3";
-const ELSEWHERE: [&str; 2] = ["019a3333-4444-7000-8000-0000000000c4", "019a3333-4444-7000-8000-0000000000c5"];
 
 /// A host whose person has a home with `~/.claude`, and Codex where `codex_home` says.
 fn native_host(folder: &Folder, codex_home: &Path) -> Host {
@@ -24,9 +22,9 @@ fn before_lico(folder: &Folder) -> PathBuf {
     let work = folder.folder("proj");
     let cwd = work.to_str().unwrap();
     let home = folder.join("home");
-    seeds::claude(&home.join(".claude"), "p", "cl-nat-old", cwd, "native old task", "old answer", 1_760_000_100);
-    seeds::claude(&home.join(".claude"), "p", "cl-nat-new", cwd, "native new task", "new answer", 1_760_000_500);
-    seeds::codex(&home.join(".codex"), IN_CODEX, cwd, "codex native task", "codex native answer", 1_760_000_600);
+    seeds::claude(&home.join(".claude"), "p", own("cl-nat-old"), cwd, "native old task", "old answer", 1_760_000_100);
+    seeds::claude(&home.join(".claude"), "p", own("cl-nat-new"), cwd, "native new task", "new answer", 1_760_000_500);
+    seeds::codex(&home.join(".codex"), conversation(), cwd, "codex native task", "codex native answer", 1_760_000_600);
     work
 }
 
@@ -77,14 +75,14 @@ fn the_home_of_each_program_is_listed_and_open_until_the_person_turns_it_off_for
     let ids: Vec<Value> = conn.ok(json!({"op": "account.list"}))["accounts"].as_array().unwrap().iter().map(|a| a["account"].clone()).collect();
     assert_eq!(ids, managed, "they stand beside the accounts, not among them");
 
-    let all = [IN_CODEX, "cl-nat-new", "cl-nat-old"];
+    let all = [conversation(), own("cl-nat-new"), own("cl-nat-old")];
     assert_eq!(numbers(&chats(&mut conn, &work, None)), all, "nothing was chosen and nothing is asked first");
     let only = chats(&mut conn, &work, Some("native-claude"));
-    assert_eq!(numbers(&only), ["cl-nat-new", "cl-nat-old"]);
+    assert_eq!(numbers(&only), [own("cl-nat-new"), own("cl-nat-old")]);
     assert!(only.iter().all(|item| item["account"] == "native-claude" && item["account_label"] == "Native (~/.claude)"), "{only:?}");
     assert_eq!(numbers(&chats(&mut conn, &work, Some(&managed[0]))), [""; 0], "an account has only its own");
     let latest = host.cli(&["chat", "latest", "--cwd", work.to_str().unwrap(), "--account", "native-claude"]);
-    assert_eq!(numbers(serde_json::from_slice::<Value>(&latest.stdout).unwrap()["items"].as_array().unwrap()), ["cl-nat-new"]);
+    assert_eq!(numbers(serde_json::from_slice::<Value>(&latest.stdout).unwrap()["items"].as_array().unwrap()), [own("cl-nat-new")]);
     assert_eq!(conn.refused(create("codex", &work, Some("native-claude"), false)), "bad_request", "the home of one program is no account of the other");
     assert_eq!(conn.call(json!({"op": "settings.set", "native_claude": "maybe"}))["ok"], 0);
 
@@ -92,7 +90,7 @@ fn the_home_of_each_program_is_listed_and_open_until_the_person_turns_it_off_for
     let listed = natives(&mut conn);
     let claude = &listed["claude"];
     assert!(claude["state"] == "off" && claude["chosen"] == "off" && claude["chats"].is_null() && listed["codex"]["state"] == "on", "{listed:?}");
-    assert_eq!(numbers(&chats(&mut conn, &work, None)), [IN_CODEX], "the other program stays open");
+    assert_eq!(numbers(&chats(&mut conn, &work, None)), [conversation()], "the other program stays open");
     assert_eq!(conn.refused(json!({"op": "session.chats", "cwd": work, "account": "native-claude"})), "native_off");
     assert_eq!(conn.refused(create("claude", &work, Some("native-claude"), false)), "native_off");
     assert!(set(&mut conn, "native_claude", "ask").get("native_claude").is_none(), "the choice is taken back");
@@ -101,22 +99,23 @@ fn the_home_of_each_program_is_listed_and_open_until_the_person_turns_it_off_for
 
 #[test]
 fn the_home_of_codex_is_where_codex_home_says_and_a_relative_one_is_none() {
+    let elsewhere = [(); 2].map(|()| a_conversation());
     let folder = Folder::new();
     let host = native_host(&folder, &folder.join("home/other/codex-home"));
     let mut conn = host.conn();
     let work = folder.folder("proj");
     let cwd = work.to_str().unwrap();
-    seeds::codex(&folder.join("home/other/codex-home"), IN_CODEX, cwd, "the task where CODEX_HOME says", "an answer", 1_760_000_600);
-    for id in ELSEWHERE {
+    seeds::codex(&folder.join("home/other/codex-home"), conversation(), cwd, "the task where CODEX_HOME says", "an answer", 1_760_000_600);
+    for id in &elsewhere {
         seeds::codex(&folder.join("home/.codex"), id, cwd, "a task in the default place", "an answer", 1_760_000_700);
     }
     let codex = natives(&mut conn).remove("codex").unwrap();
     assert!(codex["label"] == "Native (~/other/codex-home)" && codex["chats"] == 1, "{codex}");
-    assert_eq!(numbers(&chats(&mut conn, &work, Some("native-codex"))), [IN_CODEX]);
+    assert_eq!(numbers(&chats(&mut conn, &work, Some("native-codex"))), [conversation()]);
 
     let folder = Folder::new();
     let host = native_host(&folder, Path::new("relative/codex-home"));
-    seeds::codex(&folder.join("home/.codex"), ELSEWHERE[0], folder.path().to_str().unwrap(), "a task in the default place", "an answer", 1_760_000_700);
+    seeds::codex(&folder.join("home/.codex"), &elsewhere[0], folder.path().to_str().unwrap(), "a task in the default place", "an answer", 1_760_000_700);
     let codex = natives(&mut host.conn()).remove("codex").unwrap();
     assert!(codex["label"] == "Native (~/.codex)" && codex["state"] == "on" && codex["chats"].is_null(), "nothing is counted, and not the default place instead: {codex}");
 }
@@ -132,8 +131,8 @@ fn a_native_session_goes_on_in_the_home_of_the_person_with_nothing_of_an_account
     conn.ok(json!({"op": "settings.set", "native_claude": "on", "native_codex": "on"}));
 
     let made = conn.ok(create("claude", &work, Some("native-claude"), true));
-    assert!(made["resumed"] == true && made["resumed_chat"]["provider_session"] == "cl-nat-new", "{made}");
-    wait_until(|| argv(&folder, "claude").iter().any(|argv| argv.windows(2).any(|two| two == ["--resume", "cl-nat-new"])));
+    assert!(made["resumed"] == true && made["resumed_chat"]["provider_session"] == own("cl-nat-new"), "{made}");
+    wait_until(|| argv(&folder, "claude").iter().any(|argv| argv.windows(2).any(|two| two == ["--resume", own("cl-nat-new")])));
     let sid = made["session"].as_str().unwrap().to_string();
     let env = environ(conn.agent_pid(&sid));
     assert!(env["HOME"] == home.to_str().unwrap() && env["CLAUDE_CONFIG_DIR"] == home.join(".claude").to_str().unwrap(), "{env:?}");
@@ -142,8 +141,8 @@ fn a_native_session_goes_on_in_the_home_of_the_person_with_nothing_of_an_account
     assert!(entry["native"] == "Native (~/.claude)" && entry["account"].is_null(), "{entry}");
 
     let in_codex = conn.ok(create("codex", &work, Some("native-codex"), true));
-    assert_eq!(in_codex["resumed_chat"]["provider_session"], IN_CODEX);
-    wait_until(|| calls(&folder, "codex", "thread/resume").iter().any(|asked| asked["threadId"] == IN_CODEX));
+    assert_eq!(in_codex["resumed_chat"]["provider_session"], conversation());
+    wait_until(|| calls(&folder, "codex", "thread/resume").iter().any(|asked| asked["threadId"] == conversation()));
     let other = in_codex["session"].as_str().unwrap();
     let env = environ(conn.agent_pid(other));
     assert!(env["HOME"] == home.to_str().unwrap() && env["CODEX_HOME"] == home.join(".codex").to_str().unwrap(), "{env:?}");
@@ -165,7 +164,7 @@ fn a_new_session_runs_there_while_there_is_no_account_and_an_account_does_not_cl
     let claude = natives(&mut conn).remove("claude").unwrap();
     assert!(claude["state"] == "on" && claude["chosen"].is_null(), "{claude}");
     let listed = chats(&mut conn, &work, None);
-    assert_eq!(numbers(&listed), [IN_CODEX, "cl-nat-new", "cl-nat-old"]);
+    assert_eq!(numbers(&listed), [conversation(), own("cl-nat-new"), own("cl-nat-old")]);
     assert_eq!(listed.iter().map(|item| item["account"].as_str().unwrap()).collect::<Vec<_>>(), ["native-codex", "native-claude", "native-claude"]);
     let made = conn.ok(create("claude", &work, None, false));
     assert_eq!(conn.session(made["session"].as_str().unwrap())["native"], "Native (~/.claude)");
@@ -173,8 +172,8 @@ fn a_new_session_runs_there_while_there_is_no_account_and_an_account_does_not_cl
     assert_eq!(natives(&mut conn)["claude"]["state"], "on");
     let after = chats(&mut conn, &work, None);
     let of = |provider: &str| after.iter().filter(|item| item["provider"] == provider && item["open_session"].is_null()).cloned().collect::<Vec<_>>();
-    assert_eq!(numbers(&of("claude")), ["cl-nat-new", "cl-nat-old"]);
-    assert_eq!(numbers(&of("codex")), [IN_CODEX]);
+    assert_eq!(numbers(&of("claude")), [own("cl-nat-new"), own("cl-nat-old")]);
+    assert_eq!(numbers(&of("codex")), [conversation()]);
 }
 
 #[test]

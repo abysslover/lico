@@ -14,6 +14,11 @@ pub fn conversation() -> &'static str {
     thread_local!(static OWN: &'static str = format!("3f2a9c1e-7b4d-4e55-{:04x}-{:012x}", 0x9000 + NEXT.fetch_add(1, Relaxed) % 0x1000, std::process::id()).leak());
     OWN.with(|own| *own)
 }
+
+/// The number `name` of a conversation of Claude, with an end that this test alone has, for the reason above: the same `name` is the same number in the whole test.
+pub fn own(name: &str) -> &'static str {
+    format!("{name}-{}", &conversation()[19..]).leak()
+}
 /// The address of the note in which the host tells the program where it is.
 pub const NOTE_URI: &str = "lico://note/place";
 
@@ -173,4 +178,19 @@ pub fn program(folder: &Folder) -> std::process::Command {
     let mut command = std::process::Command::new(crate::programs::stand_in());
     command.arg("agy").arg("--received").arg(received(folder, "agy")).args(["acp", "--disable-telemetry"]);
     command
+}
+
+/// Puts a file named `agy` into `folder`: the window looks for one on the `PATH` before it lets the picture of agy be chosen. The host is given its program apart from this.
+#[track_caller]
+pub fn put_program(folder: &std::path::Path, text: &str, mode: u32) {
+    std::fs::create_dir_all(folder).unwrap();
+    lico_testkit::stand_in(&folder.join("agy"), text);
+    std::fs::set_permissions(folder.join("agy"), std::os::unix::fs::PermissionsExt::from_mode(mode)).unwrap();
+}
+
+/// A program that does nothing, first on the `PATH` of a desk.
+#[track_caller]
+pub fn on_the_path(desk: &crate::Desk) {
+    put_program(&desk.folder.join("bin"), "#!/bin/sh\nsleep 60\n", 0o755);
+    desk.path_first(&desk.folder.join("bin"));
 }

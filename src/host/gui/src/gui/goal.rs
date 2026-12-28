@@ -31,9 +31,9 @@ impl App {
         self.selected_row().filter(|r| r.state == "running" && r.held_by.is_empty()).map_or("", |r| &r.goal)
     }
 
-    /// What the last lines of the conversation in front depend on, and neither the list nor the cards do: its goal, and who else has the conversation. The window is drawn again when it changes.
-    pub(crate) fn front_state(&self) -> Option<(String, String)> {
-        self.selected_row().map(|r| (r.goal.clone(), r.held_by.clone()))
+    /// What the last lines of the conversation in front depend on, and neither the list nor the cards do: its goal, who else has the conversation, the helpers of agy and what runs beside it. The window is drawn again when it changes.
+    pub(crate) fn front_state(&self) -> Option<(String, String, Vec<super::helpers::Helper>, Vec<super::tasks::Task>)> {
+        self.selected_row().map(|r| (r.goal.clone(), r.held_by.clone(), r.helpers.clone(), r.tasks.clone()))
     }
 
     /// The goal stands still and nothing works: the line is the goal's, with its button.

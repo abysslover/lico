@@ -35,7 +35,7 @@ PROGRAMS = {
             "tests/fixtures/agy_acp/resume_with_replay.json",
             "tests/fixtures/agy_acp/turn_signed_out.json",
             "tests/fixtures/agy_acp/turn_with_permission.json",
-            "tests/test_agy_adapter.py",
+            "tests/test_agy_adapter.py", "tests/stage/tests/all/agy/contract.rs", "tests/stage/src/stand_in/agy.rs",
         ],
         "live_tests": ["tests/test_agy_adapter.py"],
     },
@@ -44,7 +44,7 @@ PROGRAMS = {
     "codex": {
         "binary": "codex",
         "record": "src/host/adapters/codex/capabilities.json",
-        "pin_files": ["src/host/adapters/codex/capabilities.json", "tests/test_adapter_contract.py"],
+        "pin_files": ["src/host/adapters/codex/capabilities.json", "tests/test_adapter_contract.py", "tests/stage/tests/all/accounts/codex_contract.rs"],
         "live_tests": ["tests/test_adapter_contract.py"],
         "schema": "tests/fixtures/codex_app_server/schema",
     },

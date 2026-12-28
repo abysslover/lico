@@ -114,3 +114,8 @@ pub fn folders_of(folder: &Folder, kind: &str) -> Vec<String> {
 pub fn calls(folder: &Folder, kind: &str, method: &str) -> Vec<Value> {
     sent(folder, kind).into_iter().filter(|m| m["method"] == method).map(|mut m| m["params"].take()).collect()
 }
+
+/// What the host answered to the requests of Claude, in their order.
+pub fn decided(folder: &Folder) -> Vec<Value> {
+    sent(folder, "claude").into_iter().filter(|m| m["type"] == "control_response").map(|mut m| m["response"]["response"].take()).collect()
+}

@@ -1,5 +1,5 @@
 //! The two operations of `ipc/choices.rs` on a session in a host with no program: the states, the checks, what is kept and what is said. The programs themselves (the control requests of
-//! Claude, `turn/start` of Codex, `session/set_config_option` of agy) are tried with their doubles in `tests/test_session_choices.py`.
+//! Claude, `turn/start` of Codex, `session/set_config_option` of agy) are tried with their doubles in `tests/stage/tests/all/talks/choices`.
 
 use super::*;
 use crate::core::Shared;

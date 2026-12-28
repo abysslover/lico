@@ -2,7 +2,7 @@
 //! reconnects it and sends what was typed once the host says it is back. The host and the wire do not change: this is a `session.resume`, and then an
 //! ordinary `input` with the generation the resume answered. The text waits in `pending_inputs` under the key `reconnect-<session>` (which is also the id of
 //! the resume), so it goes with the session when that is deleted, and it is given back when the host is replaced. Tests: `reconnect_tests.rs` (the window
-//! with a few lines for a host) and `tests/test_reconnect_window.py` (the window and a host with each simulator).
+//! with a few lines for a host) and `tests/stage/tests/all/accounts/reconnect.rs` (the window and a host with each simulator).
 
 use super::super::events::emit_ime;
 use super::super::panel::sendto::{failure, input_refusal};

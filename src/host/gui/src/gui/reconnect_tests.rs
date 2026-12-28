@@ -1,6 +1,6 @@
 //! Enter in the box of a disconnected session: the window asks the host to resume it, holds the text, and sends it once as an ordinary input with the new
 //! generation. The host here is the other end of a socket pair: the tests read what the window wrote and answer by handing it a line. (The window and a host
-//! with each simulator are in `tests/test_reconnect_window.py`; what the host answers is pinned in the files of the host.)
+//! with each simulator are in `tests/stage/tests/all/accounts/reconnect.rs`; what the host answers is pinned in the files of the host.)
 
 use std::io::Read;
 use std::os::unix::net::UnixStream;

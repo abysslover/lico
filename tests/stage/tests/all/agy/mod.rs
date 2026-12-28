@@ -3,10 +3,15 @@
 mod accounts;
 mod approvals;
 mod bot_tool;
+mod chats;
+mod contract;
 mod first_input;
+mod helpers;
 mod note;
 mod peers;
 mod resume;
+mod rows;
 mod scroll;
 mod session;
 mod store;
+mod tile;

@@ -676,7 +676,7 @@ def test_a_change_of_the_specification_of_the_bot_index_runs_the_unit_test_that_
 def test_domain_narrowing_keeps_component_and_gui_submodule_fanout_small():
     result, tests = real("components/sandbox-runner/src/lib.rs")
     assert result.components == {"lico-sandbox-runner"} and result.cargo == {"sandbox_ops::"}
-    assert len(tests) <= 15 and {"tests/test_sandbox_cli.py", "tests/test_sandbox_window.py"} <= set(tests), tests
+    assert len(tests) <= 15 and "tests/test_sandbox_window.py" in tests, tests
     result, tests = real(GUI + "sandbox_ui.rs")
     assert result.cargo == {"gui::sandbox_ui::"} and not result.components
     assert len(tests) <= 10 and "tests/test_sandbox_window.py" in tests, tests

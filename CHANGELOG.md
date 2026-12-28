@@ -9,6 +9,10 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.99, on main after its release — 2026-12-28 (`M33-P42`)
+
+- **The line of an agy session's helpers, and the list of what runs beside a conversation, are drawn when they change.** The window looked only at the goal and at who else has the conversation. When nothing else changed, a helper that came or ended was shown only at the next thing the window drew.
+
 ## 0.10.99, on main after its release — 2026-12-28 (`M33-P44`)
 
 - **A computer reached over ssh needs no Python any more.** Lico looked at its files, conversations and model servers with a script in Python. It now sends a small program of its own there, once. It is one file in `~/.local/state/lico/far` of your user there; it needs no administrator, opens no port and carries no sign-in or key.
