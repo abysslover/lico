@@ -150,6 +150,7 @@ pub struct UiState {
     pub seen_finished: HashMap<String, i64>, // last seen `finished_seq` per viewed session
     pub window_title: String, // last X11 title set by `sync_window_title`
     pub search: search::SearchBar, // on-demand find bar (`Ctrl+F` / `Ctrl+Shift+F`)
+    pub words: super::words_ui::WordsStore, // persisted machine-wide word search state across session switches (`M33-P32`)
     pub real_screen: Vec<super::realbar::RealEntry>, // active time-bounded real-screen grants
     pub saved_cwd: String, pub saved_view: String, pub saved_session: String, pub restored_once: bool, pub panel_rows: usize, pub panel_cols: usize, pub async_seq: u64, // M05/M06 workspace & async state
 }
@@ -259,7 +260,7 @@ impl App {
 
     pub(crate) fn ui_tick(&mut self) {
         self.ui.ticks += 1;
-        self.panel_tick(); self.host_notice_tick(); self.host_silence_tick();
+        self.panel_tick(); self.words_tick(); self.host_notice_tick(); self.host_silence_tick();
         self.card_tick(); self.times_tick(); self.theme_tick(); self.sidebar_heal();
         self.send("{\"op\":\"status\"}");
         if self.ui.ticks % 5 == 1 {

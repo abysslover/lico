@@ -522,6 +522,7 @@ gui_windowstate = ["gui_window"]
 gui_wizard_cards = ["gui_wizard"]
 gui_words_ui = ["search", "search_there"]
 gui_words_ui_tests = ["search"]
+gui_words_ui_persist_tests = ["search"]
 
 [rust]
 # Files that change the binary itself, whatever the module: every test that starts it, and the whole unit-test run of the library and the window (`cargo test -p lico-host -p lico-gui --lib`).

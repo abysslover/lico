@@ -8,6 +8,8 @@
 //! chats; since `M30-P09` the Claude and Codex conversations of the person's accounts there too), and the screen says where it looked. A hit of that computer opens as the
 //! card of such a chat does (`M30-P02`): a hit of Claude or Codex carries its account.
 
+use std::collections::HashMap;
+
 use serde_json::{json, Value};
 use winit::event::KeyEvent;
 use winit::keyboard::{Key, NamedKey};
@@ -25,8 +27,59 @@ const SECONDS: u64 = 10;
 /// The longest a title, a folder or a saying is shown in the window (a longer one is cut and says so).
 const SHOWN: usize = 110;
 
-/// What the screen says when the host searched without the index of the conversations: why the answer may be short and how long it lasts (the first index of a machine takes up to an hour).
+/// How many 1-second UI ticks to wait before automatically re-querying once when the index is updating or warming up (`M33-P32`).
+pub(crate) const RETRY_TICKS: u64 = 3;
+
+/// What the screen says when no conversation index exists on disk yet: why the answer may be short and how long the first build lasts.
 const INDEX_NOT_READY: &str = "The index of your conversations is not ready yet (the first time it takes up to an hour): only the newest 40 were read for what was said, the older ones by their title. Ask again later.";
+/// What the screen says when an index exists and is updating/warming up, before the automatic re-query runs (`M33-P32`).
+const INDEX_UPDATING: &str = "The index of your conversations is updating: checking again in a moment.";
+/// What the screen says if the index is still updating after the automatic re-query (`M33-P32`).
+const INDEX_STILL_UPDATING: &str = "The index of your conversations is still updating, so this may not be all of it: ask again in a moment.";
+
+/// How the conversation index stood for this search (`M33-P32`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum IndexState {
+    /// Index is ready, or not used (e.g. remote SSH search).
+    #[default]
+    Ready,
+    /// No index exists on disk yet (`state == "none"`, or first build with `ready == false`).
+    NotReady,
+    /// An index exists and is actively updating/building, or cold units were late (`late > 0`).
+    Updating,
+}
+
+impl IndexState {
+    pub(crate) fn from_history(history: &Value) -> IndexState {
+        let Some(h) = history.as_object() else { return IndexState::Ready };
+        let state = h.get("state").and_then(Value::as_str);
+        let ready = h.get("ready").and_then(Value::as_bool).unwrap_or_else(|| h.get("covered").and_then(Value::as_u64).unwrap_or(0) > 0);
+        let late = h.get("late").and_then(Value::as_u64).unwrap_or(0);
+        match state {
+            Some("none") => IndexState::NotReady,
+            Some("building") if !ready => IndexState::NotReady,
+            Some("building" | "updating") => IndexState::Updating,
+            _ if late > 0 => IndexState::Updating,
+            _ => IndexState::Ready,
+        }
+    }
+
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            IndexState::Ready => "ready",
+            IndexState::NotReady => "not_ready",
+            IndexState::Updating => "updating",
+        }
+    }
+}
+
+fn unreadable_line(count: u64) -> String {
+    if count == 1 {
+        "1 conversation could not be read.".into()
+    } else {
+        format!("{count} conversations could not be read.")
+    }
+}
 
 /// One conversation the host named.
 #[derive(Clone, Debug, PartialEq)]
@@ -50,6 +103,8 @@ pub struct Hit {
 pub struct Words {
     /// The words of the page on the screen.
     pub asked: String,
+    /// Unsubmitted text in the search input line preserved across panel close/reopen (`M33-P32`).
+    pub draft: String,
     pub hits: Vec<Hit>,
     /// How many held every word from the place the page starts at (the host's `matched`).
     pub matched: u64,
@@ -63,12 +118,61 @@ pub struct Words {
     pub pending: u64,
     /// The host stopped at its time limit, or read only the newest conversations for what was said, so the page may hold less than there is.
     pub cut: bool,
-    /// The index of the conversations was not ready for this search (it is being made, or there is none): the host read the newest conversations only and judged the older ones by title.
-    pub unindexed: bool,
+    /// How the index of the conversations stood for this search (`M33-P32`).
+    pub index_state: IndexState,
+    /// Conversations whose record could not be read during this search (`M33-P32`).
+    pub unreadable: u64,
+    /// Tick at which to automatically re-query once when the index is updating/warming (`M33-P32`).
+    pub retry_at: Option<u64>,
+    /// Whether an automatic re-query has already run for the current query/page (`M33-P32`).
+    pub retried: bool,
     /// What went wrong, in words (nothing was searched then).
     pub failure: Option<String>,
     /// The other computer whose kept chats the screen searches (`M30-P03`): the one of the left side when the screen was opened or the words were asked; none for this machine.
     pub there: Option<String>,
+}
+
+/// Persisted search state per target computer (`None` = this machine, `Some(host)` = SSH host), kept across session switches and panel close/reopen (`M33-P32`).
+#[derive(Clone, Debug, Default)]
+pub struct WordsStore {
+    by_host: HashMap<Option<String>, Words>,
+    shown: Option<String>,
+}
+
+impl WordsStore {
+    pub(crate) fn current(&self) -> Option<&Words> {
+        self.by_host.get(&self.shown)
+    }
+
+    pub(crate) fn current_mut(&mut self) -> &mut Words {
+        let key = self.shown.clone();
+        self.entry(key)
+    }
+
+    pub(crate) fn entry(&mut self, there: Option<String>) -> &mut Words {
+        self.by_host.entry(there.clone()).or_insert_with(|| Words { there, ..Words::default() })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn get(&self, there: &Option<String>) -> Option<&Words> {
+        self.by_host.get(there)
+    }
+
+    fn for_reply(&mut self, req_id: u64, has_proxy: bool) -> Option<&mut Words> {
+        if req_id != 0 {
+            let key = self
+                .by_host
+                .iter()
+                .find(|(_, w)| w.pending == req_id)
+                .or_else(|| (!has_proxy).then(|| self.by_host.iter().find(|(_, w)| w.pending == u64::MAX)).flatten())
+                .map(|(k, _)| k.clone())?;
+            return self.by_host.get_mut(&key);
+        }
+        if has_proxy {
+            return None;
+        }
+        Some(self.current_mut())
+    }
 }
 
 /// What a line of the screen stands for, for a click.
@@ -187,7 +291,7 @@ impl Words {
                 },
                 Row::Nothing,
             ));
-        } else if self.hits.is_empty() && self.cut && self.next.is_none() && self.unindexed {
+        } else if self.hits.is_empty() && self.next.is_none() && (self.index_state == IndexState::Updating || (self.cut && self.index_state == IndexState::NotReady)) {
             rows.push((format!("Nothing found for \"{}\" yet.", self.asked), Row::Nothing));
         } else if self.hits.is_empty() && self.cut && self.next.is_none() {
             rows.push((format!("Nothing found for \"{}\", but the host could not read everything in time: ask again in a minute.", self.asked), Row::Nothing));
@@ -209,11 +313,18 @@ impl Words {
         }
         if self.cut && self.next.is_some() {
             rows.push(("The host stopped reading here: More goes on from where it stopped.".into(), Row::Nothing));
-        } else if self.cut && !self.hits.is_empty() && !self.unindexed {
+        } else if self.cut && !self.hits.is_empty() && self.index_state == IndexState::Ready {
             rows.push(("The host could not read everything in time, so this may not be all of it: ask again in a minute.".into(), Row::Nothing));
         }
-        if self.cut && self.unindexed {
-            rows.push((INDEX_NOT_READY.into(), Row::Nothing));
+        if self.failure.is_none() && !self.trail.is_empty() {
+            match self.index_state {
+                IndexState::NotReady if self.cut => rows.push((INDEX_NOT_READY.into(), Row::Nothing)),
+                IndexState::Updating => rows.push((if self.retried && self.retry_at.is_none() { INDEX_STILL_UPDATING } else { INDEX_UPDATING }.into(), Row::Nothing)),
+                IndexState::NotReady | IndexState::Ready => {}
+            }
+        }
+        if self.failure.is_none() && !self.trail.is_empty() && self.unreadable > 0 {
+            rows.push((unreadable_line(self.unreadable), Row::Nothing));
         }
         for (i, hit) in self.hits.iter().enumerate() {
             let mark = if self.focus == Some(i) { ">" } else { " " };
@@ -275,103 +386,137 @@ impl App {
         Some(self.words_ref()?.looks(self.clock_now()))
     }
 
+    fn words_open(&self) -> bool {
+        self.ui.panel.as_ref().is_some_and(|p| p.step == Step::Words)
+    }
+
     fn words_ref(&self) -> Option<&Words> {
-        self.ui.panel.as_ref().filter(|p| p.step == Step::Words).and_then(|p| p.words.as_ref())
+        self.words_open().then(|| self.ui.words.current()).flatten()
     }
 
     fn words_mut(&mut self) -> Option<&mut Words> {
-        self.ui.panel.as_mut().filter(|p| p.step == Step::Words).and_then(|p| p.words.as_mut())
+        self.words_open().then(|| self.ui.words.current_mut())
     }
 
-    /// The button of the bar: opens the screen, or closes it when it is open.
+    /// Saves any unsubmitted text in the search input line before the panel closes and restores the session's own draft (`M33-P32`).
+    pub(crate) fn words_save_draft(&mut self) {
+        self.ui.words.current_mut().draft = self.ed.text().to_string();
+    }
+
+    /// The button of the bar: opens the screen (restoring persisted search state for the current target computer), or closes it when it is open.
     pub(crate) fn words_toggle(&mut self) {
-        if self.words_ref().is_some() {
+        if self.words_open() {
             self.panel_close();
             return;
         }
-        self.panel_open(Step::Words);
         let there = self.ui.sidebar.ssh_host.clone();
-        if let Some(p) = self.ui.panel.as_mut() {
-            p.words = Some(Words { there, ..Words::default() });
+        self.panel_open(Step::Words);
+        self.ui.words.shown = there.clone();
+        let draft = self.ui.words.entry(there).draft.clone();
+        if !draft.is_empty() {
+            self.ed.set(draft);
         }
     }
 
-    pub(crate) fn words_view(&self, p: &Panel) -> (String, Vec<String>) {
-        let Some(w) = p.words.as_ref() else { return ("Search words".into(), Vec::new()) };
+    pub(crate) fn words_view(&self, _p: &Panel) -> (String, Vec<String>) {
+        let Some(w) = self.ui.words.current() else { return ("Search words".into(), Vec::new()) };
         ("Search words".into(), w.rows(self.clock_now()).into_iter().map(|r| r.0).collect())
     }
 
     /// Enter on the input line: a new search for the words typed (the first page), on the computer the left side shows now.
     pub(crate) fn words_ask(&mut self, text: &str) {
         let there = self.ui.sidebar.ssh_host.clone();
-        if let Some(w) = self.words_mut() {
-            w.there = there;
-        }
-        self.words_page(text.to_string(), vec![None]);
+        self.ui.words.shown = there.clone();
+        self.ui.words.entry(there.clone()).draft.clear();
+        self.words_page(there, text.to_string(), vec![None], false);
     }
 
-    /// Asks the page that starts at the last place of `trail` for `query`, of the computer the search on the screen is of (a page goes on where its search began, whatever the left side shows by then).
-    fn words_page(&mut self, query: String, trail: Vec<Option<String>>) {
+    /// Asks the page that starts at the last place of `trail` for `query`, of the computer `there` (a page goes on where its search began, whatever the left side shows by then).
+    fn words_page(&mut self, there: Option<String>, query: String, trail: Vec<Option<String>>, is_retry: bool) {
         let has_proxy = self.ui.proxy.is_some();
         let mut request = json!({"op": "find.words", "query": query, "limit": PAGE});
         if let Some(Some(after)) = trail.last() {
             request["after"] = json!(after);
         }
-        if let Some(host) = self.words_ref().and_then(|w| w.there.clone()) {
+        if let Some(host) = there.as_ref() {
             request["ssh_host"] = json!(host);
         }
-        let Some(w) = self.words_mut() else { return };
-        (w.focus, w.failure, w.asked, w.trail) = (None, None, query, trail);
+        let w = self.ui.words.entry(there.clone());
+        w.there = there.clone();
+        if !is_retry {
+            w.focus = None;
+            w.retried = false;
+        }
+        (w.failure, w.asked, w.trail, w.retry_at) = (None, query, trail, None);
         w.pending = u64::MAX; // until the request has an id: with no event loop the answer comes before `spawn_host_call` returns
         let id = self.spawn_host_call(request, SECONDS, |req_id| super::jobs::AsyncJob::Words { req_id });
         if has_proxy {
-            if let Some(w) = self.words_mut() {
-                w.pending = id;
-            }
+            self.ui.words.entry(there).pending = id;
         }
         self.dirty = true;
     }
 
-    /// The host's answer: the page, or the reason there is none. An answer to a request that is not the one in flight (the screen was closed and opened again) is dropped.
+    /// The host's answer: stored into the persisted search state even when the search screen was closed while the request was in flight (`M33-P32`). A stale answer whose request id no longer matches is dropped.
     pub(crate) fn on_words_async(&mut self, req_id: u64, reply: Value) {
         let has_proxy = self.ui.proxy.is_some();
-        let Some(w) = self.words_mut() else { return };
-        if has_proxy && w.pending != req_id {
-            return;
-        }
+        let now_ticks = self.ui.ticks;
+        let Some(w) = self.ui.words.for_reply(req_id, has_proxy) else { return };
         w.pending = 0;
         if reply["ok"] != json!(1) {
             w.hits.clear();
-            (w.matched, w.next, w.cut, w.unindexed) = (0, None, false, false);
+            w.focus = None;
+            (w.matched, w.next, w.cut, w.index_state, w.unreadable, w.retry_at) = (0, None, false, IndexState::Ready, 0, None);
             w.failure = Some(refusal(reply["error"].as_str().unwrap_or("unknown")));
         } else {
             w.hits = reply["hits"].as_array().into_iter().flatten().filter_map(Hit::from_json).collect();
+            w.focus = w.focus.filter(|&i| i < w.hits.len());
             w.matched = reply["matched"].as_u64().unwrap_or(w.hits.len() as u64);
             w.next = reply["next"].as_str().filter(|n| !n.is_empty()).map(str::to_string);
             w.cut = reply["cut"].as_array().is_some_and(|c| !c.is_empty());
-            w.unindexed = matches!(reply["history"]["state"].as_str(), Some("building" | "none"));
+            w.index_state = IndexState::from_history(&reply["history"]);
+            w.unreadable = reply["unreadable"].as_u64().unwrap_or(0);
+            w.retry_at = (w.index_state == IndexState::Updating && !w.retried && !w.asked.is_empty()).then_some(now_ticks + RETRY_TICKS);
         }
         self.dirty = true;
+    }
+
+    /// Fires one scheduled automatic re-query shortly after an answer reported an updating or warming index (`M33-P32`).
+    pub(crate) fn words_tick(&mut self) {
+        let now = self.ui.ticks;
+        let due: Vec<(Option<String>, String, Vec<Option<String>>)> = self
+            .ui
+            .words
+            .by_host
+            .iter()
+            .filter_map(|(there, w)| (w.pending == 0 && w.retry_at.is_some_and(|at| now >= at) && !w.asked.is_empty()).then(|| (there.clone(), w.asked.clone(), w.trail.clone())))
+            .collect();
+        for (there, query, trail) in due {
+            let w = self.ui.words.entry(there.clone());
+            w.retry_at = None;
+            w.retried = true;
+            self.words_page(there, query, trail, true);
+        }
     }
 
     fn words_more(&mut self) {
         let Some(w) = self.words_ref().filter(|w| w.pending == 0) else { return };
         let Some(next) = w.next.clone() else { return };
-        let (query, mut trail) = (w.asked.clone(), w.trail.clone());
+        let (there, query, mut trail) = (w.there.clone(), w.asked.clone(), w.trail.clone());
         trail.push(Some(next));
-        self.words_page(query, trail);
+        self.words_page(there, query, trail, false);
     }
 
     fn words_back(&mut self) {
         let Some(w) = self.words_ref().filter(|w| w.pending == 0 && w.trail.len() > 1) else { return };
-        let (query, mut trail) = (w.asked.clone(), w.trail.clone());
+        let (there, query, mut trail) = (w.there.clone(), w.asked.clone(), w.trail.clone());
         trail.pop();
-        self.words_page(query, trail);
+        self.words_page(there, query, trail, false);
     }
 
-    /// Opens hit `i`: the screen closes and the conversation opens as a click on its card does.
+    /// Opens hit `i`: remembers the chosen row, closes the screen, and opens the conversation as a click on its card does.
     fn words_open_hit(&mut self, i: usize) {
         let Some(entry) = self.words_ref().and_then(|w| w.hits.get(i)).map(Hit::entry) else { return };
+        self.words_focus(Some(i));
         self.panel_close();
         self.chats_activate(entry);
     }
@@ -434,10 +579,13 @@ impl App {
     pub(crate) fn words_json(&self) -> Value {
         let Some(w) = self.words_ref() else { return Value::Null };
         let hits: Vec<Value> = w.hits.iter().map(|h| json!({"handle": h.handle, "program": h.program, "title": h.title, "folder": h.folder, "said": h.said, "open": h.session, "ssh_host": h.ssh_host})).collect();
-        json!({"there": w.there, "asked": w.asked, "page": w.trail.len(), "matched": w.matched, "hits": hits, "next": w.next, "focus": w.focus, "pending": w.pending != 0, "cut": w.cut, "unindexed": w.unindexed, "failure": w.failure})
+        json!({"there": w.there, "asked": w.asked, "page": w.trail.len(), "matched": w.matched, "hits": hits, "next": w.next, "focus": w.focus, "pending": w.pending != 0, "cut": w.cut, "unindexed": w.index_state == IndexState::NotReady, "updating": w.index_state == IndexState::Updating, "index_state": w.index_state.as_str(), "unreadable": w.unreadable, "retry_scheduled": w.retry_at.is_some(), "failure": w.failure})
     }
 }
 
 #[cfg(test)]
 #[path = "words_ui_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "words_ui_persist_tests.rs"]
+mod persist_tests;

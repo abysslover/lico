@@ -65,7 +65,6 @@ pub struct Panel {
     pub cont: Option<super::continue_ui::Pick>, // what the screen `Continue in` holds (`M25-P19b`)
     pub back: Option<super::signin_ui::Back>, // where Esc or a success of the sign-in leaves to, when a lost login opened it (`M25-P23b`)
     pub services: Option<super::services_ui::Services>, // what the screen of an account's keyring holds (`M33-P28`)
-    pub words: Option<super::words_ui::Words>, // what the window `Search words` holds (`M25-P28e`)
     pub dashboard: Option<super::dashboard_ui::Dashboard>, // what the window `Dashboard` holds (`M27-P04`)
 }
 
@@ -168,7 +167,7 @@ impl App {
         (self.ui.sel, self.ui.dragging, self.ui.drag_origin, self.ui.drag_moved) = (None, false, None, false);
         let stash = self.ed.take();
         self.preedit.clear();
-        self.ui.panel = Some(Panel { step, provider: String::new(), account: String::new(), notice: String::new(), accounts: Vec::new(), new_ssh_host: None, ssh_hosts: Vec::new(), pending_check_req: 0, login: Value::Null, confirm: None, last_error: String::new(), mode: "auto", opened: false, stash, form: None, ask: None, send: None, card: None, files: None, agy: false, choices: None, cont: None, back: None, services: None, words: None, dashboard: None });
+        self.ui.panel = Some(Panel { step, provider: String::new(), account: String::new(), notice: String::new(), accounts: Vec::new(), new_ssh_host: None, ssh_hosts: Vec::new(), pending_check_req: 0, login: Value::Null, confirm: None, last_error: String::new(), mode: "auto", opened: false, stash, form: None, ask: None, send: None, card: None, files: None, agy: false, choices: None, cont: None, back: None, services: None, dashboard: None });
         self.sync_quiet();
         if step == Step::Accounts {
             self.load_accounts();
@@ -180,6 +179,9 @@ impl App {
         let closed = self.ui.panel.is_some();
         (self.ui.sel, self.ui.dragging, self.ui.drag_origin, self.ui.drag_moved) = (None, false, None, false);
         if let Some(p) = self.ui.panel.take() {
+            if p.step == Step::Words {
+                self.words_save_draft();
+            }
             if p.step == Step::Login && !p.account.is_empty() {
                 self.host_call(json!({"op": "account.login.cancel", "account": p.account})); // leaving the panel ends an unfinished sign-in
             }
