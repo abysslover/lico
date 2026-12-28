@@ -237,6 +237,8 @@
 address_open = ["host_control"]
 account_keys = ["account"]
 account_keys_tests = ["account"]
+account_skills = ["account"]
+account_skills_tests = ["account"]
 accounts = ["account"]
 admin = ["host_session", "host_control"]
 bin = ["synth"]

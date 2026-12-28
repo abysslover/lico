@@ -152,6 +152,9 @@ impl Accounts {
             self.list.pop();
             return Err("busy");
         }
+        if account.ssh_host.is_none() {
+            crate::account_skills::sync_account(&homes.home, &homes.provider_home, provider);
+        }
         Ok(account)
     }
 
@@ -217,7 +220,9 @@ impl Accounts {
             return Err("busy");
         }
         if !keep_home {
-            let _ = std::fs::remove_dir_all(self.dir.join(id));
+            let folder = self.dir.join(id);
+            crate::account_skills::make_removable(&folder);
+            let _ = std::fs::remove_dir_all(folder);
         }
         crate::quota::forget(id);
         Ok(())

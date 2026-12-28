@@ -44,12 +44,22 @@ fn allowed(shared: &Shared, account: &str) -> (Vec<String>, PathBuf, Option<Path
     (services, folder, home)
 }
 
-/// What a session of `account` is given when it starts: the address of the account's door in place of the bus of the person (when allowed any service), and a private read-only `GH_CONFIG_DIR`
-/// (when allowed a `gh:<host>` service). Also syncs the account's private `$HOME/.gitconfig` with safe git identity (`user.name`/`user.email` only).
+fn sync_account_skills(shared: &Shared, account: &str) {
+    let target = {
+        let accounts = crate::accounts::of(shared).lock().unwrap_or_else(|p| p.into_inner());
+        let Some(entry) = accounts.get(account).filter(|e| e.ssh_host.is_none()) else { return };
+        let Some(homes) = accounts.homes(account) else { return };
+        (homes.home, homes.provider_home, entry.provider.clone())
+    };
+    crate::account_skills::sync_account(&target.0, &target.1, &target.2);
+}
+
+/// What a session of `account` is given when it starts: refreshes the account's read-only global skills mirror (`M34-P10`), and on Unix gives the address of the account's door in place of
+/// the bus of the person (when allowed any service), a private read-only `GH_CONFIG_DIR` (when allowed a `gh:<host>` service), and safe git identity (`user.name`/`user.email` only).
 pub(crate) fn given(shared: &Arc<Shared>, account: &str) -> Vec<(&'static str, String)> {
+    sync_account_skills(shared, account);
     #[cfg(windows)]
     {
-        let _ = (shared, account);
         return Vec::new(); // Windows has no D-Bus session bus; credentials use Windows Credential Manager
     }
     #[cfg(not(windows))]

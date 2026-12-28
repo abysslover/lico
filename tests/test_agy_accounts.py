@@ -339,3 +339,83 @@ def test_gh_login_and_git_identity_are_opt_in_isolated_and_revocable():
                 assert after.returncode != 0 and made_up_token not in after.stdout
         finally:
             host.stop()
+
+
+def test_account_global_skills_are_mirrored_read_only_refreshed_on_session_start_and_cleaned_on_remove():
+    """M34-P10: isolated accounts mirror global skills read-only on creation and refresh on session start without touching user-authored skills."""
+    with usual_umask(), private_dir() as directory:
+        folder = folder_in(directory)
+        own_home = Path(directory) / "home"
+        ag_skill = own_home / ".agents" / "skills" / "demo-skill"
+        (ag_skill / "scripts").mkdir(parents=True, mode=0o700)
+        (ag_skill / "SKILL.md").write_text("---\nname: demo-skill\ndescription: v1\n---\n# v1\n", encoding="utf-8")
+        (ag_skill / ".env").write_text("SECRET=never-copy\n", encoding="utf-8")
+        script = ag_skill / "scripts" / "hello.sh"
+        script.write_text("#!/bin/sh\nprintf 'HOME=%s' \"$HOME\"\n", encoding="utf-8")
+        script.chmod(0o700)
+
+        gconf_skill = own_home / ".gemini" / "config" / "skills" / "gconf-skill"
+        gconf_skill.mkdir(parents=True, mode=0o700)
+        (gconf_skill / "SKILL.md").write_text("---\nname: gconf-skill\ndescription: gconf\n---\n", encoding="utf-8")
+
+        host, _log, _received = host_with(directory)
+        try:
+            conn = Conn(host.socket)
+            who = account(conn, "Skills", provider="agy")
+            acct_home = home_of(directory, who)
+
+            mirrored = acct_home / ".agents" / "skills" / "demo-skill"
+            assert (mirrored / "SKILL.md").read_text(encoding="utf-8").endswith("# v1\n")
+            assert (mirrored / ".lico-managed").is_file()
+            assert not (mirrored / ".env").exists(), "secret-shaped files must not be mirrored"
+            assert (mirrored.stat().st_mode & 0o777) == 0o500
+            assert ((mirrored / "SKILL.md").stat().st_mode & 0o777) == 0o400
+            assert ((mirrored / "scripts" / "hello.sh").stat().st_mode & 0o777) == 0o500
+            assert (acct_home / ".gemini" / "config" / "skills" / "gconf-skill" / "SKILL.md").is_file()
+
+            # Read-only enforced; executable script runs with isolated HOME
+            try:
+                (mirrored / "SKILL.md").write_text("tampered", encoding="utf-8")
+                raise AssertionError("mirrored SKILL.md should be read-only")
+            except PermissionError:
+                pass
+            run = subprocess.run([str(mirrored / "scripts" / "hello.sh")], env={"HOME": str(acct_home)}, capture_output=True, text=True, timeout=10)
+            assert run.returncode == 0 and run.stdout == f"HOME={acct_home}", (run.returncode, run.stdout, run.stderr)
+
+            # User-authored skill without .lico-managed is never overwritten
+            local_skill = acct_home / ".agents" / "skills" / "local-user"
+            local_skill.mkdir(parents=True, mode=0o700)
+            (local_skill / "SKILL.md").write_text("account-local\n", encoding="utf-8")
+
+            # Mutate owner skills: update demo-skill, delete gconf-skill, add extra-skill
+            (ag_skill / "SKILL.md").write_text("---\nname: demo-skill\ndescription: v2\n---\n# v2\n", encoding="utf-8")
+            shutil.rmtree(gconf_skill)
+            extra_skill = own_home / ".agents" / "skills" / "extra-skill"
+            extra_skill.mkdir(parents=True, mode=0o700)
+            (extra_skill / "SKILL.md").write_text("---\nname: extra-skill\ndescription: added\n---\n", encoding="utf-8")
+
+            # Starting a session refreshes the read-only mirror
+            sid, _ = new_agy(conn, folder, account=who)
+            wait_for(lambda: marks(acct_home) == 1)
+            assert (mirrored / "SKILL.md").read_text(encoding="utf-8").endswith("# v2\n")
+            assert (acct_home / ".agents" / "skills" / "extra-skill" / "SKILL.md").is_file()
+            assert not (acct_home / ".gemini" / "config" / "skills" / "gconf-skill").exists()
+            assert (local_skill / "SKILL.md").read_text(encoding="utf-8") == "account-local\n"
+            assert not (local_skill / ".lico-managed").exists()
+
+            # Removing the account cleanly deletes 0o500 mirrored skill trees
+            assert conn.call(op="account.remove", account=who, sessions="end")["ok"] == 1
+            assert not acct_home.exists()
+        finally:
+            host.stop()
+            for root, dirs, files in os.walk(directory):
+                for name in dirs:
+                    try:
+                        os.chmod(os.path.join(root, name), 0o700)
+                    except OSError:
+                        pass
+                for name in files:
+                    try:
+                        os.chmod(os.path.join(root, name), 0o600)
+                    except OSError:
+                        pass
