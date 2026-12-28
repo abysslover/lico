@@ -111,8 +111,6 @@ fn text_name(name: std::ffi::OsString) -> Option<String> {
 /// The files to archive, with what was left out. A root whose folder is missing contributes nothing, and is reported in the second part (`agent`, `label`) as missing so that a missing disk is
 /// never taken for files that went away. `skip` is the archive's own folder (device and inode): it is never walked.
 pub fn walk(roots: &[Root], limits: Limits, skip: Option<(u64, u64)>) -> (Vec<Found>, Skipped, Vec<(&'static str, String)>) {
-    #[cfg(windows)]
-    let me = 1000u32;
     #[cfg(not(windows))]
     let me = std::fs::metadata("/proc/self").map(|m| m.uid()).unwrap_or(u32::MAX);
     let mut found = Vec::new();
@@ -146,7 +144,11 @@ pub fn walk(roots: &[Root], limits: Limits, skip: Option<(u64, u64)>) -> (Vec<Fo
             if !wanted(root.agent, dir, name) {
                 return;
             }
-            if meta.uid() != me {
+            #[cfg(windows)]
+            let foreign = !lico_os::path_is_mine(path);
+            #[cfg(not(windows))]
+            let foreign = meta.uid() != me;
+            if foreign {
                 skipped.foreign += 1;
                 return;
             }

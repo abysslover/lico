@@ -97,15 +97,22 @@ pub fn parse_config(text: &str) -> Config {
 }
 
 fn read_config(state_dir: &Path) -> Config {
-    use lico_os::unix::fs::{MetadataExt, PermissionsExt};
+    use lico_os::unix::fs::PermissionsExt;
+    #[cfg(not(windows))]
+    use lico_os::unix::fs::MetadataExt;
     let path = state_dir.join("memory.json");
     let Ok(m) = std::fs::metadata(&path) else { return Config::default() };
-    if !m.is_file() || m.permissions().mode() & 0o077 != 0 || m.len() > 4096 || m.uid() != unsafe { getuid() } {
+    #[cfg(windows)]
+    let owned = lico_os::path_is_mine(&path);
+    #[cfg(not(windows))]
+    let owned = m.uid() == unsafe { getuid() };
+    if !m.is_file() || m.permissions().mode() & 0o077 != 0 || m.len() > 4096 || !owned {
         return Config::default();
     }
     std::fs::read_to_string(path).map_or_else(|_| Config::default(), |t| parse_config(&t))
 }
 
+#[cfg(not(windows))]
 extern "C" {
     fn getuid() -> u32;
 }

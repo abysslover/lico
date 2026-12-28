@@ -5,16 +5,16 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 23.0,
-    "peak_mib": 6.9,
-    "wall_s": 0.47
+    "compile_s": 76.7,
+    "peak_mib": 7.1,
+    "wall_s": 0.63
   },
   "date": "2026-12-28",
-  "hash": "e146ae812178b6e6daa98320e4500f56dff6a9bd4b069ecb43fb2f789b2c7e49",
+  "hash": "70e58c4c868ffcfe1d5f32dcf255110dd6c01706b6f065e4e6b4772b9881d954",
   "inputs": {
     "dependencies": [
       {
-        "hash": "86cca4b02cf12d944860424b1dc8e17619890da5f5af1d79c62041eb7dd0aa3f",
+        "hash": "d8713f3233619617b35169611c60d7f19278826d0354a9099ca89720eef6f213",
         "name": "lico-archive"
       },
       {
@@ -26,7 +26,7 @@
         "name": "lico-core"
       },
       {
-        "hash": "c3d09d0456d14ea80c39ff941ae19a8802524a314a33bf9c1f7d3e5f9d92b60e",
+        "hash": "c3914517affb73fea2cfe5506792d0aa2c9ece54923318f306856738d04c2cf2",
         "name": "lico-host-guard"
       },
       {
@@ -34,7 +34,7 @@
         "name": "lico-os"
       },
       {
-        "hash": "5164462db126c8188e4839072d5517bf46322ba89f2c498209a323f3ab37d0f0",
+        "hash": "6d879d3a418d6f46942540226558167ef1d58ae1423070712d914f30df7ce127",
         "name": "lico-screen"
       },
       {
@@ -80,7 +80,7 @@
       ],
       [
         "src/cli.rs",
-        "7b952227f7c4a7d4c6da12bc67971491b4dc4ff44d39e266054e8da0eff235f4"
+        "160034e3c416c87e66783750d7ea9c807eb806494400f204a8df9b285618a277"
       ],
       [
         "src/continue_cli.rs",
@@ -155,12 +155,12 @@
     "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
   },
   "result": {
-    "count": 52,
+    "count": 53,
     "failed": 0,
     "ignored": 0,
-    "passed": 52
+    "passed": 53
   },
-  "surface_hash": "ed0c2d8c79430c213f80e8bb7f6b5deefed5486bebfbd842e5156d589a84db78",
+  "surface_hash": "70e58c4c868ffcfe1d5f32dcf255110dd6c01706b6f065e4e6b4772b9881d954",
   "tool": "lico-xtask 0.1.0",
   "version": "0.0.28"
 }

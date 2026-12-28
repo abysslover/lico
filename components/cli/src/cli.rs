@@ -163,6 +163,9 @@ pub(crate) fn flag(args: &[String], name: &str) -> Option<String> {
 
 fn random_token() -> String {
     let mut bytes = [0u8; 6];
+    #[cfg(windows)]
+    lico_os::sys::random(&mut bytes);
+    #[cfg(not(windows))]
     std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut bytes)).unwrap_or_else(|_| die(3, "no randomness"));
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
@@ -718,5 +721,14 @@ mod tests {
     fn windows_and_old_mac_line_ends_become_lf() {
         assert_eq!(super::with_lf("a\r\nb\rc\n\r\n\r\rd"), "a\nb\nc\n\n\n\nd");
         assert_eq!(super::with_lf("plain\ttext 한글\n"), "plain\ttext 한글\n");
+    }
+
+    #[test]
+    fn random_token_returns_twelve_lowercase_hex_chars() {
+        let a = super::random_token();
+        let b = super::random_token();
+        assert_eq!(a.len(), 12);
+        assert!(a.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c)), "{a}");
+        assert_ne!(a, b);
     }
 }

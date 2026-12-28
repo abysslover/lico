@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 23.0,
-    "peak_mib": 80.8,
-    "wall_s": 1.26
+    "compile_s": 76.7,
+    "peak_mib": 92.2,
+    "wall_s": 3.5
   },
   "date": "2026-12-28",
-  "hash": "e6bdc80ce2309e4f410ddaeec9f6ecef4c10a2b38d1d9489f26863c4d6657299",
+  "hash": "22dc02a145e21fbe25fcd79fc6857ac3e1bd7b48d5f6d0265a1ea346678e76ba",
   "inputs": {
     "dependencies": [
       {
@@ -26,11 +26,11 @@
         "name": "lico-core"
       },
       {
-        "hash": "19774be260c7d302a319b6eccdfbaafc617f80b754f092113d56b92c99d78218",
+        "hash": "f80b2e76ea5c09cb763c1986cadd987dfbaf1be70e3fb818afd5e878417dfbad",
         "name": "lico-host-fs"
       },
       {
-        "hash": "c3d09d0456d14ea80c39ff941ae19a8802524a314a33bf9c1f7d3e5f9d92b60e",
+        "hash": "c3914517affb73fea2cfe5506792d0aa2c9ece54923318f306856738d04c2cf2",
         "name": "lico-host-guard"
       },
       {
@@ -66,7 +66,7 @@
         "name": "lico-zstd"
       },
       {
-        "hash": "86cca4b02cf12d944860424b1dc8e17619890da5f5af1d79c62041eb7dd0aa3f",
+        "hash": "d8713f3233619617b35169611c60d7f19278826d0354a9099ca89720eef6f213",
         "name": "lico-archive (dev)"
       },
       {
@@ -102,7 +102,7 @@
       ],
       [
         "src/chats/held.rs",
-        "39232416aaa69a15e147da1bb6ffc34fa6a6d1a2f5c982a41462ce6891a5e672"
+        "0091095d5a8a49a78956d9579acaba18484db24e169adf0aee29860346060231"
       ],
       [
         "src/chats/helpers.rs",
@@ -138,7 +138,7 @@
       ],
       [
         "src/chats/live.rs",
-        "6c2882d99433051db459e3038198089c96b0ad57558b2ce95d56b68795f3a1e3"
+        "7366341d68e1ef4c36738fbb04e02f0cd2699f56662deed68fd1671f18dd62a1"
       ],
       [
         "src/chats/mod.rs",
@@ -214,7 +214,7 @@
     "ignored": 0,
     "passed": 88
   },
-  "surface_hash": "146f1a2f5b80e94cd2d67fd567b58a4b5f5e4c0cfce366876ad5fea73b5e7eb5",
+  "surface_hash": "c4d44fc42480a0be57c7484c5b7a46fd7d5af64dfec660755d920a6f248e2a46",
   "tool": "lico-xtask 0.1.0",
   "version": "0.0.20"
 }

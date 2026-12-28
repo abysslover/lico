@@ -10,6 +10,8 @@
 //!   Claude process that runs in the folder of the chat being judged, and from the home so found only that process's own record is read.
 //! - whether a transcript is kept on a disk of this machine (`/proc/self/mountinfo`): the writer of a file of a network file system may run on another machine.
 
+#![cfg_attr(windows, allow(dead_code, unused_imports))]
+
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -39,14 +41,21 @@ const MAX_RECORDS: usize = 512;
 
 /// Where the pid numbers of this process count, written as Claude Code writes it.
 pub(super) fn domain() -> Option<&'static str> {
-    static DOMAIN: OnceLock<Option<String>> = OnceLock::new();
-    DOMAIN
-        .get_or_init(|| {
-            let machine = std::fs::read_to_string("/etc/machine-id").ok()?;
-            let space = std::fs::read_link("/proc/self/ns/pid").ok()?;
-            Some(format!("linux:{}:{}", machine.trim(), space.to_string_lossy()))
-        })
-        .as_deref()
+    #[cfg(windows)]
+    {
+        return None;
+    }
+    #[cfg(not(windows))]
+    {
+        static DOMAIN: OnceLock<Option<String>> = OnceLock::new();
+        DOMAIN
+            .get_or_init(|| {
+                let machine = std::fs::read_to_string("/etc/machine-id").ok()?;
+                let space = std::fs::read_link("/proc/self/ns/pid").ok()?;
+                Some(format!("linux:{}:{}", machine.trim(), space.to_string_lossy()))
+            })
+            .as_deref()
+    }
 }
 
 /// The conversation a record names and, when it is counted in `domain`, the number and the start of its process. `None`: not a record that can be read.
@@ -160,6 +169,12 @@ pub(super) fn home_in(mut environ: impl Read) -> Option<PathBuf> {
 
 /// The Claude home the running process `pid` uses (`home_in` of its environment).
 pub(super) fn home_of(pid: u32) -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        let _ = pid;
+        return None;
+    }
+    #[cfg(not(windows))]
     home_in(std::fs::File::open(format!("/proc/{pid}/environ")).ok()?)
 }
 
