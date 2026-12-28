@@ -164,7 +164,7 @@ def test_more_than_4096_bytes_go_to_a_file_in_the_receivers_own_folder_and_the_r
     assert body.encode() == text.encode(), "the file holds the text exactly"
     assert head.split("\n")[0] == "# Handoff: selection"
     fields = dict(line.split(": ", 1) for line in head.split("\n")[1:])
-    assert set(fields) == {"from", "to", "when", "kind", "size"} and fields["kind"] == "selection" and fields["size"] == f"{kib}, 120 lines", fields
+    assert set(fields) == {"from", "from folder", "to", "to folder", "when", "kind", "size"} and (fields["from folder"], fields["to folder"]) == ("(none)", "(none)") and fields["kind"] == "selection" and fields["size"] == f"{kib}, 120 lines", fields
     assert fields["from"] == f"session 'api-server' ({sender[:7]})" and fields["to"].endswith(f"({receiver[:7]})") and re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d", fields["when"])
     assert (MODES(world.inbox(receiver)), MODES(path.parent), MODES(path)) == ("0o700", "0o700", "0o600"), "only its owner reads what was handed over"
     assert re.fullmatch(r"\d{8}", path.parent.name) and not list(world.inbox(other).glob("*/*")), "another session's folder gets nothing"

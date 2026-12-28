@@ -42,7 +42,11 @@ def test_ctrl_n_and_ctrl_a_work_inside_a_session_view_and_a_permanent_hint_line_
             ui(client, lambda u: u["panel"] is None)
             xdo(xvfb.display, "key", "ctrl+a")
             assert ui(client, lambda u: u["panel"] is not None)["panel"]["title"] == "Accounts"
-            assert "Esc back out" in ui(client)["hint"]
+            state = ui(client, lambda u: u["panel"]["back"])                       # M33-P31: a button before the title is the way back, not a line that names a key
+            assert "Esc" not in state["hint"] and not any("Esc" in line for line in state["panel"]["body"]), state["panel"]
+            x0, y0, x1, y1 = state["panel"]["back"]
+            xdo(xvfb.display, "mousemove", str(int((x0 + x1) / 2)), str(int((y0 + y1) / 2)), "click", "1")
+            ui(client, lambda u: u["panel"] is None)
         finally:
             if client and client.proc.poll() is None:
                 client.kill()

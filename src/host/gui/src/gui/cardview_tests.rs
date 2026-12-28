@@ -111,7 +111,7 @@ fn v_opens_the_text_with_what_the_card_said_and_where_the_page_stands_and_esc_gi
     assert_eq!(lines[0], CARD);
     assert_eq!(lines[1], "bytes 0 to 22 of 22 (page 1 of 1)");
     assert_eq!(shown(&app), ["first line", "second line"]);
-    assert!(lines.iter().any(|l| l.starts_with("Y allow  N deny  Shift+S allow for the session")) && lines.last().map(String::as_str) == Some("Esc  back out"), "{lines:?}");
+    assert!(lines.iter().any(|l| l.starts_with("Y allow  N deny  Shift+S allow for the session")), "{lines:?}");
     app.panel_close();
     assert!(app.ui.panel.is_none());
 }

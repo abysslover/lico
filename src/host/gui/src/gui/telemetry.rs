@@ -152,7 +152,7 @@ impl App {
             return text;
         }
         let escape = if self.ui.panel.is_some() {
-            Some("Esc back out")
+            None // the button in front of the title says it (`back_button`)
         } else if self.turn_runs() && self.ed.is_empty() {
             None // the button above the input box says it (`turn_stop`)
         } else if !self.session.is_empty() {

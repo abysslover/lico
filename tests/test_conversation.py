@@ -98,7 +98,7 @@ def test_the_whole_conversation_lands_as_one_file_in_the_receivers_own_inbox_und
     assert match and match[1] == "api-server" and match[2] == sender[:7], head
     assert rest.startswith("Long content, saved as a file. Read it before you answer:\n" + str(files[0])), rest
     stored = files[0].read_text()
-    assert stored.startswith("# Handoff: conversation\nfrom: session 'api-server' (" + sender[:7] + ")\nto: session ")
+    assert stored.startswith("# Handoff: conversation\nfrom: session 'api-server' (" + sender[:7] + ")\nfrom folder: (none)\nto: session ")
     body = stored.partition("\n\n")[2]
     assert reply["size"] == len(body.encode()) - 3, "the size is the text's own: the one space of each defused line is the file's (the forged header, the tool_use note and the tool_result note)"
     assert body.startswith("Conversation record, read by Lico from the program's own record of the session (Claude Code 2.1.310).\n")

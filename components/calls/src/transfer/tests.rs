@@ -113,8 +113,72 @@ fn up_to_4096_bytes_the_text_follows_the_header_in_the_same_input_and_one_byte_m
     assert!(notice.lines().next().unwrap().ends_with(" | selection | 4.0 KiB, 1 line]"), "{notice}");
     assert!(notice.contains(files[0].to_str().unwrap()), "the input names the file");
     let stored = std::fs::read_to_string(&files[0]).unwrap();
-    assert!(stored.starts_with("# Handoff: selection\nfrom: session 'writer' (s012345)\nto: session 's111111' (s111111)\nwhen: "), "{stored}");
+    assert!(stored.starts_with("# Handoff: selection\nfrom: session 'writer' (s012345)\nfrom folder: (none)\nto: session 's111111' (s111111)\nto folder: (none)\nwhen: "), "{stored}");
     assert!(stored.ends_with(&format!("kind: selection\nsize: 4.0 KiB, 1 line\n\n{}", "x".repeat(INLINE_MAX + 1))), "{stored}");
+}
+
+/// The path that a notice names.
+fn named(notice: &str) -> PathBuf {
+    notice.lines().find(|l| l.starts_with('/')).unwrap().into()
+}
+
+#[test]
+fn a_long_text_is_kept_in_the_project_it_came_from_and_says_both_folders() {
+    let w = world(&[ONE, TWO]);
+    let (work, desk) = (w.dir.0.join("work"), w.dir.0.join("desk"));
+    std::fs::create_dir(&work).unwrap();
+    std::fs::create_dir(&desk).unwrap();
+    let long = "x".repeat(INLINE_MAX + 1);
+    w.with(ONE, |s| { s.settings.name = Some("writer".into()); s.settings.cwd = Some(work.to_string_lossy().into()); });
+    w.with(TWO, |s| { s.settings.name = Some("reader".into()); s.settings.cwd = Some(desk.to_string_lossy().into()); });
+    send(&w.shared, Some(ONE), TWO, "text", &long, By::Person).unwrap();
+    let notice = w.delivered(TWO).unwrap();
+    let path = named(&notice);
+    assert!(path.starts_with(work.join(".lico/doc/handoffs")) && path.ends_with("00001_writer_to_reader/message.md") && !desk.join(".lico").exists(), "{path:?}");
+    let stored = std::fs::read_to_string(&path).unwrap();
+    assert!(stored.starts_with(&format!("# Handoff: message\nfrom: session 'writer' (s012345)\nfrom folder: {}\nto: session 'reader' (s111111)\nto folder: {}\nwhen: ", work.display(), desk.display())), "{stored}");
+    assert_eq!(project_file::given(&w.dir.0.join("handoff").join(TWO)), [path.to_str().unwrap()]);
+    assert!(notice.ends_with("The file is kept in the project it came from and is not removed by itself; Git leaves it out."), "{notice}");
+    // what the person sends belongs to the project it is sent into
+    send(&w.shared, None, TWO, "text", &long, By::Person).unwrap();
+    let path = named(&w.delivered(TWO).unwrap());
+    assert!(path.starts_with(&desk) && path.ends_with("00001_person_to_reader/message.md"), "{path:?}");
+    // a sender without a project has the state folder, whatever the receiver has; so has one on another computer
+    for place in [None, Some(std::env::var("HOME").unwrap())] {
+        w.with(ONE, |s| s.settings.cwd = place.clone());
+        send(&w.shared, Some(ONE), TWO, "text", &long, By::Person).unwrap();
+        assert!(named(&w.delivered(TWO).unwrap()).starts_with(w.dir.0.join("handoff").join(TWO)), "{place:?}");
+    }
+    w.with(ONE, |s| { s.settings.cwd = Some(work.to_string_lossy().into()); let mut far = lico_driver::Target::simple(([127, 0, 0, 1], 1).into(), lico_driver::Api::OpenAi, "m"); far.ssh_host = Some("far".into()); s.settings.target = Some(far); });
+    send(&w.shared, Some(ONE), TWO, "text", &long, By::Person).unwrap();
+    let path = named(&w.delivered(TWO).unwrap());
+    assert!(path.starts_with(w.dir.0.join("handoff")) && std::fs::read_to_string(&path).unwrap().contains(&format!("\nfrom folder: {} on far\n", work.display())), "{path:?}");
+}
+
+#[test]
+fn a_long_text_that_is_not_delivered_leaves_nothing_in_the_project() {
+    let w = world(&[ONE, TWO]);
+    let work = w.dir.0.join("work");
+    std::fs::create_dir(&work).unwrap();
+    w.with(ONE, |s| s.settings.cwd = Some(work.to_string_lossy().into()));
+    w.with(TWO, |s| s.busy = true);
+    let long = "x".repeat(INLINE_MAX + 1);
+    let refused = (0..200).find_map(|_| send(&w.shared, Some(ONE), TWO, "text", &long, By::Person).err());
+    let days = |at: &Path| std::fs::read_dir(at).unwrap().flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect::<Vec<_>>();
+    let day = days(&days(&work.join(".lico/doc/handoffs"))[0]).remove(0);
+    let folders = days(&day);
+    assert!(refused.is_some() && folders.iter().all(|f| f.join("message.md").is_file()), "{refused:?} {}", folders.len());
+    let before = folders.len();
+    assert!(send(&w.shared, Some(ONE), TWO, "text", &long, By::Person).is_err());
+    assert_eq!(days(&day).len(), before);
+}
+
+#[test]
+fn a_claude_session_is_told_of_read_handoff_for_a_file_of_a_project_at_once() {
+    let path = Path::new("/work/a/.lico/doc/handoffs/202612/20261228/00001_a_to_b/message.md");
+    let said = notice("h", path, "x", "1 B", "claude", false);
+    assert!(said.contains("use read_handoff with this path"), "it lies outside the folder of the receiver: {said}");
+    assert!(!notice("h", path, "x", "1 B", "", false).contains("read_handoff"));
 }
 
 #[test]

@@ -103,6 +103,8 @@ pub enum Action {
     StopRealScreen,
     /// The button beside the line that says that the session works: its turn is to end (`M31-P07r`).
     StopTurn,
+    /// The button `< Back` in front of the title of a screen (`M33-P31`).
+    StepBack,
     /// A place of the files window (`M32`).
     Files(FileSpot),
 }

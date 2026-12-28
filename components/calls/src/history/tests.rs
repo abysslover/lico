@@ -228,11 +228,12 @@ fn up_to_4096_bytes_the_text_follows_in_the_notice_and_more_is_a_file_in_the_cal
     let name = path.file_name().unwrap().to_string_lossy().to_string();
     assert!(name.ends_with("_s111111_history.md") && path.starts_with(w.dir.0.join("handoff").join(ONE)), "{name}");
     let stored = std::fs::read_to_string(&path).unwrap();
-    assert!(stored.starts_with("# Handoff: history\nfrom: session 'reader' (s111111)\nto: session 'writer' (s012345)\nwhen: "), "{stored}");
+    assert!(stored.starts_with("# Handoff: history\nfrom: session 'reader' (s111111)\nfrom folder: (none)\nto: session 'writer' (s012345)\nto folder: (none)\nwhen: "), "{stored}");
     assert!(stored.contains("\nkind: history\nsize: ") && stored.contains("\n\n[history of session 'reader' (s111111) | records 0 to 59 | 60 shown | this is the start of the record]\n"), "{stored}");
     assert_eq!(rows(&stored).len(), 60);
     assert!(got.contains(&format!("{}", path.display())) && got.contains("use read_handoff with this path, 32 KiB a call"), "{got}");
     assert!(got.contains("[history of session 'reader' (s111111) | records 0 to 59 | 60 shown | this is the start of the record]\n") && got.contains("First lines:\n"), "{got}");
+    assert!(got.contains("can be removed after 30 days"), "a session without a folder has no project: {got}");
     assert!(rows(&got).is_empty(), "only the first lines of the text follow in the notice, indented, not the text: {got}");
     // the text of one record less than 4096 bytes in all stays in the notice
     let small = room();
@@ -397,4 +398,22 @@ fn the_count_of_a_request_is_read_back_from_its_text_and_a_text_that_is_not_ours
 fn the_audit_line_names_the_session_the_tool_and_the_result_and_never_a_word_of_the_records() {
     assert_eq!(audit_line(ONE, "asked"), format!("lico-host: call session={ONE} tool=history result=asked"));
     assert_eq!(audit_line(ONE, "unknown_session"), format!("lico-host: call session={ONE} tool=history result=unknown_session"));
+}
+
+#[test]
+fn a_long_history_is_kept_in_the_project_of_the_session_that_was_read() {
+    let w = room();
+    let (work, desk) = (w.dir.0.join("work"), w.dir.0.join("desk"));
+    std::fs::create_dir(&work).unwrap();
+    std::fs::create_dir(&desk).unwrap();
+    w.with(TWO, |s| s.settings.cwd = Some(work.to_string_lossy().into()));
+    w.with(ONE, |s| s.settings.cwd = Some(desk.to_string_lossy().into()));
+    put_n(&w, TWO, 60, |n| format!("{n:03} {}", "w".repeat(60)));
+    let got = read_by_yes(&w, ONE, json!({"session": TWO, "last_n": 100}));
+    let path = std::path::PathBuf::from(got.lines().find(|l| l.starts_with('/')).unwrap());
+    assert!(path.starts_with(work.join(".lico/doc/handoffs")) && path.ends_with("00001_reader_to_writer/history.md") && !desk.join(".lico").exists(), "{path:?}");
+    let stored = std::fs::read_to_string(&path).unwrap();
+    assert!(stored.contains(&format!("\nfrom folder: {}\n", work.display())) && stored.contains(&format!("\nto folder: {}\n", desk.display())), "{stored}");
+    assert_eq!(lico_host_guard::project_file::given(&w.dir.0.join("handoff").join(ONE)), [path.to_str().unwrap()], "the reader may read it");
+    assert!(got.contains("is not removed by itself") && !got.contains("30 days"), "{got}");
 }

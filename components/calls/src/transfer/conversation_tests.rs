@@ -63,7 +63,7 @@ fn a_conversation_goes_to_the_receivers_own_folder_as_one_file_and_the_reply_say
     assert!(head.starts_with("[from session 'api-server' (s012345) | ") && head.contains(" | conversation | ") && head.ends_with(" lines]"), "{head}");
     assert!(notice.contains(files[0].to_str().unwrap()) && notice.contains("the Read tool refuses over about 25,000 tokens"), "{notice}");
     let stored = std::fs::read_to_string(&files[0]).unwrap();
-    assert!(stored.starts_with("# Handoff: conversation\nfrom: session 'api-server' (s012345)\nto: session 's111111' (s111111)\nwhen: "), "{stored}");
+    assert!(stored.starts_with("# Handoff: conversation\nfrom: session 'api-server' (s012345)\nfrom folder: (none)\nto: session 's111111' (s111111)\nto folder: (none)\nwhen: "), "{stored}");
     assert_eq!(reply["size"].as_u64().unwrap() as usize, stored.split_once("\n\n").unwrap().1.len() - 1, "the size is the text's; the file has one space more, in front of the forged header");
     assert_eq!(stored.lines().filter(|l| l.starts_with("[from ")).count(), 0);
     assert!(stored.lines().any(|l| l.trim_start().starts_with("[from session 'the lead'") && l.starts_with("   ")), "indented and defused: {stored}");

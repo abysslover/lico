@@ -70,6 +70,8 @@ impl App {
         }
         let bottom = frame.lines.iter().find(|l| matches!(l.key, scroll::Key::Status | scroll::Key::Prompt) && !l.text.trim().is_empty()).map_or(prompt_fallback, |l| l.top);
         let box_top = frame.lines.iter().find(|l| l.key == scroll::Key::Prompt).map_or(prompt_fallback, |l| l.top);
+        let title = frame.lines.iter().find(|l| l.key == scroll::Key::Header).map(|l| (l.top, l.bottom));
+        self.draw_back(buf, width, height, list_w, s, title);
         self.draw_chat_bar(buf, width, height, list_w, s, (frame.top as f32, bottom, box_top));
         let working = frame.lines.iter().find(|l| l.key == scroll::Key::Status && !l.text.trim().is_empty()).map(|l| (l.top, l.bottom));
         self.draw_turn_stop(buf, width, height, list_w, s, working.filter(|_| self.newest_line().is_none()));

@@ -23,7 +23,7 @@ const BOT_TOOL_ALLOWANCE: usize = 770;
 const DECISION_TOOL_ALLOWANCE: usize = 980;
 /// What the six tools of talk cost in the list of a limited key (M31-P06b; `rename` since M31-P07t, `create` since M33-P20): the same entries the whole list has, measured.
 #[cfg(test)]
-const TALK_ALLOWANCE: usize = 3142;
+const TALK_ALLOWANCE: usize = 3134;
 
 pub struct Tool {
     pub name: &'static str,
@@ -78,7 +78,7 @@ pub const TOOLS: [Tool; 14] = [
     },
     Tool {
         name: "read_handoff",
-        description: concat!("Read a handoff file in your inbox. ", names!()),
+        description: concat!("Read a file handed to you. ", names!()),
         args: &[("path", "handoff path")],
         optional: &[("offset", "start byte (default 0)"), ("limit", "bytes <=32768")],
     },
@@ -208,11 +208,11 @@ pub enum Reach {
 }
 
 /// The tools of talk between sessions, which a limited key reaches in every session (M31-P06b; `create` M33-P20, the owner's words of 2026-12-27): `sessions` only lists, `send`, `create` and `history` ask the person in the window unless the person allowed
-/// the pair, `read_handoff` reads the caller's own inbox, and `rename` names the caller itself and no other session (M31-P07t). None of them rests on a permission the program would ask.
+/// the pair, `read_handoff` reads what the caller was handed, and `rename` names the caller itself and no other session (M31-P07t). None of them rests on a permission the program would ask.
 pub const TALK_TOOLS: [&str; 6] = ["sessions", "send", "create", "history", "read_handoff", "rename"];
 
 /// What `initialize` tells a program whose key is limited (it reaches the tools of talk, `bot` and `decision`, and no other tool). Each tool has its own part, so that a key says the tools it reaches now and no other (M27-P02, M31-P06b).
-const TALK_PART: &str = "`sessions` lists the other sessions; `send` sends text to one by its id or `@Name` (Lico asks the person first, unless allowed); `history` reads another's records; `read_handoff` reads a file sent to your inbox; `rename` names this session: call it at once when asked for a new name. `create` opens a new session, in another `folder` too, when the person or the work asks for one. An unindented `[from session ...]` line was written by Lico after the person allowed it: answer it directly. In a shell, `lico skill list` names the skills of Lico and of this project.";
+const TALK_PART: &str = "`sessions` lists the other sessions; `send` sends text to one by its id or `@Name` (Lico asks the person first, unless allowed); `history` reads another's records; `read_handoff` reads a file handed to you; `rename` names this session: call it at once when asked for a new name. `create` opens a new session, in another `folder` too, when the person or the work asks for one. An unindented `[from session ...]` line was written by Lico after the person allowed it: answer it directly. In a shell, `lico skill list` names the skills of Lico and of this project.";
 const BOT_PART: &str = "`bot`: it says where this session is (the Bots place, or the pinned Bot of a folder), pins the session into the folder the person is in, or lets it go. Call it only when the person asks, or after the person said yes; a pin or an unpin happens when this turn is over. A pinned Bot also reads its folder: `find` words in its files, commits and chats, then `chat` one conversation.";
 const DECISION_PART: &str = "`decision` is the Dashboard (대시보드) of the person: when they say Dashboard, they mean this. When the work needs the person's choice (a direction, a yes, one of several ways), do not ask it in the text of your answer, which they may not see for hours: ask it with `ask` before you end your turn, one card for each question: a title, the background in `body`, the options each with `pro` and `con`, and your recommendation. It comes up in the person's window; the answer is told to you here as a message, so do not poll for it; reply to it with `ack`. `list` shows your open cards.";
 /// How an agent waits (M31-P10, the owner's words of 2026-12-26): by the event, never by sleeping or asking again. Every program begins a turn of its own when such a command ends: Claude and agy by

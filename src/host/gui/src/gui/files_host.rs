@@ -230,7 +230,7 @@ impl App {
         true
     }
 
-    pub(super) fn cancel_files_loading(&mut self) {
+    pub(crate) fn cancel_files_loading(&mut self) {
         self.ui.async_seq = self.ui.async_seq.wrapping_add(1).max(1);
         let empty = self
             .ui

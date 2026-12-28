@@ -215,7 +215,7 @@ fn the_question_of_a_chat_kept_on_another_computer_names_it_and_whom_the_deletio
         app.run_cmd(Cmd::Delete);
         app.panel_view().unwrap().1
     };
-    const END: [&str; 6] = ["The folder /srv/work is not touched.", "", "Y  delete it", "N  keep it", "", "Esc  back out"];
+    const END: [&str; 4] = ["The folder /srv/work is not touched.", "", "Y  delete it", "N  keep it"];
     let with = |first: &[&str]| first.iter().chain(END.iter()).map(|l| l.to_string()).collect::<Vec<_>>();
     // a Local LLM chat whose work is done on another computer: its record is in the home of that computer
     let there = "Its conversation is kept on gpu-box. It is removed there, for every computer that opened it.";

@@ -266,7 +266,7 @@ impl App {
 
         if let Some(pv) = &ex.preview {
             let ps = calc_page_size(self.ui.panel_rows);
-            let mut body = vec!["[<- Back to directory]   (Backspace or Esc)".into(), String::new()];
+            let mut body = vec!["[<- Back to directory]".into(), String::new()];
             if pv.binary {
                 body.push("(binary file — text preview is shown only for UTF-8 files)".into());
             } else if pv.lines.is_empty() || (pv.lines.len() == 1 && pv.lines[0].is_empty()) {

@@ -77,6 +77,8 @@ pub struct FrameStats {
 
 #[derive(Default)]
 pub struct UiState {
+    /// Whether the pointer is on the button in front of the title of a screen (`back_button`).
+    pub back_lit: bool,
     pub browser: super::browser_view::BrowserState, pub terminal: super::terminal::TermState, pub times: super::times::Times,
     pub stats: FrameStats,
     pub faces: super::fonts::Faces,
@@ -398,7 +400,7 @@ impl App {
                 self.browser_move(); self.terminal_drag();
                 self.dirty |= self.tab_drag_move();
                 self.browser_pointer();
-                self.dirty |= self.hover_moved() | self.path_hover_moved() | self.window_btn_hover_moved() | self.toolbar_hover_moved() | self.file_link_moved() | self.numbers_hover_moved();
+                self.dirty |= self.hover_moved() | self.back_hover_moved() | self.path_hover_moved() | self.window_btn_hover_moved() | self.toolbar_hover_moved() | self.file_link_moved() | self.numbers_hover_moved();
                 if self.chat_bar_drag(position.y as f32) || self.ed_mouse_drag(position.x as f32, position.y as f32) {
                     return true;
                 }
@@ -447,6 +449,7 @@ impl App {
                             Some(Action::BotSwitch(_) | Action::AccountAct(_) | Action::LoginAct(_) | Action::SignIn(_) | Action::ChatMenuItem(_) | Action::ChoiceModel(_) | Action::ChoiceEffort(_) | Action::ChoiceWho(_) | Action::BoardTab(_) | Action::OverChat(_) | Action::ProviderPick(_) | Action::ModalBackdrop | Action::LlmScan | Action::LlmClose | Action::LlmAllUsers | Action::LlmMore | Action::LlmHostPrev | Action::LlmHostNext | Action::LlmHostPopup | Action::LlmHostItem(_) | Action::LlmPick(_) | Action::SandboxAct(_) | Action::SandboxPick(_) | Action::WizardPick(_) | Action::WizardChoose(..) | Action::WizardChipStep(..) | Action::WizardHostPopup | Action::WizardHostItem(_) | Action::PathCopy | Action::WindowMax) => {}
                             Some(Action::StopRealScreen) => self.stop_real_screen(),
                             Some(Action::StopTurn) => self.turn_stop(),
+                            Some(Action::StepBack) => self.step_back(),
                             Some(Action::Files(spot)) => self.files_spot(spot),
                             Some(Action::Item(..) | Action::HostItem(..) | Action::SidebarHostItem(..) | Action::SidebarTab(..) | Action::SidebarBotEntry(..) | Action::SidebarHost | Action::SidebarDotfiles | Action::SidebarRefresh | Action::SidebarNewHere | Action::SidebarFilter | Action::SidebarFilterClear | Action::SidebarParent | Action::SidebarEntry(..) | Action::SidebarChatEntry(..) | Action::SidebarPage(..) | Action::SidebarNavBack | Action::SidebarNavForward | Action::SidebarBookmarkToggle | Action::SidebarBookmarksBtn | Action::SidebarBookmarkItem(..) | Action::SidebarBookmarkRemove(..) | Action::DirMenuItem(..)) => {}
                             None if x < self.effective_list_w(self.ui.scale) as f32 => {}

@@ -1,4 +1,4 @@
-# lico-calls 0.0.25: the specification
+# lico-calls 0.0.26: the specification
 
 **Purpose.** Implement session transfers, handoff formatting, agent `send` and `history` tools, pending human approvals, session input and mention routing, persistent Call Rooms, and continuation file builders, decoupled from `lico-host` via `CallsHost`.
 
@@ -48,6 +48,8 @@ The code was extracted from `src/host/hostd/src/` (`transfer_words.rs`, `peer_re
 Unit tests across `transfer`, `continuation`, `call_room::ops`, `calls`, `pending`, `mention`, and `history`, plus public contract tests in `tests/contract.rs`.
 
 ## Changes
+
+0.0.26: long texts and histories are kept in the project they came from, their heads name both folders, and the notice says that such a file is not removed by itself (`project_of`, `folder_of`) (M33-P30).
 
 0.0.25: `continuation::smooth` lets a session of Claude or Codex go on by itself while something runs in its background, `Handoff::tasks` names what goes on, and `handoff::output_of` finds where a task writes its output (M33-P24).
 

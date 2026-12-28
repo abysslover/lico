@@ -284,9 +284,8 @@ fn opening_asks_the_host_what_the_session_offers_and_shows_it() {
     let (title, lines) = a.panel_view().unwrap();
     assert_eq!(title, "Model and effort: claude");
     let band = choices(&a).band_lines();
-    assert_eq!(lines.len(), band + 3, "the band, the line of the keys (no sentence), and the panel's own blank line and `Esc  back out`");
+    assert_eq!(lines.len(), band + 1, "the band and the line of the keys (no sentence)");
     assert!(lines[band].starts_with("Tab  the other row"), "{:?}", lines[band]);
-    assert_eq!(lines.last().map(String::as_str), Some("Esc  back out"));
     assert!(lines.iter().filter(|l| l.as_str() == " ").count() >= 3, "blank lines hold the room for the pictures: {lines:?}");
 }
 

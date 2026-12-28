@@ -372,7 +372,7 @@ impl App {
         }
         if let Some(p) = self.ui.panel.as_mut() {
             p.notice = match (kept, reply["new"] == json!(true), reply["error"].as_str()) {
-                (true, true, _) => "The key was added, and the clipboard is empty. The sessions of an account read it once you allow its service (Esc, Esc).",
+                (true, true, _) => "The key was added, and the clipboard is empty. The sessions of an account read it once you allow its service (Back, twice).",
                 (true, false, _) => "The key was renewed, and the clipboard is empty.",
                 (_, _, Some("closed")) => "Nothing was kept: the keyring of this computer is locked, or there is none.",
                 _ => "Nothing was kept: the keyring did not take it.",

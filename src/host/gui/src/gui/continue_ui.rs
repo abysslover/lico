@@ -213,7 +213,7 @@ impl App {
         let Some(c) = p.cont.as_ref() else { return ("Continue in".into(), Vec::new()) };
         let mut lines = vec![" ".to_string(); TILE_LINES];
         lines.push(others(&c.provider).get(c.focus).map_or(String::new(), |k| word(k).to_string()));
-        lines.push("Arrows  move   Enter  continue here".into()); // the panel adds its own `Esc  back out` below
+        lines.push("Arrows  move   Enter  continue here".into());
         ("Continue in".into(), lines)
     }
 

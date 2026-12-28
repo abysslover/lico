@@ -78,6 +78,7 @@ impl App {
                 (self.shown_above(re), re)
             }
         };
+        let titled = self.titled(lang::say(&header)).into_owned();
         let fs = self.font_system.as_mut()?;
         let (mut first, mut end, mut used) = if is_tx { (lines.len(), lines.len(), 0) } else { (0, 0, 0) };
         if is_tx {
@@ -94,7 +95,7 @@ impl App {
             }
         }
         self.ui.unfilled = is_tx && first == 0 && used < rows_avail;
-        let mut text = if on_bar { " ".to_string() } else if has_header { lang::say(&header).into_owned() } else { String::new() }; // the bar is painted over the first line
+        let mut text = if on_bar { " ".to_string() } else if has_header { titled } else { String::new() }; // the bar is painted over the first line
         if let Some(sb) = &search_bar {
             if has_header { text.push('\n'); }
             text.push_str(&lang::say(&clean(sb)));

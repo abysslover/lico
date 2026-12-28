@@ -55,6 +55,8 @@ pub(super) struct Source {
     pub(super) label: String,
     pub(super) provider: &'static str,
     pub(super) folder: Option<String>,
+    /// Where the file of the conversation is kept (M33-P30).
+    pub(super) project: Option<PathBuf>,
     pub(super) name: Option<String>,
     pub(super) mode: &'static str,
     pub(super) oldest: i64,
@@ -78,6 +80,7 @@ pub(super) fn source_of(shared: &Shared, id: &str) -> Result<Source, &'static st
         label: transfer::session_label(&s),
         provider,
         folder: s.settings.cwd.clone(),
+        project: transfer::project_of(&s),
         name: s.settings.name.clone(),
         mode: s.mode,
         oldest: s.oldest(),
@@ -205,7 +208,7 @@ pub(super) fn run(shared: &Arc<Shared>, source: &str, kind: &str, again: Option<
         return Err("no_conversation_yet"); // nothing but the host's own notes: there is no conversation to carry on
     }
     let settings = crate::kept::Settings { cwd: from.folder.clone(), name: from.name.clone(), ..crate::kept::Settings::default() };
-    deliver(shared, &head, built, kind, target, settings, from.mode, now, place)
+    deliver(shared, &head, from.project.as_deref(), built, kind, target, settings, from.mode, now, place)
 }
 
 /// The home of the program that holds a conversation: the home of the account named (an account of that program, or its own `native-...` entry), else the one the host gives the program itself.
@@ -253,12 +256,13 @@ pub(super) fn outside(shared: &Arc<Shared>, conversation: &serde_json::Map<Strin
         return Err("no_conversation_yet");
     }
     let settings = crate::kept::Settings { cwd: folder.clone(), name: Some(name.clone()), ..crate::kept::Settings::default() };
-    deliver(shared, &head, built, kind, None, settings, "auto", now, place)
+    let project = crate::project_file::project_of(folder.as_deref(), None);
+    deliver(shared, &head, project.as_deref(), built, kind, None, settings, "auto", now, place)
 }
 
-/// The new session, the file in its own handoff folder, the first input as the person's, and the thread that waits for the first answer: the part both kinds of source share.
+/// The new session, the file in the project of the conversation (or in the session's own handoff folder), the first input as the person's, and the thread that waits for the first answer: the part both kinds of source share.
 #[allow(clippy::too_many_arguments)]
-fn deliver(shared: &Arc<Shared>, head: &Head, built: continuation::Built, kind: &'static str, target: Option<String>, settings: crate::kept::Settings, mode: &'static str, now: i64, place: Waiting) -> Reply {
+fn deliver(shared: &Arc<Shared>, head: &Head, project: Option<&std::path::Path>, built: continuation::Built, kind: &'static str, target: Option<String>, settings: crate::kept::Settings, mode: &'static str, now: i64, place: Waiting) -> Reply {
     let (new, made) = match target {
         Some(id) => (id, false),
         None => {
@@ -275,7 +279,8 @@ fn deliver(shared: &Arc<Shared>, head: &Head, built: continuation::Built, kind: 
     };
     let at = lico_util::time::civil(now, head.offset);
     let (date, time) = (format!("{:04}{:02}{:02}", at.year, at.month, at.day), format!("{:02}{:02}{:02}", at.hour, at.minute, at.second));
-    let path = match crate::handoff::store(&shared.cfg.handoff_dir, &new, &date, &time, transfer::id7(head.id), "continuation", built.text.as_bytes()) {
+    let title = crate::project_file::title(head.label, head.label);
+    let path = match crate::handoff::put(&shared.cfg.handoff_dir, &crate::handoff::Origin { project, title: &title }, &new, &date, &time, transfer::id7(head.id), "continuation", built.text.as_bytes()) {
         Ok(path) => path,
         Err(error) => {
             eprintln!("lico-host: continued: the file was not stored ({:?})", error.kind());
@@ -292,7 +297,7 @@ fn deliver(shared: &Arc<Shared>, head: &Head, built: continuation::Built, kind: 
     };
     let sent = crate::input::send(shared, &new, None, &format!("c-{}", lico_util::random::random_hex(8)), &text, Origin::Person, None);
     if let Err(code) = sent {
-        let _ = std::fs::remove_file(&path);
+        crate::project_file::take_back(&path);
         undo(&new);
         return Err(code);
     }

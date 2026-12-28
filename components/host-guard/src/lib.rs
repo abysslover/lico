@@ -10,6 +10,7 @@ pub mod held;
 pub mod inbox_read;
 pub mod key_door;
 pub mod offered_probe;
+pub mod project_file;
 pub mod quota;
 pub mod slash;
 pub mod tokens;

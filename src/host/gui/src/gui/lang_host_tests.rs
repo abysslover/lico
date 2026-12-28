@@ -41,7 +41,7 @@ fn a_panel_is_said_in_the_language_but_not_the_text_of_a_file() {
     use super::super::panel::Step;
     let mut a = app(1.0, false);
     a.panel_open(Step::Files);
-    let body: Vec<String> = ["[<- Back to directory]   (Backspace or Esc)", "", "New session", "New session", "", "Page 1 / 1  (lines 1-2 of 2)", "", "Esc  back out"].map(String::from).to_vec();
+    let body: Vec<String> = ["[<- Back to directory]", "", "New session", "New session", "", "Page 1 / 1  (lines 1-2 of 2)"].map(String::from).to_vec();
     let _frame = lico_gui_primitives::lang::scoped(Lang::Korean);
     let list = a.panel_said(&body);
     assert_eq!((list[2].as_str(), list[5].as_str()), ("새 대화", "1/1쪽  (2줄 중 1~2)"));
@@ -49,7 +49,7 @@ fn a_panel_is_said_in_the_language_but_not_the_text_of_a_file() {
     files.preview = Some(FilePreview { path: "/work/a".into(), name: "a".into(), size: 2, binary: false, truncated: false, text: String::new(), written: true, shape: None, lines: Vec::new(), from: Vec::new(), cols: 0, top: 0 });
     a.ui.panel.as_mut().unwrap().files = Some(files);
     let shown = a.panel_said(&body);
-    assert_eq!((shown[2].as_str(), shown[3].as_str(), &shown[5], &shown[7]), ("New session", "New session", &list[5], &list[7]), "the two lines of the file stay");
+    assert_eq!((shown[2].as_str(), shown[3].as_str(), &shown[5]), ("New session", "New session", &list[5]), "the two lines of the file stay");
 }
 
 #[test]

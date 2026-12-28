@@ -19,8 +19,8 @@ pub(crate) fn label(lang: Lang) -> String {
 /// The lines of a panel's body that are not the window's words: the text of a request, of a file, or of a card, which are shown as they came.
 fn own_lines(p: &Panel, lines: usize) -> std::ops::Range<usize> {
     match p.step {
-        Step::Card => 3..lines.saturating_sub(4), // (what is asked, the bytes and a blank line stand before it; the keys and the way back after it)
-        Step::Files if p.files.as_ref().is_some_and(|f| f.preview.is_some()) => 2..lines.saturating_sub(4),
+        Step::Card => 3..lines.saturating_sub(2), // (what is asked, the bytes and a blank line stand before it; a blank line and the keys after it)
+        Step::Files if p.files.as_ref().is_some_and(|f| f.preview.is_some()) => 2..lines.saturating_sub(2),
         _ => 0..0,
     }
 }

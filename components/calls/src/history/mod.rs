@@ -118,13 +118,13 @@ pub fn perform(shared: &Shared, caller: &str, target: &str, text: &str) -> Resul
 /// The last `wanted` records of `target` (of those before record `before`, when it is given) as the words the agent reads: the text itself, or the notice of a file when it is long.
 fn read(shared: &Shared, caller: &str, target: &str, wanted: usize, before: Option<i64>) -> Result<String, String> {
     let gone = || call_limits::refusal("unknown_session");
-    let (view, oldest, last, label) = {
+    let (view, oldest, last, label, folder, project) = {
         let found = core::find(shared, target).ok_or_else(gone)?;
         let s = found.lock().unwrap();
         if s.purged || s.provider.is_empty() || !s.text_mode {
             return Err(gone());
         }
-        (s.log_view(), s.oldest(), s.last_seq(), transfer::session_label(&s).chars().take(LABEL_CHARS).collect::<String>())
+        (s.log_view(), s.oldest(), s.last_seq(), transfer::session_label(&s).chars().take(LABEL_CHARS).collect::<String>(), transfer::folder_of(&s), transfer::project_of(&s))
     };
     let last = before.map_or(last, |n| last.min(n.saturating_sub(1)));
     let from = (last + 1 - wanted as i64).max(oldest);
@@ -136,11 +136,15 @@ fn read(shared: &Shared, caller: &str, target: &str, wanted: usize, before: Opti
     }
     let size = lico_util::size::size_text(body.len());
     let head = body.lines().next().unwrap_or_default().to_string();
-    let to = described(shared, caller).map_or_else(String::new, |(label, _)| format!("to: session '{label}' ({})\n", transfer::id7(caller)));
+    let reader = described(shared, caller).map(|(label, _)| label).unwrap_or_default();
+    let reader_folder = core::find(shared, caller).map_or_else(String::new, |s| transfer::folder_of(&s.lock().unwrap()));
+    let to = format!("to: session '{reader}' ({})\nto folder: {reader_folder}\n", transfer::id7(caller));
     let (date, time, when) = transfer::stamp();
     let sized = format!("{size}, {}", transfer::lines_word(transfer::line_count(&body)));
-    let content = format!("# Handoff: history\nfrom: session '{label}' ({})\n{to}when: {when}\nkind: history\nsize: {sized}\n\n{body}", transfer::id7(target));
-    let stored = lico_host_guard::handoff::store(&shared.cfg.handoff_dir, caller, &date, &time, transfer::id7(target), "history", content.as_bytes());
+    let content = format!("# Handoff: history\nfrom: session '{label}' ({})\nfrom folder: {folder}\n{to}when: {when}\nkind: history\nsize: {sized}\n\n{body}", transfer::id7(target));
+    let title = lico_host_guard::project_file::title(&label, &reader);
+    let origin = lico_host_guard::handoff::Origin { project: project.as_deref(), title: &title };
+    let stored = lico_host_guard::handoff::put(&shared.cfg.handoff_dir, &origin, caller, &date, &time, transfer::id7(target), "history", content.as_bytes());
     drop(content);
     let Ok(path) = stored else {
         drop(body);

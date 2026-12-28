@@ -163,11 +163,11 @@ def test_twenty_ssh_hosts_dropdown_overflow_chip_keyboard_scan_and_sidebar_conte
                 moved_14 = wait_for(lambda: (u := w.ui())["panel"]["form"]["local_host"] == "host-14" and u["panel"]["form"]["scanned"] and u)
                 assert moved_14["panel"]["form"]["servers"] == [], moved_14["panel"]["form"]
                 w.key("Left")
-                remote_ready = wait_for(lambda: (u := w.ui())["panel"]["form"]["local_host"] == "host-13" and u["panel"]["form"]["scanned"] and u["panel"]["form"]["servers"] and u)
+                wait_for(lambda: (u := w.ui())["panel"]["form"]["local_host"] == "host-13" and u["panel"]["form"]["scanned"] and u["panel"]["form"]["servers"])
 
-                # Clicking the discovered server card itself (even when already selected as server 0) advances straight to Step 3.
-                srv_card = next(c for c in remote_ready["panel"]["form"]["cards"] if c["items"][0]["text"].startswith("127.0.0.1:"))
-                w.click(*centre(srv_card["items"][0]["rect"]))
+                # Clicking the discovered server card itself (even when already selected as server 0) advances straight to Step 3. It has a place once it is drawn, a frame after it is known.
+                drawn = lambda: [i["rect"] for c in w.ui()["panel"]["form"]["cards"] for i in c["items"][:1] if i["text"].startswith("127.0.0.1:") and i["rect"]]
+                w.click(*centre(wait_for(drawn)[0]))
                 _step(w, 2)
                 three = _boxes(w, 2)
                 w.click(*centre(three["Start session"]["items"][0]["rect"]))

@@ -557,7 +557,7 @@ impl App {
         if !c.sentence.is_empty() {
             lines.push(c.sentence.clone());
         }
-        lines.push(format!("Tab  the {} row   Arrows  move   Enter or 1 to 9  switch", if c.roles.is_some() { "next" } else { "other" })); // the panel adds its own `Esc  back out` below
+        lines.push(format!("Tab  the {} row   Arrows  move   Enter or 1 to 9  switch", if c.roles.is_some() { "next" } else { "other" }));
         (format!("Model and effort: {}", c.provider), lines)
     }
 }

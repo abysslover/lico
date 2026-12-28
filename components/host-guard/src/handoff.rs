@@ -1,5 +1,5 @@
-//! Long text one session sends another is kept as a file in the receiver's own folder (S03a):
-//! `<handoff_dir>/<receiver id>/<YYYYMMDD>/<HHMMSS>_<sender>_<kind>.md`.
+//! Long text one session sends another is kept as a file: in the project it came from (`project_file`, M33-P30) or, for a session that has none, in the receiver's own folder (S03a):
+//! `<handoff_dir>/<receiver id>/<YYYYMMDD>/<HHMMSS>_<sender>_<kind>.md`. `put` chooses.
 //!
 //! Every folder is 0700 and every file 0600: the text may hold whatever a session saw. A file is written under a temporary name and linked into place, so a reader never sees
 //! half of one, and a name that is taken gets `-2`, `-3` instead of being overwritten. The path is built from a session id that passed `wire::valid_session_id`, never from a
@@ -8,6 +8,8 @@
 use std::io::Write;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
+
+use crate::project_file;
 
 pub const KEEP_DAYS: u64 = 30;
 pub const KEEP_BYTES: u64 = 256 << 20;
@@ -108,6 +110,26 @@ pub fn store(root: &Path, receiver: &str, date: &str, time: &str, sender: &str, 
         let _ = std::fs::remove_file(&temporary);
         return linked;
     }
+}
+
+/// Where a file that is handed over comes from: its project (none: it is kept in the receiver's folder) and the title it has there.
+pub struct Origin<'a> {
+    pub project: Option<&'a Path>,
+    pub title: &'a str,
+}
+
+/// Keeps `content` for `receiver`: in the project it came from, with a note in the receiver's folder that it was given the file, or as `store` does when there is no project or it takes no file.
+#[allow(clippy::too_many_arguments)]
+pub fn put(root: &Path, origin: &Origin, receiver: &str, date: &str, time: &str, sender: &str, kind: &str, content: &[u8]) -> std::io::Result<PathBuf> {
+    if let Some(project) = origin.project.filter(|p| lico_reach::answers(p, lico_reach::PATIENCE)) {
+        let own = inbox(root, receiver)?;
+        let kept = project_file::keep(project, date, origin.title, kind, content).and_then(|path| project_file::give(&own, &path).inspect_err(|_| project_file::take_back(&path)).map(|()| path));
+        match kept {
+            Ok(path) => return Ok(path),
+            Err(e) => eprintln!("lico-host: a file handed over is kept in the state folder, its project did not take it ({:?})", e.kind()),
+        }
+    }
+    store(root, receiver, date, time, sender, kind, content)
 }
 
 fn folders_in(path: &Path) -> Vec<PathBuf> {
@@ -258,6 +280,38 @@ mod tests {
         assert!(std::fs::read_dir(&elsewhere.0).unwrap().next().is_none(), "nothing was written through it");
         remove_inbox(&root.0, A);
         assert!(std::fs::symlink_metadata(root.0.join(A)).is_ok(), "a link is not removed as a folder, and its target is not touched");
+    }
+
+    #[test]
+    fn what_comes_from_a_project_is_kept_there_and_noted_for_the_receiver_and_the_rest_as_before() {
+        let scratch = Scratch::new("put");
+        let (root, work) = (scratch.0.join("handoff"), scratch.0.join("work"));
+        std::fs::create_dir(&work).unwrap();
+        let put_from = |project: Option<&Path>| put(&root, &Origin { project, title: "a_to_b" }, A, "20261228", "101500", "s111111", "message", b"text").unwrap();
+        let kept = put_from(Some(&work));
+        assert_eq!(kept, work.join(".lico/doc/handoffs/202612/20261228/00001_a_to_b/message.md"));
+        assert_eq!(project_file::given(&root.join(A)), [kept.to_str().unwrap()]);
+        assert!(folders_in(&root.join(A)).is_empty() && !root.join(B).exists(), "no copy in the state folder");
+        for none in [None, Some(scratch.0.join("gone").as_path())] {
+            assert!(put_from(none).starts_with(root.join(A).join("20261228")), "{none:?}");
+        }
+        std::fs::write(scratch.0.join("file"), "").unwrap();
+        assert!(put_from(Some(&scratch.0.join("file"))).starts_with(&root), "a project that takes no file");
+        assert_eq!(project_file::given(&root.join(A)).len(), 1, "a file in the receiver's own folder needs no note");
+        sweep(&root, u64::MAX / 2);
+        remove_inbox(&root, A);
+        assert!(kept.exists() && !root.join(A).exists(), "neither the age nor the end of the session takes a file out of a project");
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_noted_for_the_receiver_is_not_left_in_the_project() {
+        let scratch = Scratch::new("put-note");
+        let (root, work) = (scratch.0.join("handoff"), scratch.0.join("work"));
+        std::fs::create_dir(&work).unwrap();
+        std::fs::create_dir_all(root.join(A).join("given").join("in the way")).unwrap(); // a folder in the place of the list
+        let path = put(&root, &Origin { project: Some(&work), title: "t" }, A, "20261228", "101500", "s111111", "message", b"text").unwrap();
+        assert!(path.starts_with(&root), "{path:?}");
+        assert_eq!(std::fs::read_dir(work.join(".lico/doc/handoffs/202612/20261228")).unwrap().count(), 0);
     }
 
     #[test]

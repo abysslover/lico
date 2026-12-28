@@ -7,6 +7,7 @@ and read what arrived from the durable log, what the program was handed, the hos
 import json
 import os
 import re
+import subprocess
 import time
 from pathlib import Path
 
@@ -273,7 +274,7 @@ def test_a_file_of_a_mebibyte_is_read_in_parts_of_32_kib_that_are_the_file_and_n
     outside.write_text("outside")
     (folder / "link.md").symlink_to(outside)
     (folder / "hop").symlink_to(foreign)
-    refused = "not_allowed: read_handoff reads files in your own handoff folder only"
+    refused = "not_allowed: read_handoff reads files in your own handoff folder and files that were handed to you only"
     for path in (str(foreign / "000000_s000000_text.md"), str(foreign / "nothing.md"), f"../{other}/20260101/000000_s000000_text.md", str(outside), "/etc/hostname", "/", "../..", f"20260101/../../{other}"):
         assert call(config, "read_handoff", path=path) == (True, refused), path
     assert call(config, "read_handoff", path=str(folder / "link.md")) == (True, "not_allowed: a link on that path is not followed")
@@ -286,3 +287,37 @@ def test_a_file_of_a_mebibyte_is_read_in_parts_of_32_kib_that_are_the_file_and_n
         assert failed and text.startswith("bad_request: read_handoff needs `path`"), (arguments, text)
     assert f"lico-host: call session={caller} tool=read_handoff result=read" in err(world) and f"lico-host: call session={caller} tool=read_handoff result=not_allowed" in err(world)
     assert not any("20260101" in line or "000000_s000000" in line for line in err(world) if "tool=read_handoff" in line), "the host's log never holds the path"
+
+
+def test_what_a_session_of_a_project_hands_over_is_kept_in_that_project_and_only_the_receiver_reads_it_with_the_tool(world):
+    """M33-P30: `<project>/.lico/doc/handoffs/YYYYMM/YYYYMMDD/NNNNN_<title>/`, out of Git, and nothing of it in the folder of the host."""
+    root = Path(world.directory).resolve()
+    for name in ("from-here", "to-there"):
+        (root / name).mkdir()
+    ours, theirs = root / "from-here", root / "to-there"
+    subprocess.run(["git", "init", "-q", str(ours)], check=True)
+    sender, _ = world.session(name="writer", cwd=str(ours))
+    receiver, _ = world.session(name="reader", cwd=str(theirs))
+    other, _ = world.session(name="third", cwd=str(theirs))
+    config, foreign = join(world, receiver), join(world, other)
+    texts = [f"m{time.monotonic_ns()} " + "long text " * 900 + "end" for _ in range(2)]
+    for text in texts:
+        reply = world.conn.call(**{"op": "transfer.send", "from": sender, "to": receiver, "kind": "text", "text": text})
+        assert reply["ok"] == 1 and reply["delivery"] == "file" and str(root) not in json.dumps(reply), reply
+    kept = wait_for(lambda: sorted(ours.glob(".lico/doc/handoffs/*/*/*/*.md")))
+    assert [p.parent.name for p in kept] == ["00001_writer_to_reader", "00002_writer_to_reader"] and all(re.fullmatch(r"\d{6}/(\d{8})", str(p.parent.parent.relative_to(ours / ".lico/doc/handoffs"))) for p in kept), kept
+    assert not list(theirs.iterdir()) and not list(inbox(world, receiver).rglob("*.md")) and not list(inbox(world, sender).rglob("*.md")), "one file, in the project it came from"
+    assert all(p.stat().st_mode & 0o777 == 0o600 and p.parent.stat().st_mode & 0o777 == 0o700 for p in kept)
+    assert subprocess.run(["git", "-C", str(ours), "status", "--porcelain", "--untracked-files=all"], capture_output=True, text=True, check=True).stdout == "", "Git does not see them"
+    head = kept[0].read_text().partition("\n\n")[0]
+    assert f"from folder: {ours}\n" in head and f"to folder: {theirs}\n" in head, head
+    notice = wait_for(lambda: received_with(world, texts[0].split()[0]))[0]
+    assert str(kept[0]) in notice and "read_handoff" in notice and "is not removed by itself" in notice, notice
+    failed, text = call(config, "read_handoff", path=str(kept[0]))
+    assert not failed and json.loads(text)["text"].endswith(texts[0]), text
+    refused = (True, "not_allowed: read_handoff reads files in your own handoff folder and files that were handed to you only")
+    (kept[0].parent / "beside.md").write_text("not handed over")
+    assert call(foreign, "read_handoff", path=str(kept[0])) == refused and call(config, "read_handoff", path=str(kept[0].parent / "beside.md")) == refused
+    kept[1].unlink()
+    failed, text = call(config, "read_handoff", path=str(kept[1]))
+    assert failed and text.startswith("not_found: "), text

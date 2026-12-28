@@ -1,7 +1,7 @@
 //! One session's text to another (S03a): `transfer.send`.
 //!
 //! The host writes the header, never the sender: `[from session 'NAME' (ID7) | HH:MM | KIND | SIZE]`, or `[from the person | …]` when no session sent it. Up to 4096 bytes the text
-//! follows the header in the same input; more is stored as a file in the receiver's own folder (`handoff`) and the input names it, shows its first lines and says how to read it.
+//! follows the header in the same input; more is stored as a file in the project it came from, or in the receiver's own folder when there is none (`handoff::put`), and the input names it, shows its first lines and says how to read it.
 //! A line of the text that begins like a header gets a space (`leads::defuse`), so that no line but the host's own does, in what the program receives and in the history.
 //! The reply says how the text was delivered and what the receiver was doing, never where the file is. How many sessions in a row passed a text on
 //! without a person is counted for the reply and the log (`hops`) and limits nothing (M33-P08, the owner's words of 2026-12-27); the person stops an exchange with Hang up (`call_room`). Each transfer is one line in the host's log: who, whom, how much, how; never the text.
@@ -18,11 +18,12 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use lico_core::core::{self, Reply, Shared};
 use lico_core::session::{obj, Origin, Session, State};
+use lico_host_guard::{handoff, project_file};
 use lico_util::size::size_text;
 use lico_util::time::{civil, utc_offset};
 
 pub use crate::transfer_words::{
-    header, id7, label, line_count, lines_word, log_line, notice, session_label, By, INLINE_MAX, MAX_BODY,
+    folder_of, header, id7, label, line_count, lines_word, log_line, notice, project_of, session_label, By, INLINE_MAX, MAX_BODY,
 };
 pub(crate) use crate::transfer_words::failure_line;
 #[cfg(test)]
@@ -44,6 +45,8 @@ struct Party {
     id: String,
     label: String,
     hops: u32,
+    folder: String,
+    project: Option<PathBuf>,
 }
 
 fn party(shared: &Shared, id: &str) -> Result<Party, &'static str> {
@@ -52,7 +55,7 @@ fn party(shared: &Shared, id: &str) -> Result<Party, &'static str> {
     if s.purged {
         return Err("unknown_session");
     }
-    Ok(Party { id: s.id.clone(), label: session_label(&s), hops: s.incoming_hops })
+    Ok(Party { id: s.id.clone(), label: session_label(&s), hops: s.incoming_hops, folder: folder_of(&s), project: project_of(&s) })
 }
 
 /// The receiver as a transfer needs it: what it is doing, how it is called and its provider; refused when it cannot take an input.
@@ -99,15 +102,19 @@ fn deliver(shared: &Shared, from: Option<&str>, to: &str, kind: &str, text: &str
         None
     } else {
         let size = format!("{plain}, {}", lines_word(line_count(text)));
-        let (head, from_text) = (header(who, &hhmm, kind, &size), who.map_or("the person".to_string(), |(label, id)| format!("session '{label}' ({})", id7(id))));
+        let (head, from_text) = (header(who, &hhmm, kind, &size), sender.as_ref().map_or("the person".to_string(), |s| format!("session '{}' ({})\nfrom folder: {}", s.label, id7(&s.id), s.folder)));
+        let target = party(shared, to)?;
         let when = format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", at.year, at.month, at.day, at.hour, at.minute, at.second);
-        let content = format!("# Handoff: {0}\nfrom: {from_text}\nto: session '{receiver_label}' ({1})\nwhen: {when}\nkind: {0}\nsize: {size}\n\n{body}", crate::transfer_words::kind_word(kind), id7(to));
+        let content = format!("# Handoff: {0}\nfrom: {from_text}\nto: session '{receiver_label}' ({1})\nto folder: {2}\nwhen: {when}\nkind: {0}\nsize: {size}\n\n{body}", crate::transfer_words::kind_word(kind), id7(to), target.folder);
         let (date, time) = (format!("{:04}{:02}{:02}", at.year, at.month, at.day), format!("{:02}{:02}{:02}", at.hour, at.minute, at.second));
-        let path = lico_host_guard::handoff::store(&shared.cfg.handoff_dir, to, &date, &time, who.map_or("person", |(_, id)| id7(id)), crate::transfer_words::kind_word(kind), content.as_bytes()).map_err(|e| {
+        // what the person sends by hand belongs to the project it is sent into
+        let title = project_file::title(sender.as_ref().map_or("person", |s| &s.label), &receiver_label);
+        let origin = handoff::Origin { project: sender.as_ref().map_or(target.project.as_deref(), |s| s.project.as_deref()), title: &title };
+        let path = handoff::put(&shared.cfg.handoff_dir, &origin, to, &date, &time, who.map_or("person", |(_, id)| id7(id)), crate::transfer_words::kind_word(kind), content.as_bytes()).map_err(|e| {
             eprintln!("{}", failure_line(to, e.kind()));
             "busy"
         })?;
-        lico_host_guard::handoff::sweep(&shared.cfg.handoff_dir, now as u64);
+        handoff::sweep(&shared.cfg.handoff_dir, now as u64);
         Some((notice(&head, &path, text, &plain, provider, lico_core::hooks::tool_works(to)), path))
     };
     let sender_id = sender.as_ref().map(|s| s.id.as_str());
@@ -158,7 +165,7 @@ fn deliver(shared: &Shared, from: Option<&str>, to: &str, kind: &str, text: &str
     }
     if let Err(code) = res {
         if let Some(path) = &file_path {
-            let _ = std::fs::remove_file(path);
+            project_file::take_back(path);
         }
         return Err(code);
     }

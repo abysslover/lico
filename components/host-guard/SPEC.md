@@ -1,4 +1,4 @@
-# lico-host-guard 0.0.13: the specification
+# lico-host-guard 0.0.14: the specification
 
 **Purpose.** Host guardrails, telemetry, handoff storage, and local client/probe helpers extracted from `hostd`: memory guard (`guard`), per-account quota (`quota`), per-session token telemetry (`tokens`), slash command listener (`slash`), per-session call rate limits and refusal text (`call_limits`), Claude account issue classification (`account_issue`), abstract-socket credential key broker (`broker`), local host socket client (`client`), external conversation holder scanner (`held`), private handoff inbox storage and retention (`handoff`), bounded handoff reader (`inbox_read`), and isolated provider model probe (`offered_probe`).
 
@@ -16,7 +16,8 @@
 | `key_door` | `Credential` (the credential command, `command(words)`), `Door` (`open(path, credential, names)`, `cut`, `address`): the socket of an account behind which each client has a gate to the allowed entries of the keyring; closed when dropped. |
 | `client` | Local Unix socket JSON client: `Conn`, `die`, `connect`, `connect_timeout`, `call`, `expect_ok`, `call_once`, `expect_ok_pub`. |
 | `held` | `/proc` scanner for externally held conversations: `Holder`, `Limits`, `Held`, `scan`, `holder_in`, `held_by`, `annotate`, `refuse_resume`, `refuse_if_held`. |
-| `handoff` | Private `0700`/`0600` handoff inbox storage and retention: `KEEP_DAYS`, `KEEP_BYTES`, `Entry`, `doomed`, `inbox`, `remove_inbox`, `store`, `sweep`; under `feature = "testing"`: `Scratch`, `usual_umask`, `mode_of`. |
+| `handoff` | Private `0700`/`0600` handoff inbox storage and retention: `KEEP_DAYS`, `KEEP_BYTES`, `Entry`, `doomed`, `inbox`, `remove_inbox`, `store`, `Origin`, `put` (into the project a text came from, else `store`), `sweep`; under `feature = "testing"`: `Scratch`, `usual_umask`, `mode_of`. |
+| `project_file` | What a session hands over, kept in its project under `.lico/doc/handoffs/YYYYMM/YYYYMMDD/NNNNN_<title>/`: `PLACE`, `DEPTH`, `project_of`, `title`, `keep`, `project_in`, `take_back`, and the receiver's own list of what it was given: `give`, `given`. |
 | `inbox_read` | Bounded symlink-refusing `read_handoff` implementation: `PART`, `read_handoff`, `number`. |
 | `offered_probe` | Isolated provider model/effort probe and 6 h cache: `Cache`, `CACHE`, `models`. |
 
@@ -26,7 +27,7 @@
 
 ## Invariants
 
-- **I1** `lico-host-guard` depends only on pure leaf components (`lico-core`, `lico-memguard`, `lico-offered`, `lico-text`, `lico-util`) and `serde_json`/`std`; it never depends on `lico-host`.
+- **I1** `lico-host-guard` depends only on pure leaf components (`lico-core`, `lico-memguard`, `lico-offered`, `lico-reach`, `lico-text`, `lico-util`) and `serde_json`/`std`; it never depends on `lico-host`.
 - **I2** Handoff storage and reading refuse symlinks at every path component, verify `(dev, ino)` with `O_NOFOLLOW | O_NONBLOCK`, and keep directories `0700` and files `0600`.
 - **I3** `guard::step` and `held::scan` read bounded `/proc` entries and never leak host-owned child processes as external holders.
 - **I4** `tokens` and `quota` never fabricate zero when a provider has not reported usage.
@@ -40,6 +41,8 @@
 Unit tests live inside each module (`guard`, `quota`, `tokens`, `slash_tests`, `call_limits_tests`, `account_issue/tests`, `client_tests`, `held/tests`, `handoff`, `inbox_read/tests`, `offered_probe/tests`). Contract tests in `tests/contract.rs` verify public API surfaces across modules including `handoff::Scratch`, `call_limits`, `guard`, `quota`, `tokens`, `account_issue`, `slash`, `inbox_read`, and `offered_probe`.
 
 ## Changes
+
+0.0.14: `project_file`: a file that is handed over is kept in the project it came from, out of Git, and `read_handoff` reads the ones its caller was given (M33-P30).
 
 0.0.13: `key_door`: the door of an account to the entries of the keyring it may read (M33-P28).
 

@@ -1,6 +1,6 @@
 //! Pure formatting, labels, timestamps, and constants for session transfers and handoff notices.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use lico_text::leads::defuse;
 use lico_text::{clip, sanitize};
@@ -31,6 +31,21 @@ pub fn label(id: &str, name: Option<&str>, cwd: Option<&str>) -> String {
 /// How `Session` is called everywhere in host headers, cards, search and real-screen banners (`worktree_repo` before `cwd`, so an unnamed worktree shows its repo name).
 pub fn session_label(s: &Session) -> String {
     label(&s.id, s.settings.name.as_deref(), s.settings.worktree_repo.as_deref().or(s.settings.cwd.as_deref()))
+}
+
+/// The project a session belongs to, where what it hands to others is kept (M33-P30): none when it has none, or works on another computer.
+pub fn project_of(s: &Session) -> Option<PathBuf> {
+    let far = s.settings.target.as_ref().is_some_and(|t| t.ssh_host.is_some());
+    lico_host_guard::project_file::project_of(s.settings.cwd.as_deref(), s.settings.worktree_repo.as_deref()).filter(|_| !far)
+}
+
+/// The folder of a session as the head of a file says it: its own (not the worktree's repository), and the computer when that is another one.
+pub fn folder_of(s: &Session) -> String {
+    let folder = s.settings.cwd.as_deref().map_or("(none)".to_string(), sanitize);
+    match s.settings.target.as_ref().and_then(|t| t.ssh_host.as_deref()) {
+        Some(host) if s.settings.cwd.is_some() => format!("{folder} on {}", sanitize(host)),
+        _ => folder,
+    }
 }
 
 pub fn id7(id: &str) -> &str {
@@ -86,13 +101,15 @@ pub(crate) fn first_lines(text: &str) -> Vec<String> {
 }
 
 /// What the receiver is told when the text is a file. The sentence about the Read tool is for a Claude receiver, whose program has it; any other gets the advice without the name.
-/// `tool`: the receiver's program (a Claude one) has joined the tool connection, so `read_handoff` is there to read the file in parts.
+/// `tool`: the receiver's program (a Claude one) has joined the tool connection, so `read_handoff` is there to read the file in parts. A file in a project may lie outside the folder that Claude
+/// reads without asking, so its session is told of the tool in any case: it is there by the time the text is read.
 pub fn notice(header: &str, path: &Path, text: &str, size: &str, provider: &str, tool: bool) -> String {
     let mut out = format!("{header}\nLong content, saved as a file. Read it before you answer:\n{}\nFirst lines:\n", path.display());
     for line in first_lines(text) {
         out += &format!("{line}\n");
     }
-    let how = if tool && provider == "claude" {
+    let kept = lico_host_guard::project_file::project_in(path).is_some();
+    let how = if (tool || kept) && provider == "claude" {
         "the Read tool refuses over about 25,000 tokens: use read_handoff with this path, 32 KiB a call (the answer says where the next part starts)"
     } else if tool && provider == "codex" {
         "use read_handoff with this path, 32 KiB a call (the answer says where the next part starts)"
@@ -101,7 +118,12 @@ pub fn notice(header: &str, path: &Path, text: &str, size: &str, provider: &str,
     } else {
         "read it in parts, 400 lines at a time"
     };
-    out + &format!("{size}, {}; {how}.\nThe file can be removed after {} days, or sooner: the handoff folders of all sessions together keep {} MiB, and the oldest files go first.", lines_word(line_count(text)), lico_host_guard::handoff::KEEP_DAYS, lico_host_guard::handoff::KEEP_BYTES >> 20)
+    let stays = if kept {
+        "The file is kept in the project it came from and is not removed by itself; Git leaves it out.".to_string()
+    } else {
+        format!("The file can be removed after {} days, or sooner: the handoff folders of all sessions together keep {} MiB, and the oldest files go first.", lico_host_guard::handoff::KEEP_DAYS, lico_host_guard::handoff::KEEP_BYTES >> 20)
+    };
+    out + &format!("{size}, {}; {how}.\n{stays}", lines_word(line_count(text)))
 }
 
 /// The local time of day as `HH:MM`, the form the headers carry.

@@ -331,15 +331,12 @@ impl App {
             body.push(String::new());
             body.push(p.notice.clone());
         }
-        if p.step != Step::Dashboard {
-            body.extend([String::new(), "Esc  back out".into()]); // (the Dashboard has a cross to press, `M31-P11`)
-        }
         Some((title, body))
     }
 
     pub(crate) fn panel_json(&self) -> Value {
         match (self.panel_view(), self.ui.panel.as_ref()) {
-            (Some((title, body)), Some(p)) => json!({"open": true, "acct": self.acct_json(), "title": title, "body": body, "text_entry": self.text_mode(), "step": p.step as u8, "input": self.shown_input(), "input_len": self.ed.text().chars().count(), "error": p.last_error, "form": self.form_json(), "files": self.files_json(), "choices": self.choices_json(), "words": self.words_json(), "dashboard": self.dashboard_json(), "over_chat": self.over_chat_json()}),
+            (Some((title, body)), Some(p)) => json!({"open": true, "back": self.back_json(), "acct": self.acct_json(), "title": title, "body": body, "text_entry": self.text_mode(), "step": p.step as u8, "input": self.shown_input(), "input_len": self.ed.text().chars().count(), "error": p.last_error, "form": self.form_json(), "files": self.files_json(), "choices": self.choices_json(), "words": self.words_json(), "dashboard": self.dashboard_json(), "over_chat": self.over_chat_json()}),
             _ => Value::Null,
         }
     }
@@ -521,19 +518,7 @@ impl App {
         let step = self.ui.panel.as_ref().map(|p| p.step).unwrap_or(Step::NewSession);
         match &event.logical_key {
             Key::Named(NamedKey::Escape) => {
-                if self.signin_escape() || self.services_back() { return true; }
-                match step {
-                    Step::Actions | Step::Label => self.panel_open(Step::Accounts),
-                    Step::AccountRename | Step::Services => {
-                        let _ = self.ed.take();
-                        self.preedit.clear();
-                        if let Some(p) = self.ui.panel.as_mut() {
-                            p.step = Step::Actions;
-                            p.notice.clear();
-                        }
-                    }
-                    _ => self.files_ask_end(None),
-                }
+                self.panel_escape(step);
                 true
             }
             Key::Named(NamedKey::ArrowUp) if step == Step::Label => {

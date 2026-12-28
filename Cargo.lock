@@ -744,7 +744,7 @@ dependencies = [
 
 [[package]]
 name = "lico-calls"
-version = "0.0.25"
+version = "0.0.26"
 dependencies = [
  "lico-calls",
  "lico-chats",
@@ -946,7 +946,7 @@ dependencies = [
 
 [[package]]
 name = "lico-gui-primitives"
-version = "0.0.24"
+version = "0.0.25"
 dependencies = [
  "cosmic-text",
 ]
@@ -1039,12 +1039,13 @@ dependencies = [
 
 [[package]]
 name = "lico-host-guard"
-version = "0.0.13"
+version = "0.0.14"
 dependencies = [
  "lico-core",
  "lico-host-guard",
  "lico-memguard",
  "lico-offered",
+ "lico-reach",
  "lico-text",
  "lico-util",
  "serde_json",

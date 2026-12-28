@@ -1,4 +1,4 @@
-# lico-gui-primitives 0.0.24: the specification
+# lico-gui-primitives 0.0.25: the specification
 
 **Purpose.** Provide the Layer-0 rendering primitives for the Lico window: software pixel blitting and clipping, dark/light/system theme colour mapping, scroll-step shift planning, cached `cosmic-text` labels/buttons/hitboxes, and drawn pixel icons, with no dependency on the window state (`App`, `UiState`), host, or OS windowing crates.
 
@@ -37,6 +37,8 @@
 - 0.0.6 (M31-P07r): `Action::StopTurn`.
 
 ## Changes
+
+0.0.25: `Action::StepBack`, and the Korean of the button `Back` in place of the lines that named the key Esc (M33-P31).
 
 0.0.24: The Korean of the screen where a key is added or renewed (M33-P29).
 

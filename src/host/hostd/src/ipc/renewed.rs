@@ -118,7 +118,9 @@ fn told(shared: &Arc<Shared>, session: &str, by_itself: bool) -> Result<Told, &'
     drop((records, runs, approx));
     let at = lico_util::time::civil(now, offset);
     let (date, time) = (format!("{:04}{:02}{:02}", at.year, at.month, at.day), format!("{:02}{:02}{:02}", at.hour, at.minute, at.second));
-    let path = crate::handoff::store(&shared.cfg.handoff_dir, &source.id, &date, &time, crate::transfer::id7(&source.id), "record", whole.text.as_bytes()).map_err(|error| {
+    let title = crate::project_file::title(&source.label, &source.label);
+    let origin = crate::handoff::Origin { project: source.project.as_deref(), title: &title };
+    let path = crate::handoff::put(&shared.cfg.handoff_dir, &origin, &source.id, &date, &time, crate::transfer::id7(&source.id), "record", whole.text.as_bytes()).map_err(|error| {
         eprintln!("lico-host: renewed: the record was not stored ({:?})", error.kind());
         "busy"
     })?;

@@ -398,7 +398,7 @@ impl App {
     }
 
     /// Esc: a step back; false on the first step (and in the one-page form), where Esc is the panel's own and closes it.
-    pub(super) fn wizard_escape(&mut self) -> bool {
+    pub(crate) fn wizard_escape(&mut self) -> bool {
         let back = self.wizard_page().is_some_and(|n| n > 0);
         if back {
             self.wizard_back();
@@ -474,7 +474,7 @@ impl App {
     pub(super) fn wizard_value(&self, p: &Panel, f: &Form, field: Field) -> String {
         match field {
             Field::Pick(i) => word(PICKS[i % PICKS.len()]).into(),
-            Field::Back => "Back  (Esc)".into(),
+            Field::Back => "Back".into(),
             _ => self.rows_problem(p, f).map_or("Next  (Enter)".into(), |why| format!("Next  (not yet: {why})")),
         }
     }
@@ -565,7 +565,7 @@ impl App {
             Field::Worktree => chips(vec![item("Use the folder", None, !f.worktree), item("New worktree", None, f.worktree)]),
             Field::Keep => chips(keep::CHOICES.iter().enumerate().map(|(i, t)| item(*t, None, f.keep.chosen == (i == 1))).collect()),
             Field::SignIn => said("Sign in to this account", "account", "Ctrl+L".into(), false),
-            Field::Back => said("Back", "back", "Esc".into(), false),
+            Field::Back => said("Back", "back", String::new(), false),
             Field::Next => {
                 let why = self.rows_problem(p, f);
                 said("Next", "forward", why.as_ref().map_or("Enter".into(), |w| format!("not yet: {w}")), why.is_some())

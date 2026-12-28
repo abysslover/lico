@@ -1,5 +1,6 @@
 //! The tool `read_handoff` (S07): a file the host stored in the caller's own inbox (`<handoff dir>/<caller id>`, see `handoff`), read in parts so that a long text does not
-//! send the agent to its shell. It needs no approval: the folder is the caller's own, the tool only reads, and a part is at most `PART` bytes.
+//! send the agent to its shell. It needs no approval: the folder is the caller's own, the tool only reads, and a part is at most `PART` bytes. A file that is kept in the project it came
+//! from (`project_file`, M33-P30) is read the same way when the host noted that the caller was given it, and no other file of that project is.
 //!
 //! The path is taken apart by components and nothing is looked at before that: it must lie below the caller's inbox (an absolute path as a notice gives it, or a path
 //! relative to the inbox), without `..`. Then the walk goes down from the inbox one name at a time and refuses a link at every hop, the file is opened without following
@@ -15,6 +16,7 @@ use std::path::{Component, Path, PathBuf};
 
 use lico_core::core::Shared;
 use crate::handoff::{KEEP_BYTES, KEEP_DAYS};
+use crate::project_file;
 use lico_util::flags::{O_NOFOLLOW, O_NONBLOCK};
 
 /// The most bytes one call returns.
@@ -32,6 +34,7 @@ enum Fault {
     Special,
     Folder,
     Gone,
+    Removed,
     Past(u64),
     Inside,
     Busy,
@@ -41,11 +44,12 @@ impl Fault {
     fn words(&self) -> String {
         match self {
             Fault::Needs => "bad_request: read_handoff needs `path` (a file in your handoff folder, as a message from the host gave it) and may have `offset` and `limit`, whole numbers of bytes".into(),
-            Fault::Outside => "not_allowed: read_handoff reads files in your own handoff folder only".into(),
+            Fault::Outside => "not_allowed: read_handoff reads files in your own handoff folder and files that were handed to you only".into(),
             Fault::Link => "not_allowed: a link on that path is not followed".into(),
             Fault::Special => "not_allowed: that is not a plain file".into(),
             Fault::Folder => "bad_request: that is a folder, not a file".into(),
             Fault::Gone => format!("not_found: there is no such file in your handoff folder; it may have been removed by the retention rules: files are kept for at most {KEEP_DAYS} days and {} MiB in all", KEEP_BYTES >> 20),
+            Fault::Removed => "not_found: that file is no longer in the project it was kept in".into(),
             Fault::Past(size) => format!("bad_request: offset is past the end of the file, which is {size} bytes"),
             Fault::Inside => "bad_request: offset is inside a character; start at `next` of the last answer".into(),
             Fault::Busy => "busy: the file could not be read just now; try again in a moment".into(),
@@ -56,7 +60,7 @@ impl Fault {
         match self {
             Fault::Needs | Fault::Folder | Fault::Past(_) | Fault::Inside => "bad_request",
             Fault::Outside | Fault::Link | Fault::Special => "not_allowed",
-            Fault::Gone => "not_found",
+            Fault::Gone | Fault::Removed => "not_found",
             Fault::Busy => "busy",
         }
     }
@@ -76,8 +80,14 @@ fn read_in(root: &Path, caller: &str, arguments: &Map<String, Value>) -> Result<
     if limit == Some(0) || !lico_core::wire::valid_session_id(caller) {
         return Err(Fault::Needs);
     }
-    let names = below(&root.join(caller), path)?;
-    let (at, seen) = walk(root, caller, &names)?;
+    let (at, seen) = match given(&root.join(caller), path) {
+        Some((project, names)) => walk(project, &names).map_err(|fault| if fault == Fault::Gone { Fault::Removed } else { fault })?,
+        None => {
+            let mut names = below(&root.join(caller), path)?;
+            names.insert(0, caller.into());
+            walk(root, &names)?
+        }
+    };
     let (file, size) = open_seen(&at, &seen)?;
     let (text, end) = part(file, size, offset, limit.map_or(PART, |l| (l.min(PART as u64) as usize).max(LEAST)))?;
     Ok(json!({"offset": offset, "end": end, "size": size, "next": (end < size).then_some(end), "text": text}).to_string())
@@ -91,6 +101,14 @@ pub fn number(arguments: &Map<String, Value>, name: &str) -> Result<Option<u64>,
         Some(Value::String(s)) if !s.is_empty() && s.len() <= 19 && s.bytes().all(|b| b.is_ascii_digit()) => s.parse().map(Some).map_err(|_| ()),
         Some(_) => Err(()),
     }
+}
+
+/// The project of `path` and its names below that, when the host noted for the session of `inbox` that it was given this very file.
+fn given<'a>(inbox: &Path, path: &'a str) -> Option<(&'a Path, Vec<OsString>)> {
+    let project = project_file::project_in(Path::new(path))?;
+    let names = Path::new(path).strip_prefix(project).ok()?.components();
+    let names: Vec<OsString> = names.map(|part| if let Component::Normal(name) = part { Some(name.to_os_string()) } else { None }).collect::<Option<_>>()?;
+    project_file::given(inbox).iter().any(|one| one == path).then_some((project, names))
 }
 
 /// The names of `path` below `inbox`: a path that begins with the inbox, or one relative to it; no `..`, nothing that is not a plain name.
@@ -111,23 +129,21 @@ fn below(inbox: &Path, path: &str) -> Result<Vec<OsString>, Fault> {
     Ok(names)
 }
 
-/// Walk down from `root` through the inbox of `caller` and `names`, a link refused at every hop: the path of the file and what the walk saw of it.
-fn walk(root: &Path, caller: &str, names: &[OsString]) -> Result<(PathBuf, std::fs::Metadata), Fault> {
-    let mut at: PathBuf = root.join(caller);
+/// Walk down from `root` through `names`, a link refused at every hop: the path of the file and what the walk saw of it.
+fn walk(root: &Path, names: &[OsString]) -> Result<(PathBuf, std::fs::Metadata), Fault> {
+    let mut at: PathBuf = root.to_path_buf();
     let mut last = None;
-    for (n, name) in std::iter::once(&OsString::from(caller)).chain(names).enumerate() {
-        if n > 0 {
-            at.push(name);
-        }
+    for (n, name) in names.iter().enumerate() {
+        at.push(name);
         let seen = std::fs::symlink_metadata(&at).map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { Fault::Gone } else { Fault::Busy })?;
         let kind = seen.file_type();
         if kind.is_symlink() {
             return Err(Fault::Link);
         }
-        if n < names.len() && !kind.is_dir() {
+        if n + 1 < names.len() && !kind.is_dir() {
             return Err(Fault::Gone); // a file where a folder should be: nothing is below it
         }
-        if n == names.len() {
+        if n + 1 == names.len() {
             if kind.is_dir() {
                 return Err(Fault::Folder);
             }
