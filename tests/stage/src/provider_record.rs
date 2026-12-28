@@ -40,22 +40,30 @@ pub struct Offered {
 impl Offered {
     #[track_caller]
     pub fn of(folder: &Path) -> Offered {
+        Offered::read(folder).unwrap_or_else(|why| panic!("{}: {why}", folder.display()))
+    }
+
+    /// The same for a schema that may not be whole.
+    pub fn read(folder: &Path) -> Result<Offered, String> {
         let methods = |name: &str| {
-            let mut all: Vec<String> = json_of(&folder.join(name))["oneOf"].as_array().unwrap().iter().flat_map(names).collect();
+            let text = std::fs::read(folder.join(name)).map_err(|cause| format!("the schema has no {name}: {cause}"))?;
+            let file: Value = serde_json::from_slice(&text).map_err(|cause| format!("{name} of the schema: {cause}"))?;
+            let mut all: Vec<String> = file["oneOf"].as_array().ok_or_else(|| format!("{name} of the schema lists no messages"))?.iter().flat_map(names).collect();
             all.sort();
-            all
+            Ok::<_, String>(all)
         };
         let hash = |name: &str| {
             let said = Command::new("sha256sum").arg(folder.join(name)).output().unwrap();
             assert!(said.status.success(), "{}", String::from_utf8_lossy(&said.stderr));
             Value::from(String::from_utf8(said.stdout).unwrap().split_whitespace().next().unwrap())
         };
-        Offered {
-            client_requests: methods(FILES[0]),
-            server_requests: methods(FILES[1]),
-            notifications: methods(FILES[2]),
+        methods(FILES[3])?;
+        Ok(Offered {
+            client_requests: methods(FILES[0])?,
+            server_requests: methods(FILES[1])?,
+            notifications: methods(FILES[2])?,
             hashes: FILES.iter().map(|name| (name.to_string(), hash(name))).collect::<serde_json::Map<_, _>>().into(),
-        }
+        })
     }
 }
 

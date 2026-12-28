@@ -25,7 +25,7 @@ ERRORS = ("bad_request", "unknown_op", "unknown_session", "stale_generation", "v
           "xvfb_unavailable", "no_display",
           "worktree_needs_folder", "not_git_repo", "invalid_branch", "branch_exists", "worktree_failed", "worktree_dirty",
           "file_missing", "file_not_regular", "file_unreadable", "ssh_unreachable", "remote_unsupported", "remote_timeout", "remote_output_too_large", "remote_failed", "remote_full", "record_held", "unknown_call", "read_only",
-          "unknown_bot", "bot_exists", "not_in_folder")
+          "unknown_bot", "bot_exists", "not_in_folder", "no_page", "unknown_tab", "tab_limit", "shell_missing", "terminal_ended", "exists", "write_failed", "address_credentials", "address_empty", "address_invalid", "address_scheme", "address_too_long", "search_setting", "no_window", "attachment_unsupported", "attachment_gone", "attachment_too_large", "bad_image")
 
 # Every operation of the protocol and where it is implemented. "oracle" operations
 # exist in the reference prototype and in every conformance candidate; "host"

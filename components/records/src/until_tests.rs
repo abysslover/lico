@@ -48,10 +48,10 @@ fn the_deadline_is_the_threads_own_and_the_one_that_stood_before_comes_back_when
 
 #[test]
 fn a_stream_that_is_being_read_stops_with_timed_out_at_the_next_read_after_the_deadline() {
-    let _guard = until(Instant::now() + Duration::from_millis(60));
+    let _open = until(later());
     let mut late = until::Late(record());
     let mut one = [0u8; 4];
     assert_eq!(late.read(&mut one).unwrap(), 4, "before the deadline a read gives bytes");
-    std::thread::sleep(Duration::from_millis(80));
+    let _passed = until(Instant::now());
     assert_eq!(late.read(&mut one).unwrap_err().kind(), std::io::ErrorKind::TimedOut, "after it the next read fails, and the stream is not read further");
 }

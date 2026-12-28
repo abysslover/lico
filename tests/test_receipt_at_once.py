@@ -543,7 +543,7 @@ def test_a_file_that_passed_on_the_last_tree_runs_again_only_when_a_change_since
 
 
 def test_a_run_of_what_changed_skips_what_passed_in_the_run_before_although_the_program_is_another_one(tmp_path, bench, monkeypatch, capsys):
-    two = {"tests/test_python_requirement.py", "tests/test_drift.py"}
+    two = {"tests/test_python_requirement.py", "tests/test_build_commit.py"}
     monkeypatch.setattr(testmap, "select", lambda paths, files=None: testmap.Selection(files=set(two)))
     monkeypatch.setattr(receipts, "valid", lambda name, key: False)                      # as after a changed word in the host: no receipt is current
     monkeypatch.setattr(lastpass, "tree", lambda root=None: "a tree")
@@ -554,5 +554,5 @@ def test_a_run_of_what_changed_skips_what_passed_in_the_run_before_although_the_
     assert "2 file(s)" in (said := capsys.readouterr().out) and "nothing to run" in said, said
     assert suite.run(argparse.Namespace(**{**vars(asked), "cold": True})) == 0
     assert "nothing to run" not in capsys.readouterr().out, "a cold run runs everything"
-    receipts.mark_failed("tests/test_drift.py", True)
+    receipts.mark_failed("tests/test_build_commit.py", True)
     assert suite.run(asked) == 0 and "in 1 files on" in (said := capsys.readouterr().out), said

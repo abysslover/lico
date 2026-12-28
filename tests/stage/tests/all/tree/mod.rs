@@ -5,5 +5,6 @@ mod commit;
 mod forms;
 mod notices;
 mod size;
+mod solid;
 mod sources;
 mod versions;

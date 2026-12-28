@@ -1,5 +1,5 @@
 //! `M25-P19b`: the window's side of continuing a conversation in another program: what the menu offers and says, the screen of two pictures and its keys, the request it sends, the words of the
-//! strip, and what a refusal says. (The host's side is in `ipc/continued_tests.rs` and `tests/test_continue.py`, the whole way through the window in `tests/test_continue_window.py`; the host here
+//! strip, and what a refusal says. (The host's side is in `ipc/continued_tests.rs` and `tests/stage/tests/all/talks/goes_on`, the whole way through the window in `continue_window.rs` there; the host here
 //! is a few lines that answer.)
 
 use serde_json::json;

@@ -1,4 +1,4 @@
-//! Exact Rust port of `src/lico_measure/solid.py` surface analysis and `tests/solid.toml` records.
+//! What the measure of solid files (`solid.rs`) reads of a Rust source: what it promises, its bodies and its tests, and the records of `tests/solid.toml`.
 //!
 //! A held change inside a solid source file (where `tests/solid.toml` matches the current file and component test code,
 //! `changes > 0`, promise lines outside function bodies are unchanged, and literal values inside function bodies are unchanged)
@@ -40,7 +40,12 @@ impl SolidIndex {
         let Ok(text) = std::fs::read_to_string(root.join("tests").join("solid.toml")) else {
             return Self::default();
         };
-        let Ok(v) = toml::parse(&text) else {
+        Self::parse(&text)
+    }
+
+    /// The records in a text of `tests/solid.toml`; none when it cannot be read.
+    pub fn parse(text: &str) -> Self {
+        let Ok(v) = toml::parse(text) else {
             return Self::default();
         };
         let mut records = BTreeMap::new();
@@ -400,7 +405,7 @@ fn kinds_from_bare(bare: &[char]) -> Result<Vec<Kind>, String> {
     Ok(out)
 }
 
-/// Line classification matching `solid.py::kinds(text)`.
+/// Line classification.
 pub fn kinds(text: &str) -> Result<Vec<Kind>, String> {
     let chars: Vec<char> = text.chars().collect();
     let bare = blanked_chars(&chars, false);
@@ -561,7 +566,7 @@ fn values_from_chars(bare: &[char], full: &[char], ks: &[Kind]) -> BTreeMap<Stri
     out
 }
 
-/// Texts, characters, and numbers inside function bodies, with occurrence counts (matching `solid.py::values`).
+/// Texts, characters, and numbers inside function bodies, with occurrence counts.
 pub fn values(text: &str) -> Result<BTreeMap<String, u64>, String> {
     let orig_chars: Vec<char> = text.chars().collect();
     let (bare, full) = (blanked_chars(&orig_chars, false), blanked_chars(&orig_chars, true));
@@ -617,19 +622,21 @@ pub fn push_test_lines(path: &str, text: &str, keep_surface: bool, lines: &mut V
                 keep_surface.then_some(analyzed)
             }
             Err(_) => {
-                lines.push(format!("{path}: {}", sha256::hex(text.as_bytes())));
+                if text.contains("test") {
+                    lines.push(format!("{path}: {}", sha256::hex(text.as_bytes())));
+                }
                 None
             }
         }
     }
 }
 
-/// Matches `solid.py::TEST_FILE`: `(?:_tests\.rs|/tests\.rs|/test_support\.rs)$|/tests/`.
+/// Is it a file of tests: `(?:_tests\.rs|/tests\.rs|/test_support\.rs)$|/tests/`.
 pub fn is_test_file(repo_rel: &str) -> bool {
     repo_rel.ends_with("_tests.rs") || repo_rel.ends_with("/tests.rs") || repo_rel.ends_with("/test_support.rs") || repo_rel.contains("/tests/")
 }
 
-/// Test code lines of a component from repo-relative `.rs` paths (matching `solid.py::_test_lines`).
+/// Test code lines of a component from repo-relative `.rs` paths.
 pub fn test_lines_from_paths(root: &Path, paths: &[String]) -> Vec<String> {
     let mut rs_paths: Vec<&String> = paths.iter().filter(|p| p.ends_with(".rs")).collect();
     rs_paths.sort();
@@ -676,7 +683,7 @@ fn collect_rs_paths(dir: &Path, root: &Path, out: &mut Vec<String>) {
     }
 }
 
-/// Verify every `[[solid]]` record in `tests/solid.toml` and return deterministic JSON for Python cross-verification.
+/// Verify every `[[solid]]` record in `tests/solid.toml` and return it as deterministic JSON.
 pub fn surface_check(root: &Path) -> Result<(serde_json::Value, usize), String> {
     let index = SolidIndex::load(root);
     let (mut tests_cache, mut items, mut mismatches) = (BTreeMap::<String, String>::new(), Vec::new(), 0usize);

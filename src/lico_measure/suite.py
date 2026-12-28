@@ -743,10 +743,7 @@ def marked(marker):
 def acceptance(args):
     """The clean-clone build: marked `acceptance`, left out of the daily run. Due when a trigger of tests/testmap.toml changes, and before a merge."""
     code = marked("acceptance")
-    from lico_measure import drift   # a warning only: a program that updated itself never fails the acceptance run
-    print("drift check (warns, never fails):")
-    for text in drift.check():
-        print("  " + text)
+    subprocess.run(["cargo", "drift", "check"], cwd=REPO)   # a warning only: a program that updated itself never fails the acceptance run
     return code
 
 

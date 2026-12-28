@@ -256,7 +256,7 @@ impl Agy {
                     })
                     .collect();
                 let mode = |id: &str, name: &str| json!({"id": id, "name": name});
-                send(json!({"id": id, "result": {"sessionId": session, "models": {"currentModelId": "gemini-4-neon-high", "availableModels": models},
+                send(json!({"id": id, "result": {"_meta": {}, "sessionId": session, "models": {"currentModelId": "gemini-4-neon-high", "availableModels": models},
                     "modes": {"currentModeId": "default", "availableModes": [mode("default", "Default"), mode("accept-edits", "Accept edits"), mode("plan", "Plan")]}, "configOptions": self.options(&session)}}));
                 update(&session, json!({"sessionUpdate": "available_commands_update", "availableCommands": [{"name": "plan", "description": "Plan carefully before executing a task."}]}));
                 update(&session, json!({"sessionUpdate": "usage_update", "used": 0, "size": 1_048_576}));

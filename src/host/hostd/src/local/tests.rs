@@ -330,65 +330,6 @@ fn the_key_command_refuses_a_bad_endpoint_and_a_bad_command_before_it_touches_th
     }
 }
 
-/// A stand-in for `ssh` in `dir`: the tunnel (`-L`) is a forwarder on loopback whose process number is added to the file that is returned with it, anything else is run
-/// here in a home of its own (`far_home`), the computer `offline-box` does not answer, and the port of the first tunnel to
-/// `taken-box` is taken by another program.
-fn far_ssh(dir: &std::path::Path) -> (std::path::PathBuf, std::path::PathBuf) {
-    std::fs::create_dir_all(dir.join("far_home")).unwrap();
-    let mock_ssh = dir.join("mock_ssh.py");
-    let pid_log = dir.join("pids.log");
-    let script = [
-        "#!/usr/bin/env python3",
-        "import os, signal, socket, sys, threading, time",
-        "signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))",
-        "args = sys.argv[1:]",
-        "host = args[args.index('--') + 1]",
-        "if host == 'offline-box':",
-        "    sys.exit(255)",
-        "if '-L' not in args:", // not the tunnel: what the other computer is asked to run, in a home of its own
-        &format!("    os.environ['HOME'] = {:?}", dir.join("far_home")),
-        "    os.environ.pop('XDG_STATE_HOME', None)",
-        "    os.execvp('sh', ['sh', '-c', args[-1]])",
-        "_, lport, _, rport = args[args.index('-L') + 1].split(':')",
-        "srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)",
-        "srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)",
-        "srv.bind(('127.0.0.1', int(lport)))",
-        "srv.listen(16)",
-        &format!("taken = {:?}", dir.join("taken")),
-        "if host == 'taken-box' and not os.path.exists(taken):", // another program has the port the first time: it answers there, and this `ssh` ends
-        "    open(taken, 'w').close()",
-        "    if os.fork() == 0:",
-        "        signal.alarm(10)",
-        "        signal.pause()",
-        "    srv.close()",
-        "    time.sleep(0.2)",
-        "    os._exit(255)",
-        &format!("with open({pid_log:?}, 'a') as f:"),
-        "    f.write(str(os.getpid()) + '\\n')",
-        "def pipe(src, dst):",
-        "    try:",
-        "        while data := src.recv(65536):",
-        "            dst.sendall(data)",
-        "    except OSError:",
-        "        pass",
-        "    finally:",
-        "        for s in (src, dst):",
-        "            try: s.close()",
-        "            except OSError: pass",
-        "while True:",
-        "    c, _ = srv.accept()",
-        "    try:",
-        "        u = socket.create_connection(('127.0.0.1', int(rport)), timeout=2)",
-        "    except OSError:",
-        "        c.close()",
-        "        continue",
-        "    threading.Thread(target=pipe, args=(c, u), daemon=True).start()",
-        "    threading.Thread(target=pipe, args=(u, c), daemon=True).start()",
-    ].join("\n") + "\n";
-    lico_testkit::stand_in(&mock_ssh, &script);
-    (mock_ssh, pid_log)
-}
-
 #[test]
 fn tunneled_ssh_session_forwards_tool_call_closes_and_resumes_tunnel_and_rejects_unreachable() {
     use std::os::unix::fs::PermissionsExt;
@@ -634,6 +575,10 @@ fn vision_local_session_accepts_multiple_pasted_images_and_inference_controls() 
     let defs = hosttools::tool_defs(&w.shared, &id, true);
     assert!(defs.iter().any(|t| t.name == "capture") && defs.iter().any(|t| t.name == "computer"));
 }
+
+#[path = "far_ssh_tests.rs"]
+mod far_ssh;
+use far_ssh::far_ssh;
 
 #[path = "kept_open_tests.rs"]
 mod kept_open;

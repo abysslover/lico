@@ -421,6 +421,16 @@ impl Shot {
         (top..bottom.min(self.height)).map(|y| (left..right.min(self.width)).filter(|x| self.gray(*x, y) > than).count()).sum()
     }
 
+    /// The picture with the corner under the session list blanked (three rows of 18 px): the memory of all sessions stands there and changes by itself.
+    pub fn without_total_line(&self) -> Shot {
+        let mut out = self.clone();
+        let list = (crate::TEXT_X - 4).min(out.width);
+        for y in out.height.saturating_sub(3 * 18)..out.height {
+            out.pixels[y * out.width..y * out.width + list].fill(0);
+        }
+        out
+    }
+
     /// The rows in which two pictures of the same size differ.
     pub fn differing_rows(&self, other: &Shot) -> Vec<usize> {
         assert_eq!((self.width, self.height), (other.width, other.height));

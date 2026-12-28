@@ -14,9 +14,17 @@ path = "src/lib.rs"
 name = "lico-stand-in"
 path = "src/stand_in/main.rs"
 
+[[bin]]
+name = "lico-drift"
+path = "src/drift_main.rs"
+
 [[test]]
 name = "all"
 path = "tests/all/main.rs"
+
+[[bin]]
+name = "jpeg-sums"
+path = "src/bin/jpeg_sums.rs"
 
 [dependencies]
 lico-png = { path = "../../components/png", features = ["testing"] }

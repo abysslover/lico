@@ -22,5 +22,5 @@ lico-png = { path = ".", features = ["testing"] }
 purpose = "Writes an 8-bit RGB, non-interlaced PNG row by row to any Write with memory that depends on the width and not on the height."
 spec = "SPEC.md"
 depends = []
-external = ["python3", "identify", "convert"]
+external = ["gzip", "identify", "convert"]
 budget = { mib = 256, seconds = 30 }

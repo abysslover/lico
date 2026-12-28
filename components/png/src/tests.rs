@@ -208,10 +208,10 @@ fn each_reader_refuses_a_png_with_one_byte_flipped() {
         let mut flipped = png.clone();
         flipped[at] ^= 0x01;
         let own = read_png(&flipped);
-        let (py_ok, _, pixels, said) = outside(&flipped, 40, 30);
+        let (gzip_ok, _, pixels, said) = outside(&flipped, 40, 30);
         eprintln!("png: one byte flipped in {what}: test decoder {:?}; {said}; convert gave {} bytes{}", own.as_ref().err(), pixels.len(), if pixels == pix { " (the right pixels)" } else { "" });
         assert!(own.is_err(), "{what}: the test decoder accepts the flipped file");
-        assert!(!py_ok, "{what}: the Python checker accepts the flipped file");
+        assert!(!gzip_ok, "{what}: the checker with gzip accepts the flipped file");
         assert!(pixels != pix, "{what}: ImageMagick reads the flipped file as the right picture");
     }
     // The same flips with the CRC of the IDAT chunk made right again, so that only the zlib layer (the data, the Adler-32) can refuse.
@@ -224,10 +224,10 @@ fn each_reader_refuses_a_png_with_one_byte_flipped() {
         let crc = slow_crc(&flipped[37..41 + len]).to_be_bytes();
         flipped[41 + len..45 + len].copy_from_slice(&crc);
         let own = read_png(&flipped);
-        let (py_ok, _, pixels, said) = outside(&flipped, 40, 30);
+        let (gzip_ok, _, pixels, said) = outside(&flipped, 40, 30);
         eprintln!("png: one byte flipped in {what}, CRC made right: test decoder {:?}; {said}; convert gave {} bytes", own.as_ref().err(), pixels.len());
         assert!(own.is_err(), "{what}: the test decoder accepts it");
-        assert!(!py_ok, "{what}: the Python checker accepts it");
+        assert!(!gzip_ok, "{what}: the checker with gzip accepts it");
         assert!(pixels != pix, "{what}: ImageMagick reads it as the right picture");
     }
 }
@@ -247,4 +247,53 @@ fn the_test_decoder_refuses_what_the_writer_must_never_make() {
     let mut no_final = good.clone();
     no_final[2] &= !1;
     assert!(unzlib(&no_final).is_err());
+}
+
+#[test]
+fn the_checker_with_gzip_refuses_each_thing_the_writer_must_never_make_and_names_it() {
+    let png = encode(&noise(10, 10, 6), 10, 10);
+    let chunk = |kind: &[u8], body: &[u8]| {
+        let named = [kind, body].concat();
+        [&(body.len() as u32).to_be_bytes()[..], &named, &slow_crc(&named).to_be_bytes()].concat()
+    };
+    let len = u32::from_be_bytes(png[33..37].try_into().unwrap()) as usize;
+    let (head, z, end) = (&png[..33], &png[41..41 + len], &png[png.len() - 12..]);
+    assert_eq!(33 + 12 + len + 12, png.len(), "one IDAT chunk");
+    let with = |z: &[u8]| [head, &chunk(b"IDAT", z), end].concat();
+    let changed = |at: usize, to: &[u8]| {
+        let mut z = z.to_vec();
+        z[at..at + to.len()].copy_from_slice(to);
+        with(&z)
+    };
+    let check = |data: &[u8], biggest: usize| check_with_gzip(data, 10, 10, biggest).err().unwrap_or_default();
+    assert_eq!(check(&with(z), IDAT_MAX), "");
+    assert_eq!(check(&[head, &chunk(b"tEXt", b"after"), &chunk(b"IDAT", z), end].concat(), IDAT_MAX), "IDAT size or place");
+    assert_eq!(check(&[head, &chunk(b"IDAT", &z[..9]), &chunk(b"IDAT", &z[9..]), &chunk(b"tEXt", b"k"), end].concat(), IDAT_MAX), "", "chunks in a row, and one it does not know");
+    let other_size = check_with_gzip(&png, 10, 11, IDAT_MAX);
+    assert_eq!(other_size, Err("IHDR".into()));
+    let palette = [&head[..8], &chunk(b"IHDR", &[0, 0, 0, 10, 0, 0, 0, 10, 8, 3, 0, 0, 0]), &chunk(b"IDAT", z), end].concat();
+    let mut bad_crc = png.clone();
+    bad_crc[30] ^= 1;
+    let short = zlib_of(&[0; 309], 1);
+    for (what, data, says) in [
+        ("another signature", [b"\x89PNG\n\n\x1a\n", &png[8..]].concat(), "signature"),
+        ("three bytes more", [&png[..], &[0; 3]].concat(), "header cut off"),
+        ("the last byte is not there", png[..png.len() - 1].to_vec(), "chunk cut off"),
+        ("the CRC of a chunk", bad_crc, "crc of a chunk"),
+        ("a colour type that is not RGB", palette, "IHDR"),
+        ("an empty IDAT", [head, &chunk(b"IDAT", z), &chunk(b"IDAT", b""), end].concat(), "IDAT size or place"),
+        ("no IEND", png[..png.len() - 12].to_vec(), "chunk order"),
+        ("IEND twice", [&png[..], end].concat(), "chunk order"),
+        ("a chunk after IEND", [&png[..], &chunk(b"tEXt", b"")].concat(), "chunk order"),
+        ("no IHDR", [&head[..8], &chunk(b"tEXt", b""), end].concat(), "chunk order"),
+        ("IEND with data", [&png[..png.len() - 12], &chunk(b"IEND", b"x")].concat(), "chunk order"),
+        ("a header that is not zlib's", changed(0, &[0x77]), "zlib header"),
+        ("a header that asks for a dictionary", changed(0, &[0x78, 0x20]), "zlib header"),
+        ("a row too few", with(&short[..]), "size of the image data"),
+        ("a byte between the data and the sum", with(&[&z[..len - 4], &[0], &z[len - 4..]].concat()), "zlib stream"),
+        ("the Adler-32", changed(len - 1, &[z[len - 1] ^ 1]), "Adler-32"),
+    ] {
+        assert_eq!(check(&data, IDAT_MAX), says, "{what}");
+    }
+    assert_eq!((check(&png, len), check(&png, len - 1)), (String::new(), "IDAT size or place".into()), "the most bytes in one IDAT, and one over");
 }

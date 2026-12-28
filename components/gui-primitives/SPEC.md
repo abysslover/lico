@@ -38,7 +38,7 @@
 
 ## Changes
 
-0.0.30: The sentence for a computer that cannot run the helper program of Lico (`remote_unsupported`, which was `remote_python_missing`) (M33-P44).
+0.0.30: The sentence for a computer that cannot run the helper program of Lico (`remote_unsupported`, which was `remote_python_missing`) (M33-P44). Words for eleven more codes of the browser, the terminals and the clipboard.
 
 0.0.29: The Korean of the box with the last words of a conversation (M33-P39).
 

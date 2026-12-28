@@ -4,6 +4,7 @@
 mod alone;
 mod archive;
 mod capture;
+mod drift;
 mod folders;
 mod host_control;
 mod host_core;
@@ -11,6 +12,8 @@ mod input_echo;
 mod models;
 mod other_build;
 mod protocol;
+mod reference;
+mod refusals;
 mod resources;
 mod stale_host;
 mod text_rules;

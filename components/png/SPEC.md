@@ -22,7 +22,7 @@ Writes an 8-bit RGB, non-interlaced PNG row by row to any `Write`, with memory t
 
 ## Test support (the feature `testing`)
 
-Off by default; a consumer turns it on in its `[dev-dependencies]` only, so the production binary holds none of it. `lico_png::testing` holds: `read_png`, `Decoded` (the test decoder), `both_readers`, `outside` (Python's zlib checker, `identify`, `convert`), `inflate`, `unzlib`, `slow_crc`, `slow_adler`, `paeth_spec`, `run`, `imagemagick_size`, `encode`, the inputs `noise`, `gradient`, `text_like`, `colour`, `Rng`, and a `Scratch` folder. These are for tests and are not contract: they may change in a minor version.
+Off by default; a consumer turns it on in its `[dev-dependencies]` only, so the production binary holds none of it. `lico_png::testing` holds: `read_png`, `Decoded` (the test decoder), `both_readers`, `outside` (`check_with_gzip`, `identify`, `convert`), `check_with_gzip`, `inflate`, `unzlib`, `slow_crc`, `slow_adler`, `paeth_spec`, `run`, `imagemagick_size`, `encode`, the inputs `noise`, `gradient`, `text_like`, `colour`, `Rng`, and a `Scratch` folder. These are for tests and are not contract: they may change in a minor version.
 
 ## Invariants
 
@@ -41,7 +41,7 @@ Off by default; a consumer turns it on in its `[dev-dependencies]` only, so the 
 
 ## Dependencies and direction
 
-None (std only). Used by `lico` (`capture` in production; tests of `capture` and `clipboard`). Direction: `lico` depends on `lico-png`, never the other way. External programs for the tests of I1, I2 and I6 only: `python3` (run with `-I`), `identify` and `convert` (ImageMagick); a missing one fails the test, it never skips.
+None (std only). Used by `lico` (`capture` in production; tests of `capture` and `clipboard`). Direction: `lico` depends on `lico-png`, never the other way. External programs for the tests of I1, I2 and I6 only: `gzip`, `identify` and `convert` (ImageMagick); a missing one fails the test, it never skips.
 
 ## Versioning rule
 
@@ -64,7 +64,7 @@ Semantic. Major: the contract breaks (a name removed or changed, an invariant we
 | `the_public_names_are_exactly_these` | API |
 | `the_limits_have_the_values_of_the_specification` | API (`MAX_SIDE`, `IDAT_MAX`) |
 
-The 13 tests of `src/tests.rs` (the deflate, the filters, the check sums, and the two that show the test decoder able to fail) are white-box proofs of the inside; they are not contract.
+The 14 tests of `src/tests.rs` (the deflate, the filters, the check sums, and the three that show the two readers able to fail) are white-box proofs of the inside; they are not contract.
 
 ## Pattern and budget
 

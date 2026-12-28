@@ -49,3 +49,17 @@ pub fn errors(value: &Value, schema: &Value, root: &Value, at: &str) -> Vec<Stri
     }
     found
 }
+
+/// What is wrong with the parameters of a request to Codex, by the schema of the pinned version. Empty: nothing.
+pub fn request_faults(method: &str, params: &Value) -> Vec<String> {
+    static ROOT: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
+    let root = ROOT.get_or_init(|| serde_json::from_str(include_str!("../../fixtures/codex_app_server/schema/ClientRequest.json")).expect("the schema is JSON"));
+    let names = |option: &&Value| {
+        let name = &option["properties"]["method"];
+        name["const"] == method || name["enum"].as_array().is_some_and(|all| all.iter().any(|one| one == method))
+    };
+    match root["oneOf"].as_array().unwrap().iter().find(names) {
+        Some(option) => errors(params, &option["properties"]["params"], root, "$"),
+        None => vec![format!("{method}: Codex has no such request")],
+    }
+}

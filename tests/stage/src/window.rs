@@ -293,8 +293,6 @@ impl Deref for Window {
     }
 }
 
-/// The middle of a rectangle (left, top, right, bottom) of `ui`.
-#[track_caller]
 /// Why a window has not drawn what the host says: every session it lists must have the state, the activity and the time of the last activity (or of the last change of the state, when that is
 /// later) of the host's `status`, and no frame may be owed for a list it took. None: it has.
 pub fn unsettled(status: &Value, account: &Value) -> Option<String> {
@@ -316,6 +314,8 @@ pub fn unsettled(status: &Value, account: &Value) -> Option<String> {
     }
 }
 
+/// The middle of a rectangle (left, top, right, bottom) of `ui`.
+#[track_caller]
 pub fn centre(rect: &Value) -> (f64, f64) {
     let at = |n: usize| rect[n].as_f64().unwrap_or_else(|| panic!("no rectangle: {rect}"));
     ((at(0) + at(2)) / 2.0, (at(1) + at(3)) / 2.0)
@@ -470,16 +470,21 @@ impl Window {
 
     /// Asks it until `check` has an answer, and returns that.
     #[track_caller]
-    pub fn when<T>(&self, mut check: impl FnMut(&Value) -> Option<T>) -> T {
-        let end = Instant::now() + Duration::from_secs(10);
+    pub fn when<T>(&self, check: impl FnMut(&Value) -> Option<T>) -> T {
+        self.when_upto(Duration::from_secs(10), check)
+    }
+
+    #[track_caller]
+    fn when_upto<T>(&self, upto: Duration, mut check: impl FnMut(&Value) -> Option<T>) -> T {
+        let end = Instant::now() + upto;
         let mut said = Value::Null;
-        wait_upto(Duration::from_secs(30), || {
+        wait_upto(upto + Duration::from_secs(20), || {
             said = self.ui();
             let found = check(&said);
             let shown = |place: &str| said.pointer(place).cloned().unwrap_or_default();
             assert!(
                 found.is_some() || Instant::now() < end,
-                "the condition was not reached in 10s; the window says: selected {}, header {}, terminal {} {}, panel {}, box {}",
+                "the condition was not reached in {upto:?}; the window says: selected {}, header {}, terminal {} {}, panel {}, box {}",
                 shown("/selected"),
                 shown("/header"),
                 shown("/terminal/lines"),
@@ -495,6 +500,12 @@ impl Window {
     #[track_caller]
     pub fn until(&self, mut check: impl FnMut(&Value) -> bool) -> Value {
         self.when(|u| check(u).then(|| u.clone()))
+    }
+
+    /// The same for what the host itself takes seconds to notice.
+    #[track_caller]
+    pub fn until_upto(&self, upto: Duration, mut check: impl FnMut(&Value) -> bool) -> Value {
+        self.when_upto(upto, |u| check(u).then(|| u.clone()))
     }
 
     /// Its `status` line.

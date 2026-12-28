@@ -5,27 +5,27 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 10.1,
-    "peak_mib": 107.7,
-    "wall_s": 1.62
+    "compile_s": 20.8,
+    "peak_mib": 109.8,
+    "wall_s": 1.04
   },
-  "date": "2026-12-25",
-  "hash": "ddf44481e08ef749e1fc62a09085adf81e5cc46297f8a457e90bb0f84f8bc3e8",
+  "date": "2026-12-28",
+  "hash": "4840f83a0c1885153f08e2569bd35a9f1eff32294d81895ce57955e236f151b9",
   "inputs": {
     "dependencies": [],
     "externals": [
-      "python3",
+      "gzip",
       "identify",
       "convert"
     ],
     "files": [
       [
         "Cargo.toml",
-        "c6a720b20b94dca6b831b117d520ca09ded16b7916e5ae73259a9a61aa18713b"
+        "64bf0abb7d1149d354226881d48b109c778a8ecb2b8a090123bd4a60cc31864b"
       ],
       [
         "SPEC.md",
-        "5c89878b588ffae02adb14f0aae3fe21e210a1646bf3ebd71007c29a306acc11"
+        "5f3a2ed527e18d54de67c4add37396d845de6a99800931b8f7fc9aed22283ff0"
       ],
       [
         "src/lib.rs",
@@ -33,11 +33,11 @@
       ],
       [
         "src/testing.rs",
-        "e65fcd0d3776986495dcbb1bac3acc37168c49cfb35f63ea6430dfe7a7d4b779"
+        "b39de488562762f321d83cd4e3a315a588b43b6365eb4d9bfa8b4e3cd9e8ee86"
       ],
       [
         "src/tests.rs",
-        "8c6ac30cbffb6b8f8b7bfe2fd6bdf8c4d193fc1d6610aea8c3bdd1fed385ebb1"
+        "8edb9f0ea5b52a58e5ecbbb6b010eab52da8cbe77e99c6daaf0b7afc9c0b23b3"
       ],
       [
         "tests/contract.rs",
@@ -48,12 +48,12 @@
     "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
   },
   "result": {
-    "count": 25,
+    "count": 26,
     "failed": 0,
     "ignored": 0,
-    "passed": 25
+    "passed": 26
   },
-  "surface_hash": "ddf44481e08ef749e1fc62a09085adf81e5cc46297f8a457e90bb0f84f8bc3e8",
+  "surface_hash": "4840f83a0c1885153f08e2569bd35a9f1eff32294d81895ce57955e236f151b9",
   "tool": "lico-xtask 0.1.0",
   "version": "1.0.1"
 }

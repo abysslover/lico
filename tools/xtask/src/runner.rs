@@ -291,7 +291,7 @@ pub(crate) fn measured(command: Command) -> Result<(String, f64, f64), String> {
     measured_with(command, &sampler, &base)
 }
 
-fn has_gate_profile(root: &Path) -> bool {
+pub(crate) fn has_gate_profile(root: &Path) -> bool {
     let Ok(text) = std::fs::read_to_string(root.join("Cargo.toml")) else {
         return false;
     };

@@ -27,7 +27,7 @@ pub fn path(at: &Path) -> &str {
 /// The permissions of a file.
 #[track_caller]
 pub fn mode(at: &Path) -> u32 {
-    std::fs::metadata(at).unwrap_or_else(|cause| panic!("{}: {cause}", at.display())).permissions().mode() & 0o777
+    std::fs::metadata(at).unwrap_or_else(|cause| panic!("{}: {cause}", at.display())).permissions().mode() & 0o7777
 }
 
 /// The number the program gave the conversation of a session, once the host has written it down.
@@ -197,7 +197,67 @@ pub fn chats_with_http(folder: &Folder, more: Vec<OsString>) -> (Host, String) {
     (run, std::fs::read_to_string(key).unwrap().trim().to_string())
 }
 
-/// A number of a Claude conversation that no other run on this computer has: the host starts no program for a conversation that another program's command line names.
+/// The number of the test: each runs in a thread of its own, and several at once in one process.
+fn of_the_test() -> u32 {
+    let name = format!("{:?}", std::thread::current().id());
+    name.trim_start_matches("ThreadId(").trim_end_matches(')').parse().unwrap()
+}
+
+/// A number of a Claude conversation that no other test on this computer has: the host starts no program for a conversation that another program's command line names.
 pub fn own(name: &str) -> String {
-    format!("{name}-{}", std::process::id())
+    format!("{name}-{}-{}", std::process::id(), of_the_test())
+}
+
+/// A number like the ones of Codex and agy that no other test on this computer has: a process that keeps the record of such a conversation open holds it for every host of the person.
+pub fn own_number(head: &str) -> String {
+    format!("{head}-{:06x}{:06x}", std::process::id(), of_the_test())
+}
+
+/// Whether a line of the record holds `part`.
+pub fn said(log: &Path, session: &str, part: &str) -> bool {
+    lines(log, session).iter().any(|line| line.contains(part))
+}
+
+/// The moment as the clock of this computer shows it: `2026-09-01 19:00:00`.
+pub fn on_the_clock(second: u64) -> String {
+    let at = second as libc::time_t;
+    // SAFETY: both point to values of this function.
+    let t = unsafe {
+        let mut t = std::mem::zeroed();
+        libc::localtime_r(&at, &mut t);
+        t
+    };
+    format!("{}-{:02}-{:02} {:02}:{:02}:{:02}", t.tm_year + 1900, t.tm_mon + 1, t.tm_mday, t.tm_hour, t.tm_min, t.tm_sec)
+}
+
+/// Seconds since 1970.
+pub fn seconds() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs()
+}
+
+/// Waits for the next whole second and a twentieth more: the host stamps a line with the second it was written in, so one written after this has a second of its own.
+pub fn next_second() {
+    let into = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().subsec_millis();
+    std::thread::sleep(std::time::Duration::from_millis(u64::from(1050 - into)));
+}
+
+/// What a session has waiting for the person.
+pub fn waiting(conn: &mut Conn, session: &str) -> Vec<Value> {
+    conn.session(session)["approvals"].as_array().cloned().unwrap_or_default()
+}
+
+/// The same, once there is something.
+#[track_caller]
+pub fn asked(conn: &mut Conn, session: &str) -> Vec<Value> {
+    lico_stage::wait_for(|| Some(waiting(conn, session)).filter(|all| !all.is_empty()))
+}
+
+pub fn answer(session: &str, generation: i64, approval: &Value, word: &str) -> Value {
+    json!({"op": "approval.answer", "session": session, "generation": generation, "approval_id": approval, "answer": word})
+}
+
+/// What became of an input.
+#[track_caller]
+pub fn became(conn: &mut Conn, session: &str, id: &str) -> String {
+    text(&conn.ok(json!({"op": "input.status", "session": session, "request_id": id}))["state"]).to_string()
 }

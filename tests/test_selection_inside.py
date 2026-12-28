@@ -182,7 +182,7 @@ def test_in_the_real_map_a_change_inside_the_chats_component_runs_the_chats_test
     monkeypatch.setattr(testmap, "solid_change", lambda *a, **k: (False, None))
     got = testmap.select(["components/chats/src/chats/live.rs"], tmap=tmap, files=files)
     chosen = got.tests(tests)
-    assert {"tests/test_running_elsewhere.py", "tests/test_running_elsewhere_window.py", "tests/test_chat_list_polish.py"} <= set(chosen)
+    assert {"tests/test_chat_index.py", "tests/test_chats_subagents.py"} <= set(chosen)
     assert "lico-chats" in got.components and not got.cargo and not got.everything
     assert len(chosen) <= len(tests) // 4, f"{len(chosen)} of {len(tests)} test files"
     print(f"a change inside lico-chats: {len(chosen)} of {len(tests)} test files")

@@ -21,39 +21,14 @@
 # run every area (so a new test file is never skipped); tests/test_selection.py fails until it is listed.
 
 [areas]
-"tests/test_activity.py" = ["gui_cards"]
-"tests/test_adapter_contract.py" = []
 "tests/test_build_commit.py" = []
 "tests/test_measure_tree.py" = []
-"tests/test_drift.py" = []
 "tests/test_capture_cli.py" = ["screen"]
-"tests/test_read_only_held.py" = ["host_held"]
-"tests/test_read_only_window.py" = ["gui_held"]
-"tests/test_seeded_times.py" = ["host_session"]
-"tests/test_follow_held.py" = ["host_held"]
-"tests/test_follow_held_window.py" = ["gui_held"]
 "tests/test_clipboard_read.py" = ["screen"]
 "tests/test_clipboard_write.py" = ["screen"]
-"tests/test_pinned_bot.py" = ["bots"]
-"tests/test_pin_session.py" = ["bots"]
-"tests/test_bot_librarian.py" = ["bots"]
-"tests/test_bot_memory.py" = ["bots"]
-"tests/test_bot_slash.py" = ["bots"]
-"tests/test_bot_index.py" = ["bots"]
-"tests/test_bot_move.py" = ["bots"]
-"tests/test_bot_hist_index.py" = ["bots"]
-"tests/test_bots_tab_window.py" = ["bots"]
 "tests/test_dashboard_window.py" = ["board"]
-"tests/test_pin_codex_agy.py" = ["bots"]
-"tests/test_bot_switch_window.py" = ["bots"]
 "tests/test_continue_records.py" = ["records"]
-"tests/test_continue_window.py" = ["records"]
-"tests/test_agy_chats.py" = ["agy"]
-"tests/test_agy_adapter.py" = ["agy"]
 "tests/test_agy_session.py" = ["agy"]
-"tests/test_agy_resume.py" = ["agy"]
-"tests/test_agy_store_resume.py" = ["agy"]
-"tests/test_agy_store_scroll.py" = ["agy"]
 "tests/test_picture_input.py" = ["screen"]
 "tests/test_picture_paste.py" = ["screen"]
 "tests/test_card_window.py" = ["gui_cards"]
@@ -61,13 +36,10 @@
 "tests/test_computer_use.py" = ["screen"]
 "tests/test_control_parity.py" = ["cli", "host_control", "synth"]
 "tests/test_everyday_comfort.py" = ["cli", "host_session", "gui_sidebar"]
-"tests/test_claude_adapter.py" = ["host_providers"]
-"tests/test_codex_adapter.py" = ["host_providers"]
 "tests/test_input_echo.py" = ["host_session"]
 "tests/test_host_control.py" = ["host_control", "synth"]
 "tests/test_host_replacement.py" = ["gui_window"]
 "tests/test_python_requirement.py" = []
-"tests/test_reference_mapping.py" = []
 "tests/test_resource_scope.py" = []
 "tests/test_rig_teardown.py" = ["gui_window"]
 "tests/test_selection.py" = []
@@ -79,41 +51,22 @@
 "tests/test_job_tmp.py" = []
 "tests/test_receipt_at_once.py" = []
 "tests/test_send_to_session_window.py" = ["gui_editor"]
-"tests/test_session_memory.py" = ["gui_cards"]
 "tests/test_tab_press_rule.py" = []
 "tests/test_stale_host.py" = ["smoke", "cli", "synth"]
-"tests/test_stamps.py" = ["host_session"]
-"tests/test_stamps_window.py" = ["gui_times"]
 "tests/test_text_rules.py" = ["host_providers"]
-"tests/test_tool_create.py" = ["host_tools"]
-"tests/test_tool_send.py" = ["host_tools"]
-"tests/test_transfer.py" = ["host_tools"]
 "tests/test_unicode_clients.py" = ["gui_transcript"]
-"tests/test_remembered_pages.py" = ["browser"]
 "tests/test_board_cli.py" = ["board"]
 "tests/test_decision_cards.py" = ["board"]
 "tests/test_terminal_cli.py" = ["terminal"]
 "tests/test_sandbox_window.py" = ["sandbox"]
-"tests/test_workspace_restore.py" = ["gui_sidebar"]
-"tests/test_chats_end_to_end.py" = ["chats"]
 "tests/test_llm_dialog_follow_up.py" = ["llm"]
 "tests/test_llm_window.py" = ["llm"]
 "tests/test_local_ssh_window.py" = ["ssh", "screen", "ssh_files"]
 "tests/test_llm_end_to_end.py" = ["llm"]
 "tests/test_llm_end_to_end_m13.py" = ["llm"]
-"tests/test_running_elsewhere.py" = ["host_held"]
-"tests/test_running_elsewhere_window.py" = ["gui_held"]
-"tests/test_chat_list_polish.py" = ["chats"]
-"tests/test_two_tabs_home_chats.py" = ["bots"]
 "tests/test_icon_toolbar_wizard.py" = ["gui_wizard"]
-"tests/test_chat_card_state.py" = ["chats"]
-"tests/test_chats_resume_latest.py" = ["chats"]
 "tests/test_chat_index.py" = ["chats"]
 "tests/test_chats_subagents.py" = ["chats"]
-"tests/test_chats_compressed_codex.py" = ["chats"]
-"tests/test_codex_refused_thread.py" = ["records"]
-"tests/test_chats_subagent_cards_window.py" = ["chats"]
-"tests/test_call_rooms_and_mentions.py" = ["calls"]
 
 [rust.modules]
 # Domain areas for hostd modules, GUI spine/submodules, and synth bin.
@@ -435,9 +388,9 @@ everything = [
 # that leaves what other crates could name of it as it was, or only adds to it (src/lico_measure/inside.py), selects the component's own tests and the tests of these areas,
 # and no test of the other modules that use the component. A component without a line here is selected as before: by the modules that use it.
 [component_areas]
-"lico-chats" = ["chats", "host_held", "gui_held"]      # the list of chats, and which of them another program holds (SES-07)
+"lico-chats" = ["chats"]      # the list of chats, and which of them another program holds (SES-07)
 "lico-agy" = ["agy"]                                    # the program of agy as a session: what it is started with and what is said to it
-"lico-cli" = ["cli", "host_tools"]                       # the command line: what it asks the host and what it prints
+"lico-cli" = ["cli"]                       # the command line: what it asks the host and what it prints
 "lico-offered" = ["host_providers", "agy"]              # what a program offers for its model, its effort and the two roles of an Orchestrator
 
 [acceptance]
@@ -477,13 +430,8 @@ reason = "the records of the source files of components that their own tests hol
 
 [[sources]]
 glob = "pyproject.toml"
-tests = ["tests/test_selection.py", "tests/test_agy_adapter.py", "tests/test_adapter_contract.py", "tests/test_drift.py"]
-reason = "the pytest options and the markers (acceptance, live): the files that read it or carry a marked test; a change of anything else in it must widen this line"
-
-[[sources]]
-glob = "src/lico_measure/drift.py"
-tests = ["tests/test_drift.py"]
-reason = "the drift check of a program that updates itself: its test runs it against a fake program and a copy of the pin files"
+tests = ["tests/test_selection.py"]
+reason = "the pytest options and the marker (acceptance): the files that read it or carry a marked test; a change of anything else in it must widen this line"
 
 [[sources]]
 glob = "tests/testmap.toml"
@@ -523,26 +471,19 @@ reason = "the word search of the conversations kept on another computer (M30-P03
 
 [[sources]]
 glob = "tests/fixtures/provider_text.json"
-tests = ["tests/test_reference_mapping.py"]
+tests = []
 cargo = ["lead_table_tests::"]
-reason = "a line of agent text and the record it becomes: the reference mapping reads it in its Python test, the built program in test_forged_leads, the host rule in a unit test of lead_table_tests.rs (include_str!)"
+reason = "a line of agent text and the record it becomes: the reference mapping and the built program are held to it in `tests/stage`, which runs at every commit, the host rule in a unit test of lead_table_tests.rs (include_str!)"
 
 [[sources]]
 glob = "src/host/adapters/codex/**"
 tests = [
-    "tests/test_bot_hist_index.py", "tests/test_bot_index.py",
-    "tests/test_bot_librarian.py", "tests/test_bot_memory.py", "tests/test_bot_move.py",
-    "tests/test_bot_slash.py", "tests/test_bot_switch_window.py", "tests/test_bots_tab_window.py",
-    "tests/test_call_rooms_and_mentions.py", "tests/test_chat_index.py",
-    "tests/test_chats_resume_latest.py", "tests/test_claude_adapter.py",
-    "tests/test_codex_adapter.py", "tests/test_codex_refused_thread.py",
-    "tests/test_continue_records.py", "tests/test_continue_window.py",
+    "tests/test_chat_index.py",
+    "tests/test_continue_records.py",
     "tests/test_dashboard_window.py",
     "tests/test_host_replacement.py", "tests/test_input_echo.py",
     "tests/test_picture_input.py", "tests/test_picture_paste.py",
-    "tests/test_pin_codex_agy.py", "tests/test_pin_session.py", "tests/test_pinned_bot.py",
-    "tests/test_stamps.py",
-    "tests/test_text_rules.py", "tests/test_tool_create.py", "tests/test_transfer.py",
+    "tests/test_text_rules.py",
     "tests/test_unicode_clients.py",
 ]
 reason = "the simulator of the Codex app server and its capabilities, started by path"
@@ -550,20 +491,16 @@ reason = "the simulator of the Codex app server and its capabilities, started by
 [[sources]]
 glob = "src/host/adapters/agy/**"
 tests = [
-    "tests/test_agy_adapter.py", "tests/test_agy_session.py", "tests/test_agy_resume.py",
-    "tests/test_bot_hist_index.py",
-    "tests/test_bot_index.py", "tests/test_bot_librarian.py", "tests/test_bot_memory.py",
-    "tests/test_bot_move.py", "tests/test_bot_slash.py", "tests/test_bot_switch_window.py",
-    "tests/test_bots_tab_window.py", "tests/test_dashboard_window.py",
-    "tests/test_continue_window.py", "tests/test_continue_records.py",
-    "tests/test_pin_codex_agy.py", "tests/test_pin_session.py", "tests/test_pinned_bot.py",
+    "tests/test_agy_session.py",
+    "tests/test_dashboard_window.py",
+    "tests/test_continue_records.py",
 ]
 reason = "the simulator of agy acp and its capabilities, started or read by path"
 
 [[sources]]
 glob = "components/agy-store/fixtures/*"
-tests = ["tests/test_agy_store_resume.py", "tests/test_agy_store_scroll.py", "tests/test_follow_held.py", "tests/test_continue_records.py"]
-reason = "the store of a conversation of agy made with the real SQLite library, and what was said in it: the unit tests of the component `lico-agy-store` include them (`include_bytes!`) and hand them to the tests of the adapter in `lico-records` and `lico-chats`, and the generator is held to the same helper as the host test"
+tests = ["tests/test_continue_records.py"]
+reason = "the store of a conversation of agy made with the real SQLite library, and what was said in it: the unit tests of the component `lico-agy-store` include them (`include_bytes!`) and hand them to the tests of the adapter in `lico-records` and `lico-chats`"
 
 [[sources]]
 glob = "components/zstd/fixtures/*"
@@ -572,58 +509,44 @@ reason = "compressed records made by the real zstd program, and the manifest wit
 
 [[sources]]
 glob = "tools/fake-engine/**"
-tests = ["tests/test_remembered_pages.py"]
+tests = []
 cargo = ["browser::"]
 reason = "the stand-in of the browser engine, a program the system tests of the host's browser and the tests with a browser tab start (`tests/stage` runs whole at every commit)"
 
 [[sources]]
 glob = "tests/agy_store_db.py"
-tests = ["tests/test_agy_store_resume.py", "tests/test_agy_store_scroll.py", "tests/test_follow_held.py"]
-reason = "the builder of a store like the one agy keeps (the real SQLite library, the table agy makes), imported by the host test and by the generator of the fixtures"
+tests = []
+reason = "the builder of a store like the one agy keeps (the real SQLite library, the table agy makes), imported by the generator of the fixtures"
 
 [[sources]]
 glob = "tests/fixtures/codex_app_server/schema/*"
-tests = ["tests/test_adapter_contract.py", "tests/test_codex_adapter.py"]
-reason = "the schema of the pinned Codex, as that version generated it (M28-P09-S6e): the contract test compares it with the record, and both tests validate against it; `drift accept codex` replaces it"
+tests = []
+reason = "the schema of the pinned Codex, as that version generated it (M28-P09-S6e): `tests/stage`, which runs at every commit, compares it with the record and validates against it; `cargo drift accept codex` replaces it"
 
 [[sources]]
 glob = "tests/fixtures/agy_acp/*.json"
-tests = ["tests/test_agy_adapter.py", "tests/test_agy_session.py"]
+tests = ["tests/test_agy_session.py"]
 cargo = ["agy::"]
 reason = "the sequences of an ACP conversation and the records they become: the tests read them by path, and the host's test of the agy glue includes them (the component `lico-agy` maps by its own tests)"
 
 [[sources]]
 glob = "src/host/adapters/claude/**"
 tests = [
-    "tests/test_activity.py",
-    "tests/test_agent_tools.py", "tests/test_agy_chats.py",
-    "tests/test_bot_hist_index.py",
-    "tests/test_bot_index.py", "tests/test_bot_librarian.py", "tests/test_bot_memory.py",
-    "tests/test_bot_move.py", "tests/test_bot_slash.py", "tests/test_bot_switch_window.py",
-    "tests/test_bots_tab_window.py", "tests/test_call_rooms_and_mentions.py", "tests/test_card_window.py",
-    "tests/test_chat_card_state.py", "tests/test_chat_index.py", "tests/test_chat_list_polish.py",
-    "tests/test_chats_end_to_end.py",
-    "tests/test_chats_resume_latest.py", "tests/test_chats_subagent_cards_window.py",
-    "tests/test_claude_adapter.py", "tests/test_computer_use.py",
-    "tests/test_continue_records.py", "tests/test_continue_window.py",
+    "tests/test_agent_tools.py",
+    "tests/test_card_window.py",
+    "tests/test_chat_index.py",
+    "tests/test_computer_use.py",
+    "tests/test_continue_records.py",
     "tests/test_dashboard_window.py",
     "tests/test_decision_cards.py",
     "tests/test_everyday_comfort.py",
-    "tests/test_follow_held_window.py",
     "tests/test_icon_toolbar_wizard.py",
     "tests/test_input_echo.py", "tests/test_llm_dialog_follow_up.py",
     "tests/test_llm_end_to_end.py", "tests/test_llm_end_to_end_m13.py", "tests/test_llm_window.py",
     "tests/test_local_ssh_window.py",
     "tests/test_picture_input.py",
-    "tests/test_picture_paste.py", "tests/test_pin_codex_agy.py", "tests/test_pin_session.py",
-    "tests/test_pinned_bot.py",
-    "tests/test_remembered_pages.py", "tests/test_running_elsewhere.py", "tests/test_running_elsewhere_window.py",
+    "tests/test_picture_paste.py",
     "tests/test_sandbox_window.py", "tests/test_send_to_session_window.py",
-    "tests/test_session_memory.py",
-    "tests/test_stamps_window.py",
-    "tests/test_tool_send.py",
-    "tests/test_transfer.py", "tests/test_two_tabs_home_chats.py",
-    "tests/test_workspace_restore.py",
 ]
 reason = "the simulator of the Claude stream and its capabilities, started by path"
 
@@ -646,63 +569,191 @@ glob = ".github/workflows/release.yml"
 reason = "the release workflow: it runs on GitHub when a tag is pushed, and no test reads it (the guards in `tests/stage/tests/all/tree` still do)"
 
 [[inert]]
-glob = "tests/test_collapsible_tools_and_create_tab.py"
+glob = "tests/test_pin_codex_agy.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "tests/test_m02_milestone_review.py"
+glob = "tests/test_chats_subagent_cards_window.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "tests/test_machine_memory_source.py"
+glob = "tests/test_codex_refused_thread.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "tests/test_memory_guard_window.py"
+glob = "tests/test_follow_held.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "tests/test_navigation.py"
+glob = "tests/test_follow_held_window.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "tests/test_new_session_screen.py"
+glob = "tests/test_session_memory.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "tests/test_one_touch_window.py"
+glob = "tests/test_stamps.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "tests/test_pane_switch_window.py"
+glob = "tests/test_stamps_window.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "tests/test_peer_reply_copy_and_dir_nav.py"
+glob = "tests/test_remembered_pages.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "tests/test_session_actions_window.py"
+glob = "tests/test_bot_hist_index.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "tests/test_session_comms_and_ux_fixes.py"
+glob = "tests/test_read_only_held.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "tests/test_session_tabs_and_telemetry.py"
+glob = "tests/test_read_only_window.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "tests/test_sidebar_heals.py"
+glob = "tests/test_call_rooms_and_mentions.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "tests/test_workspace_files.py"
+glob = "tests/test_claude_adapter.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "tests/test_workspace_navigator.py"
+glob = "tests/test_codex_adapter.py"
+reason = "gone in this commit: its tests are in `tests/stage`"
+
+[[inert]]
+glob = "tests/test_activity.py"
+reason = "gone in this commit: its tests are in `tests/stage`"
+
+[[inert]]
+glob = "tests/test_bot_librarian.py"
+reason = "gone in this commit: its tests are in `tests/stage`"
+
+[[inert]]
+glob = "tests/test_adapter_contract.py"
+reason = "gone in this commit: its tests are in `tests/stage`"
+
+[[inert]]
+glob = "tests/test_agy_adapter.py"
+reason = "gone in this commit: its tests are in `tests/stage`"
+
+[[inert]]
+glob = "tests/test_drift.py"
+reason = "gone in this commit: its tests are in `tests/stage`"
+
+[[inert]]
+glob = "tests/test_reference_mapping.py"
+reason = "gone in this commit: its tests are in `tests/stage`"
+
+[[inert]]
+glob = "tests/test_bot_memory.py"
+reason = "gone in this commit: its tests are in `tests/stage`"
+
+[[inert]]
+glob = "tests/test_bot_switch_window.py"
+reason = "gone in this commit: its tests are in `tests/stage`"
+
+[[inert]]
+glob = "tests/test_bots_tab_window.py"
+reason = "gone in this commit: its tests are in `tests/stage`"
+
+[[inert]]
+glob = "tests/test_bot_slash.py"
+reason = "gone in this commit: its tests are in `tests/stage`"
+
+[[inert]]
+glob = "tests/test_bot_move.py"
+reason = "gone in this commit: its tests are in `tests/stage`"
+
+[[inert]]
+glob = "tests/test_bot_index.py"
+reason = "gone in this commit: its tests are in `tests/stage`"
+
+[[inert]]
+glob = "tests/test_chat_card_state.py"
+reason = "gone in this commit: its tests are in `tests/stage`"
+
+[[inert]]
+glob = "tests/test_two_tabs_home_chats.py"
+reason = "gone in this commit: its tests are in `tests/stage`"
+
+[[inert]]
+glob = "tests/test_workspace_restore.py"
+reason = "gone in this commit: its tests are in `tests/stage`"
+
+[[inert]]
+glob = "tests/test_chats_end_to_end.py"
+reason = "gone in this commit: its tests are in `tests/stage`"
+
+[[inert]]
+glob = "tests/test_continue_window.py"
+reason = "gone in this commit: its tests are in `tests/stage`"
+
+[[inert]]
+glob = "tests/test_chat_list_polish.py"
+reason = "gone in this commit: its tests are in `tests/stage`"
+
+[[inert]]
+glob = "tests/test_pinned_bot.py"
+reason = "gone in this commit: its tests are in `tests/stage`"
+
+[[inert]]
+glob = "tests/test_pin_session.py"
+reason = "gone in this commit: its tests are in `tests/stage`"
+
+[[inert]]
+glob = "tests/test_running_elsewhere.py"
+reason = "gone in this commit: its tests are in `tests/stage`"
+
+[[inert]]
+glob = "tests/test_running_elsewhere_window.py"
+reason = "gone in this commit: its tests are in `tests/stage`"
+
+[[inert]]
+glob = "tests/test_chats_compressed_codex.py"
+reason = "gone in this commit: its tests are in `tests/stage`"
+
+[[inert]]
+glob = "tests/test_chats_resume_latest.py"
+reason = "gone in this commit: its tests are in `tests/stage`"
+
+[[inert]]
+glob = "tests/test_seeded_times.py"
+reason = "gone in this commit: its tests are in `tests/stage`"
+
+[[inert]]
+glob = "tests/test_agy_store_scroll.py"
+reason = "gone in this commit: its tests are in `tests/stage`"
+
+[[inert]]
+glob = "tests/test_agy_store_resume.py"
+reason = "gone in this commit: its tests are in `tests/stage`"
+
+[[inert]]
+glob = "tests/test_agy_resume.py"
+reason = "gone in this commit: its tests are in `tests/stage`"
+
+[[inert]]
+glob = "tests/test_agy_chats.py"
+reason = "gone in this commit: its tests are in `tests/stage`"
+
+[[inert]]
+glob = "tests/test_tool_create.py"
+reason = "gone in this commit: its tests are in `tests/stage`"
+
+[[inert]]
+glob = "tests/test_tool_send.py"
+reason = "gone in this commit: its tests are in `tests/stage`"
+
+[[inert]]
+glob = "tests/test_transfer.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]

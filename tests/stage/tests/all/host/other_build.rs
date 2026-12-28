@@ -87,7 +87,7 @@ fn no_retired_name_is_left_in_the_source_the_tests_or_the_living_documents() {
     let listed = Command::new("git").args(["ls-files", "-z", "--"]).args(roots).current_dir(repo()).output().unwrap();
     let names = String::from_utf8(listed.stdout).unwrap();
     // this file names the words it looks for, and two tests say that the old operation is refused
-    let meant = ["tests/stage/tests/all/host/other_build.rs", "tests/test_chats_end_to_end.py"];
+    let meant = ["tests/stage/tests/all/host/other_build.rs", "tests/stage/tests/all/talks/chats/chats_end_to_end.rs"];
     let text = |name: &&str| [".rs", ".py", ".md", ".toml", ".json", ".sh"].iter().any(|end| name.ends_with(end)) && !meant.contains(name);
     let mut looked = 0;
     let mut left = Vec::new();

@@ -4,14 +4,14 @@ Provider paths are versioned data plus a mapping, never a guess. `codex/capabili
 records what the installed Codex app-server offers (pinned to its exact version, with the hash
 of the protocol schema the installed binary generates), how each client request, server request
 and notification is handled, what is unsupported and why, and what is **unverified**.
-`python -m lico_measure.drift check` says when the installed provider no longer matches the record, and
-`python -m lico_measure.drift accept codex` moves the record to it.
+`cargo drift check` says when the installed provider no longer matches the record, and
+`cargo drift accept codex` moves the record to it.
 
 Everything about an installed provider is read with a private empty home and a minimal
 environment: no sign-in, no credential and no model turn. A provider's login state belongs to
 the provider and is never read or copied by Lico.
 
-`src/lico_protocol/codex_mapping.py` is the reference mapping from provider messages to host
+`tests/stage/src/reference/codex.rs` is the reference mapping from provider messages to host
 records and approvals (one UTF-8 line per record, escape sequences and control characters
 removed, an approval answer bound to exactly one provider request). The fixtures under
 `tests/fixtures/codex_app_server/` are recorded sequences validated against the provider's own
@@ -19,7 +19,8 @@ schema; the owned host's adapter is tested against the same fixtures.
 
 What the reference does with a line of text from the agent (what it says, what a command prints) is in `tests/fixtures/provider_text.json`: the line, and the
 record it becomes (cleaned of escapes, controls and characters that draw nothing; `[agent] ` in front when it begins like a record of the host). The same
-file is read by the reference's test, by a unit test of the host (`hostd/src/lead_table_tests.rs`) and by `tests/test_forged_leads.py`, which runs both adapters of the built program.
+file is read by the test of the reference (`tests/stage/tests/all/host/reference.rs`), by a unit test of the host (`hostd/src/lead_table_tests.rs`) and by `tests/test_forged_leads.py`, which runs both adapters of the built program.
+The reference is written apart from the host on purpose and never calls its mapping: the two are compared.
 
 ## Claude Code (second adapter)
 
@@ -29,13 +30,13 @@ mapped, refused, unsupported and **unverified**. The message shapes come from th
 documentation, not from a recording; `tests/fixtures/claude_stream/` says so, and the permission
 request subtype it uses (`can_use_tool`) is an assumption the documentation does not confirm.
 `claude/simulator.py` stands in for `claude -p --input-format stream-json` in tests. The adapter
-(`hostd/src/claude.rs`) must produce the records `lico_protocol/claude_mapping.py` produces.
+(`hostd/src/claude.rs`) must produce the records `tests/stage/src/reference/claude.rs` produces.
 
 ## `agy` (third adapter, M25)
 
-`agy/capabilities.json` pins `agy 1.5.28` and speaks the Agent Client Protocol (`agy acp`, JSON-RPC 2.0, one object per line). What is observed with the installed program (a private
+`agy/capabilities.json` pins agy `1.5.28` and speaks the Agent Client Protocol (`agy acp`, JSON-RPC 2.0, one object per line). What is observed with the installed program (a private
 empty home, no sign-in, no turn) is the `initialize` answer, the keys of the `session/new` answer (it works signed out) and the error codes; every shape of a turn is from the ACP
-documentation and on the record's **unverified** list. `src/lico_protocol/agy_mapping.py` is the reference mapping (a line is emitted when it is complete, what `session/load`
+documentation and on the record's **unverified** list. `tests/stage/src/reference/agy.rs` is the reference mapping (a line is emitted when it is complete, what `session/load`
 replays is not copied, an answer is never wider than the person's, a stop reason is a plain note), `tests/fixtures/agy_acp/` holds three hand-made sequences with their records, and
 `agy/simulator.py` stands in for `agy acp` in tests. The adapter (the component `components/agy` and its glue `hostd/src/agy/`, a driver kind of `lico-driver`) must produce the records the reference produces.
 
@@ -53,7 +54,7 @@ started with the flag that skips its permissions. In the simulator the mode `fix
 Since M25-P04 `session.create kind=agy` takes `resume_id`, the id of a conversation of the program (the text every provider id is checked as): the session starts by `session/resume` with that id
 (then `session/load` when the program cannot resume it) and never by `session/new`, and an id the program does not know ends as `[error] agy could not bring this conversation back; start a new
 session`. One session of the host holds a conversation at a time: a second create of the same id answers with it (`resumed`, `already_open`), a disconnected holder is resumed in place. The id is
-the registry's `provider_session`, so a host that was killed brings the session back disconnected and `session.resume` asks for the same conversation. `tests/test_agy_resume.py` tries it with the simulator, which keeps its conversations in `<received>.sessions`.
+the registry's `provider_session`, so a host that was killed brings the session back disconnected and `session.resume` asks for the same conversation. `tests/stage/tests/all/agy/resume.rs` tries it with the simulator, which keeps its conversations in `<received>.sessions`.
 
 Since M25-P05 the window uses it: the `agy` picture of New session starts `session.create kind=agy mode=default` at once in the folder the left lists (no account step, no model), and a card of an
 `agy` conversation in Chats resumes it by `resume_id` in the same mode (a conversation whose folder is gone is brought back in a workspace of the host's own). `session.chats` lists a session of kind

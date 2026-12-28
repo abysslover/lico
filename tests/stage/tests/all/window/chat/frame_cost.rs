@@ -17,18 +17,8 @@ fn client_on(desk: &Desk, extra: &[&str]) -> Window {
     client
 }
 
-/// The picture with the bottom-left memory-total corner blanked (3 rows of 18 px, left of `TEXT_X - 4`).
-fn without_total_line(shot: &Shot) -> Shot {
-    let mut out = shot.clone();
-    let list_w = (TEXT_X - 4).min(out.width);
-    for y in out.height.saturating_sub(3 * 18)..out.height {
-        out.pixels[y * out.width..y * out.width + list_w].fill(0);
-    }
-    out
-}
-
 fn differing_rows(a: &Shot, b: &Shot) -> Vec<usize> {
-    without_total_line(a).differing_rows(&without_total_line(b))
+    a.without_total_line().differing_rows(&b.without_total_line())
 }
 
 struct Resume(i32);

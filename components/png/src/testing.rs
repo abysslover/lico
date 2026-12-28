@@ -1,6 +1,6 @@
 //! The two readers the proofs judge the writer by. Nothing here uses the writer's own tables or check functions: reader 1 is written again from the
 //! formats (inflate for stored and fixed blocks, the five unfilters, a bitwise CRC-32, a plain Adler-32); reader 2 is two programs outside this
-//! crate: Python's `zlib` with a chunk parser that checks every CRC and the Adler-32 (the script `CHECK_PY`), and ImageMagick (`identify` for
+//! crate: `gzip` behind a second chunk parser (`check_with_gzip`: every CRC, the inflate, the end of the stream), and ImageMagick (`identify` for
 //! the size, `convert FILE rgb:-` for the pixels). A missing outside program fails the test, it never skips.
 
 use crate::*;
@@ -298,48 +298,84 @@ pub fn read_png(d: &[u8]) -> Result<Decoded, String> {
 
 // ---- reader 2: programs outside this crate ---------------------------------------------------------------------------------
 
-/// Python's zlib and a chunk parser: every CRC, the order of the chunks, IHDR, the size of every IDAT, the end of the zlib stream (its Adler-32
-/// is checked by zlib itself) and the length of the data. Prints `ok` or `bad: why`.
-pub const CHECK_PY: &str = r#"import struct, sys, zlib
-def fail(why):
-    print("bad: " + why)
-    sys.exit(1)
-data = open(sys.argv[1], "rb").read()
-w, h, biggest = int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4])
-if data[:8] != b"\x89PNG\r\n\x1a\n":
-    fail("signature")
-pos, kinds, idat = 8, [], b""
-while pos < len(data):
-    if pos + 8 > len(data):
-        fail("header cut off")
-    n = struct.unpack(">I", data[pos:pos + 4])[0]
-    kind = data[pos + 4:pos + 8]
-    if pos + 12 + n > len(data):
-        fail("chunk cut off")
-    body = data[pos + 8:pos + 8 + n]
-    if struct.unpack(">I", data[pos + 8 + n:pos + 12 + n])[0] != zlib.crc32(kind + body):
-        fail("crc of " + kind.decode("latin1"))
-    if kind == b"IHDR" and body != struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0):
-        fail("IHDR")
-    if kind == b"IDAT":
-        if n > biggest or n == 0 or kinds[-1:] not in ([b"IHDR"], [b"IDAT"]):
-            fail("IDAT size or place")
-        idat += body
-    kinds.append(kind)
-    pos += 12 + n
-if kinds[0] != b"IHDR" or kinds[-1] != b"IEND" or kinds.count(b"IEND") != 1 or n != 0:
-    fail("chunk order")
-d = zlib.decompressobj()
-try:
-    raw = d.decompress(idat)
-except zlib.error as e:
-    fail("zlib: " + str(e))
-if not d.eof or d.unused_data:
-    fail("zlib stream does not end where the data ends")
-if len(raw) != h * (1 + 3 * w):
-    fail("size of the image data")
-print("ok")
-"#;
+/// The CRC-32 of a chunk and the deflate of the image are judged by `gzip`: a member of a gzip file ends with the same CRC-32, and holds the same deflate.
+/// A chunk is put in as it is (one stored block); `gzip` refuses the member when the CRC of the chunk is not the one of its type and data.
+fn chunk_as_member(kind_and_body: &[u8], crc: &[u8], out: &mut Vec<u8>) -> Result<(), String> {
+    let len = u16::try_from(kind_and_body.len()).map_err(|_| "a chunk of 64 KB or more")?;
+    out.extend_from_slice(&[GZIP_HEAD, &[1], &len.to_le_bytes(), &(!len).to_le_bytes(), kind_and_body].concat());
+    out.extend(crc.iter().rev());
+    out.extend_from_slice(&u32::from(len).to_le_bytes());
+    Ok(())
+}
+
+const GZIP_HEAD: &[u8] = &[0x1F, 0x8B, 8, 0, 0, 0, 0, 0, 0, 3];
+
+/// What `gzip` makes of `file`: whether it was content with it, and the bytes it gave out until then.
+fn gzip(file: &[u8]) -> (bool, Vec<u8>) {
+    let dir = Scratch::new("gzip");
+    let at = dir.0.join("t.gz");
+    std::fs::write(&at, file).unwrap();
+    let done = run(Command::new("gzip").arg("-dc").arg(&at), "gzip");
+    (done.status.success(), done.stdout)
+}
+
+/// A second chunk parser, with `gzip` for the sums and the inflate: every CRC, the order of the chunks, IHDR, the size of every IDAT, the end of the
+/// zlib stream, its Adler-32 (over the bytes `gzip` gave) and the length of the data. An `Err` says what is wrong first.
+pub fn check_with_gzip(data: &[u8], w: u32, h: u32, biggest: usize) -> Result<(), String> {
+    let wrong = |why: &str| Err(why.to_string());
+    if !data.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return wrong("signature");
+    }
+    let ihdr = [&w.to_be_bytes()[..], &h.to_be_bytes(), &[8, 2, 0, 0, 0]].concat();
+    let (mut rest, mut kinds, mut idat, mut members, mut ends_empty) = (&data[8..], Vec::<&[u8]>::new(), Vec::new(), Vec::new(), false);
+    while !rest.is_empty() {
+        if rest.len() < 8 {
+            return wrong("header cut off");
+        }
+        let n = u32::from_be_bytes(rest[..4].try_into().unwrap()) as usize;
+        if rest.len() < 12 + n {
+            return wrong("chunk cut off");
+        }
+        let (kind, body) = rest[4..8 + n].split_at(4);
+        chunk_as_member(&rest[4..8 + n], &rest[8 + n..12 + n], &mut members)?;
+        if kind == b"IHDR" && body != ihdr {
+            return wrong("IHDR");
+        }
+        if kind == b"IDAT" {
+            if n > biggest || n == 0 || ![Some(&&b"IHDR"[..]), Some(&&b"IDAT"[..])].contains(&kinds.last()) {
+                return wrong("IDAT size or place");
+            }
+            idat.extend_from_slice(body);
+        }
+        kinds.push(kind);
+        ends_empty = n == 0;
+        rest = &rest[12 + n..];
+    }
+    if kinds.first() != Some(&&b"IHDR"[..]) || kinds.last() != Some(&&b"IEND"[..]) || kinds.iter().filter(|k| **k == b"IEND").count() != 1 || !ends_empty {
+        return wrong("chunk order");
+    }
+    if !gzip(&members).0 {
+        return wrong("crc of a chunk");
+    }
+    if idat.len() < 6 || idat[0] & 0x0F != 8 || idat[0] >> 4 > 7 || u16::from_be_bytes([idat[0], idat[1]]) % 31 != 0 || idat[1] & 0x20 != 0 {
+        return wrong("zlib header");
+    }
+    // The first time only to have the bytes: the sum and the length at the end of the member are not known yet, so `gzip` complains of them.
+    let (deflate, adler) = idat[2..].split_at(idat.len() - 6);
+    let (_, raw) = gzip(&[GZIP_HEAD, deflate, &[0; 8]].concat());
+    if raw.len() != h as usize * (1 + 3 * w as usize) {
+        return wrong("size of the image data");
+    }
+    // With the right ones it is content only when the stream ends exactly where the data ends.
+    if !gzip(&[GZIP_HEAD, deflate, &slow_crc(&raw).to_le_bytes(), &(raw.len() as u32).to_le_bytes()].concat()).0 {
+        return wrong("zlib stream");
+    }
+    let (a, b) = raw.iter().fold((1u32, 0u32), |(a, b), x| ((a + u32::from(*x)) % 65521, (b + a + u32::from(*x)) % 65521));
+    if adler != (b << 16 | a).to_be_bytes() {
+        return wrong("Adler-32");
+    }
+    Ok(())
+}
 
 /// A folder under the temporary directory that goes with one test and is removed when it is dropped (the component's own, so that the
 /// proofs need nothing outside this module).
@@ -364,19 +400,17 @@ pub fn run(cmd: &mut Command, what: &str) -> std::process::Output {
     cmd.output().unwrap_or_else(|e| panic!("{what} must be installed for these tests (they never skip): {e}"))
 }
 
-/// What the two outside programs say about `png`: Python's checker passes, `identify` gives the size, `convert` gives the pixels.
+/// What the two outside programs say about `png`: `check_with_gzip` passes, `identify` gives the size, `convert` gives the pixels.
 pub fn outside(png: &[u8], w: u32, h: u32) -> (bool, String, Vec<u8>, String) {
     let dir = Scratch::new("png");
-    let (file, script) = (dir.0.join("t.png"), dir.0.join("check.py"));
+    let file = dir.0.join("t.png");
     std::fs::write(&file, png).unwrap();
-    std::fs::write(&script, CHECK_PY).unwrap();
-    let py = run(Command::new("python3").arg("-I").arg(&script).arg(&file).arg(w.to_string()).arg(h.to_string()).arg(IDAT_MAX.to_string()), "python3");
-    let py_ok = py.status.success() && py.stdout == b"ok\n";
+    let checked = check_with_gzip(png, w, h, IDAT_MAX);
     let id = run(Command::new("identify").arg("-format").arg("%w %h").arg(&file), "identify (ImageMagick)");
     let cv = run(Command::new("convert").arg(&file).arg("rgb:-"), "convert (ImageMagick)");
     let pixels = if cv.status.success() { cv.stdout } else { Vec::new() };
-    let said = format!("python: {}{} | identify: {}", String::from_utf8_lossy(&py.stdout).trim(), String::from_utf8_lossy(&py.stderr).trim(), String::from_utf8_lossy(&id.stdout));
-    (py_ok, String::from_utf8_lossy(&id.stdout).into_owned(), pixels, said)
+    let said = format!("gzip: {checked:?} | identify: {}", String::from_utf8_lossy(&id.stdout));
+    (checked.is_ok(), String::from_utf8_lossy(&id.stdout).into_owned(), pixels, said)
 }
 
 /// Both readers on `png`, which was made from `pix`: the pixels must come back exactly. Returns the first reader's result for the callers' counts.
@@ -385,8 +419,8 @@ pub fn both_readers(png: &[u8], w: u32, h: u32, pix: &[u8], name: &str) -> Decod
     assert_eq!((dec.w, dec.h), (w, h), "{name}");
     assert!(dec.pix == pix, "{name}: the test decoder's pixels differ from the input");
     assert!(dec.biggest_idat <= IDAT_MAX, "{name}: an IDAT chunk of {} bytes", dec.biggest_idat);
-    let (py_ok, size, pixels, said) = outside(png, w, h);
-    assert!(py_ok, "{name}: the Python checker refuses: {said}");
+    let (gzip_ok, size, pixels, said) = outside(png, w, h);
+    assert!(gzip_ok, "{name}: the checker with gzip refuses: {said}");
     assert_eq!(size, format!("{w} {h}"), "{name}: identify");
     assert!(pixels.len() == pix.len() && pixels == pix, "{name}: ImageMagick's pixels differ from the input ({said})");
     dec

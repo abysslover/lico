@@ -1,2 +1,3 @@
 [alias]
 xtask = "run --offline --quiet --package lico-xtask --"
+drift = "run --offline --quiet --package lico-stage --bin lico-drift --"

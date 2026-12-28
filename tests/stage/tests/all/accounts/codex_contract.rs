@@ -2,7 +2,7 @@
 
 use lico_stage::flows::says;
 use lico_stage::provider_record::{json_of, message_errors, problems, record_of, recorded_schema, Offered};
-use lico_stage::{host, lines, new_session, repo, sent, texts_of, wait_for, Folder, Programs, Start};
+use lico_stage::{host, lines, new_session, repo, sent, texts_of, wait_for, wait_until, Folder, Programs, Start};
 use serde_json::{json, Value};
 
 /// The version the record and the recorded schema describe.
@@ -74,11 +74,12 @@ fn a_recorded_turn_of_codex_is_valid_and_becomes_its_lines_and_one_answer_for_ea
     says(&mut conn, &sid, generation, "fixture");
     let given = || sent(&folder, "codex").into_iter().filter(|m| m.get("method").is_none()).collect::<Vec<_>>();
     let mut before = Value::Null;
-    for (prompt, what) in [("run: ls -la", "allow"), ("write notes", "deny")] {
+    for (prompt, what, answered) in [("run: ls -la", "allow", 0), ("write notes", "deny", 2)] {
         let mut waiting = || conn.session(&sid)["approvals"].as_array().cloned().unwrap_or_default();
         let one = wait_for(|| waiting().into_iter().find(|a| a["approval_id"] != before));
         assert_eq!(waiting().len(), 1);
         assert!(one["prompt"].as_str().unwrap().contains(prompt), "{one}");
+        wait_until(|| given().len() == answered); // the program writes an answer down after the host has shown what comes next
         let sent_before = given();
         let mut answer = |number: Value| conn.call(json!({"op": "approval.answer", "session": sid, "generation": generation, "approval_id": number, "answer": what}));
         assert_eq!(answer(json!(one["approval_id"].as_i64().unwrap() + 99))["error"], "unknown_approval");

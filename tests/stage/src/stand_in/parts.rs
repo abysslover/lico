@@ -1,5 +1,6 @@
 //! What the stand-ins share: their arguments, their input and output, the client of Lico's tools, and the helpers they leave running.
 
+use lico_stage::proc::spawn;
 use serde_json::{json, Value};
 use std::fs::File;
 use std::io::{BufRead, Read, Write};
@@ -176,18 +177,18 @@ fn again(args: &[&str]) -> Command {
     command
 }
 
-/// `hold C [G]`: holds C MiB, and lets a child of its own hold G.
+/// `hold C [G]`: holds C MiB, and lets a child of its own hold G. Each ends with the one that started it.
 pub fn hold(args: &[String]) {
     let held = touched(args[0].parse().unwrap());
     if let Some(more) = args.get(1) {
-        again(&["hold", more]).spawn().unwrap();
+        spawn(again(&["hold", more]));
     }
     std::thread::sleep(Duration::from_secs(120));
     drop(held);
 }
 
 pub fn holding(child: &str, grandchild: &str) {
-    again(&["hold", child, grandchild]).spawn().unwrap();
+    spawn(again(&["hold", child, grandchild]));
 }
 
 /// `linger TENTHS [GO DONE LINES]`: keeps the output it was given open. With the three it waits for the file GO, writes LINES into that output and makes the file DONE.

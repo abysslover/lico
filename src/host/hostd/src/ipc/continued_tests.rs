@@ -10,6 +10,12 @@ use std::time::{Duration, Instant};
 
 const T0: u64 = 1_795_000_000;
 
+/// The reads and the waits are limited for the whole process ([`READERS`], [`WATCHERS`]), which is one host: the tests of this module, each a host of its own, go one after the other.
+fn alone() -> std::sync::MutexGuard<'static, ()> {
+    static ALONE: Mutex<()> = Mutex::new(());
+    ALONE.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 /// A session id of this module's tests: each test has its own, because the links are kept for the whole process.
 fn id(n: u64) -> String {
     format!("s{:016x}", 0xc0de_0000_0000_0000u64 + n)
@@ -61,6 +67,7 @@ fn appears(w: &World, id: &str, wanted: &str) -> bool {
 #[test]
 fn a_request_that_cannot_be_carried_out_is_refused_by_name_before_anything_is_read_or_made() {
     let (a, b, gone) = (id(1), id(2), id(3));
+    let _alone = alone();
     let w = make(&[&a, &b]);
     source(&w, &a);
     let ask = |session: &str, kind: &str, again: Option<&str>| run(&w.shared, session, kind, again);
@@ -87,6 +94,7 @@ fn a_request_that_cannot_be_carried_out_is_refused_by_name_before_anything_is_re
 #[test]
 fn a_request_to_send_again_names_a_session_this_host_made_from_that_one_for_that_program() {
     let (a, b, c) = (id(11), id(12), id(13));
+    let _alone = alone();
     let w = make(&[&a, &b, &c]);
     source(&w, &a);
     assert_eq!(run(&w.shared, &a, "codex", Some(&b)), Err("bad_request"), "no link at all");
@@ -105,6 +113,7 @@ fn a_request_to_send_again_names_a_session_this_host_made_from_that_one_for_that
 #[test]
 fn the_file_holds_the_record_and_the_code_and_the_first_input_names_the_file_and_the_old_session_and_not_the_code() {
     let (a, b) = (id(21), id(22));
+    let _alone = alone();
     let w = make(&[&a, &b]);
     source(&w, &a);
     receiver(&w, &b, &a);
@@ -129,6 +138,7 @@ fn the_file_holds_the_record_and_the_code_and_the_first_input_names_the_file_and
 #[test]
 fn an_answer_that_begins_with_the_code_writes_continued_yes_once() {
     let (a, b) = (id(31), id(32));
+    let _alone = alone();
     let w = make(&[&a, &b]);
     source(&w, &a);
     receiver(&w, &b, &a);
@@ -147,6 +157,7 @@ fn an_answer_that_begins_with_the_code_writes_continued_yes_once() {
 #[test]
 fn sending_again_judges_only_what_came_after_the_new_input_not_the_answer_the_session_gave_before() {
     let (a, b) = (id(33), id(34));
+    let _alone = alone();
     let w = make(&[&a, &b]);
     source(&w, &a);
     receiver(&w, &b, &a);
@@ -167,6 +178,7 @@ fn sending_again_judges_only_what_came_after_the_new_input_not_the_answer_the_se
 #[test]
 fn an_answer_that_begins_otherwise_writes_continued_no() {
     let (a, b) = (id(41), id(42));
+    let _alone = alone();
     let w = make(&[&a, &b]);
     source(&w, &a);
     receiver(&w, &b, &a);
@@ -180,6 +192,7 @@ fn an_answer_that_begins_otherwise_writes_continued_no() {
 #[test]
 fn a_turn_that_fails_leaves_no_verdict() {
     let (a, b) = (id(51), id(52));
+    let _alone = alone();
     let w = make(&[&a, &b]);
     source(&w, &a);
     receiver(&w, &b, &a);
@@ -192,6 +205,7 @@ fn a_turn_that_fails_leaves_no_verdict() {
 #[test]
 fn a_session_that_cannot_take_the_input_keeps_no_file_and_no_verdict_is_waited_for() {
     let (a, b) = (id(61), id(62));
+    let _alone = alone();
     let w = make(&[&a, &b]);
     source(&w, &a);
     receiver(&w, &b, &a);
@@ -213,6 +227,7 @@ fn long_source(w: &World, from: &str, records: usize, step: bool) {
 #[test]
 fn a_long_record_is_read_in_pages_newest_first_and_comes_out_whole_and_in_order() {
     let a = id(71);
+    let _alone = alone();
     let w = world(&[]);
     long_source(&w, &a, 2500, false);
     let from = source_of(&w.shared, &a).unwrap();
@@ -224,6 +239,7 @@ fn a_long_record_is_read_in_pages_newest_first_and_comes_out_whole_and_in_order(
 #[test]
 fn the_times_of_a_record_with_more_runs_than_one_answer_holds_are_asked_for_in_pages() {
     let a = id(81);
+    let _alone = alone();
     let w = world(&[]);
     long_source(&w, &a, 3000, true); // a new time on every record: 3000 runs, 2048 to an answer
     let (runs, approx) = times_of(&w.shared, &a, 0, 2999).unwrap();
@@ -281,6 +297,7 @@ fn claude_line(version: &str, text: &str) -> Vec<u8> {
 #[test]
 fn a_conversation_that_cannot_be_read_is_refused_by_name_before_a_session_or_a_file_is_made() {
     let a = id(41);
+    let _alone = alone();
     let w = make(&[&a]);
     let ask = |conversation: serde_json::Map<String, serde_json::Value>, kind: &str| outside(&w.shared, &conversation, kind);
     let claude = account_with(&w, "claude", "projects/-work-proj/aaaa-1.jsonl", &claude_line("2.1.330", "hello"));
@@ -330,6 +347,7 @@ fn the_conversation_form_of_the_request_is_checked_and_exactly_one_of_session_an
 #[test]
 fn the_home_of_a_conversation_is_the_accounts_own_or_the_native_one_and_an_account_of_another_program_has_none() {
     let a = id(51);
+    let _alone = alone();
     let w = make(&[&a]);
     let codex = crate::accounts::of(&w.shared).lock().unwrap().create("codex", "t").unwrap().id;
     let own = crate::accounts::of(&w.shared).lock().unwrap().homes(&codex).unwrap().provider_home;

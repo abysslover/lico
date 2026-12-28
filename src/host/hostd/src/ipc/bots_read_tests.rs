@@ -1,5 +1,5 @@
 //! `bot.find` and `bot.session` (M25-P28c): the rules of the search of conversations and of the page of one, tried on lists and records made here (the list of a real host is the Chats list's own,
-//! tried in `chats`; the whole way through a host, with the programs' doubles and a record in a private home, is in `tests/test_bot_librarian.py`).
+//! tried in `chats`; the whole way through a host, with the programs' doubles and a record in a private home, is in `tests/stage/tests/all/talks/bots/librarian.rs`).
 
 use super::*;
 use lico_search::hist_corpus::Stamp;

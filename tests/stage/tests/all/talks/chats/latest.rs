@@ -6,10 +6,9 @@ use lico_stage::{argv, calls, claude_args, host, lines, new_session, seeds, wait
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
-use crate::talks::common::{after, card, chats, chats_host, home_of, ids, listed, own, path, place, printed, text, valid};
+use crate::talks::common::{after, card, chats, chats_host, home_of, ids, listed, own, own_number, path, place, printed, text, valid};
 
 const OLD: &str = "019a1111-2222-7000-8000-0000000000a1";
-const NEW: &str = "019a1111-2222-7000-8000-0000000000b2";
 const AT: u64 = 1_760_000_000;
 
 /// The request for a session on the latest chat.
@@ -55,17 +54,17 @@ fn the_list_the_command_and_a_new_session_mean_the_same_latest_chat_and_a_folder
     let mut conn = run.conn();
     let (claude, codex) = (account(&mut conn, "claude", "C"), account(&mut conn, "codex", "X"));
     let (home, codex_home) = (home_of(&folder, &claude, "claude"), home_of(&folder, &codex, "codex"));
-    let (cwd, newest) = (path(&project), &own("cl-new")[..]);
+    let (cwd, newest, newest_codex) = (path(&project), &own("cl-new")[..], &own_number("019a1111-2222-7000-8000")[..]);
     seeds::claude(&home, "p", "cl-old", cwd, "old task", "old answer", AT + 100);
     seeds::claude(&home, "p", newest, cwd, "new task", "new answer", AT + 500);
     seeds::claude(&home, "o", "cl-other", path(&other), "other dir task", "other answer", AT + 900);
     seeds::codex(&codex_home, OLD, cwd, "codex old", "codex old answer", AT + 150);
-    seeds::codex(&codex_home, NEW, cwd, "codex new", "codex new answer", AT + 600);
+    seeds::codex(&codex_home, newest_codex, cwd, "codex new", "codex new answer", AT + 600);
 
     // a tab in which nothing was said is in the list, and is never the latest chat
     let (blank, _) = new_session(&mut conn, "claude", json!({"account": claude, "cwd": cwd, "mode": "auto"}));
     assert_eq!(chats(&mut conn, json!({"cwd": cwd, "account": claude, "limit": 1}))["items"][0]["open_session"], blank);
-    for (account, wanted) in [(&claude, newest), (&codex, NEW)] {
+    for (account, wanted) in [(&claude, newest), (&codex, newest_codex)] {
         let list = chats(&mut conn, json!({"cwd": cwd, "account": account, "limit": 1, "recorded": true}));
         assert_eq!((ids(&list), &list["limit"]), (vec![wanted], &json!(1)));
         assert_eq!(printed(&run, &["chat", "latest", "--cwd", cwd, "--account", account]), list);
@@ -78,8 +77,8 @@ fn the_list_the_command_and_a_new_session_mean_the_same_latest_chat_and_a_folder
     wait_until(|| started_on(&folder).contains(&Some(newest.into())));
     assert!(lines(&run.log, text(&made["session"])).iter().any(|line| line.contains(">> new task")));
     let made = valid(&mut conn, latest("codex", &codex, &project));
-    assert_eq!(json!([made["resumed"], made["resumed_chat"]["provider_session"]]), json!([true, NEW]));
-    wait_until(|| calls(&folder, "codex", "thread/resume").iter().any(|params| params["threadId"] == NEW));
+    assert_eq!(json!([made["resumed"], made["resumed_chat"]["provider_session"]]), json!([true, newest_codex]));
+    wait_until(|| calls(&folder, "codex", "thread/resume").iter().any(|params| params["threadId"] == newest_codex));
 
     let before = started_on(&folder).len();
     let fresh = valid(&mut conn, latest("claude", &claude, &empty));

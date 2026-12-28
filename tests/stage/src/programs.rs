@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use crate::{build, lines, repo, wait_until, Conn, Folder};
 
 /// The stand-in this crate builds.
-pub(crate) fn stand_in() -> PathBuf {
+pub fn stand_in() -> PathBuf {
     static ONCE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
     // beside the test program: `<target>/<profile>/deps/all-…` and `<target>/<profile>/lico-stand-in`
     ONCE.get_or_init(|| std::env::current_exe().unwrap().ancestors().skip(1).map(|p| p.join("lico-stand-in")).find(|p| p.exists()).expect("lico-stand-in is built with the tests")).clone()

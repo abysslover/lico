@@ -1,9 +1,10 @@
 //! The card of a message: what the person reads before the yes, page by page, in the protocol and on the command line; and that nothing the host keeps of it is open to others.
 
-use super::{header, message_from, mode, Session, World, CLEAN, DIRTY};
+use super::{header, message_from, Session, World, CLEAN, DIRTY};
 use lico_stage::http::{ask, Ask};
 use lico_stage::{protocol, wait_until};
 use serde_json::{json, Value};
+use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 
 const PAGE: usize = 16384;
@@ -209,7 +210,7 @@ fn nothing_the_host_made_is_open_to_the_group_or_to_others() {
         under(&all[at].clone(), &mut all);
     }
     // the host writes some files by a temporary name: one that was listed may be gone
-    let open: Vec<_> = all.iter().filter(|path| path.symlink_metadata().is_ok_and(|m| !m.file_type().is_symlink()) && mode(path) & 0o077 != 0).collect();
+    let open: Vec<_> = all.iter().filter(|path| path.symlink_metadata().is_ok_and(|m| !m.file_type().is_symlink() && m.permissions().mode() & 0o077 != 0)).collect();
     assert!(all.len() > 12 && open.is_empty(), "{} {open:?}", all.len());
 }
 

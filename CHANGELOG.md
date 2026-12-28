@@ -12,6 +12,7 @@ binaries (`python3 -m lico_measure.suite acceptance`).
 ## 0.10.99, on main after its release — 2026-12-28 (`M33-P42`)
 
 - **The line of an agy session's helpers, and the list of what runs beside a conversation, are drawn when they change.** The window looked only at the goal and at who else has the conversation. When nothing else changed, a helper that came or ended was shown only at the next thing the window drew.
+- **Eleven refusals of the browser, the terminals and the clipboard are said in words,** in English and Korean, where the window showed only their code: an address that cannot be opened, a terminal whose program has ended, a file name that is taken.
 
 ## 0.10.99, on main after its release — 2026-12-28 (`M33-P44`)
 

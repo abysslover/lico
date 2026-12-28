@@ -120,7 +120,7 @@ fn batched_runner_isolates_per_component_rss_across_parallel_processes() {
     let dir = scratch("parallel-rss-bins");
     let hog_bin = dir.join("hog_bin");
     let tiny_bin = dir.join("tiny_bin");
-    lico_testkit::stand_in(&hog_bin, "#!/bin/sh\npython3 -c 'import time; b=bytearray(80*1024*1024);\nfor i in range(0,len(b),4096): b[i]=1\ntime.sleep(0.5)'\necho 'test result: ok. 1 passed; 0 failed; 0 ignored'\n");
+    lico_testkit::stand_in(&hog_bin, "#!/bin/sh\n{ head -c 80M /dev/zero; sleep 0.5; } | tail -c 80M > /dev/null\necho 'test result: ok. 1 passed; 0 failed; 0 ignored'\n");
     lico_testkit::stand_in(&tiny_bin, "#!/bin/sh\nsleep 0.5\necho 'test result: ok. 2 passed; 0 failed; 0 ignored'\n");
     let mut bins = std::collections::BTreeMap::new();
     bins.insert("hog".to_string(), vec![hog_bin.to_string_lossy().into_owned()]);
