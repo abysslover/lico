@@ -1,6 +1,6 @@
 //! What was said in a conversation of agy before it was opened (M25-P26): the end of it, read from the program's own store.
 
-use lico_stage::agy::{agy_host, knows, opened, put_store, starts, store_path, CONVERSATION};
+use lico_stage::agy::{agy_host, conversation, knows, opened, put_store, starts, store_path};
 use lico_stage::agy_store::Step;
 use lico_stage::{lines, wait_until, Conn, Folder, Host};
 use serde_json::{json, Value};
@@ -37,9 +37,9 @@ pub fn put_no_log(store: &Path) -> PathBuf {
 /// The conversation in a session; what the host answered.
 #[track_caller]
 pub fn open(folder: &Folder, conn: &mut Conn) -> Value {
-    knows(folder, &[CONVERSATION]);
-    let made = conn.ok(json!({"op": "session.create", "kind": "agy", "cwd": folder.folder("work"), "resume_id": CONVERSATION}));
-    wait_until(|| opened(folder) == [("session/resume".to_string(), Some(CONVERSATION.to_string()))]);
+    knows(folder, &[conversation()]);
+    let made = conn.ok(json!({"op": "session.create", "kind": "agy", "cwd": folder.folder("work"), "resume_id": conversation()}));
+    wait_until(|| opened(folder) == [("session/resume".to_string(), Some(conversation().to_string()))]);
     made
 }
 
@@ -53,7 +53,7 @@ fn shown(folder: &Folder) -> (Host, Vec<String>) {
 #[test]
 fn a_conversation_opened_again_shows_what_was_said_in_its_order_and_nothing_of_tools_and_thoughts() {
     let folder = Folder::new();
-    put_store(&folder, CONVERSATION, &turns(3));
+    put_store(&folder, conversation(), &turns(3));
     let (_host, all) = shown(&folder);
     let said: Vec<_> = all.iter().filter(|l| ["question", "answer", "plain", "shown"].iter().any(|word| l.contains(word))).map(String::as_str).collect();
     let want: Vec<_> = (0..3).flat_map(|n| [format!(">> question {n}"), format!("answer {n}"), format!("shown {n}")]).collect();
@@ -64,7 +64,7 @@ fn a_conversation_opened_again_shows_what_was_said_in_its_order_and_nothing_of_t
 #[test]
 fn of_a_long_conversation_only_the_end_is_copied() {
     let folder = Folder::new();
-    put_store(&folder, CONVERSATION, &turns(40));
+    put_store(&folder, conversation(), &turns(40));
     let (_host, all) = shown(&folder);
     assert!(all.iter().any(|l| l == ">> question 39") && all.iter().any(|l| l.contains("shown 39")), "{all:?}");
     assert!(!all.iter().any(|l| l == ">> question 0" || l.contains("question 10")), "{all:?}");
@@ -76,15 +76,15 @@ fn a_store_that_cannot_be_trusted_shows_nothing_and_the_conversation_opens_all_t
     for case in ["written", "another shape", "missing", "read by others"] {
         let folder = Folder::new();
         match case {
-            "written" => drop(put_no_log(&put_store(&folder, CONVERSATION, &turns(2)))),
+            "written" => drop(put_no_log(&put_store(&folder, conversation(), &turns(2)))),
             "another shape" => {
-                let store = put_store(&folder, CONVERSATION, &[]);
+                let store = put_store(&folder, conversation(), &[]);
                 std::fs::remove_file(&store).unwrap();
                 rusqlite::Connection::open(&store).unwrap().execute_batch("CREATE TABLE steps (idx integer PRIMARY KEY, body blob)").unwrap();
                 std::fs::set_permissions(&store, std::fs::Permissions::from_mode(0o600)).unwrap();
             }
-            "read by others" => std::fs::set_permissions(put_store(&folder, CONVERSATION, &turns(2)), std::fs::Permissions::from_mode(0o644)).unwrap(),
-            _ => assert!(!store_path(&folder, CONVERSATION).exists()),
+            "read by others" => std::fs::set_permissions(put_store(&folder, conversation(), &turns(2)), std::fs::Permissions::from_mode(0o644)).unwrap(),
+            _ => assert!(!store_path(&folder, conversation()).exists()),
         }
         let (_host, all) = shown(&folder);
         assert!(!all.iter().any(|l| l.starts_with(">> question") || l.contains("answer 0")), "{case}: {all:?}");

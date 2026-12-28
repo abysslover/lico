@@ -1,6 +1,6 @@
 //! Scrolling up in a conversation of agy (M25-P26): above the end that was copied, the lines come from the program's store, a page at a time, with numbers below zero and with their times.
 
-use lico_stage::agy::{agy_host, put_store, CONVERSATION};
+use lico_stage::agy::{agy_host, conversation, put_store};
 use lico_stage::{lines, new_session, records, registered, wait_until, Conn, Folder, Host};
 use serde_json::{json, Value};
 use std::os::unix::fs::PermissionsExt;
@@ -27,7 +27,7 @@ fn kept(host: &Host, session: &str) -> i64 {
 
 /// A conversation of forty turns in a session: the host, the session, its generation and the store.
 fn opened(folder: &Folder) -> (Host, Conn, String, i64, PathBuf) {
-    let store = put_store(folder, CONVERSATION, &turns(40));
+    let store = put_store(folder, conversation(), &turns(40));
     let host = agy_host(folder);
     let mut conn = host.conn();
     let made = open(folder, &mut conn);

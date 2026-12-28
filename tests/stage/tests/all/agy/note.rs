@@ -1,6 +1,6 @@
 //! A program of agy is told where it is (M25-P39): a note stands before the words of the first prompt after each of its starts, and the person never reads it, neither in the record nor in the history.
 
-use lico_stage::agy::{agy_host, blocks, by_start, idle, put_store, servers, talk, CONVERSATION, NOTE_URI};
+use lico_stage::agy::{agy_host, blocks, by_start, conversation, idle, put_store, servers, talk, NOTE_URI};
 use lico_stage::agy_store::Step;
 use lico_stage::flows::{host_of_three, project};
 use lico_stage::{lines, new_session, protocol, wait_until, Conn, Folder, Host};
@@ -120,7 +120,7 @@ fn the_history_of_a_conversation_that_was_given_a_note_shows_what_was_said_and_n
         Step::program(3, at(6), Some("answer two"), None, Some("still here")),
         Step::person_in_blocks(4, at(9), Some(&head), &[&head]), // a note and no words says nothing
     ];
-    put_store(&folder, CONVERSATION, &steps);
+    put_store(&folder, conversation(), &steps);
     let host = agy_host(&folder);
     let made = open(&folder, &mut host.conn());
     let sid = made["session"].as_str().unwrap();

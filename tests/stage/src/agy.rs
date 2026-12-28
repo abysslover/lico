@@ -2,12 +2,18 @@
 
 use serde_json::{json, Value};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
 use crate::agy_store::{Step, Store};
 use crate::{host, received, sent, wait_until, Conn, Folder, Host, Programs, Start};
 
-/// The number of a conversation of agy.
-pub const CONVERSATION: &str = "3f2a9c1e-7b4d-4e55-9a60-1d2c3b4a5f77";
+/// The number of a conversation of agy that this test alone has. The host starts no program for a conversation that another program on this computer holds open, and the host of
+/// another test that reads the store of the same number is such a program.
+pub fn conversation() -> &'static str {
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    thread_local!(static OWN: &'static str = format!("3f2a9c1e-7b4d-4e55-{:04x}-{:012x}", 0x9000 + NEXT.fetch_add(1, Relaxed) % 0x1000, std::process::id()).leak());
+    OWN.with(|own| *own)
+}
 /// The address of the note in which the host tells the program where it is.
 pub const NOTE_URI: &str = "lico://note/place";
 

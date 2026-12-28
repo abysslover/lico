@@ -1,13 +1,13 @@
 //! M25-P33: after the wheel flings far above what the first `stamps` request covered in a 400-turn agy SQLite store, the window requests the screen's times immediately via the frame fast path
 //! (not waiting for the 1-second tick) and paints them into the gutter within a fraction of a second.
 
+use lico_stage::agy::conversation;
 use lico_stage::agy_store::{Step, Store};
 use lico_stage::{received, sent, wait_until, Desk, Programs, Window};
 use serde_json::{json, Value};
 use std::os::unix::fs::PermissionsExt;
 use std::time::{Duration, Instant};
 
-const CONVERSATION: &str = "3f2a9c1e-7b4d-4e55-9a60-1d2c3b4a5f66";
 const ANSWER_LINES: usize = 16;
 const FLING_NOTCHES: usize = 150;
 const LIMIT: Duration = Duration::from_millis(800);
@@ -59,14 +59,14 @@ fn the_times_of_a_screen_flung_far_from_known_are_asked_at_once_and_drawn_within
     std::fs::create_dir_all(&folder).unwrap();
 
     // Populate the real SQLite store where agy keeps its conversations under $HOME.
-    let db_path = desk.folder.join("home/.gemini/antigravity-cli/conversations").join(format!("{CONVERSATION}.db"));
+    let db_path = desk.folder.join("home/.gemini/antigravity-cli/conversations").join(format!("{}.db", conversation()));
     Store::default().make(&db_path, &long_turns(400));
     std::fs::set_permissions(&db_path, std::fs::Permissions::from_mode(0o600)).unwrap();
 
     let sessions_file = format!("{}.sessions", received(&desk.folder, "agy").display());
     std::fs::write(
         sessions_file,
-        json!({CONVERSATION: [{"role": "user", "text": "earlier question"}, {"role": "agent", "text": "earlier answer"}]}).to_string(),
+        json!({(conversation()): [{"role": "user", "text": "earlier question"}, {"role": "agent", "text": "earlier answer"}]}).to_string(),
     )
     .unwrap();
 
@@ -74,7 +74,7 @@ fn the_times_of_a_screen_flung_far_from_known_are_asked_at_once_and_drawn_within
     desk.host(0, &args);
     let mut conn = desk.conn();
     conn.ok(json!({"op": "settings.set", "fold_answers": true}));
-    let made = conn.ok(json!({"op": "session.create", "kind": "agy", "cwd": folder, "resume_id": CONVERSATION}));
+    let made = conn.ok(json!({"op": "session.create", "kind": "agy", "cwd": folder, "resume_id": conversation()}));
     let sid = made["session"].as_str().unwrap().to_string();
     wait_until(|| {
         let opened: Vec<_> = sent(&desk.folder, "agy")
@@ -82,7 +82,7 @@ fn the_times_of_a_screen_flung_far_from_known_are_asked_at_once_and_drawn_within
             .filter(|m| matches!(m["method"].as_str(), Some("session/new" | "session/resume" | "session/load")))
             .map(|m| (m["method"].as_str().unwrap().to_string(), m["params"]["sessionId"].as_str().unwrap_or("").to_string()))
             .collect();
-        opened == [("session/resume".to_string(), CONVERSATION.to_string())]
+        opened == [("session/resume".to_string(), conversation().to_string())]
     });
 
     let window = desk.candidate(&["--ui"]);

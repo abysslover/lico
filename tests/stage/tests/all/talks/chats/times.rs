@@ -1,6 +1,7 @@
 //! A conversation that is opened again shows for every saying the time it was said, and not the time of opening.
 
 use lico_stage::accounts::account;
+use lico_stage::agy::conversation;
 use lico_stage::{calls, lines, received, seeds, wait_until, Conn, Folder};
 use serde_json::{json, Value};
 use std::path::Path;
@@ -113,15 +114,14 @@ fn a_long_conversation_opens_with_its_end_and_not_with_its_front() {
 
 #[test]
 fn a_conversation_of_agy_opens_with_the_times_of_its_store() {
-    const CONVERSATION: &str = "3f2a9c1e-7b4d-4e55-9a60-1d2c3b4a5f66";
     let folder = Folder::new();
-    seeds::agy(&folder.join("home"), CONVERSATION, &seeds::agy_turns(40));
-    let earlier = json!({CONVERSATION: [{"role": "user", "text": "earlier question"}, {"role": "agent", "text": "earlier answer"}]});
+    seeds::agy(&folder.join("home"), conversation(), &seeds::agy_turns(40));
+    let earlier = json!({(conversation()): [{"role": "user", "text": "earlier question"}, {"role": "agent", "text": "earlier answer"}]});
     std::fs::write(format!("{}.sessions", received(&folder, "agy").display()), earlier.to_string()).unwrap();
     let run = host_of(&folder, "agy");
     let mut conn = run.conn();
-    let made = conn.ok(json!({"op": "session.create", "kind": "agy", "cwd": place(&folder, "work"), "resume_id": CONVERSATION}));
-    wait_until(|| calls(&folder, "agy", "session/resume").iter().any(|params| params["sessionId"] == CONVERSATION));
+    let made = conn.ok(json!({"op": "session.create", "kind": "agy", "cwd": place(&folder, "work"), "resume_id": conversation()}));
+    wait_until(|| calls(&folder, "agy", "session/resume").iter().any(|params| params["sessionId"] == conversation()));
     assert!(calls(&folder, "agy", "session/load").is_empty());
     let session = text(&made["session"]);
     // the words of the person, an answer, and the answer as it was shown, of the last eight turns

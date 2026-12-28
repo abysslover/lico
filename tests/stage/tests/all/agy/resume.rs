@@ -1,6 +1,6 @@
 //! A conversation of agy comes back as itself: after the host was killed, by its number, and in one session at a time.
 
-use lico_stage::agy::{a_conversation, agy_host, asked_line, disconnected, knows, opened, prompts, put_history, say, starts, touch, CONVERSATION};
+use lico_stage::agy::{a_conversation, agy_host, asked_line, conversation, disconnected, knows, opened, prompts, put_history, say, starts, touch};
 use lico_stage::{calls, lines, new_session, registered, texts_of, wait_for, wait_until, Conn, Folder, Proc};
 use serde_json::{json, Value};
 use std::path::Path;
@@ -103,14 +103,14 @@ fn a_number_that_cannot_be_right_is_refused_and_one_the_program_does_not_know_ne
     let work = folder.folder("work");
     let host = agy_host(&folder);
     let mut conn = host.conn();
-    for bad in ["../x", "a b", &"x".repeat(100), "", &format!("-{CONVERSATION}")] {
+    for bad in ["../x", "a b", &"x".repeat(100), "", &format!("-{}", conversation())] {
         conn.refused(by_number(&work, bad));
     }
-    assert_eq!(conn.refused(by_number(&folder.join("gone"), CONVERSATION)), "folder_missing");
+    assert_eq!(conn.refused(by_number(&folder.join("gone"), conversation())), "folder_missing");
     assert!(starts(&folder).is_empty() && conn.ok(json!({"op": "status"}))["sessions"] == json!([]));
-    let local = json!({"op": "session.create", "kind": "local", "endpoint": "127.0.0.1:9", "api": "ollama", "model": "m", "resume_id": CONVERSATION});
+    let local = json!({"op": "session.create", "kind": "local", "endpoint": "127.0.0.1:9", "api": "ollama", "model": "m", "resume_id": conversation()});
     assert_eq!(conn.refused(local), "option_unavailable", "a model of this machine keeps no conversation of its own");
-    let (sid, _) = new_session(&mut conn, "agy", json!({"cwd": work, "resume_id": CONVERSATION}));
+    let (sid, _) = new_session(&mut conn, "agy", json!({"cwd": work, "resume_id": conversation()}));
     texts_of(&host.log, &sid, "[error] agy could not bring this conversation back; start a new session");
     disconnected(&mut conn, &sid);
     assert_eq!(opened(&folder).iter().map(|(method, _)| method.as_str()).collect::<Vec<_>>(), ["session/resume", "session/load"]);
@@ -126,17 +126,17 @@ fn cards(conn: &mut Conn) -> Vec<Value> {
 fn a_conversation_is_one_card_with_the_session_that_holds_it_and_a_session_without_a_word_is_a_card_too() {
     let folder = Folder::new();
     let work = folder.folder("work");
-    put_history(&folder, &[asked_line("first words", 1_760_000_010_000, &work, CONVERSATION)]);
-    knows(&folder, &[CONVERSATION]);
+    put_history(&folder, &[asked_line("first words", 1_760_000_010_000, &work, conversation())]);
+    knows(&folder, &[conversation()]);
     let host = agy_host(&folder);
     let mut conn = host.conn();
     let [card] = &cards(&mut conn)[..] else { panic!("one card") };
-    assert!(card["provider_session"] == CONVERSATION && card["open_session"].is_null() && card["account"].is_null(), "{card}");
+    assert!(card["provider_session"] == conversation() && card["open_session"].is_null() && card["account"].is_null(), "{card}");
     let filed = card["updated_at"].as_f64().unwrap();
 
-    let (sid, generation) = new_session(&mut conn, "agy", json!({"cwd": work, "resume_id": CONVERSATION}));
+    let (sid, generation) = new_session(&mut conn, "agy", json!({"cwd": work, "resume_id": conversation()}));
     let [card] = &cards(&mut conn)[..] else { panic!("one card") };
-    assert!(card["provider_session"] == CONVERSATION && card["open_session"] == sid && card["open_state"] == "running", "{card}");
+    assert!(card["provider_session"] == conversation() && card["open_session"] == sid && card["open_state"] == "running", "{card}");
     assert!(card["account"].is_null() && card["account_label"].is_null() && card["cwd"] == work.to_str().unwrap(), "{card}");
     assert!(card["updated_at"].as_f64().unwrap() > filed, "it is as recent as its session: {card}");
 
@@ -150,7 +150,7 @@ fn a_conversation_is_one_card_with_the_session_that_holds_it_and_a_session_witho
     conn.ok(json!({"op": "session.close", "session": sid, "generation": generation}));
     disconnected(&mut conn, &sid);
     let all = cards(&mut conn);
-    let held: Vec<_> = all.iter().filter(|c| c["provider_session"] == CONVERSATION).collect();
+    let held: Vec<_> = all.iter().filter(|c| c["provider_session"] == conversation()).collect();
     assert!(held.len() == 1 && (held[0]["open_session"] != sid || held[0]["open_state"] != "running"), "the card stays and nothing runs on it: {held:?}");
 }
 
@@ -158,13 +158,13 @@ fn a_conversation_is_one_card_with_the_session_that_holds_it_and_a_session_witho
 #[test]
 fn a_program_that_ends_while_it_opens_a_conversation_is_asked_for_it_again() {
     let folder = Folder::new();
-    knows(&folder, &[CONVERSATION]);
+    knows(&folder, &[conversation()]);
     touch(&folder, "die");
     let host = agy_host(&folder);
     let mut conn = host.conn();
-    let (sid, generation) = new_session(&mut conn, "agy", json!({"cwd": folder.folder("work"), "resume_id": CONVERSATION}));
+    let (sid, generation) = new_session(&mut conn, "agy", json!({"cwd": folder.folder("work"), "resume_id": conversation()}));
     disconnected(&mut conn, &sid);
     std::fs::remove_file(lico_stage::agy::beside(&folder, "die")).unwrap();
     conn.ok(json!({"op": "session.resume", "session": sid, "generation": generation}));
-    wait_until(|| opened(&folder) == [resumed(CONVERSATION)]);
+    wait_until(|| opened(&folder) == [resumed(conversation())]);
 }
