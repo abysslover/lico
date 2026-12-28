@@ -62,15 +62,16 @@ fn the_disc_and_the_square_of_a_card_both_say_the_memory_and_the_context_beside_
 }
 
 #[test]
-fn the_other_parts_of_a_card_say_what_they_are_and_its_words_say_nothing() {
+fn the_other_parts_of_a_card_say_what_they_are_and_its_title_says_the_whole_of_it() {
     let (mut a, mut buf) = window(1.0);
-    let cards: Vec<_> = a.ui.sidebar.chats.entries_geom.iter().map(|g| (g.rect, g.card.layout.icon, g.card.layout.count, g.card.layout.glyph)).collect();
+    let cards: Vec<_> = a.ui.sidebar.chats.entries_geom.iter().map(|g| g.card.layout).collect();
     let mut said = |r: Rect| at(&mut a, &mut buf, middle(r).0, middle(r).1).0;
-    assert_eq!(said(cards[0].1), ["Claude", "work"], "the picture: the program and the account");
-    assert_eq!(said(cards[0].2), ["2 sub-agents"]);
-    assert_eq!(said(cards[1].3), ["The tab is closed; a click opens it again"]);
-    let words = [cards[0].1[2] + 10.0, cards[0].0[1] + 4.0, cards[0].1[2] + 12.0, cards[0].0[1] + 6.0];
-    assert!(said(words).is_empty(), "the title is read as it is");
+    assert_eq!(said(cards[0].icon), ["Claude", "work"], "the picture: the program and the account");
+    assert_eq!(said(cards[0].count), ["2 sub-agents"]);
+    assert_eq!(said(cards[1].glyph), ["The tab is closed; a click opens it again"]);
+    for part in [cards[0].title, cards[0].time, cards[2].glyph] {
+        assert_eq!(said(part), ["A question"], "the title, the time and where a chat of no tab has no mark");
+    }
     assert!(said([W as f32 - 300.0, 500.0, W as f32 - 298.0, 502.0]).is_empty(), "nothing is under the pointer");
 }
 

@@ -8,6 +8,7 @@ use serde_json::{json, Value};
 use super::chatcard::{self, State};
 use super::controls::{self, Action, FileSpot, Rect};
 use super::marktip::{self, Mark};
+use super::talktip::{self, Talk};
 use super::ui::ctxrow;
 use super::App;
 use lico_gui_primitives::lang;
@@ -27,6 +28,14 @@ struct Said {
     at: Rect,
     side: Side,
     lines: Vec<(Mark, String)>,
+    /// The conversation whose last words these are (`talktip.rs`).
+    talk: Option<String>,
+}
+
+impl Said {
+    fn new(at: Rect, side: Side, lines: Vec<(Mark, String)>) -> Said {
+        Said { at, side, lines, talk: None }
+    }
 }
 
 #[derive(Default)]
@@ -34,6 +43,7 @@ pub(crate) struct Tip {
     now: Option<Said>,
     rect: Option<Rect>,
     lines: Vec<String>,
+    pub(super) talk: Talk,
 }
 
 fn inside(r: Rect, x: f32, y: f32) -> bool {
@@ -63,7 +73,7 @@ fn use_of(id: &str) -> &'static str {
 }
 
 /// The name of the program of a session.
-fn program(provider: &str) -> &'static str {
+pub(super) fn program(provider: &str) -> &'static str {
     match provider {
         "claude" => "Claude",
         "codex" => "Codex",
@@ -125,7 +135,7 @@ impl App {
             words(&[program(&g.provider), g.account_label.as_deref().unwrap_or("")])
         } else if lay.count[2] > 0.0 && inside(lay.count, x, y) {
             words(&[&format!("{} sub-agent{}", g.card.count, if g.card.count == "1" { "" } else { "s" })])
-        } else if x >= marks {
+        } else if x >= marks && x < lay.time[0] && g.card.state != "none" {
             match (g.open_session.as_deref().map(|id| self.marks_of(id)).unwrap_or_default(), g.card.state) {
                 (lines, _) if !lines.is_empty() => lines,
                 (_, "closed") => vec![(Mark::Memory(State::Closed), "The tab is closed; a click opens it again".to_string())],
@@ -133,9 +143,10 @@ impl App {
                 _ => Vec::new(),
             }
         } else {
-            Vec::new()
+            let it = self.ui.sidebar.chats.items.get(idx)?;
+            return Some(Said { talk: Some(talktip::name_of(it)), ..Said::new(g.rect, Side::Right, self.talk_lines(it)) });
         };
-        Some(Said { at: g.rect, side: Side::Right, lines })
+        Some(Said::new(g.rect, Side::Right, lines))
     }
 
     /// The picture at the left of a tab.
@@ -151,17 +162,17 @@ impl App {
             Action::TerminalTab(id) => (self.ui.terminal.tab_geom.iter().find(|t| t.0 == *id)?.3?, words(&["Terminal"])),
             _ => return None,
         };
-        inside(at, x, y).then_some(Said { at, side: Side::Under, lines })
+        inside(at, x, y).then_some(Said::new(at, Side::Under, lines))
     }
 
     /// What is under the pointer and has something to say.
     fn said_under_pointer(&self) -> Option<Said> {
         let (x, y) = (self.ui.mouse.0 as f32, self.ui.mouse.1 as f32);
         if let Some((at, note)) = self.ui.controls.note_at(x, y) {
-            return Some(Said { at, side: Side::Under, lines: words(&[note]) });
+            return Some(Said::new(at, Side::Under, words(&[note])));
         }
         let hit = self.ui.controls.hit_box_at(x, y)?;
-        let under = |lines| Some(Said { at: hit.rect, side: Side::Under, lines });
+        let under = |lines| Some(Said::new(hit.rect, Side::Under, lines));
         let said = match &hit.action {
             Action::Toolbar(id) => {
                 let button = self.toolbar_entries().into_iter().find(|b| b.id == *id && b.icon.is_some())?;
@@ -182,8 +193,17 @@ impl App {
     pub(crate) fn hover_tip_moved(&mut self) -> bool {
         let now = self.said_under_pointer();
         let changed = now != self.ui.tip.now;
+        let came = now.as_ref().and_then(|s| s.talk.as_ref()).is_some_and(|talk| self.talk_under_pointer() != Some(talk));
         self.ui.tip.now = now;
+        if came {
+            self.talk_ask();
+        }
         changed
+    }
+
+    /// The conversation whose card is under the pointer.
+    pub(super) fn talk_under_pointer(&self) -> Option<&str> {
+        self.ui.tip.now.as_ref()?.talk.as_deref()
     }
 
     /// The pointer left the window: true when a box has to go.
@@ -208,10 +228,10 @@ impl App {
         let (Some(said), Some(fs)) = (self.ui.tip.now.as_ref(), self.font_system.as_mut()) else { return };
         let swash = self.ui.list_swash.get_or_insert_with(SwashCache::new);
         let controls = &mut self.ui.controls;
-        let texts: Vec<String> = said.lines.iter().map(|(_, text)| lang::say(text).into_owned()).collect();
+        let texts: Vec<String> = said.lines.iter().map(|(_, text)| if said.talk.is_some() { text.clone() } else { lang::say(text).into_owned() }).collect(); // (what was said is shown as it is)
         let _own = lang::as_is(); // said already
         let pad = 7.0 * s;
-        let side = if said.lines.iter().any(|(m, _)| *m != Mark::None) { (lh * 0.6).round() + pad } else { 0.0 }; // the pictures stand in a column of their own
+        let side = if said.lines.iter().any(|(m, _)| matches!(m, Mark::Memory(_) | Mark::Context(_))) { (lh * 0.6).round() + pad } else { 0.0 }; // the pictures stand in a column of their own
         let widest = texts.iter().map(|l| controls.width(fs, l)).fold(0.0f32, f32::max);
         let rect = place(said.at, said.side, ((widest + side + 2.0 * pad).ceil(), (texts.len() as f32 * lh + pad).ceil()), 3.0 * s, (width as f32, height as f32));
         controls::fill(buf, width, height, [rect[0] - 1.0, rect[1] - 1.0, rect[2] + 1.0, rect[3] + 1.0], 0xFF3E_5268);
@@ -223,9 +243,11 @@ impl App {
             match mark {
                 Mark::Memory(state) => chatcard::draw_glyph(buf, width, height, *state, picture, GROUND),
                 Mark::Context(level) => ctxrow::draw(buf, width, height, picture, *level),
-                Mark::None => {}
+                Mark::Said { .. } | Mark::None => {}
             }
-            let ink = if i == 0 || side > 0.0 { Color::rgb(0xEC, 0xF2, 0xF8) } else { Color::rgb(0x9A, 0xA4, 0xB0) };
+            let ink = if let Mark::Said { person } = mark {
+                if *person { Color::rgb(0xF2, 0xC0, 0x8A) } else { Color::rgb(0xC9, 0xD6, 0xE2) }
+            } else if i == 0 || side > 0.0 { Color::rgb(0xEC, 0xF2, 0xF8) } else { Color::rgb(0x9A, 0xA4, 0xB0) };
             controls.text(fs, swash, buf, width, height, rect[0] + pad + side, y, rect[2] as i32, text, ink);
         }
         (self.ui.tip.rect, self.ui.tip.lines) = (Some(rect), texts);

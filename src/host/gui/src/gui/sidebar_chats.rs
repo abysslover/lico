@@ -82,8 +82,7 @@ pub(super) fn calc_chats_ps(tab_y1: f32, hint_y: f32, lh: f32, s: f32, ssh: bool
     let list_top = tab_y1 + super::ui::toolbar::top_rows(s, lh).second + 2.0 * s + if ssh { lh + 5.0 * s } else { 0.0 };
     let nav_y = hint_y - 2.0 * lh - 4.0 * s;
     let avail = (nav_y - list_top).max(0.0);
-    let card_h = (2.0 * lh + 4.0 * s).max(16.0);
-    ((avail / card_h).floor() as usize).clamp(3, 25)
+    ((avail / chatcard::card_h(s, lh)).floor() as usize).clamp(3, 60)
 }
 
 /// What the sidebar says for a refused request: a host of another build does not know the operation, which is not a fault of the folder.
@@ -574,7 +573,7 @@ impl App {
 
         // 5. Chats list cards
         let nav_y = mem_y - lh - 4.0 * s;
-        let card_h = 2.0 * lh + 4.0 * s;
+        let card_h = chatcard::card_h(s, lh);
         let chats_loading = self.ui.sidebar.chats.loading;
         let chats_err = self.ui.sidebar.chats.error.clone();
         let items = self.ui.sidebar.chats.items.clone();

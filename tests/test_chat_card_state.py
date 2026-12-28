@@ -82,17 +82,24 @@ def test_an_open_chat_is_a_green_disc_a_closed_one_a_ring_and_the_card_has_a_pic
         card = card_of(w, made["heavy"], "ok")
         assert (card["state"], card["icon"], card["memory"]) == ("open", "claude", "ok"), card
         assert re.fullmatch(r"now|[0-4]m", card["age"]) and card["age_class"] == "fresh", card
-        assert card["folder_shown"].endswith("proj-card"), card
         gone = card_of(w, made["shut"])
         assert (gone["state"], gone["memory"]) == ("closed", None), gone
-        # the parts do not overlap: the picture is left of the text, the title stops before the time, the state's picture is on the second line under the time
-        r, ic, ti, tm, fo, gl = (card[k] for k in ("rect", "icon_rect", "title_rect", "time_rect", "folder_rect", "glyph_rect"))
-        assert ic[2] <= ti[0] and ti[2] <= tm[0] and fo[2] <= gl[0] and ti[3] <= fo[1] and tm[2] == gl[2], card
-        assert all(r[0] <= p[0] and p[2] <= r[2] and r[1] <= p[1] and p[3] <= r[3] for p in (ic, ti, tm, fo, gl)), card
+        # the parts do not overlap: the picture is left of the text, the title stops before the state's picture, and the time is the last
+        r, ic, ti, tm, gl = (card[k] for k in ("rect", "icon_rect", "title_rect", "time_rect", "glyph_rect"))
+        assert ic[2] <= ti[0] and ti[2] <= gl[0] and gl[2] <= tm[0] and ti[1] == tm[1] and r[3] - r[1] < 1.5 * (ti[3] - ti[1]), card
+        assert all(r[0] <= p[0] and p[2] <= r[2] and r[1] <= p[1] and p[3] <= r[3] for p in (ic, ti, tm, gl)), card
         # a click on a card still switches to its open tab and says nothing about words that are gone
-        text = " ".join(str(v) for v in (card["title_shown"], card["folder_shown"], card["age"]))
+        text = " ".join(str(v) for v in (card["title_shown"], card["age"]))
         assert not re.search(r"\[(open|closed|ended|elsewhere)\]|written|(^| )[CX]/", text), text
         shot(w, "1_green_disc_and_ring.png")
+        # the card is one line; what was said last in it is in the box beside the title (M33-P39, the owner's words of 2026-12-28)
+        for language, you in (("en", "You: "), ("ko", "나: ")):
+            assert Conn(w.socket).call(op="settings.set", language=language)["ok"] == 1
+            w.move(*_centre(w.ui()["sidebar"]["chats_tab_rect"]))
+            w.move(*_centre(card_of(w, made["shut"])["title_rect"]))
+            tip = wait_for(lambda: (t := w.ui()["tip"]) and any(line == you + "initial turn" for line in t["lines"]) and t)   # (the language comes with the next status)
+            assert any(line.startswith("Claude: ") for line in tip["lines"]) and tip["rect"][0] >= card["rect"][2], tip
+            shot(w, f"1_said_last_{language}.png")
     run(0, check)
 
 
@@ -187,7 +194,6 @@ def test_a_chat_is_put_away_from_its_card_opened_only_to_be_read_and_taken_out_a
             with open(made["record"], "a") as f:                                        # what the program writes for itself when it starts and ends
                 f.write('{"type":"cost-state","totalCostUSD":1}\n')
             assert next(i for i in conn.call(op="session.chats", all=True)["items"] if i["provider_session"] == OLD)["updated_at"] == spoken
-            assert card["folder_shown"].startswith("Archived"), card
             shot(w, "archived_card.png")
             w.click(*_centre(card["rect"]))
             u = wait_for(lambda: (x := w.ui()) and any(SAID in row for row in x["screen"]) and x)

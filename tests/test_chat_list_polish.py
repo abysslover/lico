@@ -61,21 +61,20 @@ def test_the_list_says_when_each_chat_was_written_shows_a_live_chats_title_and_n
                 live = by_id["cl-live"]
                 assert live["running_elsewhere"] is True and live["state"] == "none" and live["icon"] == "claude", live  # M22-P04c: no word and no picture for a chat another program writes
                 assert re.fullmatch(r"[12]m", live["age"]) and live["age_class"] == "fresh", live
-                assert live["title_shown"].startswith("Refactor the billing") and live["title_line2"] and len(live["title_shown"] + live["title_line2"]) >= 40, "no mark takes the title's room; it goes on to the second line: " + repr(live)
-                assert LIVE_TITLE.replace(" ", "").startswith((live["title_shown"] + live["title_line2"]).replace(" ", "").rstrip("\u2026")), live
-                assert live["folder_shown"] == "", "a title on two lines leaves no room for the folder (the hint row and the path row have it)"
+                assert live["title_shown"].startswith("Refactor the billing"), live
+                assert LIVE_TITLE.startswith(live["title_shown"].rstrip("\u2026")), live
+                assert "folder_shown" not in live and "title_line2" not in live, "a card is one line (M33-P39)"
 
                 for sid, age, klass in (("cl-native0", "10m", "fresh"), ("cl-native1", "3h", "today"), ("cl-native2", "2d", "week")):
                     card = by_id[sid]
                     assert (card["age"], card["age_class"], card["state"], card["memory"]) == (age, klass, "none", None), card
-                    assert card["icon"] == "claude" and (card["title_line2"] != "") != (card["folder_shown"] != ""), card  # the second line is the rest of a long title, or else the folder
-                    assert card["folder_shown"] == "" or card["folder_shown"].endswith("proj-alpha"), card
+                    assert card["icon"] == "claude", card
                 closed = by_id["cl-closed"]
                 assert (closed["age"], closed["age_class"], closed["state"]) == ("2h", "today", "none"), closed
                 here = next(e for e in listed["chats_entries"] if e["open_session"])
                 assert (here["state"], here["memory"], here["icon"]) == ("open", "ok", "claude"), here  # a disc, green while its memory is fine
 
-                # no card has a letter or a word of state any more: only the title, the folder and the time are text
+                # no card has a letter or a word of state any more: only the title and the time are text
                 assert all(not any(k in e for k in ("pill", "pill_line", "sub")) for e in listed["chats_entries"]), listed["chats_entries"][0]
 
                 # the hint row says all of it for the card under the pointer

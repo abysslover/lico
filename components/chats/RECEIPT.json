@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 56.9,
-    "peak_mib": 89.4,
-    "wall_s": 8.03
+    "compile_s": 105.6,
+    "peak_mib": 87.2,
+    "wall_s": 3.57
   },
   "date": "2026-12-28",
-  "hash": "47291452d59d13db196e3f5ec56344a100a575142f478d783ad20d47b5c1f0a0",
+  "hash": "cba715430a7cde1c51e1140a172437e2ae1b6ab8be240f349521106f577c480e",
   "inputs": {
     "dependencies": [
       {
@@ -22,15 +22,15 @@
         "name": "lico-claude-record"
       },
       {
-        "hash": "a0dbf164aae91b8402a3edec4b5ca1e789f002f2607840d04f314ed9680810f5",
+        "hash": "b92ada31205e84480679bad6c6eb260da7080669deaff2f79f94b7136dc17cd9",
         "name": "lico-core"
       },
       {
-        "hash": "c08ed8cc642830fb64344e5e7d9bbb08bbfd72bda0fc1e1da2b63af4e8a43fff",
+        "hash": "c51c24b9c6dadfd5e2e84431ac1cf50183fc1369f0b812b29bffdbdae61ada3f",
         "name": "lico-host-fs"
       },
       {
-        "hash": "b2439e2c7f23f416364277196138e42620f761e187a395a1ab79f69e47b96ffd",
+        "hash": "3b59b969cce4688645e4ee5d037b140c1a63969e4ceb5e0773bcf482c1d99a58",
         "name": "lico-host-guard"
       },
       {
@@ -46,7 +46,7 @@
         "name": "lico-sayings"
       },
       {
-        "hash": "6b6bda4a13cfb010ce45a7ee6261e081f4452c57b7362fb2fa0a796a52024adf",
+        "hash": "326bd32004d9f9fee3830c3301d010793e734a64045577563072581f1848e7bf",
         "name": "lico-ssh"
       },
       {
@@ -74,11 +74,11 @@
     "files": [
       [
         "Cargo.toml",
-        "73be7399192991b2136597f0e43aad141ed5056890e611f07795022ae5760f6f"
+        "92c3312eb9039fe689b23bfa41f45957c091def3521cdf6b3bfb20e0bc7d3caf"
       ],
       [
         "SPEC.md",
-        "1c8f3ce1f6a277d5b0a580a576b7f5f12eb3965a2f714b9fd4b3b359240e1ba7"
+        "1d08a033f015489cf6063adf15f4eda2259fbe0d6c67358f93e3d313de418776"
       ],
       [
         "src/chats/agy.rs",
@@ -129,6 +129,10 @@
         "e25c111ee3525ae8e364ff05a7e303c744f06c3d4c74a97723a6d043b15f6f0b"
       ],
       [
+        "src/chats/last_said.rs",
+        "eeba7154d87687c18e2ab75c6f1b404678dfe01fd9f6d9025cde2382b8485f49"
+      ],
+      [
         "src/chats/latest.rs",
         "696228d72d9fd6528ad0467368479f6d8b305885bab46d76959de384ced302d2"
       ],
@@ -138,11 +142,11 @@
       ],
       [
         "src/chats/mod.rs",
-        "33026e12b84de481202049701aed66c93e22a80ebb9da5f5810be15f97af84ae"
+        "13327fdaefbfe1db8d77e9074d393eb4b29a0aba28f3158e41a50cae83aeaa1e"
       ],
       [
         "src/chats/model.rs",
-        "396027b28b0ef4b8af200ff179a089f79b3347fb656f284240eb71442eeac7b1"
+        "c7d58d27171a10e5c80021bc36d578c7f6db634631766358153a5cfb23a52abe"
       ],
       [
         "src/chats/others.rs",
@@ -209,12 +213,12 @@
     "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
   },
   "result": {
-    "count": 88,
+    "count": 90,
     "failed": 0,
     "ignored": 0,
-    "passed": 88
+    "passed": 90
   },
-  "surface_hash": "877b73b0fbeb3421a635545e2e106e3720d14e9f5163e7922c1082b5f084b1bc",
+  "surface_hash": "b05fe991b20f408303dedca2a82a23a0177c22e034ffb38ba310d437d29f31f1",
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.21"
+  "version": "0.0.22"
 }

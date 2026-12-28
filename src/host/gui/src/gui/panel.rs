@@ -123,6 +123,7 @@ impl App {
             AsyncJob::SessionStart { req_id, created_cwd } => self.on_form_start_done(req_id, created_cwd, done.reply),
             AsyncJob::SidebarDir { .. } => self.on_sidebar_async(done.job, done.reply),
             AsyncJob::SidebarNavSave => self.on_sidebar_nav_saved(done.reply),
+            AsyncJob::Talk { of } => self.talk_told(&of, &done.reply),
             AsyncJob::SidebarChats { .. } | AsyncJob::ChatResume { .. } => self.on_chats_async(done.job, done.reply),
             AsyncJob::PutAway { archived } => self.on_put_away(archived, &done.reply),
             AsyncJob::LlmFind { .. } | AsyncJob::LocalScan { .. } => self.on_llm_async(done.job, done.reply),

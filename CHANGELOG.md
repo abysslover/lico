@@ -9,6 +9,12 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.99, on main after its release — 2026-12-28 (`M33-P39`)
+
+- **A card in Chats is one line.** The picture of the agent, smaller than before, the title, the key of a lost login, the number of sub-agents, the square of the context, the disc of the memory and the time. The second line, with a folder that was cut or the rest of a title, is gone; the folder of a session is in the line at the bottom. About twice as many conversations fit into the window.
+- **What was said last is where the pointer is.** The pointer on the title of a card shows the whole title, the last words of the person and the last words of the agent.
+- **A text that Lico wrote is no title.** A session that went on in a new context was named `[from lico | …]`; now its first real words name it.
+
 ## 0.10.99, on main after its release — 2026-12-28 (`M33-P38`)
 
 - **The executable on GitHub gets smaller, from the next release on:** about 12.8 MB in place of 20.2 MB, of the same code. Only the release workflow builds it that way (`--profile small`); the build command of the README and its time stay as they are.

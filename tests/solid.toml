@@ -115,7 +115,7 @@ changes = 13
 [[solid]]
 file = "components/chats/src/chats/kin.rs"
 source = "cc787650dd62627e24762a44ab86c46981ae4316be5473aa99030f27d53cb0e5"
-tests = "9a04ea5dbc84071619d50ca22d8b8330d6e946a94cd87e46dfa06ebef218cd76"
+tests = "60e1e52e0a2cdbe80ad1ce18e0a905081fe5ab356754ee3fc984275c94b716ee"
 changes = 9
 
 [[solid]]
@@ -222,7 +222,7 @@ changes = 40
 
 [[solid]]
 file = "components/core/src/wire.rs"
-source = "2183c3fc136a183074a3a70c334c2830988b4a0f87c3b8e41531b26b42aef03f"
+source = "b7325e660f9264f190c5eb625539d835d3c7c5424ae7db8416b743219327bd72"
 tests = "3a56101f75010a62778607f300ddc46e68372a62cbd447903ae7621791faecdd"
 changes = 33
 

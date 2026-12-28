@@ -45,7 +45,7 @@ fn of_line(line: &[u8]) -> Option<Last> {
 }
 
 /// The lines of the record `file`, the last first, each given to `take` until it says that it has enough; `None` for a file that is not a plain one and for a read that failed.
-fn backwards(file: &Path, take: &mut dyn FnMut(&[u8]) -> bool) -> Option<()> {
+pub(super) fn backwards(file: &Path, take: &mut dyn FnMut(&[u8]) -> bool) -> Option<()> {
     let (mut record, len, _) = super::open_regular_nofollow(file)?;
     let (mut end, mut carried): (u64, Vec<u8>) = (len, Vec::new()); // `carried`: the end of a line whose beginning is further back
     while end > 0 && len - end < FURTHEST {

@@ -1,4 +1,4 @@
-# lico-gui-primitives 0.0.28: the specification
+# lico-gui-primitives 0.0.29: the specification
 
 **Purpose.** Provide the Layer-0 rendering primitives for the Lico window: software pixel blitting and clipping, dark/light/system theme colour mapping, scroll-step shift planning, cached `cosmic-text` labels/buttons/hitboxes, and drawn pixel icons, with no dependency on the window state (`App`, `UiState`), host, or OS windowing crates.
 
@@ -37,6 +37,8 @@
 - 0.0.6 (M31-P07r): `Action::StopTurn`.
 
 ## Changes
+
+0.0.29: The Korean of the box with the last words of a conversation (M33-P39).
 
 0.0.28: `Controls::note`, `note_at` and `hit_box_at`: what the pointer is on, for the box that says it; the Korean of its lines (M33-P37).
 

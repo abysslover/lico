@@ -138,7 +138,7 @@ def test_a_conversation_over_the_persons_limit_has_a_red_square_and_asks_what_to
         w.click(*centre(w.ui()["sidebar"]["chats_tab_rect"]))
         fill(conn, sid, 250000, "f1")
         square = card_of(w, sid, "orange")
-        assert square["memory"] == "ok" and square["context_rect"][2] <= square["glyph_rect"][0] and square["folder_rect"][2] <= square["context_rect"][0], square
+        assert square["memory"] == "ok" and square["context_rect"][2] <= square["glyph_rect"][0] and square["title_rect"][2] <= square["context_rect"][0], square
         assert w.ui()["panel"] is None, "near the limit asks nothing"
         fill(conn, sid, 301000, "f2")
         text = str(asked(w))                                  # it comes by itself for the session in front

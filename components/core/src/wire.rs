@@ -85,6 +85,9 @@ pub fn valid_name(text: &str) -> bool {
 /// Derive a short, sanitized title from the first meaningful line of a user prompt (`<= 44` characters).
 pub fn derive_auto_title(text: &str) -> Option<String> {
     const LIMIT: usize = 44;
+    if text.trim_start().starts_with("[from lico | ") {
+        return None; // the whole text is of Lico (a hand-over, the answer of a card): the first words of the person come after it (M33-P39)
+    }
     for raw in text.lines() {
         let cleaned: String = raw.chars().filter(|c| !refused_char(*c)).collect();
         let trimmed = cleaned.trim();

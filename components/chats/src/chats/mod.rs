@@ -11,6 +11,7 @@ pub mod helpers;
 mod index;
 pub mod kept;
 mod kin;
+mod last_said;
 mod latest;
 mod live;
 mod model;
@@ -555,7 +556,8 @@ pub fn collect(shared: &Shared, request: &Map<String, Value>, port: &dyn Account
 /// across local or `[ssh: <host>]` accounts with full `offset` / `limit` / `total` pagination.
 pub fn session_chats(shared: &Shared, request: &Map<String, Value>, port: &dyn AccountsPort) -> Reply {
     let Collected { mut items, went_on, scope, truncated, canon_cwd, ssh_host, offset, limit } = collect(shared, request, port)?;
-    items.retain(|it| !went_on.is_earlier(it));
+    let said_of = request.get("said_of").and_then(Value::as_str); // one conversation, with what was said last in it (`last_said.rs`)
+    items.retain(|it| !went_on.is_earlier(it) && said_of.is_none_or(|one| it.provider_session == one));
     let total = items.len();
     let end = offset.saturating_add(limit).min(total);
     let page = if offset < total { &mut items[offset..end] } else { &mut [] };
@@ -563,7 +565,12 @@ pub fn session_chats(shared: &Shared, request: &Map<String, Value>, port: &dyn A
         it.turns = it.file.as_deref().and_then(|f| turns::count(&it.provider, f));
     }
     live::mark(page);
-    let items_json: Vec<Value> = page.iter().map(item_json).collect();
+    let mut items_json: Vec<Value> = page.iter().map(item_json).collect();
+    if said_of.is_some() {
+        for (item, it) in items_json.iter_mut().zip(page.iter()) {
+            item["said"] = last_said::of(shared, it);
+        }
+    }
     let hint = match (total, request.get("others") == Some(&Value::Bool(true)), canon_cwd.as_deref(), request.get("account").and_then(Value::as_str)) {
         (0, true, Some(folder), Some(chosen)) => Some(others(shared, folder, ssh_host.as_deref(), Some(chosen), port)?), // an empty list: where the other chats of the folder are
         _ => None,

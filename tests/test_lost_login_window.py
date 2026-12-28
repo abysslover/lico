@@ -92,7 +92,7 @@ def test_a_lost_login_is_a_key_on_the_cards_of_the_chats_and_a_click_on_it_opens
             by_id = {e["provider_session"]: e for e in listed["chats_entries"]}
             work, fine = by_id["cl-work"], by_id["cl-fine"]
             assert work["lost"] is True and fine["lost"] is False, (work, fine)
-            assert inside(work["key_rect"], work["rect"]) and work["key_rect"][2] <= work["glyph_rect"][0] and work["folder_rect"][2] <= work["key_rect"][0], work
+            assert inside(work["key_rect"], work["rect"]) and work["key_rect"][2] <= work["glyph_rect"][0] and work["title_rect"][2] <= work["key_rect"][0], work
             assert fine["key_rect"] == [0.0, 0.0, 0.0, 0.0] and all(not e["lost"] for e in listed["chats_entries"] if e["provider_session"] != "cl-work")
             tabs_before = len(w.ui()["tabs"]["items"])
             shot(w, "p23b_1_chats_key.png")

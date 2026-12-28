@@ -95,20 +95,14 @@ fn what_tells_the_list_to_draw_again_follows_the_state_and_the_level_of_every_ta
 }
 
 #[test]
-fn a_card_says_where_the_chat_is_the_end_of_the_folder_as_long_as_it_fits_and_home_by_its_virtual_path() {
+fn the_hint_says_where_the_chat_is_by_the_end_of_its_folder_and_home_by_its_virtual_path() {
     let mut it = chat("cl-1", NOW);
-    it.cwd = Some("/work/api/src".into());
-    assert_eq!(folder_of(&it).as_deref(), Some("api/src"), "the last two components");
-    assert_eq!(folder_line(&it, 40), "/work/api/src", "the whole path when it fits");
-    assert!(folder_line(&it, 8).chars().count() <= 8 && folder_line(&it, 8).ends_with("src"), "{}", folder_line(&it, 8));
-    it.cwd = Some("/srv/".into());
-    assert_eq!((folder_of(&it).as_deref(), folder_line(&it, 40).as_str()), (Some("srv"), "/srv"), "a trailing slash is not a component");
-    for none in [Some("/".to_string()), Some(String::new()), None] {
-        it.cwd = none;
-        assert_eq!((folder_of(&it), folder_line(&it, 40)), (None, String::new()), "no folder: an empty line");
+    for (cwd, said) in [(Some("/work/api/src"), Some("api/src")), (Some("/srv/"), Some("srv")), (Some("/"), None), (Some(""), None), (None, None)] {
+        it.cwd = cwd.map(String::from);
+        assert_eq!(folder_of(&it).as_deref(), said, "{cwd:?}");
     }
     it.global = true;
-    assert_eq!((folder_of(&it).as_deref(), folder_line(&it, 40).as_str()), (Some("lico://bots"), "lico://bots"), "a Bot session says where Bots is");
+    assert_eq!(folder_of(&it).as_deref(), Some("lico://bots"), "a Bot session says where Bots is");
 }
 
 #[test]
@@ -136,51 +130,25 @@ fn the_hint_names_the_title_the_time_the_state_in_words_the_folder_who_and_the_i
 }
 
 #[test]
-fn the_parts_of_a_card_lie_inside_it_and_never_over_each_other_at_every_scale() {
+fn the_parts_of_a_card_stand_in_one_line_inside_it_and_never_over_each_other_at_every_scale() {
     for s in [1.0_f32, 1.5, 2.0, 3.0] {
         let lh = 19.0 * s;
-        let card = [3.0 * s, 100.0, 330.0 * s - 3.0 * s, 100.0 + 2.0 * lh + 2.0 * s];
-        let l = layout(card, s, lh, 30.0 * s);
-        let inside = |r: Rect| r[0] >= card[0] && r[2] <= card[2] && r[1] >= card[1] && r[3] <= card[3] && r[2] > r[0] && r[3] > r[1];
-        assert!([l.icon, l.title, l.time, l.folder, l.glyph].iter().all(|r| inside(*r)), "scale {s}: {l:?}");
-        assert!(l.icon[2] <= l.title[0] && l.icon[2] <= l.folder[0], "the icon is left of both lines at {s}");
-        assert!(l.title[2] <= l.time[0] && l.folder[2] <= l.glyph[0], "the title stops before the time, the folder before the picture at {s}");
-        assert!(l.title[3] <= l.folder[1], "line one is above line two at {s}");
-        assert!(l.time[1] == l.title[1] && l.glyph[1] >= l.folder[1] && l.glyph[3] <= l.folder[3], "the time is on line one, the picture on line two at {s}");
-        assert_eq!(l.time[2], l.glyph[2], "the time and the picture end at one right edge at {s}");
-        assert!(((l.icon[2] - l.icon[0]) - (l.icon[3] - l.icon[1])).abs() < 0.01 && l.icon[2] - l.icon[0] >= 8.0, "the icon is a square");
-        assert!(((l.icon[1] - card[1]) - (card[3] - l.icon[3])).abs() < 1.0, "the icon is centred between the two lines at {s}");
-        assert!(l.title[2] - l.title[0] > 150.0 * s, "the title has most of the card's width at {s}: {}", l.title[2] - l.title[0]);
-    }
-    let narrow = layout([0.0, 0.0, 60.0, 40.0], 1.0, 19.0, 30.0);
-    assert!(narrow.title[2] >= narrow.title[0] && narrow.folder[2] >= narrow.folder[0], "a list too narrow for the parts gives a part no width, never a negative one");
-}
-
-#[test]
-fn the_key_of_a_lost_login_is_big_in_the_middle_of_the_card_left_of_the_time_and_the_state_and_the_text_gives_it_the_room_at_every_scale() {
-    for s in [1.0_f32, 1.5, 2.0, 3.0] {
-        let lh = 19.0 * s;
-        let card = [3.0 * s, 100.0, 330.0 * s - 3.0 * s, 100.0 + 2.0 * lh + 2.0 * s];
+        let card = [3.0 * s, 100.0, 330.0 * s - 3.0 * s, 100.0 + card_h(s, lh) - 2.0 * s];
         let plain = layout(card, s, lh, 30.0 * s);
-        assert_eq!(plain.key, [0.0; 4], "a card whose account is fine has no key at {s}");
-        let k = keyed(plain, card, s);
-        let inside = |r: Rect| r[0] >= card[0] && r[2] <= card[2] && r[1] >= card[1] && r[3] <= card[3] && r[2] > r[0] && r[3] > r[1];
-        assert!(inside(k.key) && inside(k.title) && inside(k.folder), "scale {s}: {k:?}");
-        assert!(k.key[2] <= k.glyph[0] && k.key[2] <= k.time[0], "the key is left of the time and of the state's picture, never over them at {s}");
-        assert!(k.title[2] <= k.key[0] && k.folder[2] <= k.key[0], "the title and the folder stop before the key at {s}");
-        let (w, h) = (k.key[2] - k.key[0], k.key[3] - k.key[1]);
-        assert!((w - h).abs() < 0.01 && w >= 8.0, "the key's rectangle is a square at {s}");
-        assert!(h >= (card[3] - card[1]) * 0.6, "the key is big: most of the card's height at {s}: {h}");
-        assert!(((k.key[1] + k.key[3]) - (card[1] + card[3])).abs() < 0.01, "the key is in the middle of the card at {s}");
-        assert_eq!((k.icon, k.time, k.glyph), (plain.icon, plain.time, plain.glyph), "nothing else moves at {s}");
-        assert_eq!((k.title[0], k.title[1], k.title[3]), (plain.title[0], plain.title[1], plain.title[3]), "only the right end of the title moves at {s}");
-        assert_eq!((k.folder[0], k.folder[1], k.folder[3]), (plain.folder[0], plain.folder[1], plain.folder[3]), "only the right end of the folder moves at {s}");
+        assert_eq!((plain.key, plain.count, plain.context), ([0.0; 4], [0.0; 4], [0.0; 4]), "nothing that is not there has a place");
+        let all = keyed(counted(squared(plain, s), 12.0 * s, s), s);
+        for l in [plain, squared(plain, s), counted(plain, 12.0 * s, s), keyed(plain, s), all] {
+            let parts: Vec<Rect> = [l.icon, l.title, l.key, l.count, l.context, l.glyph, l.time].into_iter().filter(|r| r[2] > 0.0).collect();
+            assert!(parts.iter().all(|r| r[0] >= card[0] && r[2] <= card[2] && r[1] >= card[1] && r[3] <= card[3] && r[2] > r[0] && r[3] > r[1]), "scale {s}: {l:?}");
+            assert!(parts.windows(2).all(|two| two[0][2] < two[1][0]), "the picture, the title, the key, the number, the square, the state, the time, from the left at {s}: {l:?}");
+            assert!(parts.iter().all(|r| ((r[1] + r[3]) - (card[1] + card[3])).abs() < 0.01), "each in the middle of the line at {s}: {l:?}");
+            assert_eq!((l.icon, l.glyph, l.time), (plain.icon, plain.glyph, plain.time), "what is added takes its room from the title alone");
+        }
+        assert!((plain.icon[2] - plain.icon[0]) < lh, "the picture of the program is smaller than the line");
+        assert!(plain.title[2] - plain.title[0] > 200.0 * s, "the title has most of the card at {s}");
     }
-    let card = [3.0, 100.0, 327.0, 142.0];
-    let short_time = keyed(layout(card, 1.0, 19.0, 4.0), card, 1.0);
-    assert!(short_time.time[0] > short_time.glyph[0] && short_time.key[2] <= short_time.glyph[0], "a time column narrower than the state's picture: the key is still left of the picture");
-    let narrow = keyed(layout([0.0, 0.0, 60.0, 40.0], 1.0, 19.0, 30.0), [0.0, 0.0, 60.0, 40.0], 1.0);
-    assert!(narrow.folder[2] >= narrow.folder[0] && narrow.title[2] >= narrow.title[0], "a list too narrow gives the text no width, never a negative one");
+    let narrow = keyed(counted(squared(layout([0.0, 0.0, 60.0, 21.0], 1.0, 19.0, 30.0), 1.0), 12.0, 1.0), 1.0);
+    assert!(narrow.title[2] >= narrow.title[0], "a list too narrow for the parts gives the title no width, never a negative one");
 }
 
 #[test]
@@ -223,34 +191,7 @@ fn the_provider_is_a_picture_of_the_wizard_and_has_no_letter() {
 }
 
 #[test]
-fn a_title_that_fits_has_one_line_and_a_longer_one_goes_on_to_the_second_at_a_space_when_there_is_one_near() {
-    let none = String::new;
-    assert_eq!(title_lines("Fix the test", 20, 20), ("Fix the test".to_string(), none()));
-    assert_eq!(title_lines("  padded  ", 20, 20), ("padded".to_string(), none()), "the spaces round a title are not its own");
-    assert_eq!(title_lines("exactly twenty chars", 20, 5), ("exactly twenty chars".to_string(), none()), "a title that fills the line to its last column is one line");
-    let t = "Refactor the billing exporter so that the nightly job can be resumed";
-    assert_eq!(title_lines(t, 30, 40), ("Refactor the billing exporter".to_string(), "so that the nightly job can be resumed".to_string()), "the break falls on the space");
-    assert_eq!(title_lines(t, 20, 50), ("Refactor the billing".to_string(), "exporter so that the nightly job can be resumed".to_string()), "a space exactly at the edge");
-    assert_eq!(title_lines(t, 25, 50), ("Refactor the billing".to_string(), "exporter so that the nightly job can be resumed".to_string()), "a word that would be cut goes whole to the next line");
-    assert_eq!(title_lines(t, 30, 12).1, "so that the\u{2026}", "the second line is cut with an ellipsis: the title is never longer than two lines");
-    assert_eq!(title_lines("supercalifragilisticexpialidocious", 10, 40), ("supercalif".to_string(), "ragilisticexpialidocious".to_string()), "a word longer than the line is cut where the line ends");
-    assert_eq!(title_lines("a b", 0, 5).0, "", "a line with no room has no text, and no panic");
-}
-
-#[test]
-fn a_wide_character_counts_two_columns_when_a_title_is_laid_out() {
-    let width = |s: &str| s.chars().map(|c| if super::super::editor::wide(c) { 2 } else { 1 }).sum::<usize>();
-    let (a, b) = title_lines("\u{d55c}\u{ae00} \u{c81c}\u{baa9}\u{c774} \u{b9e4}\u{c6b0} \u{ae38}\u{c5b4}\u{c11c} \u{b450} \u{c904}\u{b85c} \u{b118}\u{c5b4}\u{ac11}\u{b2c8}\u{b2e4}", 10, 12);
-    assert_eq!(a, "\u{d55c}\u{ae00}", "the break is on the space before the word that does not fit");
-    assert!(width(&a) <= 10 && width(&b) <= 12 && b.starts_with('\u{c81c}'), "{a:?} {b:?}");
-    for cols in [1, 2, 3, 7, 10, 25] {
-        let (a, b) = title_lines("\u{d55c}\u{ae00}\u{d55c}\u{ae00}\u{d55c}\u{ae00}\u{d55c}\u{ae00}\u{d55c}\u{ae00}\u{d55c}\u{ae00}\u{d55c}\u{ae00} wide", cols, cols);
-        assert!(width(&a) <= cols && width(&b) <= cols, "{cols}: {a:?} {b:?}");
-    }
-}
-
-#[test]
-fn a_remembered_page_has_the_browsers_picture_no_folder_and_says_its_address_on_the_card_and_whole_in_the_hint() {
+fn a_remembered_page_has_the_browsers_picture_no_folder_and_says_its_whole_address_in_the_hint() {
     let mut page = chat("https://docs.example.test/guide/getting-started/installing-on-linux?version=2#top", NOW - 2 * HOUR);
     page.provider = "browser".into();
     page.title = "Installing on Linux".into();
@@ -258,10 +199,6 @@ fn a_remembered_page_has_the_browsers_picture_no_folder_and_says_its_address_on_
     assert_ne!(icon_argb("browser"), icon_argb("claude"), "the picture's colour is its own");
     assert_eq!(folder_of(&page), None, "a page has no folder");
     assert_eq!(state_of(&page, None, NOW), State::None, "a page is not a session: no state picture");
-    // the card's second line is the address, `https://` dropped and cut in the middle as the bar cuts it
-    let line = folder_line(&page, 30);
-    assert!(line.starts_with("docs.example.test/") && line.contains('\u{2026}') && line.chars().count() <= 30, "{line:?}");
-    assert_eq!(folder_line(&chat("cl-1", NOW), 30), "", "a chat with no folder has an empty second line, as before");
     // the hint row: title, time, the whole address; no id and no folder
     let hint = hint_of(&page, State::None, None, NOW, 200);
     assert_eq!(hint, format!("Installing on Linux / {} / {}", age_words(NOW, NOW - 2 * HOUR), page.provider_session), "{hint}");
@@ -278,7 +215,6 @@ fn a_conversation_of_agy_has_its_own_picture_and_colour_the_folder_no_state_and_
         assert_ne!(icon_argb("agy"), icon_argb(other), "its colour is its own, not {other}'s");
     }
     assert_eq!(folder_of(&c).as_deref(), Some("api/v2"));
-    assert!(folder_line(&c, 40).ends_with("api/v2"), "{:?}", folder_line(&c, 40));
     assert_eq!(state_of(&c, None, NOW), State::None, "a conversation of agy is no session of Lico's: no state picture");
     let hint = hint_of(&c, State::None, None, NOW, 200);
     assert_eq!(hint, format!("t / {} / api/v2 / #11111111", age_words(NOW, NOW - 2 * HOUR)), "{hint}");
@@ -303,8 +239,8 @@ fn the_number_of_sub_agents_stands_left_of_the_time_a_little_apart_and_the_text_
         assert!(c.count[2] < c.time[0] && c.time[0] - c.count[2] >= 5.0 * s, "the number is left of the time with a gap, a little apart at {s}");
         assert_eq!((c.count[1], c.count[3]), (c.time[1], c.time[3]), "on the line of the time at {s}");
         assert!(c.title[2] <= c.count[0], "the title stops before the number at {s}");
-        assert_eq!((c.icon, c.time, c.glyph, c.folder), (plain.icon, plain.time, plain.glyph, plain.folder), "nothing else moves at {s}");
-        let k = keyed(c, card, s);
+        assert_eq!((c.icon, c.time, c.glyph), (plain.icon, plain.time, plain.glyph), "nothing else moves at {s}");
+        let k = keyed(c, s);
         assert!(k.key[2] <= k.count[0] && k.title[2] <= k.key[0], "a lost login's key stands left of the number, never over it at {s}: {k:?}");
     }
     let narrow = counted(layout([0.0, 0.0, 60.0, 40.0], 1.0, 19.0, 30.0), 14.0, 1.0);

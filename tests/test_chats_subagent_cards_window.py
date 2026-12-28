@@ -59,7 +59,8 @@ def test_the_card_has_the_number_of_its_sub_agents_the_sub_agents_are_no_cards_a
 
             gone = by_id[GONE]
             assert (gone["count"], gone["deleted"], gone["title_shown"]) == ("2", True, "codex (019a2222)"), gone
-            assert gone["folder_shown"].startswith("Deleted"), gone
+            w.move(*_centre(gone["title_rect"]))
+            wait_for(lambda: any(line.startswith("Deleted:") for line in w.ui()["tip"]["lines"]))   # the box beside the card says it (M33-P39)
             before = len(w.ui()["tabs"]["items"])
             w.click(*_centre(gone["title_rect"]))
             flash = wait_for(lambda: (f := w.ui()["sidebar"]["dirmenu"]["flash"]) and f)

@@ -10,6 +10,8 @@ use lico_memguard::Level;
 pub(super) enum Mark {
     Memory(State),
     Context(Level),
+    /// A line of what was said last, by the person or the agent (`talktip.rs`).
+    Said { person: bool },
     None,
 }
 

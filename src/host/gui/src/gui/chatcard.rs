@@ -1,6 +1,6 @@
-//! A card of the Chats tab (`M22-P04c`): the provider as a picture over both lines, the title on the first line with the time of the last access at its right end (in a colour that says
-//! how old it is), where the chat is on the second line with the state at its right end as a picture (a disc while the chat is open, green, orange or red by its memory; a ring when its
-//! tab is closed; a square when it ended). No letters and no marks in words: the hint row says everything of the card under the pointer. The list, its fetch and its paging stay in
+//! A card of the Chats tab, one line (M33-P39, the owner's words of 2026-12-28; two lines since `M22-P04c`): a small picture of the provider, the title, a square for how much the conversation holds, the state as
+//! a picture (a disc while the chat is open, green, orange or red by its memory; a ring when its tab is closed; a square when it ended) and the time of the last access in a colour that says how old it is. What
+//! was said last, and the whole title, are in the box beside the card under the pointer (`talktip.rs`); the folder is on the line at the bottom and in the hint row. The list, its fetch and its paging stay in
 //! `sidebar_chats.rs`; this file is what a card says and how it is laid out and drawn.
 
 use cosmic_text::{Color, FontSystem, SwashCache};
@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use super::controls::{fill, Controls, Rect};
 use super::sidebar::BOTS_PATH;
 use super::sidebar_chats::ChatEntry;
-use super::sidebar_render::{clip_cols, tail_path};
+use super::sidebar_render::clip_cols;
 use super::ui::icons::{self, Icon};
 use super::ui::{ctxrow, icon_argb, icon_of, memrow, Row};
 use super::App;
@@ -169,46 +169,6 @@ pub(super) fn folder_of(it: &ChatEntry) -> Option<String> {
     (!tail.is_empty()).then(|| tail.join("/"))
 }
 
-/// The second line of a card: `lico://bots`, or the end of the folder as long as `cols` columns allow (the whole path when it fits); empty for a chat without a folder.
-pub(super) fn folder_line(it: &ChatEntry, cols: usize) -> String {
-    if it.provider == "browser" {
-        return lico_browser_view::display_address(&it.provider_session, cols); // the page's address, cut in the middle as the bar cuts it
-    }
-    if it.global {
-        return BOTS_PATH.to_string();
-    }
-    it.cwd.as_deref().filter(|c| !c.is_empty() && *c != "/").map_or_else(String::new, |c| tail_path(c.trim_end_matches('/'), cols))
-}
-
-/// The title over the two lines of a card: line one up to `cols1` columns, and what does not fit on it (cut to `cols2` with an ellipsis) on line two. A wide character counts two columns, and a
-/// line breaks after a space when there is one in its last 12 columns, so that a word is not cut when it need not be. A title that fits has no second line.
-pub(super) fn title_lines(title: &str, cols1: usize, cols2: usize) -> (String, String) {
-    let width = |c: char| if super::editor::wide(c) { 2 } else { 1 };
-    let chars: Vec<char> = title.trim().chars().collect();
-    let (mut used, mut cut) = (0, 0);
-    while cut < chars.len() && used + width(chars[cut]) <= cols1 {
-        used += width(chars[cut]);
-        cut += 1;
-    }
-    if cut == chars.len() {
-        return (title.trim().to_string(), String::new());
-    }
-    if chars[cut] != ' ' {
-        let mut back = cut;
-        let mut room = 12;
-        while back > 0 && room > 0 && chars[back - 1] != ' ' {
-            back -= 1;
-            room -= width(chars[back]).min(room);
-        }
-        if back > 0 && chars[back - 1] == ' ' && room > 0 {
-            cut = back;
-        }
-    }
-    let first: String = chars[..cut].iter().collect();
-    let rest: String = chars[cut..].iter().collect();
-    (first.trim_end().to_string(), clip_cols(rest.trim_start(), cols2))
-}
-
 /// The sentence of the hint row for a card under the pointer: the title, the time, the state in words with its memory figure, the folder, who, the id; cut to `cols` columns with the title
 /// giving way first.
 pub(super) fn hint_of(it: &ChatEntry, state: State, row: Option<&Row>, now: u64, cols: usize) -> String {
@@ -257,53 +217,58 @@ fn session_rest(it: &ChatEntry, state: State, row: Option<&Row>, now: u64) -> St
     rest.join(" / ")
 }
 
-/// Where the parts of a card are.
+/// The height of a card at scale `s` with lines `lh` high, the gap under it with it.
+pub(super) fn card_h(s: f32, lh: f32) -> f32 {
+    (lh + 4.0 * s).max(8.0)
+}
+
+/// Where the parts of a card are, from the left: the picture, the title, the key, the number, the square, the state and the time.
 #[derive(Clone, Copy, Default, Debug)]
 pub(super) struct Layout {
     pub icon: Rect,
     pub title: Rect,
     pub time: Rect,
-    pub folder: Rect,
     pub glyph: Rect,
-    /// Where the key of a lost login is (`M25-P23b`): left of the state's picture on the second line, all zero for a card whose account is fine.
+    /// Where the key of a lost login is (`M25-P23b`), all zero for a card whose account is fine.
     pub key: Rect,
-    /// The number of sub-agents (`M25-P27`): left of the time, a little apart from it; all zero for a conversation with none.
+    /// The number of sub-agents (`M25-P27`), all zero for a conversation with none.
     pub count: Rect,
-    /// The square of the context (`M31-P07v`): left of the state's picture; all zero while it is not known how much the conversation holds.
+    /// The square of the context (`M31-P07v`), left of the state's picture; all zero while it is not known how much the conversation holds.
     pub context: Rect,
 }
 
-/// The parts of a card `card` at scale `s`, lines `lh` high, with a time column `time_w` wide: the icon over both lines at the left, the title and the folder in the lines beside it, the time
-/// at the right of the first line and the state's picture at the right of the second.
-pub(super) fn layout(card: Rect, s: f32, lh: f32, time_w: f32) -> Layout {
-    let h = card[3] - card[1];
-    let isz = (h - 4.0 * s).max(8.0);
-    let (ix, iy) = (card[0] + 5.0 * s, card[1] + (h - isz) * 0.5);
-    let icon = [ix, iy, ix + isz, iy + isz];
-    let text_x = icon[2] + 5.0 * s;
-    let right = card[2] - 6.0 * s;
-    let (l1, l2) = (card[1] + s, card[1] + lh + s);
-    let time = [right - time_w, l1, right, l1 + lh];
-    let gs = (lh * 0.6).round().max(6.0);
-    let glyph = [right - gs, l2 + (lh - gs) * 0.5, right, l2 + (lh - gs) * 0.5 + gs];
-    Layout {
-        icon,
-        title: [text_x, l1, (time[0] - 6.0 * s).max(text_x), l1 + lh],
-        time,
-        folder: [text_x, l2, (glyph[0] - 6.0 * s).max(text_x), l2 + lh],
-        glyph,
-        key: [0.0; 4],
-        count: [0.0; 4],
-        context: [0.0; 4],
+impl Layout {
+    /// The left end of what stands right of the title.
+    fn edge(&self) -> f32 {
+        [self.key, self.count, self.context].iter().filter(|r| r[2] > 0.0).fold(self.glyph[0], |x, r| x.min(r[0]))
+    }
+
+    /// A part `w` wide and `h` high left of the others, `gap` apart from them; the title gives the room up.
+    fn add(&mut self, w: f32, h: f32, gap: f32, s: f32) -> Rect {
+        let right = self.edge() - gap;
+        let middle = (self.title[1] + self.title[3]) * 0.5;
+        self.title[2] = self.title[2].min((right - w - 6.0 * s).max(self.title[0]));
+        [right - w, middle - h * 0.5, right, middle + h * 0.5]
     }
 }
 
-/// The layout of a card whose conversation's size is known: the square stands left of the state's picture, and the folder gives the room up.
+/// The parts of a card `card` at scale `s`, its line `lh` high, with a time column `time_w` wide.
+pub(super) fn layout(card: Rect, s: f32, lh: f32, time_w: f32) -> Layout {
+    let middle = (card[1] + card[3]) * 0.5;
+    let (icon, mark) = ((lh * 0.75).round().max(6.0), (lh * 0.6).round().max(6.0));
+    let x = card[0] + 5.0 * s;
+    let text_x = x + icon + 5.0 * s;
+    let right = card[2] - 6.0 * s;
+    let (top, bottom) = (middle - lh * 0.5, middle + lh * 0.5);
+    let time = [right - time_w, top, right, bottom];
+    let glyph = [time[0] - 5.0 * s - mark, middle - mark * 0.5, time[0] - 5.0 * s, middle + mark * 0.5];
+    Layout { icon: [x, middle - icon * 0.5, x + icon, middle + icon * 0.5], title: [text_x, top, (glyph[0] - 6.0 * s).max(text_x), bottom], time, glyph, ..Layout::default() }
+}
+
+/// The layout of a card whose conversation's size is known: the square stands left of the state's picture.
 pub(super) fn squared(mut lay: Layout, s: f32) -> Layout {
     let side = lay.glyph[2] - lay.glyph[0];
-    let right = lay.glyph[0] - 4.0 * s;
-    lay.context = [right - side, lay.glyph[1], right, lay.glyph[3]];
-    lay.folder[2] = lay.folder[2].min((lay.context[0] - 6.0 * s).max(lay.folder[0]));
+    lay.context = lay.add(side, side, 4.0 * s, s);
     lay
 }
 
@@ -316,25 +281,16 @@ pub(super) fn count_text(n: u32) -> String {
     }
 }
 
-/// The layout of a card whose conversation had sub-agents (`M25-P27`): the number stands `w` wide left of the time, with a gap, and the title gives the room up.
+/// The layout of a card whose conversation had sub-agents (`M25-P27`): the number, `w` wide.
 pub(super) fn counted(mut lay: Layout, w: f32, s: f32) -> Layout {
-    let right = lay.time[0] - 6.0 * s;
-    lay.count = [right - w, lay.time[1], right, lay.time[3]];
-    lay.title[2] = lay.title[2].min((lay.count[0] - 6.0 * s).max(lay.title[0]));
+    lay.count = lay.add(w, lay.title[3] - lay.title[1], 6.0 * s, s);
     lay
 }
 
-/// The layout of a card whose account has lost its login (`M25-P23b`): a key nearly as high as the card, in its middle, left of the time and of the state's picture (the picture is drawn in a square, the key
-/// is a wide shape and fills little of it, so the square is big to be seen), and the title and the folder give the room up.
-pub(super) fn keyed(mut lay: Layout, card: Rect, s: f32) -> Layout {
-    let h = card[3] - card[1];
-    let size = (h - 8.0 * s).max(8.0);
-    let right = if lay.count[2] > 0.0 { lay.count[0] } else { lay.time[0].min(if lay.context[2] > 0.0 { lay.context[0] } else { lay.glyph[0] }) } - 4.0 * s;
-    let top = card[1] + (h - size) * 0.5;
-    lay.key = [right - size, top, right, top + size];
-    let edge = (lay.key[0] - 4.0 * s).max(lay.title[0]);
-    lay.title[2] = lay.title[2].min(edge);
-    lay.folder[2] = lay.folder[2].min(edge);
+/// The layout of a card whose account has lost its login (`M25-P23b`): a key as high as the line (it is a wide shape and fills little of its square).
+pub(super) fn keyed(mut lay: Layout, s: f32) -> Layout {
+    let size = lay.title[3] - lay.title[1];
+    lay.key = lay.add(size, size, 4.0 * s, s);
     lay
 }
 
@@ -373,9 +329,7 @@ pub(super) fn draw_glyph(buf: &mut [u32], width: usize, height: usize, state: St
 pub(super) struct Shown {
     pub layout: Layout,
     pub icon: &'static str,
-    pub title_shown: String,
-    pub title_line2: String, // what of a long title did not fit on the first line (then the folder is not on the card: the hint row and the path row have it)
-    pub folder_shown: String,
+    pub title_shown: String, // cut to the line; the whole one is in the box beside the card
     pub age: String,
     pub age_class: &'static str,
     pub state: &'static str,
@@ -383,16 +337,14 @@ pub(super) struct Shown {
     pub context: Option<&'static str>, // the colour of the square: how much the conversation holds against the person's limit
     pub lost: bool, // the account of the chat has lost its login: the key is drawn and a click on it opens the sign-in (`M25-P23b`)
     pub count: String, // the number of sub-agents as drawn (`M25-P27`), empty for none
-    pub deleted: bool, // the card of sub-agents whose conversation's record is gone: its second line starts with `Deleted` and a click opens nothing
-    pub archived: bool, // put away: its second line starts with `Archived` and its title is dim
+    pub deleted: bool, // the card of sub-agents whose conversation's record is gone: its title is dim and a click opens nothing
+    pub archived: bool, // put away: its title is dim
 }
 
 impl Shown {
     pub(super) fn add_to(&self, v: &mut Value) {
         v["icon"] = json!(self.icon);
         v["title_shown"] = json!(self.title_shown);
-        v["title_line2"] = json!(self.title_line2);
-        v["folder_shown"] = json!(self.folder_shown);
         v["age"] = json!(self.age);
         v["age_class"] = json!(self.age_class);
         v["state"] = json!(self.state);
@@ -402,7 +354,6 @@ impl Shown {
         v["icon_rect"] = json!(self.layout.icon);
         v["title_rect"] = json!(self.layout.title);
         v["time_rect"] = json!(self.layout.time);
-        v["folder_rect"] = json!(self.layout.folder);
         v["glyph_rect"] = json!(self.layout.glyph);
         v["lost"] = json!(self.lost);
         v["key_rect"] = json!(self.layout.key);
@@ -418,14 +369,15 @@ impl Shown {
 pub(super) fn draw_card(controls: &mut Controls, fs: &mut FontSystem, swash: &mut SwashCache, buf: &mut [u32], width: usize, height: usize, r: Rect, ground: u32, it: &ChatEntry, state: State, context: Option<lico_memguard::Level>, lost: bool, now: u64, s: f32, lh: f32, col_w: f32) -> Shown {
     let time_w = controls.width(fs, if it.archived { "2025-12" } else { "12mo" });
     let count = count_text(it.subagents);
-    let lay = if count.is_empty() { layout(r, s, lh, time_w) } else { counted(layout(r, s, lh, time_w), controls.width(fs, &count), s) };
+    let lay = layout(r, s, lh, time_w);
     let lay = if context.is_some() { squared(lay, s) } else { lay };
-    let lay = if lost { keyed(lay, r, s) } else { lay };
+    let lay = if count.is_empty() { lay } else { counted(lay, controls.width(fs, &count), s) };
+    let lay = if lost { keyed(lay, s) } else { lay };
     let ink = Color::rgb(0xEA, 0xF0, 0xF7);
     icons::draw(buf, width, height, icon_of(&it.provider), lay.icon, icon_argb(&it.provider), ground);
     let cols = |r: Rect| ((r[2] - r[0]).max(24.0) / col_w) as usize;
     let title_ink = if it.deleted || it.archived { GREY } else { ink };
-    let (title_shown, title_line2) = title_lines(&it.title, cols(lay.title), cols(lay.folder));
+    let title_shown = clip_cols(it.title.trim(), cols(lay.title));
     let own = lico_gui_primitives::lang::as_is(); // the title is the person's or the program's
     controls.text(fs, swash, buf, width, height, lay.title[0], lay.title[1], lay.title[2] as i32, &title_shown, title_ink);
     drop(own);
@@ -435,17 +387,6 @@ pub(super) fn draw_card(controls: &mut Controls, fs: &mut FontSystem, swash: &mu
     let (age, class) = (time_label(now, it), if it.archived { AgeClass::Old } else { age_class(now, it.updated_at) });
     let w = controls.width(fs, &age);
     controls.text(fs, swash, buf, width, height, lay.time[2] - w, lay.time[1], r[2] as i32, &age, class.ink());
-    // a title that does not fit one line goes on to the second (the person asked to see the title); one that does leaves it to the folder
-    let folder_shown = match (title_line2.is_empty() || it.archived, it.deleted) {
-        _ if it.archived => format!("Archived  {}", folder_line(it, cols(lay.folder).saturating_sub(10))).trim_end().to_string(),
-        (true, true) => format!("Deleted {}", folder_line(it, cols(lay.folder).saturating_sub(8))).trim_end().to_string(),
-        (true, false) => folder_line(it, cols(lay.folder)),
-        (false, _) => String::new(),
-    };
-    let (second, second_ink) = if title_line2.is_empty() || it.archived { (&folder_shown, GREY) } else { (&title_line2, ink) };
-    let own = (!it.archived && !it.deleted || !title_line2.is_empty() && !it.archived).then(lico_gui_primitives::lang::as_is);
-    controls.text(fs, swash, buf, width, height, lay.folder[0], lay.folder[1], lay.folder[2] as i32, second, second_ink);
-    drop(own);
     draw_glyph(buf, width, height, state, lay.glyph, ground);
     if let Some(level) = context {
         ctxrow::draw(buf, width, height, lay.context, level);
@@ -453,7 +394,7 @@ pub(super) fn draw_card(controls: &mut Controls, fs: &mut FontSystem, swash: &mu
     if lost {
         icons::draw(buf, width, height, Icon::Key, lay.key, argb(LOST), ground);
     }
-    Shown { layout: lay, icon: icon_of(&it.provider).name(), title_shown, title_line2, folder_shown, age, age_class: class.name(), state: state.name(), memory: state.memory_name(), context: context.map(ctxrow::name), lost, count, deleted: it.deleted, archived: it.archived }
+    Shown { layout: lay, icon: icon_of(&it.provider).name(), title_shown, age, age_class: class.name(), state: state.name(), memory: state.memory_name(), context: context.map(ctxrow::name), lost, count, deleted: it.deleted, archived: it.archived }
 }
 
 impl App {

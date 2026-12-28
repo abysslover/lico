@@ -29,13 +29,13 @@ fn the_rows_are_the_text_button_and_the_icon_side_with_the_gaps_between() {
 
 #[test]
 fn the_chats_list_starts_under_the_second_block_and_the_page_holds_the_cards_that_fit() {
-    // 24 is the tabs' bottom at scale 1, the second block is 44 high and the list starts 2 under it (70); a card is 40 high; the page footer takes 2 lines and 4 more
-    assert_eq!(calc_chats_ps(24.0, 310.0, 18.0, 1.0, false), 5, "200 pixels hold five cards");
-    assert_eq!(calc_chats_ps(24.0, 309.0, 18.0, 1.0, false), 4, "199 do not");
-    assert_eq!(calc_chats_ps(24.0, 333.0, 18.0, 1.0, true), 5, "an ssh host's folder row takes a line and 5 more");
-    assert_eq!(calc_chats_ps(24.0, 332.0, 18.0, 1.0, true), 4);
-    assert_eq!(calc_chats_ps(48.0, 620.0, 36.0, 2.0, false), 5, "at scale 2: the tabs end at 48, the list at 48 + 88 + 4 = 140, the footer takes 76, a card is 80 high: 400 pixels");
-    assert_eq!(calc_chats_ps(48.0, 619.0, 36.0, 2.0, false), 4);
+    // 24 is the tabs' bottom at scale 1, the second block is 44 high and the list starts 2 under it (70); a card is 22 high; the page footer takes 2 lines and 4 more
+    assert_eq!(calc_chats_ps(24.0, 308.0, 18.0, 1.0, false), 9, "198 pixels hold nine cards");
+    assert_eq!(calc_chats_ps(24.0, 307.0, 18.0, 1.0, false), 8, "197 do not");
+    assert_eq!(calc_chats_ps(24.0, 331.0, 18.0, 1.0, true), 9, "an ssh host's folder row takes a line and 5 more");
+    assert_eq!(calc_chats_ps(24.0, 330.0, 18.0, 1.0, true), 8);
+    assert_eq!(calc_chats_ps(48.0, 616.0, 36.0, 2.0, false), 9, "at scale 2: the tabs end at 48, the list at 48 + 88 + 4 = 140, the footer takes 76, a card is 44 high: 396 pixels");
+    assert_eq!(calc_chats_ps(48.0, 615.0, 36.0, 2.0, false), 8);
 }
 
 /// A window of `W` x `H` at `scale` with the sidebar on tab `tab`, drawn once.
