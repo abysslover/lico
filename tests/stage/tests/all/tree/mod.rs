@@ -1,0 +1,8 @@
+//! Guards of the source tree: they read the text of the tracked files and start no program of Lico. They run at every commit, whatever changed.
+
+mod characters;
+mod commit;
+mod forms;
+mod size;
+mod sources;
+mod versions;

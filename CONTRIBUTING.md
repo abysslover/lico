@@ -63,7 +63,7 @@ for the exact list of what is published.
 The rules for the version of the program, of a component and of a document are in
 [`spec/versioning.md`](spec/versioning.md) (a new component starts at `0.0.1`, an
 agent only raises the `patch`, a `minor` or `major` step needs the owner's words).
-`tests/test_version_rules.py` refuses a step that the rule does not allow.
+`tests/stage/tests/all/tree/versions.rs` refuses a step that the rule does not allow.
 
 ## Public source
 

@@ -46,4 +46,4 @@ On 2026-12-23, with 8 other threads starting programs and 2,000 programs written
 
 ## The rule
 
-`tests/test_tab_press_rule.py` refuses, in the test code of every Rust source, the forms that write or copy a program in the process itself; its story names what the text of a source cannot show.
+`tests/stage/tests/all/tree/forms.rs` refuses, in the test code of every Rust source, the forms that write or copy a program in the process itself; its story names what the text of a source cannot show.

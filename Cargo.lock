@@ -1230,8 +1230,10 @@ version = "0.1.0"
 dependencies = [
  "libc",
  "lico-png",
+ "lico-testkit",
  "lico-text",
  "lico-util",
+ "lico-xtask",
  "rusqlite",
  "serde_json",
  "x11rb",

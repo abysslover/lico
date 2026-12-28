@@ -4,7 +4,7 @@ Version: 1.0.0
 
 Kind: a general specification of how Lico is versioned. It is not a dated artifact (it follows no `YYYYMM/YYYYMMDD/NNNNN_title` path) and it is changed in place; the `Version` line moves with every change, by the patch only (rule 7).
 
-Authority: the rule "Numbers and versions" (section 1.4) of the company documentation conventions, applied to this repository by the owner's words of 2026-12-10. Enforcement: `tests/test_version_rules.py` runs for every change that is not inert and reads the step from the version of the parent commit; the steps that the rule does not allow by itself are recorded in `tests/version_steps_approved.toml`. Where this document and a habit disagree, this document is right; where this document and the test disagree, the test is a defect and is fixed.
+Authority: the rule "Numbers and versions" (section 1.4) of the company documentation conventions, applied to this repository by the owner's words of 2026-12-10. Enforcement: `tests/stage/tests/all/tree/versions.rs` runs for every change that is not inert and reads the step from the version of the parent commit; the steps that the rule does not allow by itself are recorded in `tests/version_steps_approved.toml`. Where this document and a habit disagree, this document is right; where this document and the test disagree, the test is a defect and is fixed.
 
 Read by: every agent before a version is raised or a component is made (`AGENTS.md` points here), and `CONTRIBUTING.md`.
 
@@ -24,7 +24,7 @@ The four are independent: a component is not raised because the program is, nor 
 
 One scheme, `major.minor.patch`, for the program, for each component (a crate of
 the workspace) and for each document. It follows the version rule of the
-company documentation conventions. `tests/test_version_rules.py` enforces it on
+company documentation conventions. `tests/stage/tests/all/tree/versions.rs` enforces it on
 every commit (the step from the version of the parent commit is read with git).
 
 1. **A new component starts at `0.0.1`**, never at `0.1.0` or `1.0.0`. A

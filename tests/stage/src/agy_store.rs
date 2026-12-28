@@ -137,12 +137,12 @@ impl Store {
         db.pragma_update(None, "wal_autocheckpoint", 0).unwrap();
         late.iter().for_each(|step| put(&db, step));
         // both are copied while the connection that wrote them is open: the library removes the log when the last one closes
-        std::fs::copy(&from, path).unwrap();
-        std::fs::copy(beside(&from, "-wal"), beside(path, "-wal")).unwrap();
+        lico_testkit::copied(&from, path);
+        lico_testkit::copied(&beside(&from, "-wal"), &beside(path, "-wal"));
         // the real library reads the two copies as every step
         let check = work.join("check.db");
-        std::fs::copy(path, &check).unwrap();
-        std::fs::copy(beside(path, "-wal"), beside(&check, "-wal")).unwrap();
+        lico_testkit::copied(path, &check);
+        lico_testkit::copied(&beside(path, "-wal"), &beside(&check, "-wal"));
         let seen: i64 = Connection::open(&check).unwrap().query_row("SELECT count(*) FROM steps", [], |row| row.get(0)).unwrap();
         assert_eq!(seen as usize, base.len() + late.len());
         drop(db);

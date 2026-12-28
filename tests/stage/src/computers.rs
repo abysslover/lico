@@ -21,8 +21,7 @@ fn quoted(path: &Path) -> String {
 
 /// Writes a program of one line.
 fn script(at: &Path, line: &str) {
-    std::fs::write(at, format!("#!/bin/sh\nexec {line} \"$@\"\n")).unwrap();
-    std::fs::set_permissions(at, std::fs::Permissions::from_mode(0o700)).unwrap();
+    lico_testkit::stand_in(at, &format!("#!/bin/sh\nexec {line} \"$@\"\n"));
 }
 
 impl Computers {

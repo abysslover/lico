@@ -6,4 +6,5 @@ mod login;
 mod models;
 mod other_build;
 mod protocol;
+mod tree;
 mod window;

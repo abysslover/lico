@@ -272,7 +272,7 @@ def test_in_the_real_tree_a_window_change_leaves_the_host_and_credential_tests_a
     assert "tests/test_recovery.py" not in held_tests and "tests/test_menu_bar.py" not in held_tests and len(held_tests) < len(tests), f"and no test of the suite that starts the host or the window: {held_tests}"
     monkeypatch.setattr(testmap, "solid_change", lambda *a, **k: (False, None))
     result, tests = real("tests/test_menu_bar.py")
-    assert tests == ["tests/test_menu_bar.py", "tests/test_no_hidden_characters.py", "tests/test_size_ratchet.py", "tests/test_tab_press_rule.py", "tests/test_version_rules.py"] and not result.cargo       # itself, and the guards that read the whole tree
+    assert tests == ["tests/test_menu_bar.py", "tests/test_tab_press_rule.py"] and not result.cargo       # itself, and the guards that read the whole tree
     result, tests = real("src/lico_measure/captures.py")
     assert "tests/test_menu_bar.py" in tests and "tests/test_recovery.py" not in tests
     assert real("a/file/nobody/declared.bin")[1] == REAL_TESTS
@@ -781,7 +781,7 @@ def test_rank2_ast_normalized_receipts_and_comment_only_py_diffs(tmp_path):
 
 def test_rank3_and_rank4_cfg_test_and_component_scoping():
     assert "gui_scroll_oracle" not in REAL_INDEX[3].get("gui_account_cards", set())
-    guards = {"tests/test_no_hidden_characters.py", "tests/test_size_ratchet.py", "tests/test_tab_press_rule.py", "tests/test_version_rules.py"}
+    guards = {"tests/test_tab_press_rule.py"}
     for cfg in (GUI + "scroll_oracle.rs", GUI + "toprows_tests.rs", HOSTD + "agy/tests.rs"):
         res, tests = real(cfg); assert set(tests) == guards and res.cargo, (cfg, tests, res.cargo)
     dom_files, _ = receipts._domain_rust_files(["gui_transcript"], REAL, REAL_FILES, testmap.REPO, {})

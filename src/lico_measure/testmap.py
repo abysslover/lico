@@ -104,7 +104,7 @@ HOST_ROOT = HOSTD + "lib.rs"            # the library root (`lico-host`): the li
 # a slot of it. A change of one of them makes those rules due (M30-P08: they were red from M30-P01 on and were not run, since only a change of the tools selected them).
 XTASK_READS = (HOSTD, "components/core/src/", "components/screen-tools/src/clipwrite/mod.rs", "components/calls/src/call_room/mod.rs")
 CARGO_MANIFESTS = {"Cargo.toml", "Cargo.lock", "src/host/hostd/Cargo.toml", "src/host/gui/Cargo.toml", "src/host/lico/Cargo.toml"}
-VERSION_ONLY_TESTS = {"tests/test_version_rules.py", "tests/test_control_parity.py", "tests/test_identity.py", "tests/test_single_executable.py"}
+VERSION_ONLY_TESTS = {"tests/test_control_parity.py", "tests/test_identity.py", "tests/test_single_executable.py"}
 
 
 def rust_module(path):

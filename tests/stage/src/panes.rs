@@ -22,8 +22,8 @@ impl Ground {
     pub fn fake_engine(&self) -> PathBuf {
         let folder = self.folder.join("home/engine");
         crate::seeds::private_folder(&folder);
-        std::fs::copy(build().join("lico-fake-engine"), folder.join("moli")).expect("lico-fake-engine is built");
-        std::fs::set_permissions(folder.join("moli"), std::fs::Permissions::from_mode(0o700)).unwrap();
+        lico_testkit::copied(&build().join("lico-fake-engine"), &folder.join("moli"));
+        std::fs::set_permissions(folder.join("moli"), std::fs::Permissions::from_mode(0o700)).unwrap(); // the host starts no engine that others may write
         self.browser_setting(json!({"engine_dir": folder}));
         folder
     }

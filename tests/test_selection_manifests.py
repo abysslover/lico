@@ -179,7 +179,7 @@ def test_version_only_manifest_changes_avoid_full_selection_while_external_or_pr
     (tmp_path / "src/host/lico/Cargo.toml").write_text('[package]\nname = "lico"\nversion = "0.9.77"\n[dependencies]\nlico-host = { path = "../hostd" }\n')
     res = testmap.select(["Cargo.toml", "Cargo.lock", "src/host/lico/Cargo.toml"], tmap=tmap, files=files, root=tmp_path)
     assert res.verify and not res.components and not res.cargo and not res.xtask
-    assert "tests/test_unrelated.py" not in res.tests(list(tmap["areas"])) and "tests/test_version_rules.py" in res.tests(list(tmap["areas"]))
+    assert "tests/test_unrelated.py" not in res.tests(list(tmap["areas"])) and "tests/test_identity.py" in res.tests(list(tmap["areas"]))
     (tmp_path / "Cargo.lock").write_text('version = 4\n[[package]]\nname = "lico"\nversion = "0.9.77"\n[[package]]\nname = "serde_json"\nversion = "1.0.2"\nsource = "registry"\nchecksum = "bbb"\n')
     wide = testmap.select(["Cargo.lock"], tmap=tmap, files=files, root=tmp_path)
     assert wide.components == {"lico-a"} and "" in wide.cargo and wide.xtask and wide.xtask_full

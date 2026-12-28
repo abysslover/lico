@@ -13,7 +13,6 @@
 #   [rust]       which area runs the code of each module of src/host/hostd/src and src/host/gui/src/gui;
 #                dependents (`crate::`, `super::`) are added from sources, so dependents' areas count too.
 #   [always]     guards that read the source and test files of the whole tree: they run for every change that is not inert
-#   [everywhere] guards that read the text of every tracked file: they run for every change, an inert one too, and their receipt names every file
 #   [tree]       tests that read WHICH files exist, not their text: their receipt names the list of the tracked files, and they run when a file leaves or enters the tree
 #   tests/solid.toml (not a table of this file): the sources of components that their own tests hold; a change inside one selects no test of those that use the component
 #   [[sources]]  files that tests read or start by path, not by import (`cargo = ["module::"]`: also read by that module's unit tests)
@@ -95,8 +94,6 @@
 "tests/test_directory_pagination.py" = ["gui_sidebar"]
 "tests/test_editor_selection.py" = ["gui_editor"]
 "tests/test_first_view.py" = ["smoke", "synth"]
-"tests/test_no_hidden_characters.py" = []
-"tests/test_version_rules.py" = []
 "tests/test_mark_table.py" = []
 "tests/test_forged_leads.py" = ["host_session"]
 "tests/test_input_echo.py" = ["host_session"]
@@ -141,13 +138,11 @@
 "tests/test_session_memory.py" = ["gui_cards"]
 "tests/test_session_lifecycle.py" = ["host_session"]
 "tests/test_single_executable.py" = ["smoke", "cli"]
-"tests/test_install_seam_absent.py" = ["host_control"]
 "tests/test_memory_guard_window.py" = ["gui_cards"]
 "tests/test_machine_memory_source.py" = ["gui_cards"]
 "tests/test_tab_press_rule.py" = []
 "tests/test_block_select.py" = ["gui_transcript"]
 "tests/test_theme.py" = ["gui_chrome"]
-"tests/test_size_ratchet.py" = []
 "tests/test_stale_host.py" = ["smoke", "cli", "synth"]
 "tests/test_stamps.py" = ["host_session"]
 "tests/test_stamps_window.py" = ["gui_times"]
@@ -566,21 +561,12 @@ triggers = [
 [always]
 # Guards that read the whole tree: cheap (a file read each), so they run for every change that is not inert, and their receipt
 # names every source and test file.
-tests = ["tests/test_size_ratchet.py", "tests/test_version_rules.py", "tests/test_tab_press_rule.py"]
-
-[everywhere]
-# No tracked text file holds a character that draws as nothing or as something else (tests/test_no_hidden_characters.py).
-tests = ["tests/test_no_hidden_characters.py"]
+tests = ["tests/test_tab_press_rule.py"]
 
 [tree]
 # The map is checked against the list of the tracked files (every test file and every Rust module is listed): a file more or fewer
 # is another result, whatever is in the file. A new file comes with its line of this map, which selects the test; a removed one is seen here.
 tests = ["tests/test_selection.py"]
-
-[[sources]]
-glob = "src/host/hostd/build.rs"
-tests = ["tests/test_build_commit.py"]
-reason = "the build script that bakes the commit in: the test compiles it alone and runs it in throw-away repositories"
 
 [[sources]]
 glob = "tests/solid.toml"
@@ -607,10 +593,9 @@ glob = "tests/budget.toml"
 tests = ["tests/test_selection.py"]
 reason = "the budget table is checked by the selection test and read by the runner"
 
-[[sources]]
+[[inert]]
 glob = "tests/size_allowlist.toml"
-tests = ["tests/test_size_ratchet.py"]
-reason = "the allowlist of the size ratchet"
+reason = "the allowlist of the size ratchet; it is read in `tests/stage`, which runs at every commit"
 
 [[sources]]
 glob = "tests/fixtures/model_names.json"
@@ -766,15 +751,13 @@ tests = [
 ]
 reason = "the simulator of the Claude stream and its capabilities, started by path"
 
-[[sources]]
+[[inert]]
 glob = "tests/version_steps_approved.toml"
-tests = ["tests/test_version_rules.py"]
-reason = "the steps of a version that the owner allowed, which the version rule test reads"
+reason = "the steps of a version that the owner allowed, which the version rule test reads; it is read in `tests/stage`, which runs at every commit"
 
-[[sources]]
+[[inert]]
 glob = "spec/versioning.md"
-tests = ["tests/test_version_rules.py"]
-reason = "the version rule that the test enforces: it reads the file and holds it to its own names"
+reason = "the version rule that the test enforces: it reads the file and holds it to its own names; it is read in `tests/stage`, which runs at every commit"
 
 [[sources]]
 glob = "spec/bot-index.md"
@@ -784,18 +767,22 @@ reason = "the specification of the Bot index: a unit test of ipc/bots_spec_tests
 
 [[inert]]
 glob = ".github/workflows/release.yml"
-reason = "the release workflow: it runs on GitHub when a tag is pushed, and no test reads it (the guards of [everywhere] still do)"
+reason = "the release workflow: it runs on GitHub when a tag is pushed, and no test reads it (the guards in `tests/stage/tests/all/tree` still do)"
 
 [[inert]]
-glob = "tests/test_tab_place.py"
+glob = "tests/test_no_hidden_characters.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "tests/test_browser_tab.py"
+glob = "tests/test_size_ratchet.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "tests/test_terminal_tab.py"
+glob = "tests/test_version_rules.py"
+reason = "gone in this commit: its tests are in `tests/stage`"
+
+[[inert]]
+glob = "tests/test_install_seam_absent.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
