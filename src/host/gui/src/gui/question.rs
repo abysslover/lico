@@ -1,11 +1,12 @@
 //! `M31-P07m`: a question an agent asked with the tool `decision` comes up by itself (the owner's words of 2026-12-25: a window that asks, with the background, the options with what speaks for and
 //! against each, and a recommendation, answered while he works). The host says with its list of sessions which cards are open in any project. One this window has not shown yet is laid
-//! over the conversation (`overchat.rs`), the Dashboard with that one card (`Dashboard::card_lines`), once nothing is being typed or answered; `Later` or Esc puts it off, and the Dashboard icon stays lit until all are answered.
+//! over the conversation (`overchat.rs`), the Dashboard with that one card (`Dashboard::card_sheet`), once nothing is being typed or answered; `Later` or Esc puts it off, and the Dashboard icon stays lit until all are answered.
 
 use cosmic_text::{Color, FontSystem, SwashCache};
 use serde_json::{json, Value};
 
 use super::board_ui::Look;
+use super::cardscroll::Sheet;
 use super::chatcard::age_label;
 use super::controls::{wrap_cols, Controls};
 use super::dashboard_ui::{part, CardView, Dashboard, Line, Row};
@@ -14,7 +15,7 @@ use super::ui::filelink::cardlink::Drawn;
 use super::ui::toolbar::board_cards::{disc, CARD_CELLS};
 use super::App;
 
-/// The rows of the background that are shown at least, however low the window is.
+/// The rows of the text that are shown at least, however low the window is.
 const LEAST: usize = 3;
 /// The pill of the number and its ink, as in the dark theme (the light one tones both).
 const BADGE: u32 = 0xFFF0_9A3E;
@@ -42,61 +43,44 @@ fn wrapped(lead: &str, text: &str, cols: usize) -> Vec<String> {
     wrap_cols(&super::clean_line(text), cols.saturating_sub(lead.len() + 1)).into_iter().map(|row| format!("{lead}{row}")).collect()
 }
 
-/// The rows of a paragraph, each with whether it goes on in the middle of a word of the row before (the path of a file takes several).
-fn joined(rows: Vec<String>) -> Vec<(String, bool)> {
-    let whole: Vec<bool> = rows.iter().map(|row| row.trim().contains(' ')).collect();
-    rows.into_iter().enumerate().map(|(i, row)| (row, i > 0 && !whole[i - 1])).collect()
-}
-
-/// The rows at which the parts of a background of at most `room` rows begin: not in the middle of a word, unless one alone is longer than a part.
-fn parts(body: &[(String, bool)], room: usize) -> Vec<usize> {
-    let mut starts = vec![0];
-    let mut from = 0;
-    while from + room < body.len() {
-        from = (from + 1..=from + room).rev().find(|at| !body[*at].1).unwrap_or(from + room);
-        starts.push(from);
-    }
-    starts
-}
-
 impl Dashboard {
-    /// The screen of one card, over the conversation or in the Dashboard: what is asked and by whom, the background (a part of it at a time when it is long), then the choices, or the answer it has.
-    pub(crate) fn card_lines(&self, now: u64, name: &dyn Fn(&str) -> String, (rows, cols): (usize, usize)) -> Vec<Line> {
+    /// The lines of one card that are in sight.
+    #[cfg(test)]
+    pub(crate) fn card_lines(&self, now: u64, name: &dyn Fn(&str) -> String, size: (usize, usize)) -> Vec<Line> {
+        self.card_sheet(now, name, size).lines()
+    }
+
+    /// The screen of one card, over the conversation or in the Dashboard: what is asked and by whom, the background and the choices (or the answer it has) are the text, scrolled when it is longer than
+    /// the window (`cardscroll.rs`); the way back above it, the note and the buttons under it stand still.
+    pub(crate) fn card_sheet(&self, now: u64, name: &dyn Fn(&str) -> String, (rows, cols): (usize, usize)) -> Sheet {
         let mut head = Vec::new();
         if !self.solo {
             head.push(Line { text: "  < Back".into(), row: Row::Back, look: Look::Pager { label: "< Back".into(), focused: false } });
             head.push(plain(" ".into()));
         }
-        let Some(card) = self.cards.iter().find(|c| Some(c.id) == self.expanded) else {
-            head.push(plain("This question is gone.".into()));
-            return head;
-        };
         let (rows, cols) = (if rows == 0 { 40 } else { rows }, if cols < 40 { 100 } else { cols.min(CARD_CELLS - 4) });
-        head.extend(wrapped("  ", &card.title, cols).into_iter().map(plain));
-        head.push(dim(self.asked_line(card, now, name)));
-        head.push(plain(" ".into()));
-        let high = |lines: &[Line]| lines.iter().map(|l| wrap_cols(&l.text, cols).len().max(1)).sum::<usize>();
-        let mut tail = self.foot(card, cols, usize::MAX);
-        if high(&head) + high(&tail) + LEAST + 2 > rows {
-            tail = self.foot(card, cols, 1); // (a low window: each text on one row, so that `Send` stays in sight)
-        }
-        let body: Vec<(String, bool)> = card.body.lines().map(str::trim_end).filter(|l| !l.is_empty()).flat_map(|l| joined(wrapped("  ", l, cols))).collect();
-        let room = rows.saturating_sub(high(&head) + high(&tail) + 2).max(LEAST);
-        let starts = parts(&body, room);
-        let pages = starts.len();
-        let page = self.part % pages;
-        let end = starts.get(page + 1).copied().unwrap_or(body.len());
-        let mut lines = head;
-        lines.extend(body.into_iter().take(end).skip(starts[page]).map(|(row, _)| plain(row)));
-        if pages > 1 {
-            lines.push(plain(" ".into()));
-            lines.push(button(&format!("Read on ({} of {pages})", page + 1), Row::ReadOn));
-        }
-        lines.extend(tail);
-        if let Some(at) = self.focus.filter(|f| *f < lines.len()) {
-            lines[at].look.focus(self.tab);
-        }
-        lines
+        let mut sheet = match self.cards.iter().find(|c| Some(c.id) == self.expanded) {
+            None => Sheet::new((head, vec![plain("This question is gone.".into())], Vec::new()), rows, LEAST, 0),
+            Some(card) => {
+                let cols = cols - if self.solo { 0 } else { 2 }; // (the bar's room, which the box over the conversation has in its edge)
+                let mut text: Vec<Line> = wrapped("  ", &card.title, cols).into_iter().map(plain).collect();
+                text.push(dim(self.asked_line(card, now, name)));
+                text.push(plain(" ".into()));
+                text.extend(card.body.lines().map(str::trim_end).filter(|l| !l.is_empty()).flat_map(|l| wrapped("  ", l, cols)).map(plain));
+                text.push(plain(" ".into()));
+                if self.takes_a_note() {
+                    self.choices(&mut text, card, cols);
+                } else if card.state != "withdrawn" {
+                    self.standing(&mut text, card, cols);
+                }
+                while text.last().is_some_and(|l| l.text == " ") {
+                    text.pop(); // (the foot begins with an empty line)
+                }
+                Sheet::new((head, text, self.foot(card)), rows, LEAST, self.scroll)
+            }
+        };
+        sheet.focus(self.focus, self.tab);
+        sheet
     }
 
     /// Who asked and when, and what happened to the card since.
@@ -121,14 +105,17 @@ impl Dashboard {
         said
     }
 
-    /// What is under the background: the choices with the note and `Send`, or the answer that stands with `Change answer`. A text of an option takes at most `most` rows.
-    fn foot(&self, card: &CardView, cols: usize, most: usize) -> Vec<Line> {
+    /// What stands still under the text: the tick box of a change, the note and `Send`, or `Change answer`, and what the last action said.
+    fn foot(&self, card: &CardView) -> Vec<Line> {
         let mut lines = vec![plain(" ".into())];
         let choosing = self.takes_a_note();
         if choosing {
-            self.choices(&mut lines, card, cols, most);
-        } else if card.state != "withdrawn" {
-            self.standing(&mut lines, card, cols, most);
+            if self.changing {
+                let label = "Tell the session about the change".to_string();
+                lines.push(Line { text: format!("      [{}] {label}", if self.tell { "x" } else { " " }), row: Row::Tell, look: Look::Check { on: self.tell, label, focused: false } });
+                lines.push(plain(" ".into()));
+            }
+            lines.push(Line { text: "      Note (optional)".into(), row: Row::Nothing, look: Look::Note });
         }
         if !self.line.is_empty() {
             lines.push(plain(format!("  {}", self.line)));
@@ -147,21 +134,21 @@ impl Dashboard {
     }
 
     /// The answer that stands, alone: the option (or the person's own words) and the note that went with it.
-    fn standing(&self, lines: &mut Vec<Line>, card: &CardView, cols: usize, most: usize) {
+    fn standing(&self, lines: &mut Vec<Line>, card: &CardView, cols: usize) {
         let Some(id) = self.earlier.as_deref() else { return };
         let option = card.options.iter().find(|o| o.id == id);
         let (label, note) = option.map_or_else(|| (self.earlier_note.clone(), ""), |o| (labelled(&o.id, &o.text), self.earlier_note.as_str()));
         let mut words = wrap_cols(&super::clean_line(&label), cols.saturating_sub(32)).into_iter();
         let first = words.next().unwrap_or_default();
         lines.push(Line { text: format!("      (*) {first}   Your answer"), row: Row::Nothing, look: Look::Radio { on: true, label: first, tag: "Your answer".into(), focused: false } });
-        for row in words.flat_map(|w| rows_of("", &w, cols, most)).chain(rows_of("", note, cols, most)) {
+        for row in words.flat_map(|w| rows_of("", &w, cols)).chain(rows_of("", note, cols)) {
             lines.push(Line { text: row.clone(), row: Row::Nothing, look: Look::More(row) });
         }
         lines.push(plain(" ".into()));
     }
 
-    /// The choices of a card with what speaks for and against each, what the asker recommends, the person's own words, and the box of the note.
-    fn choices(&self, lines: &mut Vec<Line>, card: &CardView, cols: usize, most: usize) {
+    /// The choices of a card with what speaks for and against each, what the asker recommends, and the person's own words.
+    fn choices(&self, lines: &mut Vec<Line>, card: &CardView, cols: usize) {
         let named = card.options.iter().any(|o| card.recommends(&o.id));
         for o in &card.options {
             let on = self.chosen.as_deref() == Some(o.id.as_str());
@@ -176,8 +163,8 @@ impl Dashboard {
                 _ => "",
             };
             lines.push(Line { text: format!("      ({}) {label}   {tag}", if on { "*" } else { " " }), row: Row::Option(o.id.clone()), look: Look::Radio { on, label, tag: tag.into(), focused: false } });
-            let more = words.flat_map(|w| rows_of("", &w, cols, most)).chain(rows_of("+ ", &o.pro, cols, most)).chain(rows_of("\u{2212} ", &o.con, cols, most));
-            let why = if best { rows_of("", card.reason(), cols, most) } else { Vec::new() };
+            let more = words.flat_map(|w| rows_of("", &w, cols)).chain(rows_of("+ ", &o.pro, cols)).chain(rows_of("\u{2212} ", &o.con, cols));
+            let why = if best { rows_of("", card.reason(), cols) } else { Vec::new() };
             lines.extend(more.chain(why).map(|row| part(o, true, row)));
         }
         let on = self.chosen.as_deref() == Some(super::dashboard_ui::OTHER);
@@ -186,16 +173,10 @@ impl Dashboard {
         lines.push(plain(" ".into()));
         for (word, text) in [("Recommended", if named { "" } else { &card.recommendation }), ("If nobody decides", &card.if_undecided), ("Not approved", &card.not_approved)] {
             if !text.is_empty() {
-                lines.extend(wrapped("", &format!("{word}: {text}"), cols.saturating_sub(4)).into_iter().take(most).map(dim));
+                lines.extend(wrapped("", &format!("{word}: {text}"), cols.saturating_sub(4)).into_iter().map(dim));
                 lines.push(plain(" ".into()));
             }
         }
-        if self.changing {
-            let label = "Tell the session about the change".to_string();
-            lines.push(Line { text: format!("      [{}] {label}", if self.tell { "x" } else { " " }), row: Row::Tell, look: Look::Check { on: self.tell, label, focused: false } });
-            lines.push(plain(" ".into()));
-        }
-        lines.push(Line { text: "      Note (optional)".into(), row: Row::Nothing, look: Look::Note });
     }
 }
 
@@ -216,16 +197,14 @@ fn labelled(id: &str, text: &str) -> String {
     if id == text { text.to_string() } else { format!("{}  {text}", id.to_uppercase()) }
 }
 
-/// A text of an option in at most `most` rows, `mark` in front of the first and the others under its words.
-fn rows_of(mark: &str, text: &str, cols: usize, most: usize) -> Vec<String> {
+/// A text of an option in rows, `mark` in front of the first and the others under its words.
+fn rows_of(mark: &str, text: &str, cols: usize) -> Vec<String> {
     const LEAD: &str = "             ";
     if text.is_empty() {
         return Vec::new();
     }
-    let rows = wrap_cols(&super::clean_line(text), cols.saturating_sub(LEAD.len() + 3));
-    let cut = rows.len() > most;
     let under = " ".repeat(mark.chars().count());
-    rows.into_iter().take(most).enumerate().map(|(i, row)| format!("{LEAD}{}{row}{}", if i == 0 { mark } else { &under }, if cut && i + 1 == most { "\u{2026}" } else { "" })).collect()
+    wrap_cols(&super::clean_line(text), cols.saturating_sub(LEAD.len() + 3)).into_iter().enumerate().map(|(i, row)| format!("{LEAD}{}{row}", if i == 0 { mark } else { &under })).collect()
 }
 
 impl CardView {

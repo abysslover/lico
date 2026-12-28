@@ -40,16 +40,28 @@ fn why(error: Error) -> String {
     }
 }
 
-/// A question with options helps the person only when it says what speaks for and against each and which one the asker would take (the owner's words of 2026-12-25). Options that are no
-/// valid list are left to the board, which says so.
+/// Whether a field of the form says something: a dash, a dot or blanks alone are a field left empty.
+fn filled(field: &Value) -> bool {
+    field.as_str().unwrap_or_default().chars().any(char::is_alphanumeric)
+}
+
+/// A card reaches the person only with its form filled in (the owner's words of 2026-12-28: when what speaks for and against is not filled in, do not send it): options to choose from, for **every** one of
+/// them both what speaks for it and what speaks against it, and which one the asker would take. Options that are no valid list are left to the board, which says so.
 fn weighed(options: &str, recommend: &str) -> Result<(), String> {
-    let list: Vec<Value> = serde_json::from_str(options).unwrap_or_default();
+    let list: Vec<Value> = match serde_json::from_str::<Value>(options) {
+        Ok(Value::Array(list)) => list,
+        _ => return Ok(()),
+    };
+    if list.is_empty() {
+        return Err("options: the card was not sent: give the options to choose from, each with what speaks for it (`pro`) and against it (`con`); the person can always answer in their own words beside them".into());
+    }
     let ids: Vec<&str> = list.iter().filter_map(|o| o["id"].as_str()).filter(|id| !id.is_empty()).collect();
-    if ids.is_empty() || ids.len() < list.len() {
+    if ids.len() < list.len() {
         return Ok(());
     }
-    if let Some(bare) = list.iter().find(|o| ["pro", "con"].iter().all(|k| o[*k].as_str().unwrap_or_default().trim().is_empty())) {
-        return Err(format!("options: say what speaks for (`pro`) or against (`con`) every option; {} has neither", bare["id"].as_str().unwrap_or_default()));
+    let empty: Vec<String> = list.iter().flat_map(|o| ["pro", "con"].into_iter().filter(|k| !filled(&o[*k])).map(|k| format!("{} has no `{k}`", o["id"].as_str().unwrap_or_default()))).collect();
+    if !empty.is_empty() {
+        return Err(format!("options: the card was not sent: say for every option what speaks for it (`pro`) and against it (`con`): {}", empty.join(", ")));
     }
     let named = |id: &&str| recommend.get(..id.len()).is_some_and(|head| head.eq_ignore_ascii_case(id)) && !recommend[id.len()..].starts_with(|c: char| c.is_ascii_alphanumeric());
     if !ids.iter().any(named) {
@@ -58,10 +70,10 @@ fn weighed(options: &str, recommend: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// What the arguments ask, with the form checked last: an argument of the wrong kind is named before a field that is empty.
 fn ask_of<'a>(arguments: &'a Map<String, Value>, asker: &'a str) -> Result<Ask<'a>, String> {
     let options = arg(arguments, "options")?;
-    weighed(options, arg(arguments, "recommend")?)?;
-    Ok(Ask {
+    let ask = Ask {
         title: arg(arguments, "title")?,
         body: arg(arguments, "body")?,
         options: if options.is_empty() { "[]" } else { options },
@@ -70,7 +82,9 @@ fn ask_of<'a>(arguments: &'a Map<String, Value>, asker: &'a str) -> Result<Ask<'
         not_approved: arg(arguments, "not_approved")?,
         asker,
         req: arg(arguments, "request_id")?,
-    })
+    };
+    weighed(ask.options, ask.recommendation)?;
+    Ok(ask)
 }
 
 /// One card as a line of `list`: its number, title and state; for the asker's own answered card also the answer and where the telling stands.
@@ -98,6 +112,9 @@ pub fn run(board: &mut Board, lineage: &str, arguments: &Map<String, Value>) -> 
         }
         "replace" => {
             let old = card_number(arguments)?;
+            if board.card_get(old).map_err(why)?.asker != lineage {
+                return Err(why(Error::Refused("not_asker")));
+            }
             let (card, made) = board.replace(old, &ask_of(arguments, lineage)?).map_err(why)?;
             Ok(json!({"card": card.id, "replaces": old, "state": card.state, "new": made}).to_string())
         }

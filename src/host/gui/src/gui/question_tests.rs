@@ -25,22 +25,6 @@ fn a_question_shows_the_background_the_options_in_full_the_recommendation_and_tw
 }
 
 #[test]
-fn a_long_background_is_read_in_parts_and_the_buttons_stay_on_the_screen() {
-    let body: String = (1..=80).map(|n| format!("row {n}\n")).collect();
-    let mut d = asked(&body);
-    let mut seen = Vec::new();
-    for part in 0..20 {
-        d.part = part;
-        let shown = lines(&d, 40);
-        assert!(shown.len() <= 40 && shown.iter().any(|l| l.row == Row::Send) && shown.iter().any(|l| l.row == Row::PutOff) && shown.iter().any(|l| l.row == Row::ReadOn), "{}", shown.len());
-        seen.extend(shown.into_iter().map(|l| l.text).filter(|t| t.starts_with("  row ")));
-    }
-    seen.sort();
-    seen.dedup();
-    assert_eq!(seen.len(), 80, "every row of the background is reached");
-}
-
-#[test]
 fn what_lies_behind_a_question_is_dimmed_once_however_often_the_window_is_drawn() {
     let mut a = super::super::scroll_oracle::app(1.0, false);
     for n in 0..30 {
@@ -84,19 +68,4 @@ fn the_questions_of_the_project_whose_dashboard_is_open_do_not_come_up_when_it_i
     a.questions_sync(&json!([{"dir": "/work/here", "card": 1}, {"dir": "/work/there", "card": 2}]));
     let still_new: Vec<i64> = a.ui.questions.open.iter().filter(|q| !a.ui.questions.shown.contains(q)).map(|q| q.card).collect();
     assert_eq!(still_new, [2], "the person was looking at the first one");
-}
-
-#[test]
-fn a_part_of_the_background_does_not_end_in_the_middle_of_the_path_of_a_file() {
-    let path = format!("/{}/end.png", "long_folder_name/".repeat(14).trim_end_matches('/'));
-    let body: String = (1..=12).map(|n| format!("row {n}\n{path}\n")).collect();
-    let mut d = asked(&body);
-    let mut whole = 0;
-    let pages = (0..60).find(|part| { d.part = *part; lines(&d, 30).iter().any(|l| l.text.contains("Read on (1 of")) && *part > 0 }).expect("it comes round");
-    for part in 0..pages {
-        d.part = part;
-        let shown: String = lines(&d, 30).iter().map(|l| l.text.trim()).collect();
-        whole += shown.matches(&path).count();
-    }
-    assert_eq!(whole, 12, "each path is whole on one part");
 }

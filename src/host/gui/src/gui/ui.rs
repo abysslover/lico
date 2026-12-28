@@ -401,7 +401,7 @@ impl App {
                 self.dirty |= self.tab_drag_move();
                 self.browser_pointer();
                 self.dirty |= self.hover_moved() | self.back_hover_moved() | self.path_hover_moved() | self.window_btn_hover_moved() | self.toolbar_hover_moved() | self.file_link_moved() | self.numbers_hover_moved();
-                if self.chat_bar_drag(position.y as f32) || self.ed_mouse_drag(position.x as f32, position.y as f32) {
+                if self.card_bar_drag(position.y as f32) || self.chat_bar_drag(position.y as f32) || self.ed_mouse_drag(position.x as f32, position.y as f32) {
                     return true;
                 }
                 self.main_mouse_drag(position.x as f32, position.y as f32);
@@ -414,7 +414,7 @@ impl App {
                     let hit = self.ui.controls.hit_at(x, y);
                     if !matches!(&hit, Some(Action::Session(_) | Action::Tab(_))) { self.ui.clicked = None; }
                     if !matches!(hit, Some(Action::Item(..) | Action::Menu(_) | Action::Toolbar("copy"))) && (self.ui.menu_open.is_some() || hit.is_some() || !self.ed.contains(x, y)) { self.ed.clear_selection(); } // the menus and the Copy button act on the selection (Copy, Cut): a click on them keeps it (M22-P04a, M28-P09)
-                    if self.chatmenu_click(hit.clone()) || (matches!(hit, None | Some(Action::ModalBackdrop | Action::OverChat(_))) && self.card_name_press(false)) {
+                    if self.chatmenu_click(hit.clone()) || (self.ui.menu_open.is_none() && self.card_bar_press(x, y)) || (matches!(hit, None | Some(Action::ModalBackdrop | Action::OverChat(_))) && self.card_name_press(false)) {
                     } else if let Some(open) = self.ui.menu_open {
                         match hit {
                             Some(Action::Item(m, i)) => self.menu_row_run(m, i),
@@ -461,7 +461,7 @@ impl App {
                     self.dirty = true;
                 } else {
                     self.tab_drag_drop();
-                    if !self.browser_mouse_button(false) && !self.terminal_mouse_button(false) { if !self.chat_bar_release() { self.main_mouse_release(); } }
+                    if !self.browser_mouse_button(false) && !self.terminal_mouse_button(false) { if !self.card_bar_release() && !self.chat_bar_release() { self.main_mouse_release(); } }
                 }
                 true
             }
@@ -472,7 +472,7 @@ impl App {
                     MouseScrollDelta::PixelDelta(p) => (p.y / (self.line_h() * self.ui.scale.max(1.0)) as f64) as isize,
                 };
                 if self.mention_wheel(lines) || self.helpers_wheel(lines) || self.tasks_wheel(lines) || self.browser_wheel(delta) || self.terminal_wheel(delta) || self.llm_wheel(lines) || self.wizard_host_popup_wheel(lines) { return true; }
-                if !self.files_wheel(lines) && !self.sidebar_wheel(lines) { self.scroll_rows(lines); }
+                if !self.files_wheel(lines) && !self.sidebar_wheel(lines) && !self.card_wheel(lines) { self.scroll_rows(lines); }
                 true
             }
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {

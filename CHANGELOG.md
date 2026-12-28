@@ -9,6 +9,11 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.99, on main after its release — 2026-12-28 (`M33-P36`)
+
+- **A decision card reaches you only with its form filled in.** A card without options, or with an option that does not say both what speaks for it and what speaks against it, is not sent. The session that asked is told which fields are empty and asks again. Until now one of the two was enough, and a card without options passed.
+- **A long card is read with a scrollbar.** The background, every option and what speaks for and against it are shown whole, over the conversation and in the Dashboard: the wheel, `Page Up`, `Page Down`, the arrows and the bar move them. The note, `Send` and `Later` stay in sight below. The button `Read on` is gone, and no text of an option is cut any more.
+
 ## 0.10.99, on main after its release — 2026-12-28 (`M33-P35`)
 
 - **Two colours for two things.** The line where a program itself shortened the conversation (`[compacted]`, by itself or by `/compact`) is on sky blue now. The line where Lico let the conversation go on with an empty context (`[new context]`) stays light green. Lines that are already in a conversation are shown in the new colours too.

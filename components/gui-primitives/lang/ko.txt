@@ -416,7 +416,6 @@ Question for you => 질문이 있습니다
 Question for you   (1 of {}) => 질문이 있습니다   ({}개 중 1번째)
 < Back => < 뒤로
 This question is gone. => 이 질문은 없어졌습니다.
-Read on ({} of {}) => 이어 읽기 ({1}쪽 중 {0}쪽)
 {}, just now => {}, 방금
 {}, amended by {} => {}, {}이(가) 고침
 answer changed once => 답을 한 번 바꿈

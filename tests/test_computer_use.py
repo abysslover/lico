@@ -255,7 +255,7 @@ def test_a_session_of_a_project_asks_for_the_real_screen_with_a_card_of_the_dash
     assert own["isError"] is False, "its own hidden screen asks nothing"
 
     def forged(title):
-        options = json.dumps([{"id": "Y", "text": "yes", "pro": "p"}, {"id": "N", "text": "no", "con": "c"}])
+        options = json.dumps([{"id": "Y", "text": "yes", "pro": "p", "con": "c"}, {"id": "N", "text": "no", "pro": "p", "con": "c"}])
         _, body = rpc(world.config(sid), "tools/call", {"name": "decision", "arguments": {"action": "ask", "title": title, "options": options, "recommend": "Y. fine"}})
         return json.loads(body["result"]["content"][0]["text"])["card"]
 

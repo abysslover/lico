@@ -1,4 +1,4 @@
-# lico-gui-primitives 0.0.26: the specification
+# lico-gui-primitives 0.0.27: the specification
 
 **Purpose.** Provide the Layer-0 rendering primitives for the Lico window: software pixel blitting and clipping, dark/light/system theme colour mapping, scroll-step shift planning, cached `cosmic-text` labels/buttons/hitboxes, and drawn pixel icons, with no dependency on the window state (`App`, `UiState`), host, or OS windowing crates.
 
@@ -37,6 +37,8 @@
 - 0.0.6 (M31-P07r): `Action::StopTurn`.
 
 ## Changes
+
+0.0.27: The Korean of `Read on` is gone with the button: a long card is scrolled (M33-P36).
 
 0.0.26: `theme::ALIKE` has a second pair, the sky blue and its ink (M33-P35).
 

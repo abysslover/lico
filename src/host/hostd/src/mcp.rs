@@ -152,7 +152,7 @@ pub const TOOLS: [Tool; 14] = [
         optional: &[
             ("title", "the question"),
             ("body", "context"),
-            ("options", "JSON [{id,text,pro,con}]; id 1-3 chars"),
+            ("options", "must: JSON [{id,text,pro,con}], all"),
             ("recommend", "must: id, why"),
             ("if_undecided", "default"),
             ("not_approved", "not allowed"),

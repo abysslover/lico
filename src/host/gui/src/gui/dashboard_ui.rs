@@ -20,6 +20,8 @@ use super::App;
 pub(crate) const VISIBLE: usize = 5;
 /// The longest a title, a note or a body line is shown (a longer one is cut).
 const SHOWN: usize = 110;
+/// The longest a title is: what the board takes, so that an open card has it whole (its line in the list is one row).
+const TITLE_SHOWN: usize = 200;
 /// The id of the person's own words among the options.
 pub(crate) const OTHER: &str = "other";
 
@@ -67,8 +69,7 @@ pub(crate) enum Row {
     Tell,
     Earlier,
     Later,
-    /// The next part of a long background, and `Later` (the screen of one question, `question.rs`).
-    ReadOn,
+    /// `Later` (the screen of one question, `question.rs`).
     PutOff,
     /// From a card back to the list.
     Back,
@@ -116,9 +117,10 @@ pub struct Dashboard {
     /// How many cards a page holds (what the height holds; none: `VISIBLE`) and the number of the request the host holds until the board changes (none: 0).
     pub per_page: usize,
     pub held: u64,
-    /// The screen of one question that came up by itself (`question.rs`): the expanded card alone, and which part of its background is shown.
+    /// The screen of one question that came up by itself (`question.rs`): the expanded card alone.
     pub solo: bool,
-    pub part: usize,
+    /// How many lines of the open card are above those in sight (`cardscroll.rs`). While a card is open `focus` counts its lines whole, those out of sight too.
+    pub scroll: usize,
     /// The tab after the four of the cards (`numbers_ui.rs`).
     pub numbers: Numbers,
 }
@@ -164,7 +166,7 @@ impl CardView {
             .collect();
         Some(CardView {
             id: v["card"].as_i64()?,
-            title: shown(&text("title")),
+            title: lico_search::bot_find::clean(&text("title"), TITLE_SHOWN),
             body: text("body"),
             asker: text("asker"),
             at: v["created_at"].as_u64().unwrap_or(0) / 1000,
@@ -394,8 +396,7 @@ impl App {
     /// The lines of the open Dashboard: the list, or the one card that was opened or came up by itself.
     fn dashboard_lines(&self, d: &Dashboard, name: &dyn Fn(&str) -> String) -> Vec<Line> {
         match (d.solo, d.expanded) {
-            (true, _) => d.card_lines(self.clock_now(), name, self.ui.over.size),
-            (_, Some(_)) => d.card_lines(self.clock_now(), name, (self.ui.panel_rows, self.ui.panel_cols)),
+            (true, _) | (_, Some(_)) => self.sheet_of(d, name).lines(),
             _ => {
                 let mut lines = d.lines(self.clock_now(), name);
                 for line in lines.iter_mut().filter(|l| self.ui.panel_cols > 0 && matches!(l.row, Row::Card(_))) {
@@ -429,11 +430,6 @@ impl App {
                     d.tell = !d.tell;
                 }
             }
-            Row::ReadOn => {
-                if let Some(d) = self.dashboard_mut() {
-                    d.part += 1;
-                }
-            }
             Row::PutOff => self.questions_put_off(),
             Row::Back => self.dashboard_back(),
             Row::Earlier => self.dashboard_turn(false),
@@ -449,7 +445,7 @@ impl App {
     }
 
     /// The keys of the screen: Down and Up move between the lines that can be pressed, Enter presses one (Enter on the input line is the panel's: it sends the note with the chosen option), Page Down
-    /// and Page Up turn the pages. A letter typed while the arrows are on a line takes the keys back to the input line.
+    /// and Page Up turn the pages, or scroll the card that is open. A letter typed while the arrows are on a line takes the keys back to the input line.
     pub(crate) fn dashboard_key(&mut self, event: &KeyEvent) -> bool {
         self.dashboard_press(&event.logical_key, event.repeat)
     }
@@ -459,6 +455,7 @@ impl App {
             return false;
         }
         let Some(focus) = self.dashboard_ref().map(|d| d.focus) else { return false };
+        let card = self.card_sheet();
         let rows = self.dashboard_rows();
         let stops = Dashboard::stops(&rows);
         let on_tabs = focus.and_then(|f| rows.get(f)).is_some_and(|r| r.1 == Row::Tabs);
@@ -474,6 +471,8 @@ impl App {
                 let to = self.dashboard_ref().map_or(0, |d| d.tab_beside(1, false));
                 self.dashboard_tab(to);
             }
+            Key::Named(NamedKey::ArrowDown) if card.is_some() => self.card_arrow(true),
+            Key::Named(NamedKey::ArrowUp) if card.is_some() && focus.is_some() => self.card_arrow(false),
             Key::Named(NamedKey::ArrowDown) if !stops.is_empty() => {
                 let to = focus.and_then(|f| stops.iter().copied().find(|s| *s > f)).or_else(|| focus.is_none().then(|| stops[0])).or(focus);
                 self.dashboard_focus(to);
@@ -484,16 +483,17 @@ impl App {
             }
             Key::Named(NamedKey::Escape) if self.dashboard_ref().is_some_and(|d| d.solo) => self.questions_put_off(),
             Key::Named(NamedKey::Escape) if self.dashboard_ref().is_some_and(|d| d.expanded.is_some()) => self.dashboard_back(),
-            Key::Named(NamedKey::PageDown | NamedKey::PageUp) if self.dashboard_ref().is_some_and(|d| d.expanded.is_some()) => {
-                if let Some(d) = self.dashboard_mut() {
-                    d.part += 1;
-                }
-            }
+            Key::Named(way @ (NamedKey::PageDown | NamedKey::PageUp)) if card.is_some() => self.card_page(*way == NamedKey::PageDown),
             Key::Named(NamedKey::PageDown) => self.dashboard_turn(true),
             Key::Named(NamedKey::PageUp) => self.dashboard_turn(false),
             Key::Named(NamedKey::Enter) if focus.is_some() => {
                 if !repeat {
-                    self.dashboard_activate(focus.unwrap_or(0));
+                    let line = focus.unwrap_or(0);
+                    if let Some(card) = card.filter(|c| c.shown(line).is_none()) {
+                        self.card_bring(&card, line); // (it was scrolled out of sight: what is pressed is seen first)
+                    } else {
+                        self.dashboard_activate(self.card_sheet().map_or(Some(line), |c| c.shown(line)).unwrap_or(line));
+                    }
                 }
             }
             Key::Character(_) | Key::Named(NamedKey::Space | NamedKey::Backspace) if focus.is_some() => {
@@ -568,7 +568,7 @@ impl App {
         let rect = |i: usize| self.ui.toolbar_geom.board.iter().find(|(n, k, _)| *n == "tab" && *k == i).map(|(_, _, r)| json!(r));
         let tabs: Vec<Value> = TABS.iter().enumerate().map(|(i, (id, word))| json!({"id": id, "name": word, "count": counts[i], "active": i == d.tab, "rect": rect(i)})).collect();
         json!({
-            "dir": d.dir, "solo": d.solo, "open": open, "waiting": waiting, "answered": answered, "cards": cards, "expanded": d.expanded, "chosen": d.chosen, "changing": d.changing, "tell": d.tell, "focus": d.focus, "top": d.top, "line": d.line,
+            "dir": d.dir, "solo": d.solo, "open": open, "waiting": waiting, "answered": answered, "cards": cards, "expanded": d.expanded, "chosen": d.chosen, "changing": d.changing, "tell": d.tell, "focus": d.focus.and_then(|f| self.card_sheet().map_or(Some(f), |c| c.shown(f))), "scroll": self.card_scroll_json(), "top": d.top, "line": d.line,
             "tab": TABS.get(d.tab).map_or("usage", |t| t.0), "tabs": tabs, "usage": d.numbers.json(rect(NUMBERS), &self.ui.toolbar_geom.board), "rev": d.rev, "page": d.trail.len(), "more": d.next.is_some(), "per_page": d.per(), "watching": d.held != 0, "pictured": !self.ui.toolbar_geom.board.is_empty(),
             "close": self.ui.toolbar_geom.board.iter().find(|b| b.0 == "close").map(|b| json!(b.2)),
         })

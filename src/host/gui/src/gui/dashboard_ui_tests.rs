@@ -88,18 +88,6 @@ fn the_reason_of_a_recommendation_leaves_out_only_the_letter_that_stands_alone()
 }
 
 #[test]
-fn in_a_low_window_the_texts_of_the_options_are_cut_and_send_stays_in_sight() {
-    let mut c = card(7, "open", "");
-    (c.options[0].pro, c.options[1].con) = ("p ".repeat(400), "c ".repeat(400));
-    let d = Dashboard { cards: vec![c], expanded: Some(7), ..Dashboard::default() };
-    let rows = |lines: &[Line]| lines.iter().map(|l| l.text.chars().count().div_ceil(100).max(1)).sum::<usize>();
-    let low = d.card_lines(2_000, &name, (24, 100));
-    assert!(rows(&low) <= 24 && low.iter().any(|l| l.row == Row::Send) && low.iter().any(|l| l.text.ends_with('\u{2026}')), "{}", rows(&low));
-    let high = d.card_lines(2_000, &name, (60, 100));
-    assert_eq!(high.iter().map(|l| l.text.matches("p ").count() + usize::from(l.text.ends_with('p'))).sum::<usize>(), 400, "nothing is cut where there is room");
-}
-
-#[test]
 fn only_a_page_of_cards_is_shown_and_the_pages_turn_by_clicks_on_the_edge_lines() {
     let cards: Vec<CardView> = (1..=12).map(|i| card(i, "open", "")).collect();
     let mut d = Dashboard { cards, ..Dashboard::default() };

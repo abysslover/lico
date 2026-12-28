@@ -95,6 +95,8 @@ pub(crate) struct Sheet<'a> {
     pub ranges: &'a [Option<(f32, f32)>],
     pub across: [f32; 3],
     pub ground: u32,
+    /// The choice that begins above the first lines of a scrolled card, and the line at which its further ones begin (`cardscroll.rs`).
+    pub above: Option<(usize, Look)>,
 }
 
 /// The box a choice stands in with all its lines: any place in it chooses it, so all of it looks like one thing (the owner's words of 2026-12-25: the dot had to be hit).
@@ -125,10 +127,10 @@ impl ChoiceBox {
 }
 
 /// The boxes of the choices of a sheet, one for each line that belongs to one (a choice and the lines `More` after it share theirs).
-fn choice_boxes(looks: &[Look], ranges: &[Option<(f32, f32)>], mouse: (f32, f32), (x0, x1): (f32, f32)) -> Vec<Option<ChoiceBox>> {
+fn choice_boxes(looks: &[Look], ranges: &[Option<(f32, f32)>], above: Option<&(usize, Look)>, mouse: (f32, f32), (x0, x1): (f32, f32)) -> Vec<Option<ChoiceBox>> {
     let mut boxes = vec![None; looks.len()];
-    for (i, look) in looks.iter().enumerate() {
-        let (Look::Radio { on, tag, .. }, Some((top, mut end))) = (look, ranges[i]) else { continue };
+    for (i, look) in above.map(|(i, look)| (*i, look)).into_iter().chain(looks.iter().enumerate()) {
+        let (Look::Radio { on, tag, .. }, Some((top, mut end))) = (look, ranges.get(i).copied().flatten()) else { continue };
         let more = looks[i + 1..].iter().take_while(|l| matches!(l, Look::More(_))).count();
         for below in ranges[i + 1..=i + more].iter().flatten() {
             end = below.1;
@@ -157,10 +159,11 @@ impl App {
         let ranges: Vec<Option<(f32, f32)>> = (0..looks.len()).map(|i| self.line_range(i)).collect();
         let (x0, mut x1) = (list_w as f32 + 4.0 * s, width as f32 - 4.0 * s);
         if self.dashboard_ref().is_some_and(|d| d.expanded.is_some()) {
-            x1 = x1.min(x0 + CARD_CELLS as f32 * self.char_w() * s);
+            x1 = (x1 - Self::card_bar_room(s)).min(x0 + CARD_CELLS as f32 * self.char_w() * s);
         }
-        let sheet = Sheet { looks: &looks, specs, ranges: &ranges, across: [x0, x1, width as f32], ground: BACKGROUND };
+        let sheet = Sheet { looks: &looks, specs, ranges: &ranges, across: [x0, x1, width as f32], ground: BACKGROUND, above: self.card_sheet().and_then(|c| c.above()) };
         self.looks_paint(buf, (width, height), s, sheet);
+        self.draw_card_bar(buf, (width, height), x1 + (super::super::super::chatbar::BAR * 0.5 * s).round(), &ranges, s);
         if let Some(lines) = self.dashboard_drawn() {
             let rows = drawn_words(&lines, &ranges, x0, self.char_w() * s, s);
             self.decision_drawn(buf, (width, height), &rows);
@@ -169,7 +172,7 @@ impl App {
 
     /// The looks of a sheet over their lines.
     pub(crate) fn looks_paint(&mut self, buf: &mut [u32], (width, height): (usize, usize), s: f32, sheet: Sheet<'_>) {
-        let Sheet { looks, specs, ranges, across: [x0, x1, clear], ground } = sheet;
+        let Sheet { looks, specs, ranges, across: [x0, x1, clear], ground, above } = sheet;
         let cw = self.char_w() * s;
         let cells = ((x1 - x0) / cw).floor().max(0.0) as usize;
         let Some(spans) = columns(cells.saturating_sub(INDENT), specs) else { return };
@@ -185,7 +188,7 @@ impl App {
         let ring = (2.0 * s).round().max(2.0);
         let words_board = specs == WORDS_COLS; // (its rows stand close together)
         let mut geom: Vec<(&'static str, usize, [f32; 4])> = Vec::new();
-        let boxes = choice_boxes(looks, ranges, mouse, (x0 + (IN_CARD as f32 - 1.0) * cw, x1));
+        let boxes = choice_boxes(looks, ranges, above.as_ref(), mouse, (x0 + (IN_CARD as f32 - 1.0) * cw, x1));
         for (i, look) in looks.iter().enumerate() {
             let Some((y0, y1)) = ranges[i] else { continue };
             if matches!(look, Look::Plain | Look::Under) {

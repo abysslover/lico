@@ -202,6 +202,55 @@ def test_the_tabs_are_boxes_inside_the_window_and_an_answer_made_elsewhere_reach
             wait_for(lambda: titles(w) == ["Rename the module?"])
 
 
+def test_a_long_card_is_read_to_its_end_with_the_wheel_the_page_keys_and_the_bar_while_send_stays_in_sight():
+    """M33-P36 (the owner's words of 2026-12-28): what is in a long decision is read with a scrollbar, over the conversation and in the Dashboard, and no text of an option is cut."""
+    background = "\n".join(f"Point {n}: what was measured, and why it matters for the choice." for n in range(1, 41))
+    long = "a sentence that goes on for a while and says one thing after another " * 3
+    options = json.dumps([{"id": i, "text": f"{i} is chosen", "pro": f"{long}PRO-END-{i}", "con": f"{long}CON-END-{i}"} for i in "ABC"])
+
+    def read_through(w: ProductWindow, what: str) -> None:
+        """From the first line to the last with the wheel; every word came by, and Send never left."""
+        seen, below = "", 1
+        rect = wait_for(lambda: dashboard(w)["scroll"]["track"])
+        middle = (rect[0] / 2 + w.ui()["layout"]["list_w"] / 2, (rect[1] + rect[3]) / 2)
+        shot(w, f"{what}_1_top.png")
+        for _ in range(60):
+            body = w.ui()["panel"]["body"]
+            seen += "\n".join(body)
+            assert any("[ Send ]" in line for line in body), body
+            below = dashboard(w)["scroll"]["below"]
+            if not below:
+                break
+            w.click(*middle, button=5)
+        shot(w, f"{what}_2_end.png")
+        missing = [word for word in [f"Point {n}:" for n in range(1, 41)] + [f"{side}-END-{i}" for side in ("PRO", "CON") for i in "ABC"] if word not in seen]
+        assert not below and not missing, (below, missing)
+        w.click((rect[0] + rect[2]) / 2, rect[1] + 2)                                          # a press at the top of the bar
+        wait_for(lambda: dashboard(w)["scroll"]["above"] == 0)
+        w.key("Next")
+        wait_for(lambda: dashboard(w)["scroll"]["above"] > 0)
+
+    with usual_umask(), private_dir() as directory:
+        with ProductWindow(host_binary=LICO, host_args=program_args(directory), before_window=IN_THE_PROJECT) as w:
+            made = Conn(w.socket).call(op="session.create", kind="claude", cwd=str(Path(w.directory) / "work" / "repo"))
+            sid = made["session"]
+            wait_for(lambda: (state_dir(w) / "tools" / f"{sid}.mcp.json").exists())
+            w.click(*w.tab_body(sid))
+            wait_for(lambda: w.ui()["selected"] == sid)
+            Conn(w.socket).call(op="input", session=sid, generation=made["generation"], request_id="t1", text="hello")
+            wait_for(lambda: w.ui()["shown_lines"])
+            asked(state_dir(w), sid, title="A long one", body=background, options=options, recommend="A. it is small", request_id="long")
+            wait_for(lambda: (p := w.ui()["panel"]) and p["dashboard"] and p["dashboard"]["solo"])
+            read_through(w, "long_card_over_chat")
+            press(w, "[ Later ]")
+            wait_for(lambda: w.ui()["panel"] is None)
+            open_dashboard(w)
+            wait_for(lambda: "A long one" in titles(w))
+            click_line(w, "A long one")
+            wait_for(lambda: dashboard(w)["expanded"])
+            read_through(w, "long_card_dashboard")
+
+
 def press(w: ProductWindow, text: str) -> None:
     """A click on the line of the question over the conversation that holds `text`."""
     index = next(i for i, line in enumerate(w.ui()["panel"]["body"]) if text in line)

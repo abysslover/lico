@@ -9,12 +9,12 @@ use super::App;
 
 /// The bar's width and the width that takes a press, in logical pixels: the column at the right of the times that is always free, and a little more for the hand.
 pub(super) const BAR: f32 = 6.0;
-const GRAB: f32 = 14.0;
+pub(super) const GRAB: f32 = 14.0;
 /// The shortest thumb, in logical pixels: a long conversation still leaves something to take hold of.
-const THUMB_MIN: f32 = 32.0;
-const TRACK_TONE: u32 = 0xFF1C_232C;
-const THUMB_TONE: u32 = 0xFF55_6272;
-const THUMB_HELD_TONE: u32 = 0xFF8A_9BB0;
+pub(super) const THUMB_MIN: f32 = 32.0;
+pub(super) const TRACK_TONE: u32 = 0xFF1C_232C;
+pub(super) const THUMB_TONE: u32 = 0xFF55_6272;
+pub(super) const THUMB_HELD_TONE: u32 = 0xFF8A_9BB0;
 
 /// Where the screen is among the entries: how many are above it, on it and below it.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

@@ -70,7 +70,7 @@ def world():
             host.stop()
 
 
-OPTIONS = json.dumps([{"id": "A", "text": "ship it", "pro": "fast"}, {"id": "B", "text": "wait", "con": "slow"}])
+OPTIONS = json.dumps([{"id": "A", "text": "ship it", "pro": "fast", "con": "unreviewed"}, {"id": "B", "text": "wait", "pro": "safe", "con": "slow"}])
 
 
 def test_an_answer_reaches_the_asker_in_seconds_and_its_acknowledgements_are_on_the_board(world):
@@ -208,7 +208,7 @@ def test_an_answer_is_told_once_a_change_as_one_line_without_the_card_an_untold_
     work = repo_named(directory, "repo")
     end = Path(f"{received}.end")
     sid, generation = new_claude(conn, cwd=str(work))
-    number = asked(directory, sid, title="Ship the build?", options=json.dumps([{"id": "A", "text": "ship it", "pro": "fast"}, {"id": "B", "text": "wait", "pro": "safe"}, {"id": "C", "text": "later", "con": "slow"}]), recommend="A")
+    number = asked(directory, sid, title="Ship the build?", options=json.dumps([{"id": "A", "text": "ship it", "pro": "fast", "con": "unreviewed"}, {"id": "B", "text": "wait", "pro": "safe", "con": "late"}, {"id": "C", "text": "later", "pro": "calm", "con": "slow"}]), recommend="A")
 
     answered = conn.call(op="decision.answer", dir=str(work), card=number, option="A", via="window")
     assert answered["ok"] == 1 and answered["revision"] == 1, answered

@@ -385,7 +385,7 @@ def test_the_answer_to_a_decision_reaches_the_session_that_goes_on_with_the_work
         try:
             conn = Conn(host.socket)
             sid = session_with_a_turn(conn, log, folder, "claude", "writer")
-            options = json.dumps([{"id": "A", "text": "ship it", "pro": "fast"}, {"id": "B", "text": "wait", "con": "slow"}])
+            options = json.dumps([{"id": "A", "text": "ship it", "pro": "fast", "con": "unreviewed"}, {"id": "B", "text": "wait", "pro": "safe", "con": "slow"}])
             status, body = rpc(config_of(directory, sid), "tools/call", {"name": "decision", "arguments": {"action": "ask", "title": "Ship the build?", "options": options, "recommend": "A, it is small"}})
             assert status == 200 and not body["result"]["isError"], body
             card = json.loads(body["result"]["content"][0]["text"])["card"]
