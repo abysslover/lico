@@ -315,7 +315,11 @@ fn search_chats_in_with(items: &[ChatItem], terms: &Terms, limit: usize, deadlin
                 // as looked at, and the call ends here, with what it has, in time to answer
                 Err(_) if Instant::now() >= deadline => {
                     if !matches!(way, Way::Huge { .. }) {
-                        out.looked -= 1;
+                        if out.looked > 1 {
+                            out.looked -= 1;
+                        } else {
+                            out.spent += 1;
+                        }
                         out.cut = Some("time");
                         break;
                     }
