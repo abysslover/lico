@@ -215,3 +215,41 @@ fn dynamic_piece_single_record_exceeding_full_page_budget_advances_without_infin
     assert_eq!(seen, ["claude:c1"]);
     assert_eq!(steps, 2, "page 1 reads c0 as far as budget goes and stops before c1; page 2 finds c1 and finishes");
 }
+
+#[test]
+fn dynamic_piece_deadline_on_first_record_advances_next_after_and_reports_left_pieces() {
+    // c0 is the FIRST record on the page (out.looked == 1) with 3 pieces (2, 1, 0): piece 2 misses, piece 1 hits deadline (leaving pieces 1 and 0 unread -> 2 left pieces).
+    // Page 1 must NOT roll back out.looked to 0 (which would make next_after None and drop c1, c2); it must keep out.looked == 1, out.spent == 1, out.pieces_left == 2, out.cut == Some("time"),
+    // and page 2 must advance to c1 and find both c1 and c2!
+    let items: Vec<ChatItem> = (0..3).map(|n| item("claude", &format!("c{n}"), Some("/w"), "chat", T0 - n as u64)).collect();
+    let ways = [Way::Spent, Way::Spent, Way::Spent];
+    let masks = [0b111u64, 0b01, 0b01];
+    let never = |_: &ChatItem, _: Way| -> Result<Found, Refusal> { panic!("should use dynamic piece reader") };
+
+    let read_p1 = |it: &ChatItem, k: u64| -> Result<Found, Refusal> {
+        if it.provider_session == "c0" && k == 1 {
+            std::thread::sleep(Duration::from_millis(60));
+            return Err(Refusal::Unreadable);
+        }
+        Ok(found(&it.provider_session, vec![said(false, "miss")]))
+    };
+    let ps1 = PieceSource { masks: &masks, budget: bots_chats::HUGE_BYTES, read_piece: &read_p1 };
+    let out1 = search_chats_in_with(&items, &terms("needle"), 10, Instant::now() + Duration::from_millis(30), &ways, &never, true, Some(ps1));
+    let next1 = crate::ipc::find_words::next_after(&out1, &items, 0);
+    assert_eq!(
+        (out1.looked, out1.spent, out1.pieces_left, out1.cut, next1.as_deref()),
+        (1, 1, 2, Some("time"), Some("claude:c0")),
+        "first record on page hitting deadline advances past c0 and accounts for unread pieces 1 and 0"
+    );
+
+    let from = items.iter().position(|it| handle_of(it) == next1.as_deref().unwrap()).unwrap() + 1;
+    let read_p2 = |it: &ChatItem, _: u64| -> Result<Found, Refusal> {
+        Ok(found(&it.provider_session, vec![said(false, "a needle")]))
+    };
+    let ps2 = PieceSource { masks: &masks[from..], budget: bots_chats::HUGE_BYTES, read_piece: &read_p2 };
+    let out2 = search_chats_in_with(&items[from..], &terms("needle"), 10, Instant::now() + Duration::from_secs(3600), &ways[from..], &never, true, Some(ps2));
+    let next2 = crate::ipc::find_words::next_after(&out2, &items, from);
+    let seen: Vec<&str> = out2.hits.iter().map(|h| h.handle.as_str()).collect();
+    assert_eq!(seen, ["claude:c1", "claude:c2"]);
+    assert_eq!((out2.looked, out2.cut, next2), (2, None, None));
+}
