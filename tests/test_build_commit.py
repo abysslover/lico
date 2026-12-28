@@ -4,11 +4,11 @@ from lico_measure import suite
 
 
 def test_suite_select_build_profile_uses_gate_for_ordinary_changed_runs_and_release_for_a_full_one():
-    assert suite.select_build_profile(["tests/test_menu_bar.py", "tests/test_recovery.py"]) == "gate"
-    assert suite.select_build_profile(["tests/test_first_view.py", "tests/test_single_executable.py"]) == "gate"
+    assert suite.select_build_profile(["tests/test_rig_teardown.py", "tests/test_recovery.py"]) == "gate"
+    assert suite.select_build_profile(["tests/test_stale_host.py"]) == "gate"
     assert suite.select_build_profile([]) == "gate"
-    assert suite.select_build_profile(["tests/test_menu_bar.py"], full=True) == "release"
-    assert suite.select_build_profile(["tests/test_menu_bar.py"], acceptance=True) == "release"
+    assert suite.select_build_profile(["tests/test_rig_teardown.py"], full=True) == "release"
+    assert suite.select_build_profile(["tests/test_rig_teardown.py"], acceptance=True) == "release"
 
 
 def test_suite_unifies_target_dir_rustflags_source_hash_and_split_cargo_jobs(tmp_path, monkeypatch):

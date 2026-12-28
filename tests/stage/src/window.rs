@@ -92,7 +92,13 @@ impl Desk {
     /// Opens the window of the product. It starts a host when none is at the socket.
     #[track_caller]
     pub fn open(&self) -> Window {
-        let mut gui = self.command(&["gui"]);
+        self.open_with(&build().join("lico"))
+    }
+
+    /// The same with another file of the program.
+    #[track_caller]
+    pub fn open_with(&self, program: &Path) -> Window {
+        let mut gui = self.command_of(program, &["gui"]);
         gui.stdin(Stdio::piped());
         let window = Window::of(self, gui, |title| title == "Lico" || title.strip_prefix("Lico ").is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit())));
         window.ready();
@@ -148,7 +154,12 @@ impl Ground {
 
     /// The program with these arguments, in the environment of this desk.
     pub fn command(&self, args: &[&str]) -> Command {
-        let mut command = Command::new(build().join("lico"));
+        self.command_of(&build().join("lico"), args)
+    }
+
+    /// The same with another file of the program.
+    pub fn command_of(&self, program: &Path, args: &[&str]) -> Command {
+        let mut command = Command::new(program);
         command.args(args).env_clear().envs(self.environment()).stdin(Stdio::null());
         command
     }
@@ -459,7 +470,24 @@ impl Window {
     /// Asks it until `check` has an answer, and returns that.
     #[track_caller]
     pub fn when<T>(&self, mut check: impl FnMut(&Value) -> Option<T>) -> T {
-        wait_upto(Duration::from_secs(15), || check(&self.ui()))
+        let end = Instant::now() + Duration::from_secs(15);
+        let mut said = Value::Null;
+        wait_upto(Duration::from_secs(30), || {
+            said = self.ui();
+            let found = check(&said);
+            let shown = |place: &str| said.pointer(place).cloned().unwrap_or_default();
+            assert!(
+                found.is_some() || Instant::now() < end,
+                "the condition was not reached in 15s; the window says: selected {}, header {}, terminal {} {}, panel {}, box {}",
+                shown("/selected"),
+                shown("/header"),
+                shown("/terminal/lines"),
+                shown("/terminal/status"),
+                shown("/panel"),
+                shown("/editor/text")
+            );
+            found
+        })
     }
 
     /// Asks it until `check` holds, and returns what it said then.

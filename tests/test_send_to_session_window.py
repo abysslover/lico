@@ -18,7 +18,7 @@ from tests.gui_helpers import panel, row_centre
 DRAFT = "please check the login test"
 
 
-def centre(rect):                                                                                 # not taken from test_menu_bar: a change there must not select this test
+def centre(rect):
     return (rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2
 
 

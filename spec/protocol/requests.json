@@ -137,6 +137,7 @@
     "//": ["`agent_panes_pause`: true: pause the control of the panes for five minutes (the window's stop key, M24-P07); false: end a pause"], "clipboard_write?": {"type": "boolean"},
     "agent_panes?": {"type": "boolean"}, "agent_talk?": {"type": "boolean"}, "agent_panes_pause?": {"type": "boolean"}, "notifications?": {"type": "boolean"},
     "group_by?": {"type": "string", "enum": ["account", "workspace"]}, "language?": {"type": "string", "enum": ["en", "ko"]},
+    "theme?": {"type": "string", "enum": ["dark", "light", "system"]}, "chat_verbosity?": {"type": "string", "enum": ["chat", "detail"]},
     "native_claude?": {"type": "string", "enum": ["on", "off", "ask"]}, "native_codex?": {"type": "string", "enum": ["on", "off", "ask"]},
     "font_px?": {"type": "integer", "minimum": 12, "maximum": 20}, "last_cwd?": {"type": "string", "max_length": 1024, "no_control": true, "no_hidden": true},
     "last_view?": {"type": "string", "enum": ["start", "files", "session"]}, "last_session?": {"type": "string", "max_length": 64, "charset": "id"}, "show_hidden?": {"type": "boolean"},

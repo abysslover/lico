@@ -1,5 +1,5 @@
 //! Release acceptance: the committed tree is cloned twice into differently named places and built twice with the repository's release script; the artifacts must be the same
-//! bytes and hold nothing of where they were built (the repository path, the clone path, the home folder, `/private/`). The Python `suite acceptance` is the model.
+//! bytes and hold nothing of where they were built (the repository path, the clone path, the scratch folder, the home folder, `/private/`).
 
 use crate::sha256;
 use std::path::{Path, PathBuf};
@@ -37,7 +37,7 @@ pub fn run_acceptance(repo: &Path, script: &str, artifact: &str, scratch: &Path)
         run(&mut build, &format!("the build in clone {number}"))?;
         let bytes = std::fs::read(out.join(artifact)).map_err(|e| format!("clone {number}: no {artifact}: {e}"))?;
         let home = std::env::var("HOME").unwrap_or_default();
-        let mut forbidden: Vec<String> = vec![repo.to_string_lossy().to_string(), clone.to_string_lossy().to_string(), "/private/".to_string()];
+        let mut forbidden: Vec<String> = vec![repo.to_string_lossy().to_string(), clone.to_string_lossy().to_string(), scratch.to_string_lossy().to_string(), "/private/".to_string()];
         if let Some(parent) = repo.parent() {
             forbidden.push(parent.to_string_lossy().to_string());
         }

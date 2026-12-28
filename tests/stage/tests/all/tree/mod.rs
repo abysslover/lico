@@ -3,6 +3,7 @@
 mod characters;
 mod commit;
 mod forms;
+mod notices;
 mod size;
 mod sources;
 mod versions;

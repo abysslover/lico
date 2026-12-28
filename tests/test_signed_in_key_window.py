@@ -17,9 +17,12 @@ from tests.adapter_helpers import usual_umask, wait_for
 from tests.adapter_helpers import claude_args
 from tests.test_lost_login_window import bring_to_front, finish_on_screen, host_args, inside, signin, sign_in, title
 from tests.terminal_tab_helpers import shot
-from tests.test_toolbar_icons_and_bottom_rows import step_title
 
 ENV = {"LANG": "C.UTF-8", "LICO_NO_AUTO_OPEN": "1"}
+
+
+def step_title(panel):
+    return (((panel or {}).get("form") or {}).get("wizard") or {}).get("title", "")
 
 
 def _telemetry(w: ProductWindow) -> dict:

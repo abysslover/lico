@@ -365,7 +365,7 @@
   "account.credential": {"account": {"type": "string"}},
   "snapshot": {
     "session": {"type": "string"}, "generation": {"type": "integer", "minimum": 1}, "seq": {"type": "integer", "minimum": -1},
-    "lines": {"type": "array", "items": {"type": "array", "length": 2}}
+    "lines": {"type": "array", "items": {"type": "array", "length": 2}}, "text?": {"type": "boolean"}
   },
   "subscribe": {
     "session": {"type": "string"}, "generation": {"type": "integer", "minimum": 1}, "gap": {"type": "boolean"}, "from": {"type": "integer", "minimum": 0},

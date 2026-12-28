@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 2.5,
-    "peak_mib": 99.4,
-    "wall_s": 0.93
+    "compile_s": 31.9,
+    "peak_mib": 98.8,
+    "wall_s": 1.14
   },
   "date": "2026-12-28",
-  "hash": "80859fe8c762b5ce6beeaf859e52d0e80ba1f7125ea6c23788b89714fa369fa8",
+  "hash": "78891812a1c003fdcfffd633ab655760492a04af9eaf53452e961d20f30c70d0",
   "inputs": {
     "dependencies": [
       {
@@ -38,7 +38,7 @@
         "name": "lico-sayings"
       },
       {
-        "hash": "7e65b50c38a4253a7b08ab24f3b711562b3bb84fad23f5258c2bfcd95848696c",
+        "hash": "675ab50f0657e935cc33469ce6f3b8a146d375204a12cce446aea3bc030a0bd9",
         "name": "lico-text"
       },
       {
@@ -230,7 +230,7 @@
     "ignored": 0,
     "passed": 199
   },
-  "surface_hash": "2ce6b7b496a343de9ec5bc1cf0fffae9ff603b07346ae62e757fd8f7c3e281bb",
+  "surface_hash": "4786bd25e1b9193e4f22c6e4c687fde15af1586099530e8de96aeb74ffdeed5e",
   "tool": "lico-xtask 0.1.0",
   "version": "0.0.45"
 }

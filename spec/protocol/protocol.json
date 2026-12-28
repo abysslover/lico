@@ -10,7 +10,7 @@
     "unknown_view", "busy", "unknown_account", "credential_store_unavailable", "build_changed", "stopping", "folder_not_absolute", "folder_missing", "folder_not_directory",
     "folder_unreadable", "folder_not_answering", "folder_protected", "option_unavailable", "no_conversation_yet", "no_code_expected", "expired", "record_not_found", "record_ambiguous", "record_format",
     "unknown_record_version", "record_compressed", "record_unreadable", "settings_failed", "xvfb_unavailable", "no_display", "worktree_needs_folder", "not_git_repo", "invalid_branch",
-    "branch_exists", "worktree_failed", "worktree_dirty", "file_missing", "file_not_regular", "file_unreadable", "ssh_unreachable", "remote_python_missing", "remote_timeout",
+    "chat_running_elsewhere", "native_off", "branch_exists", "worktree_failed", "worktree_dirty", "file_missing", "file_not_regular", "file_unreadable", "ssh_unreachable", "remote_python_missing", "remote_timeout",
     "remote_output_too_large", "remote_failed", "remote_full", "record_held", "unknown_call", "read_only", "unknown_bot", "bot_exists", "not_in_folder"
   ],
   "operations": {
@@ -62,8 +62,8 @@
       "fields": {
         "call_id": {"type": "string", "min_length": 5, "max_length": 64, "charset": "id"}, "title": {"type": "string", "min_length": 1, "max_length": 140},
         "session_a": {"type": "string", "max_length": 64}, "label_a": {"type": "string", "max_length": 60},
-        "provider_a": {"type": "string", "enum": ["codex", "claude", "owner", "host", "synthetic"]}, "session_b": {"type": "string", "max_length": 64},
-        "label_b": {"type": "string", "max_length": 60}, "provider_b": {"type": "string", "enum": ["codex", "claude", "owner", "host", "synthetic"]},
+        "provider_a": {"type": "string", "enum": ["codex", "claude", "agy", "owner", "host", "synthetic"]}, "session_b": {"type": "string", "max_length": 64},
+        "label_b": {"type": "string", "max_length": 60}, "provider_b": {"type": "string", "enum": ["codex", "claude", "agy", "owner", "host", "synthetic"]},
         "status": {"type": "string", "enum": ["active", "idle", "paused", "closed"]}, "active": {"type": "boolean"}, "paused": {"type": "boolean"},
         "round": {"type": "integer", "minimum": 0}, "owner_authorized": {"type": "boolean"}, "entry_count": {"type": "integer", "minimum": 0},
         "updated_at": {"type": "integer", "minimum": 0}, "last_preview": {"type": "string", "max_length": 180}, "entries": {"type": "array", "items": {"is": "call_entry_body"}}
@@ -73,8 +73,8 @@
       "fields": {
         "call_id": {"type": "string", "min_length": 5, "max_length": 64, "charset": "id"}, "title": {"type": "string", "min_length": 1, "max_length": 140},
         "session_a": {"type": "string", "max_length": 64}, "label_a": {"type": "string", "max_length": 60},
-        "provider_a": {"type": "string", "enum": ["codex", "claude", "owner", "host", "synthetic"]}, "session_b": {"type": "string", "max_length": 64},
-        "label_b": {"type": "string", "max_length": 60}, "provider_b": {"type": "string", "enum": ["codex", "claude", "owner", "host", "synthetic"]},
+        "provider_a": {"type": "string", "enum": ["codex", "claude", "agy", "owner", "host", "synthetic"]}, "session_b": {"type": "string", "max_length": 64},
+        "label_b": {"type": "string", "max_length": 60}, "provider_b": {"type": "string", "enum": ["codex", "claude", "agy", "owner", "host", "synthetic"]},
         "status": {"type": "string", "enum": ["active", "idle", "paused", "closed"]}, "active": {"type": "boolean"}, "paused": {"type": "boolean"},
         "round": {"type": "integer", "minimum": 0}, "owner_authorized": {"type": "boolean"}, "entry_count": {"type": "integer", "minimum": 0},
         "updated_at": {"type": "integer", "minimum": 0}, "last_preview": {"type": "string", "max_length": 180}
@@ -158,7 +158,8 @@
         "`agent_panes`: whether an agent is offered the `pane` tool (M24-P05b): on by default, the host always says; false while paused (M24-P07) too",
         "`agent_talk`: false: a send to and a read of another session ask the person (M31-P07j); allowed by default, the host says it only when it is not",
         "`agent_panes_paused`: only while the person has paused it (the stop key, M24-P07): the seconds left",
-        "`language`: the language of the window's words (M33-P06): English by default, the host says it only when it is another"
+        "`language`: the language of the window's words (M33-P06): English by default, the host says it only when it is another",
+        "`theme`, `chat_verbosity`: the look of the window (M24-P11d) and how much of the work a conversation shows: the host says them only when they are not `dark` and `chat`"
       ],
       "fields": {
         "clipboard_write": {"type": "boolean"}, "notifications": {"type": "boolean"}, "group_by": {"type": "string", "enum": ["account", "workspace"]},
@@ -166,6 +167,7 @@
         "last_view?": {"type": "string", "enum": ["start", "files", "session"]}, "last_session?": {"type": "string", "min_length": 1, "max_length": 64, "charset": "id"},
         "show_hidden?": {"type": "boolean"}, "fold_answers?": {"type": "boolean"}, "call_tab?": {"type": "boolean"}, "claude_chrome?": {"type": "boolean"}, "goes_on?": {"type": "boolean"},
         "agent_panes?": {"type": "boolean"}, "agent_talk?": {"type": "boolean"}, "agent_panes_paused?": {"type": "integer", "minimum": 1, "maximum": 300},
+        "theme?": {"type": "string", "enum": ["light", "system"]}, "chat_verbosity?": {"type": "string", "enum": ["detail"]},
         "language?": {"type": "string", "enum": ["ko"]}, "native_claude?": {"type": "string", "enum": ["on", "off"]}, "native_codex?": {"type": "string", "enum": ["on", "off"]},
         "dir_history?": {"type": "array", "max_items": 48, "items": {"is": "dir_history_item"}}, "dir_history_idx?": {"type": "integer", "minimum": 0, "maximum": 47},
         "dir_bookmarks?": {"type": "array", "max_items": 48, "items": {"is": "dir_bookmark_item"}}
@@ -200,7 +202,7 @@
       "fields": {
         "seq": {"type": "integer", "minimum": 1}, "ts": {"type": "integer", "minimum": 0}, "hhmm": {"type": "string", "min_length": 5, "max_length": 5},
         "speaker": {"type": "string", "min_length": 1, "max_length": 64}, "speaker_label": {"type": "string", "min_length": 1, "max_length": 60},
-        "provider": {"type": "string", "enum": ["codex", "claude", "owner", "host", "synthetic"]}, "kind": {"type": "string", "min_length": 1, "max_length": 24},
+        "provider": {"type": "string", "enum": ["codex", "claude", "agy", "owner", "host", "synthetic"]}, "kind": {"type": "string", "min_length": 1, "max_length": 24},
         "round": {"type": "integer", "minimum": 0}, "text": {"type": "string", "max_bytes": 65536}
       }
     },

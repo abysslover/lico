@@ -177,6 +177,15 @@ impl Keyring {
         assert!(said.status.success(), "{}", String::from_utf8_lossy(&said.stderr));
     }
 
+    /// How many secrets its open keyring has.
+    #[track_caller]
+    pub fn items(&self) -> usize {
+        let args = ["--user", "get-property", "org.freedesktop.secrets", "/org/freedesktop/secrets/collection/login", "org.freedesktop.Secret.Collection", "Items"];
+        let said = self.0.said("busctl", &args); // `ao 2 "/org/..." "/org/..."`
+        let text = String::from_utf8_lossy(&said.stdout).into_owned();
+        text.split_whitespace().nth(1).and_then(|count| count.parse().ok()).unwrap_or_else(|| panic!("{text} {}", String::from_utf8_lossy(&said.stderr)))
+    }
+
     /// The environment of its clients.
     pub fn env(&self) -> Env {
         self.0.env.clone()

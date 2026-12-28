@@ -7,13 +7,19 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
-use crate::{build, programs, Conn, Folder, Keyring};
+use crate::{build, programs, Conn, Folder, Keyring, Start};
 
 /// Runs `lico-cred` with the keyring; `given` is what is typed into it.
 #[track_caller]
 pub fn cred(keyring: &Keyring, data: &Path, args: &[&str], given: Option<&str>) -> Output {
+    cred_in(&keyring.env(), data, args, given)
+}
+
+/// The same in an environment that is not the one of a keyring.
+#[track_caller]
+pub fn cred_in(env: &[(String, OsString)], data: &Path, args: &[&str], given: Option<&str>) -> Output {
     let mut command = Command::new(build().join("lico-cred"));
-    command.arg("--data-dir").arg(data).args(args).env_clear().envs(keyring.env());
+    command.arg("--data-dir").arg(data).args(args).env_clear().envs(env.iter().cloned()).envs(std::env::var_os("LICO_FAULT").map(|name| ("LICO_FAULT", name)));
     command.stdin(if given.is_some() { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = command.spawn().unwrap();
     if let (Some(mut stdin), Some(text)) = (child.stdin.take(), given) {
@@ -41,6 +47,12 @@ pub fn give_key(conn: &mut Conn, keyring: &Keyring, folder: &Folder, account: &s
     let reference = serde_json::from_slice::<Value>(&done.stdout).unwrap()["ref"].as_str().unwrap().to_string();
     conn.ok(json!({"op": "account.credential", "account": account, "credential_ref": reference}));
     reference
+}
+
+/// A host that reaches this keyring; its home stays the one of the test.
+pub fn reaching(keyring: &Keyring, start: Start) -> Start {
+    let names = ["DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR"];
+    keyring.env().into_iter().filter(|(name, _)| names.contains(&name.as_str())).fold(start, |start, (name, value)| start.env(&name, value))
 }
 
 /// Every account the host lists, by its id.

@@ -324,8 +324,12 @@ fn another_computer_waits_for_the_quiet_time_once_too() {
     let (_computers, host) = far(&folder, |start| start);
     let root = folder.join("processes/gpu-box");
     let mut least = BTreeMap::from([(16, f64::MAX), (48, f64::MAX)]);
-    for count in [16, 48].repeat(3) {
-        // in turn, so that both see the same load of the machine
+    let more = |least: &BTreeMap<usize, f64>| least[&48] - least[&16];
+    // in turn, so that both see the same load of the machine; a busy one is measured more often, and a second quiet time stays in the least of any number of them
+    for (n, count) in [16, 48].repeat(12).into_iter().enumerate() {
+        if n >= 6 && n % 2 == 0 && more(&least) < 250.0 {
+            break;
+        }
         let _ = std::fs::remove_dir_all(&root);
         table(&root, "serve", &at_home(&servers[..count]));
         let said = search_at(&host, "gpu-box");
@@ -334,5 +338,5 @@ fn another_computer_waits_for_the_quiet_time_once_too() {
         let took = least.get_mut(&count).unwrap();
         *took = took.min(said["elapsed_ms"].as_f64().unwrap());
     }
-    assert!(least[&48] - least[&16] < 250.0, "{least:?} ms: the quiet time was waited for more than once");
+    assert!(more(&least) < 250.0, "{least:?} ms: the quiet time was waited for more than once");
 }

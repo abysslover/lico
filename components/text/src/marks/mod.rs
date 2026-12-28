@@ -1,10 +1,10 @@
 //! Characters that draw nothing on their own, or only on the character before them: the format characters (Cf), the nonspacing marks (Mn) and the enclosing
 //! marks (Me) of Unicode 15.0.0, and U+2800 (the blank braille pattern, a symbol that draws an empty cell). `leads` leaves them out of the skeleton on which it
 //! decides whether a line begins like a record of the host, so that a lead cannot be hidden behind one.
-//! The table is generated (`python -m lico_protocol.gen_unicode_marks`, which also writes the Python mirror `lico_protocol/unicode_marks.py`) and pinned to one
-//! version of Unicode: it does not follow the compiler's or the system's.
-//! The second table is of the opening brackets (Ps) and the initial quotation marks (Pi) that are not ASCII (`python -m lico_protocol.gen_unicode_openers`, the
-//! mirror is `lico_protocol/unicode_openers.py`), pinned the same way: `leads` gives a space to a line that begins with one of them, or with an ASCII `[`.
+//! The table is pinned to one version of Unicode: it does not follow the compiler's or the system's. To move to another version, take the categories from its
+//! `UnicodeData.txt`, and change `UNICODE`, the counts and the digest in the tests on purpose.
+//! The second table is of the opening brackets (Ps) and the initial quotation marks (Pi) that are not ASCII, pinned the same way: `leads` gives a space to a
+//! line that begins with one of them, or with an ASCII `[`.
 
 mod openers;
 mod table;
@@ -34,6 +34,19 @@ pub fn opens(c: char) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// FNV-1a over the numbers of a table (each as four bytes, the low one first).
+    fn digest(ranges: &[(u32, u32)]) -> u64 {
+        let bytes = ranges.iter().flat_map(|&(first, last)| [first, last]).flat_map(u32::to_le_bytes);
+        bytes.fold(0xcbf2_9ce4_8422_2325, |sum, byte| (sum ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3))
+    }
+
+    #[test]
+    fn both_tables_are_the_ones_that_were_compared_with_the_character_database_of_unicode_15() {
+        // the digests of the tables Python's `unicodedata` 15.0.0 gave on 2026-12-28, when they were last compared with it
+        assert_eq!(digest(RANGES), 0x70a5_397c_d607_cf25);
+        assert_eq!(digest(openers::RANGES), 0x5e4f_9b19_5ee5_d2b6);
+    }
 
     fn covered(code: u32) -> bool {
         char::from_u32(code).is_some_and(covers)

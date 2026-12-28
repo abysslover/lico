@@ -385,13 +385,13 @@ changes = 17
 [[solid]]
 file = "components/text/src/leads.rs"
 source = "821c7305aeff9ef57bbe3c25c76666269136320e59b9d386e1863847b6c710e5"
-tests = "973d1fdb31b07c300441b54fb73e0ce7eedc551f32c462cfe4904c85c3fad162"
+tests = "ff0b365f879f183ba7117f11de27f224a313a6a757733bcd3d93f72c79dd6d4e"
 changes = 24
 
 [[solid]]
 file = "components/text/src/marks/mod.rs"
-source = "bef4baa31af17b209590ca7b3b6f610cfc5ab7d2e1971b06a5447fc2ea08d145"
-tests = "973d1fdb31b07c300441b54fb73e0ce7eedc551f32c462cfe4904c85c3fad162"
+source = "5a216e1bf92c05d503abab4706245042a00757c5fcdfefb896abab8d7ab8f082"
+tests = "ff0b365f879f183ba7117f11de27f224a313a6a757733bcd3d93f72c79dd6d4e"
 changes = 6
 
 [[solid]]

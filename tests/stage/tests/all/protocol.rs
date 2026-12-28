@@ -119,6 +119,23 @@ fn more_connections_and_sessions_than_the_host_takes_are_told_that_it_is_busy_an
     more[10].ok(json!({"op": "hello"}));
 }
 
+/// The names of models are one rule in two places: the protocol, here, and the host (`settings_record_tests.rs` of `lico-host-fs`). Both read the same table.
+#[test]
+fn a_model_is_named_as_the_shared_table_says() {
+    let table: Value = serde_json::from_str(include_str!("../../../fixtures/model_names.json")).unwrap();
+    let names = |kind: &str| -> Vec<(String, String)> {
+        let text = |e: &Value| e["text"].as_str().map(str::to_string).unwrap_or_else(|| e["unit"].as_str().unwrap().repeat(e["times"].as_u64().unwrap() as usize));
+        table[kind].as_array().unwrap().iter().map(|e| (text(e), e["why"].as_str().unwrap().to_string())).collect()
+    };
+    let refused = |name: &str| !protocol::request(&json!({"op": "session.create", "kind": "claude", "model": name})).is_empty();
+    let (valid, invalid) = (names("valid"), names("invalid"));
+    assert!(valid.len() >= 8 && invalid.len() >= 20);
+    assert_eq!(valid.iter().filter(|(name, _)| refused(name)).collect::<Vec<_>>(), [&(String::new(), String::new()); 0]);
+    assert_eq!(invalid.iter().filter(|(name, _)| !refused(name)).collect::<Vec<_>>(), [&(String::new(), String::new()); 0]);
+    // both sides of the limit are in the table
+    assert!([60, 61].iter().all(|length| valid.iter().chain(&invalid).any(|(name, _)| name.len() == *length)));
+}
+
 /// The checker itself: each kind of fault is seen, and named where it is.
 #[test]
 fn a_message_that_does_not_keep_to_the_protocol_is_seen() {

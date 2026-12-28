@@ -127,6 +127,13 @@ impl Display {
         all
     }
 
+    /// The process a window says it belongs to.
+    pub fn pid_of(&self, window: Id) -> Option<i32> {
+        let got = self.conn.get_property(false, window, self.atom("_NET_WM_PID"), AtomEnum::CARDINAL, 0, 1).ok()?.reply().ok()?;
+        let pid = got.value32()?.next();
+        pid.map(|pid| pid as i32)
+    }
+
     /// Whether a window can be seen.
     pub fn is_shown(&self, window: Id) -> bool {
         self.conn.get_window_attributes(window).unwrap().reply().is_ok_and(|a| a.map_state == xproto::MapState::VIEWABLE)

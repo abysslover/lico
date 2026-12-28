@@ -3,6 +3,7 @@
 //! What a test starts is stopped when its value is dropped, also when the test fails. Nothing here looks at the person's own home, settings, sign-ins or memory.
 
 pub mod accounts;
+pub mod agy;
 pub mod agy_store;
 mod computers;
 mod conn;
@@ -21,6 +22,7 @@ mod record;
 pub mod seeds;
 mod session_bus;
 mod silent_mount;
+mod terminal;
 mod window;
 mod window_manager;
 
@@ -34,6 +36,7 @@ pub use proc::Proc;
 pub use record::{echoes, lines, records, registered};
 pub use session_bus::{InputMethod, Keyring, Keys};
 pub use silent_mount::SilentMount;
+pub use terminal::{on_a_terminal, OnTerminal};
 pub use window::{centre, unsettled, Desk, Ground, Window, TEXT_X};
 pub use window_manager::{Manages, WindowManager};
 

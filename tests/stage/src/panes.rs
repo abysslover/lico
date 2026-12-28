@@ -131,11 +131,20 @@ impl Ground {
     /// Puts text on the clipboard of the display, as another program does.
     #[track_caller]
     pub fn put_on_clipboard(&self, text: &str) {
+        self.put_on("CLIPBOARD", text);
+    }
+
+    /// Puts text on a selection (`CLIPBOARD`, `PRIMARY`) as another program does, and returns when that program holds it.
+    #[track_caller]
+    pub fn put_on(&self, selection: &str, text: &str) {
         use std::io::Write;
+        let before = self.display.selection_owner(selection);
         let mut command = std::process::Command::new("xclip");
-        command.args(["-selection", "clipboard"]).env_clear().envs(self.environment()).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::null());
+        command.args(["-selection", &selection.to_ascii_lowercase()]).env_clear().envs(self.environment()).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::null());
         let mut child = command.spawn().expect("xclip is installed");
         child.stdin.take().unwrap().write_all(text.as_bytes()).unwrap();
         assert!(child.wait().unwrap().success());
+        // what is left of it in the background may take the selection only after the program itself has ended
+        crate::wait_until(|| ![0, before].contains(&self.display.selection_owner(selection)));
     }
 }

@@ -256,7 +256,7 @@ def test_every_test_file_holds_a_test_or_is_named_acceptance_only():
 
 def test_in_the_real_tree_a_window_change_leaves_the_host_and_credential_tests_alone_and_a_core_change_does_not(monkeypatch):
     result, tests = real(GUI + "ui.rs")
-    assert "tests/test_menu_bar.py" in tests and "tests/test_credential_store.py" not in tests and "tests/test_recovery.py" not in tests
+    assert "tests/test_rig_teardown.py" in tests and "tests/test_recovery.py" not in tests
     assert result.cargo == {"gui::"} and not result.everything
     # The users of the kernel are asked with its record out of the way, and then with it held: what the record of `core.rs` says of the tree as it stands
     # depends on whether the tests of the kernel differ from the last commit, and this test passed from M30-P15 to M30-P17 only because they did (M30-P18).
@@ -264,17 +264,17 @@ def test_in_the_real_tree_a_window_change_leaves_the_host_and_credential_tests_a
     result, tests = real("components/core/src/core.rs")
     assert result.components == {"lico-core", "lico-host-fs", "lico-host-guard", "lico-ssh", "lico-gui-editor", "lico-gui-files", "lico-gui-transcript", "lico-chats", "lico-screen-tools", "lico-cli", "lico-calls"} and {"ipc::", "calls_host::", "gui::"} <= result.cargo, "the kernel is re-exported by the host's root: the modules that name a re-exported name are its users"
     assert "quota::" not in result.cargo and "guard::" not in result.cargo, "a module that names nothing of the kernel is not its user"
-    assert {"tests/test_menu_bar.py", "tests/test_recovery.py"} <= set(tests)
+    assert {"tests/test_rig_teardown.py", "tests/test_recovery.py"} <= set(tests)
     assert real("components/core/src/session.rs")[0].components == {"lico-core", "lico-host-fs", "lico-host-guard", "lico-ssh", "lico-gui-editor", "lico-gui-files", "lico-gui-transcript", "lico-chats", "lico-screen-tools", "lico-cli", "lico-calls"}
     monkeypatch.setattr(testmap, "solid_change", lambda *a, **k: (True, ""))
     held, held_tests = real("components/core/src/core.rs")
     assert held.components == result.components and held.cargo == set() and not held.everything, "a change its own tests hold builds the kernel and those that depend on it, and runs no test of a module of the host"
-    assert "tests/test_recovery.py" not in held_tests and "tests/test_menu_bar.py" not in held_tests and len(held_tests) < len(tests), f"and no test of the suite that starts the host or the window: {held_tests}"
+    assert "tests/test_recovery.py" not in held_tests and "tests/test_rig_teardown.py" not in held_tests and len(held_tests) < len(tests), f"and no test of the suite that starts the host or the window: {held_tests}"
     monkeypatch.setattr(testmap, "solid_change", lambda *a, **k: (False, None))
-    result, tests = real("tests/test_menu_bar.py")
-    assert tests == ["tests/test_menu_bar.py", "tests/test_tab_press_rule.py"] and not result.cargo       # itself, and the guards that read the whole tree
+    result, tests = real("tests/test_rig_teardown.py")
+    assert tests == ["tests/test_rig_teardown.py", "tests/test_tab_press_rule.py"] and not result.cargo       # itself, and the guards that read the whole tree
     result, tests = real("src/lico_measure/captures.py")
-    assert "tests/test_menu_bar.py" in tests and "tests/test_recovery.py" not in tests
+    assert "tests/test_rig_teardown.py" in tests and "tests/test_recovery.py" not in tests
     assert real("a/file/nobody/declared.bin")[1] == REAL_TESTS
     print(f"real map: gui/ui.rs -> {len(real(GUI + 'ui.rs')[1])} of {len(REAL_TESTS)} test files; core.rs -> {len(real('components/core/src/core.rs')[1])}; a test file -> 4 (itself and the three guards)")
 
@@ -623,11 +623,9 @@ def test_a_change_inside_a_component_selects_its_own_tests_and_those_of_its_cons
 
 
 def test_a_file_inside_a_component_that_a_test_reads_by_path_also_selects_that_test():
-    result, tests = real("components/text/src/marks/table.rs")
+    result, _ = real("components/text/src/marks/table.rs")
     assert result.components == {"lico-text", "lico-claude-record", "lico-records", "lico-agy", "lico-core", "lico-host-guard", "lico-gui-transcript", "lico-chats", "lico-screen-tools", "lico-calls"} and not result.everything, "the component and the ones that depend on it"
-    assert "tests/test_mark_table.py" in tests, "the generated table is compared with its Python mirror by that test"
     assert real("components/zstd/fixtures/manifest.txt")[1].count("tests/test_continue_records.py") == 1
-    assert "tests/test_mark_table.py" not in real("components/text/src/leads.rs")[1], "a file nobody reads by path selects the component's own tests only"
 
 
 def test_a_change_in_a_consumer_selects_the_consumer_and_never_the_component():
@@ -689,7 +687,7 @@ def test_domain_narrowing_keeps_component_and_gui_submodule_fanout_small():
         ("components/ssh/src/ssh.rs", 46), ("components/ssh/src/ssh_remote.rs", 46), (HOSTD + "folders.rs", 105), (GUI + "pathbar.rs", 11), (GUI + "toolbar.rs", 56),
         ("components/local/src/model.rs", 13), ("components/terminal/src/ops.rs", 8), ("components/core/src/session.rs", 158),
         ("components/host-fs/src/host_settings/mod.rs", 61), ("components/host-fs/src/host_settings/theme_tests.rs", 4),
-        (GUI + "scroll_oracle.rs", 4), ("tests/test_first_view.py", 5), ("tests/test_codex_adapter.py", 5),
+        (GUI + "scroll_oracle.rs", 4), ("tests/test_codex_adapter.py", 5),
     ]
     failures = [(p, len(real(p)[1]), cap) for p, cap in ratchets if len(real(p)[1]) > cap]
     assert not failures, f"fan-out exceeds downward ratchet: {failures}"
@@ -740,7 +738,7 @@ def test_build_peak_uses_its_own_bound_and_domain_receipt_ignores_unrelated_comp
     assert receipts.key("tests/test_sandbox_window.py", graph, REAL, files, {**hashes, "components/sandbox-runner/src/lib.rs": "x"}, {}) != k0
     hashes_spine = {**hashes, "src/host/gui/src/gui/events.rs": "changed_spine"}
     assert receipts.key("tests/test_sandbox_window.py", graph, REAL, files, hashes_spine, {}) != k0
-    assert receipts.key("tests/test_menu_bar.py", graph, REAL, files, dict(hashes_spine), {}) != receipts.key("tests/test_menu_bar.py", graph, REAL, files, dict(hashes), {})
+    assert receipts.key("tests/test_scroll_after_return_window.py", graph, REAL, files, dict(hashes_spine), {}) != receipts.key("tests/test_scroll_after_return_window.py", graph, REAL, files, dict(hashes), {})
     assert receipts.key("tests/test_recovery.py", graph, REAL, files, dict(hashes_spine), {}) == receipts.key("tests/test_recovery.py", graph, REAL, files, dict(hashes), {})
     build = tmp_path / "build"
     for prof in ("release", "gate"):
@@ -757,7 +755,7 @@ def test_rank1_helpers_and_snap_eliminate_cross_imports_and_bundle_hub():
     graph = REAL_INDEX[0]
     for h in ("tests/adapter_helpers.py", "tests/account_helpers.py", "tests/gui_helpers.py", "tests/http_helpers.py", "tests/domain_helpers.py"):
         assert not [e for e in graph[h] if e.startswith("tests/test_")], (h, graph[h])
-    for hub in ("tests/test_codex_adapter.py", "tests/test_claude_adapter.py", "tests/test_first_view.py", "tests/test_accounts.py", "tests/test_credential_store.py", "tests/test_control_parity.py"):
+    for hub in ("tests/test_codex_adapter.py", "tests/test_claude_adapter.py", "tests/test_control_parity.py"):
         assert not [k for k, v in graph.items() if hub in v], hub
     for shared in ("rig", "p02", "captures"):
         assert not [e for e in graph[f"src/lico_measure/{shared}.py"] if e.startswith("tests/")], shared

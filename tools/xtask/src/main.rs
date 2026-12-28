@@ -9,9 +9,10 @@
 //!   stale  [--root DIR]                         list component package names whose receipt is missing or stale (one per line)
 //!   hash   NAME [--root DIR]                    the hash of a component's inputs
 //!   stage  [WORD...]                            build the program and run the tests with the real program (tests/stage)
+//!   notices [--root DIR] [--write]              whether the third-party notices are what the crates say; --write writes them again
 //!   accept [--repo DIR] [--script PATH] [--artifact NAME] [--scratch DIR]   two clean clones build the same bytes
 
-use lico_xtask::{accept, components, graph, runner, solid_surface, stage, system};
+use lico_xtask::{accept, components, graph, notices, runner, solid_surface, stage, system};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -170,7 +171,7 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let root = PathBuf::from(arg(&args, "--root").unwrap_or_else(|| ".".to_string()));
     let Some(command) = args.first().map(String::as_str) else {
-        eprintln!("usage: cargo xtask graph|check|test|surface-check|verify|stale|hash|stage|accept ...");
+        eprintln!("usage: cargo xtask graph|check|test|surface-check|verify|stale|hash|stage|notices|accept ...");
         return ExitCode::from(2);
     };
     match command {
@@ -386,6 +387,16 @@ fn main() -> ExitCode {
         }
         "stage" => match stage::run(&root, &args[1..]) {
             Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("{e}");
+                ExitCode::FAILURE
+            }
+        },
+        "notices" => match notices::run(&root, has_flag(&args[1..], "--write")) {
+            Ok(count) => {
+                println!("the notices of {count} crates are in order");
+                ExitCode::SUCCESS
+            }
             Err(e) => {
                 eprintln!("{e}");
                 ExitCode::FAILURE
