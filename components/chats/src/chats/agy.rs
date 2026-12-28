@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 use std::io::{Read, Seek, SeekFrom};
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
+use lico_os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
@@ -55,7 +55,12 @@ fn readable(meta: &std::fs::Metadata, me: u32) -> bool {
 fn read(path: &Path) -> Option<String> {
     let mut file = std::fs::OpenOptions::new().read(true).custom_flags(O_NOFOLLOW | O_CLOEXEC).open(path).ok()?;
     let meta = file.metadata().ok()?;
-    let me = std::fs::metadata("/proc/self").ok()?.uid();
+    let me = if cfg!(windows) {
+        if !lico_os::path_is_mine(path) { return None; }
+        1000
+    } else {
+        std::fs::metadata("/proc/self").ok()?.uid()
+    };
     if !readable(&meta, me) {
         return None;
     }
@@ -79,7 +84,7 @@ fn seconds(timestamp: u64) -> u64 {
 
 /// A folder as a conversation keeps it: an absolute path without control characters, not longer than `MAX_FOLDER`, without a trailing slash.
 fn folder(raw: &str) -> Option<String> {
-    (raw.starts_with('/') && raw.len() <= MAX_FOLDER && !raw.chars().any(char::is_control)).then(|| norm_path(raw).to_string())
+    (lico_os::rooted(raw) && raw.len() <= MAX_FOLDER && !raw.chars().any(char::is_control)).then(|| norm_path(raw).to_string())
 }
 
 /// The conversations in `home`'s history of `agy`, newest first, at most `MOST`; empty when there is no file that may be read.
@@ -298,7 +303,7 @@ mod tests {
         lico_testkit::copied(&file, &real);
         std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o600)).unwrap();
         std::fs::remove_file(&file).unwrap();
-        std::os::unix::fs::symlink(&real, &file).unwrap();
+        lico_os::unix::fs::symlink(&real, &file).unwrap();
         assert!(load(home.path()).is_empty(), "a link is not followed");
         std::fs::remove_file(&file).unwrap();
         assert!(load(home.path()).is_empty(), "no file");

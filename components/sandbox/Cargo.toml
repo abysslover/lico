@@ -9,6 +9,7 @@ publish = false
 path = "src/lib.rs"
 
 [dependencies]
+lico-os = { path = "../../components/os" }
 
 [dev-dependencies]
 lico-testkit = { path = "../testkit" }
@@ -21,6 +22,6 @@ serde_json = { version = "=1.0.154", default-features = false, features = ["std"
 [package.metadata.lico]
 purpose = "Starts a program as a child under a Landlock confinement (files by path, TCP connect and bind by port), a cleared environment, resource limits, its own session and death with its parent, and fails closed when the kernel cannot give what was asked."
 spec = "SPEC.md"
-depends = []
+depends = ["lico-os"]
 external = []
 budget = { mib = 256, seconds = 30 }

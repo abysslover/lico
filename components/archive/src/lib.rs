@@ -13,7 +13,7 @@ mod sources;
 #[cfg(test)]
 mod tests;
 
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use lico_os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
 use pass::{pass, Config, Report};

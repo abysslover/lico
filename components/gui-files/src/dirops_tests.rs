@@ -1,5 +1,5 @@
 use super::*;
-use std::os::unix::fs::{symlink, PermissionsExt};
+use lico_os::unix::fs::{symlink, PermissionsExt};
 
 fn scratch(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("lico_dirops_{tag}_{}", lico_util::random::random_hex(6)));
@@ -237,7 +237,7 @@ fn the_root_the_home_folder_and_every_folder_above_it_are_protected_and_a_link_t
     let home = root.join("people").join("me");
     std::fs::create_dir_all(home.join("work")).unwrap();
     std::fs::create_dir(root.join("other")).unwrap();
-    let canon_root = root.canonicalize().unwrap();
+    let canon_root = lico_os::real_path(&root).unwrap();
     assert!(protected(Path::new("/"), Some(&home)), "the root has no parent: nothing to rename or delete");
     assert!(protected(Path::new("/"), None));
     assert!(protected(&home, Some(&home)), "the home folder");

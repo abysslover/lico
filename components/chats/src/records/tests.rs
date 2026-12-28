@@ -94,7 +94,7 @@ fn the_check_counts_a_folder_that_is_a_link_as_one_failure_by_name_and_lists_not
     let body: String = good.iter().map(|d| format!("{d}\n")).collect();
     put(&dir.0, "elsewhere/projects/-work-proj/bbbb-1.jsonl", body.as_bytes());
     std::fs::create_dir_all(dir.0.join("claude")).unwrap();
-    std::os::unix::fs::symlink(dir.0.join("elsewhere/projects"), dir.0.join("claude/projects")).unwrap();
+    lico_os::unix::fs::symlink(dir.0.join("elsewhere/projects"), dir.0.join("claude/projects")).unwrap();
     let tally = check::check("claude", &dir.0.join("claude"));
     assert_eq!((tally.listed, tally.read), (0, 0), "the readers do not follow the link, so nothing is listed behind it");
     assert_eq!(tally.failed.get("folder_is_a_link"), Some(&1));

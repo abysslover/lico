@@ -6,8 +6,8 @@
 
 use std::collections::HashSet;
 use std::io::Read;
-use std::os::unix::fs::OpenOptionsExt;
-use std::os::unix::process::CommandExt;
+use lico_os::unix::fs::OpenOptionsExt;
+use lico_os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -282,7 +282,7 @@ impl ParserState {
         if depth > MAX_INCLUDE_DEPTH || self.files_read >= MAX_INCLUDE_FILES {
             return;
         }
-        let Some(canon) = std::fs::canonicalize(path).ok() else {
+        let Some(canon) = lico_os::real_path(path).ok() else {
             return;
         };
         if !self.visited.insert(canon) {
@@ -644,7 +644,7 @@ mod tests {
         .unwrap();
         let outside = dir.join("outside.conf");
         std::fs::write(&outside, "Host symlinked-host\n  HostName 10.99.99.99\n").unwrap();
-        std::os::unix::fs::symlink(&outside, conf_d.join("20_link.conf")).unwrap();
+        lico_os::unix::fs::symlink(&outside, conf_d.join("20_link.conf")).unwrap();
 
         let main_cfg = ssh_dir.join("config");
         std::fs::write(

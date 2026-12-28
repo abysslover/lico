@@ -64,7 +64,7 @@ fn hangul_ime_logical_keys_fall_back_to_physical_keycode_for_shortcuts() {
 #[test]
 fn local_exit_and_quit_slash_commands_dismiss_tab_without_sending_input_and_toolbar_surfaces_send_to_and_copy() {
     use std::io::{BufRead, BufReader, Read, Write};
-    use std::os::unix::net::{UnixListener, UnixStream};
+    use lico_os::unix::net::{UnixListener, UnixStream};
     let scratch = lico_host::handoff::Scratch::new("exit_tab");
     let sock_path = scratch.0.join("host.sock");
     let listener = UnixListener::bind(&sock_path).unwrap();

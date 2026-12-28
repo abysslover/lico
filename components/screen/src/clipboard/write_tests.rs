@@ -3,7 +3,7 @@
 use super::write::*;
 use crate::test_support::Scratch;
 use serde_json::json;
-use std::os::unix::fs::PermissionsExt;
+use lico_os::unix::fs::PermissionsExt;
 
 fn args(words: &[&str]) -> Vec<String> {
     words.iter().map(|w| w.to_string()).collect()
@@ -100,7 +100,7 @@ fn a_text_file_is_read_by_the_safe_open_with_the_same_limit() {
     assert_eq!(build(d.0.join("missing").to_str().unwrap()).expect_err("missing").reason, "write_failed");
     assert_eq!(build(d.0.to_str().unwrap()).expect_err("a directory").reason, "write_failed");
     let link = d.0.join("link.txt");
-    std::os::unix::fs::symlink(d.0.join("a.txt"), &link).unwrap();
+    lico_os::unix::fs::symlink(d.0.join("a.txt"), &link).unwrap();
     assert_eq!(build(link.to_str().unwrap()).expect_err("a link").reason, "write_failed");
 }
 

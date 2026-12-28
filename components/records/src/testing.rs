@@ -1,7 +1,7 @@
 //! What the tests of this component, and of whoever reads a past conversation through it, build their records from: a line of each program's record as the program writes it, a record put in
 //! a home, the folder that goes with a test, and the deadline of this thread. Small invented lines only; never a file of the owner's. Not in the production build (the feature `testing`).
 
-use std::os::unix::fs::PermissionsExt;
+use lico_os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};

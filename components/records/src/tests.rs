@@ -134,7 +134,7 @@ fn claude_a_record_is_found_by_its_id_and_a_link_two_files_a_missing_one_and_an_
     let linked = Scratch::new("records-claude-link");
     let real = put(&linked.0, "elsewhere/real.jsonl", record.join("\n").as_bytes());
     std::fs::create_dir_all(linked.0.join("projects/-work-proj")).unwrap();
-    std::os::unix::fs::symlink(&real, linked.0.join(format!("projects/-work-proj/{ID}.jsonl"))).unwrap();
+    lico_os::unix::fs::symlink(&real, linked.0.join(format!("projects/-work-proj/{ID}.jsonl"))).unwrap();
     assert_eq!(read("claude", &linked.0, ID, 1 << 20).unwrap_err(), Refusal::NotFound);
 }
 

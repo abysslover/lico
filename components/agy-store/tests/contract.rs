@@ -3,7 +3,7 @@
 
 use lico_agy_store::testing::{FORMAT, LAYOUT, LOG, MEASURED, OTHER, PAGED, PAGED_SAID, RUNNING, WALLED};
 use lico_agy_store::{cursor, idx_of, layout, read_page, seq_of, store_path, times, Limits, Reader, Refused, Said, LINES, MAX_TEXT};
-use std::os::unix::fs::PermissionsExt;
+use lico_os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 const BIG: Limits = Limits { said: 10_000, bytes: usize::MAX, rows: 100_000 };
@@ -123,7 +123,7 @@ fn only_a_regular_private_file_is_opened_a_file_others_can_read_and_a_link_are_n
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
     assert!(read_page(&path, None, BIG).is_ok());
     let link = scratch.0.join("link.db");
-    std::os::unix::fs::symlink(&path, &link).unwrap();
+    lico_os::unix::fs::symlink(&path, &link).unwrap();
     assert_eq!(read_page(&link, None, BIG).unwrap_err(), Refused("not_a_file"));
 }
 

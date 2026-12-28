@@ -24,6 +24,7 @@ testing = ["lico-host-guard/testing", "lico-screen-tools/testing"]
 install_seam = ["lico-browser/install_seam"]
 
 [dependencies]
+lico-os = { path = "../../../components/os" }
 x11rb = { version = "=0.13.2", default-features = false, features = ["xtest"] }
 serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
 lico-png = { path = "../../../components/png" }

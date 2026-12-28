@@ -2,7 +2,7 @@
 //! `agy` binary detection, `TermState`/`TermHost` lifecycle, and self-contained `call_watch`.
 
 use std::io::{BufRead, BufReader, Write};
-use std::os::unix::net::UnixListener;
+use lico_os::unix::net::UnixListener;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 

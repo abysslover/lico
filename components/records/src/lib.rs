@@ -29,7 +29,7 @@ mod window_tests;
 #[cfg(test)]
 mod zstd_tests;
 
-use std::os::unix::fs::OpenOptionsExt;
+use lico_os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
 use lico_text::{clip, sanitize};
@@ -150,7 +150,7 @@ pub(crate) fn plain(raw: &str) -> String {
 
 /// A folder as a record names it: absolute, no control character, not long, no trailing slash.
 pub(crate) fn folder_of(raw: &str) -> Option<String> {
-    (raw.starts_with('/') && raw.len() <= MAX_FOLDER && !raw.chars().any(char::is_control)).then(|| if raw.len() > 1 { raw.trim_end_matches('/').to_string() } else { raw.to_string() }).filter(|f| !f.is_empty())
+    (lico_os::rooted(raw) && raw.len() <= MAX_FOLDER && !raw.chars().any(char::is_control)).then(|| if raw.len() > 1 { raw.trim_end_matches('/').to_string() } else { raw.to_string() }).filter(|f| !f.is_empty())
 }
 
 /// A text a record gives as a title: one line, cleaned, not empty.

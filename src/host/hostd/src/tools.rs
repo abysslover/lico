@@ -7,8 +7,8 @@ use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::io::Write;
 use std::net::{TcpListener, TcpStream};
-use std::os::fd::AsRawFd;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
+use lico_os::fd::AsRawFd;
+use lico_os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
@@ -515,7 +515,7 @@ fn serve(listener: &TcpListener, shared: Arc<Shared>, port: u16) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::MetadataExt;
+    use lico_os::unix::fs::MetadataExt;
 
     /// A private folder that is gone when the test ends, whether it passes or not.
     struct Folder(PathBuf);

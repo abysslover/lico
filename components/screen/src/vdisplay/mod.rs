@@ -10,7 +10,7 @@
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::ffi::c_ulong;
-use std::os::unix::process::CommandExt;
+use lico_os::unix::process::CommandExt;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};

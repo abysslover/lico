@@ -161,7 +161,7 @@ pub fn output_of(records: &[(i64, Vec<u8>)], task: &str) -> Option<String> {
     records.iter().rev().find_map(|(_, data)| {
         let line = String::from_utf8_lossy(data);
         let path = line.split_once(&mark)?.1.split_whitespace().next()?.trim_end_matches('.').to_string();
-        path.starts_with('/').then_some(path)
+        lico_os::rooted(&path).then_some(path)
     })
 }
 

@@ -3,7 +3,7 @@
 //! with each simulator are in `tests/test_reconnect_window.py`; what the host answers is pinned in the files of the host.)
 
 use std::io::Read;
-use std::os::unix::net::UnixStream;
+use lico_os::unix::net::UnixStream;
 
 use serde_json::{json, Value};
 

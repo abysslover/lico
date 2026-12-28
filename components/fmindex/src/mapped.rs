@@ -6,7 +6,7 @@
 //! change or go away under a reader. The C functions are declared here by hand, as the host does everywhere (it has no dependency for them).
 
 use std::fs::File;
-use std::os::fd::AsRawFd;
+use lico_os::fd::AsRawFd;
 
 type Result<T> = std::result::Result<T, &'static str>;
 

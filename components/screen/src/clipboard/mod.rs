@@ -30,6 +30,7 @@ pub mod x_support;
 
 use crate::fit::{fit, Image};
 use lico_host_fs::png_head::{png_size, PngFault};
+#[cfg(unix)]
 use std::os::unix::io::AsRawFd;
 use std::time::{Duration, Instant};
 use x11rb::connection::Connection;
@@ -224,7 +225,11 @@ impl Session {
                 return Err(timeout_error(self.start, self.deadline));
             }
             let wait = (self.deadline - now).as_micros().div_ceil(1000).clamp(1, i32::MAX as u128) as i32;
-            let mut fd = PollFd { fd: self.conn.stream().as_raw_fd(), events: POLLIN, revents: 0 };
+            #[cfg(unix)]
+            let raw_fd = self.conn.stream().as_raw_fd();
+            #[cfg(not(unix))]
+            let raw_fd = 0;
+            let mut fd = PollFd { fd: raw_fd, events: POLLIN, revents: 0 };
             unsafe { poll(&mut fd, 1, wait) }; // woken by the connection or by the deadline; the loop looks at both
         }
     }
@@ -367,26 +372,34 @@ fn open(display: Option<&str>, selection: Selection, limits: &ReadLimits) -> Res
 
 /// Reads what the owner of `selection` holds, as `want` says. `display` is the display name (`None`: `$DISPLAY`).
 pub fn read_selection(display: Option<&str>, selection: Selection, want: Want, limits: &ReadLimits) -> Result<Read, ClipError> {
-    let (session, atoms) = open(display, selection, limits)?;
-    match session.targets()? {
-        Some(offered) if !offered.is_empty() => {
-            let pick = pick(want, &offered, &atoms)?;
-            session.fetch(pick, &atoms, limits)?.ok_or_else(|| ClipError::new("empty", "the owner refused the target it offers"))
-        }
-        Some(_) => Err(ClipError::new("empty", "the owner offers no targets")),
-        None => {
-            // an owner that does not answer TARGETS: ask for the wanted forms in turn (an image first when any will do)
-            let tries: &[Pick] = match want {
-                Want::Text => &[Pick::Text(atoms.utf8), Pick::Text(STRING)],
-                Want::Image => &[Pick::Png],
-                Want::Auto => &[Pick::Png, Pick::Text(atoms.utf8), Pick::Text(STRING)],
-            };
-            for pick in tries {
-                if let Some(read) = session.fetch(*pick, &atoms, limits)? {
-                    return Ok(read);
-                }
+    #[cfg(windows)]
+    {
+        let _ = display;
+        return read_selection_windows(selection, want, limits);
+    }
+    #[cfg(not(windows))]
+    {
+        let (session, atoms) = open(display, selection, limits)?;
+        match session.targets()? {
+            Some(offered) if !offered.is_empty() => {
+                let pick = pick(want, &offered, &atoms)?;
+                session.fetch(pick, &atoms, limits)?.ok_or_else(|| ClipError::new("empty", "the owner refused the target it offers"))
             }
-            Err(ClipError::new("empty", "the owner does not list its targets and refuses every form asked for"))
+            Some(_) => Err(ClipError::new("empty", "the owner offers no targets")),
+            None => {
+                // an owner that does not answer TARGETS: ask for the wanted forms in turn (an image first when any will do)
+                let tries: &[Pick] = match want {
+                    Want::Text => &[Pick::Text(atoms.utf8), Pick::Text(STRING)],
+                    Want::Image => &[Pick::Png],
+                    Want::Auto => &[Pick::Png, Pick::Text(atoms.utf8), Pick::Text(STRING)],
+                };
+                for pick in tries {
+                    if let Some(read) = session.fetch(*pick, &atoms, limits)? {
+                        return Ok(read);
+                    }
+                }
+                Err(ClipError::new("empty", "the owner does not list its targets and refuses every form asked for"))
+            }
         }
     }
 }
@@ -394,14 +407,78 @@ pub fn read_selection(display: Option<&str>, selection: Selection, want: Want, l
 /// The picture of the CLIPBOARD for a chat (M29-P16): the PNG its owner holds, read up to `limits.image_max` and made to fit as a dropped one is (`fit`). One over
 /// 3 MiB or 8000 pixels on a side comes back smaller, so the pixels of the whole picture are held meanwhile: never the work of a window's own thread.
 pub fn read_picture(display: Option<&str>, limits: &ReadLimits) -> Result<Image, ClipError> {
-    let (session, atoms) = open(display, Selection::Clipboard, limits)?;
-    match session.targets()? {
-        Some(offered) if offered.is_empty() => return Err(ClipError::new("empty", "the owner offers no targets")),
-        Some(offered) => drop(pick(Want::Image, &offered, &atoms)?),
-        None => {} // an owner that does not list its targets is asked all the same
+    #[cfg(windows)]
+    {
+        let _ = display;
+        return fit(win_image_png(limits.image_max)?);
     }
-    if !session.ask(atoms.png)? {
-        return Err(ClipError::new("empty", "the owner refused the picture"));
+    #[cfg(not(windows))]
+    {
+        let (session, atoms) = open(display, Selection::Clipboard, limits)?;
+        match session.targets()? {
+            Some(offered) if offered.is_empty() => return Err(ClipError::new("empty", "the owner offers no targets")),
+            Some(offered) => drop(pick(Want::Image, &offered, &atoms)?),
+            None => {} // an owner that does not list its targets is asked all the same
+        }
+        if !session.ask(atoms.png)? {
+            return Err(ClipError::new("empty", "the owner refused the picture"));
+        }
+        fit(session.take(limits.image_max)?.value)
     }
-    fit(session.take(limits.image_max)?.value)
+}
+
+#[cfg(windows)]
+fn win_clip_err(code: &'static str) -> ClipError {
+    let reason = if code == "unsupported" { "unsupported_format" } else { code };
+    ClipError::new(reason, format!("Windows clipboard: {reason}"))
+}
+
+#[cfg(windows)]
+fn win_image_png(limit: usize) -> Result<Vec<u8>, ClipError> {
+    match lico_os::clipboard::read_image(limit).map_err(win_clip_err)? {
+        lico_os::clipboard::WinImage::Png(bytes) => Ok(bytes),
+        lico_os::clipboard::WinImage::Rgba { width, height, pixels } => {
+            let mut png = lico_png::PngEncoder::new(Vec::new(), width, height).map_err(|e| ClipError::new("bad_image", e.to_string()))?;
+            let mut row = vec![0u8; width as usize * 3];
+            for line in pixels.chunks_exact(width as usize * 4) {
+                for (dst, px) in row.chunks_exact_mut(3).zip(line.chunks_exact(4)) {
+                    let a = u32::from(px[3]);
+                    for i in 0..3 {
+                        dst[i] = ((u32::from(px[i]) * a + 255 * (255 - a) + 127) / 255) as u8;
+                    }
+                }
+                png.push_row(&row).map_err(|e| ClipError::new("bad_image", e.to_string()))?;
+            }
+            let bytes = png.finish().map_err(|e| ClipError::new("bad_image", e.to_string()))?;
+            if bytes.len() > limit {
+                return Err(ClipError::new("too_large", "encoded clipboard image exceeds limit"));
+            }
+            Ok(bytes)
+        }
+    }
+}
+
+#[cfg(windows)]
+fn read_selection_windows(selection: Selection, want: Want, limits: &ReadLimits) -> Result<Read, ClipError> {
+    if selection == Selection::Primary {
+        return Err(ClipError::new("empty", "Windows has no PRIMARY selection"));
+    }
+    let read_img = || -> Result<Read, ClipError> {
+        let bytes = win_image_png(limits.image_max)?;
+        let (width, height) = png_size(&bytes)?;
+        Ok(Read { clip: Clip::Png { bytes, width, height }, incr_chunks: 0 })
+    };
+    let read_txt = || -> Result<Read, ClipError> {
+        let text = lico_os::clipboard::read_text(limits.text_max).map_err(win_clip_err)?;
+        Ok(Read { clip: Clip::Text(text), incr_chunks: 0 })
+    };
+    match want {
+        Want::Text => read_txt(),
+        Want::Image => read_img(),
+        Want::Auto => match read_img() {
+            Ok(r) => Ok(r),
+            Err(e) if e.reason == "empty" || e.reason == "unsupported_format" => read_txt(),
+            Err(e) => Err(e),
+        },
+    }
 }

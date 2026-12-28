@@ -11,6 +11,7 @@ name = "lico_gui"
 path = "src/lib.rs"
 
 [dependencies]
+lico-os = { path = "../../../components/os" }
 lico-host = { path = "../hostd" }
 lico-reach = { path = "../../../components/reach" }
 lico-util = { path = "../../../components/util" }

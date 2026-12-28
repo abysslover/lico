@@ -8,7 +8,7 @@
 //! The work is done on a thread of its own, so a waiting turn never keeps the window from showing.
 
 use std::io::{BufRead, BufReader, Write};
-use std::os::unix::net::UnixStream;
+use lico_os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
@@ -179,20 +179,35 @@ struct Child {
     leader: bool,
 }
 
-/// The direct children of a process, read from /proc.
+/// The direct children of a process.
 fn children_of(parent: u64) -> Vec<Child> {
     let mut found = Vec::new();
-    for entry in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
-        let Some(pid) = entry.file_name().to_str().and_then(|n| n.parse::<u64>().ok()) else { continue };
-        if let Some(stat) = stat_of(pid) {
-            if stat.ppid == parent {
-                found.push(Child { pid, leader: stat.pgrp == pid, start: stat.start });
+    #[cfg(windows)]
+    {
+        for (pid, ppid, _) in lico_os::sys::processes() {
+            if ppid as u64 == parent && pid != 0 {
+                if let Some(start) = lico_os::sys::start_time(pid) {
+                    found.push(Child { pid: pid as u64, leader: true, start });
+                }
             }
         }
+        return found;
     }
-    found
+    #[cfg(not(windows))]
+    {
+        for entry in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
+            let Some(pid) = entry.file_name().to_str().and_then(|n| n.parse::<u64>().ok()) else { continue };
+            if let Some(stat) = stat_of(pid) {
+                if stat.ppid == parent {
+                    found.push(Child { pid, leader: stat.pgrp == pid, start: stat.start });
+                }
+            }
+        }
+        found
+    }
 }
 
+#[cfg(not(windows))]
 struct Stat {
     ppid: u64,
     pgrp: u64,
@@ -200,6 +215,7 @@ struct Stat {
 }
 
 /// The parent, the process group and the start time of a process; the fields are counted after the last `)` because the name may hold spaces and brackets.
+#[cfg(not(windows))]
 fn stat_of(pid: u64) -> Option<Stat> {
     let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
     let rest = stat.rsplit_once(") ")?.1;
@@ -214,23 +230,31 @@ fn stat_of(pid: u64) -> Option<Stat> {
 /// build's providers die with their host (parent-death signal) and leave their helpers, in the dead leader's group, behind; a group id cannot be
 /// reused while a member lives, so the scan names exactly those helpers. Never a group that no child led, never the window's own.
 fn left_of(children: &[Child]) -> Vec<u64> {
-    let own = unsafe { getpid() } as u64;
-    let own_group = unsafe { getpgrp() } as u64;
-    let leaders: Vec<u64> = children.iter().filter(|c| c.leader && c.pid > 1 && c.pid != own_group).map(|c| c.pid).collect();
-    let mut found = Vec::new();
-    for entry in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
-        let Some(pid) = entry.file_name().to_str().and_then(|n| n.parse::<u64>().ok()) else { continue };
-        let Some(stat) = stat_of(pid) else { continue };
-        if pid <= 1 || pid == own {
-            continue;
-        }
-        let child = children.iter().find(|c| c.pid == pid);
-        // a child is the same process only with the same start time; a member of a led group is a helper
-        if child.map_or(leaders.contains(&stat.pgrp), |c| c.start == stat.start) {
-            found.push(pid);
-        }
+    #[cfg(windows)]
+    {
+        let own = std::process::id() as u64;
+        return children.iter().filter(|c| c.pid > 1 && c.pid != own && lico_os::sys::start_time(c.pid as u32).as_deref() == Some(c.start.as_str())).map(|c| c.pid).collect();
     }
-    found
+    #[cfg(not(windows))]
+    {
+        let own = unsafe { getpid() } as u64;
+        let own_group = unsafe { getpgrp() } as u64;
+        let leaders: Vec<u64> = children.iter().filter(|c| c.leader && c.pid > 1 && c.pid != own_group).map(|c| c.pid).collect();
+        let mut found = Vec::new();
+        for entry in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
+            let Some(pid) = entry.file_name().to_str().and_then(|n| n.parse::<u64>().ok()) else { continue };
+            let Some(stat) = stat_of(pid) else { continue };
+            if pid <= 1 || pid == own {
+                continue;
+            }
+            let child = children.iter().find(|c| c.pid == pid);
+            // a child is the same process only with the same start time; a member of a led group is a helper
+            if child.map_or(leaders.contains(&stat.pgrp), |c| c.start == stat.start) {
+                found.push(pid);
+            }
+        }
+        found
+    }
 }
 
 /// Ask what the old host left running to end, then force it after two seconds, so nothing of the old host meets the session that resumes.
@@ -512,7 +536,7 @@ fn bring_up(socket: &str, start_host: &dyn Fn() -> Result<String, String>) -> Re
 mod tests;
 
 fn in_a_session_of_its_own(command: &mut std::process::Command) {
-    use std::os::unix::process::CommandExt;
+    use lico_os::unix::process::CommandExt;
     unsafe {
         command.pre_exec(|| {
             extern "C" {
@@ -559,8 +583,9 @@ pub(super) fn try_ensure_host() -> Result<String, (String, i32)> {
     let runtime = std::env::var("XDG_RUNTIME_DIR").map_err(|_| ("XDG_RUNTIME_DIR is not set; start a host with `lico host --socket PATH` and pass --socket".to_string(), 2))?;
     let dir = std::path::Path::new(&runtime).join("lico");
     {
-        use std::os::unix::fs::DirBuilderExt;
+        use lico_os::unix::fs::DirBuilderExt;
         let _ = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&dir);
+        lico_os::restrict_private(&dir);
     }
     let socket = dir.join("host.sock").to_string_lossy().to_string();
     if UnixStream::connect(&socket).is_ok() {
@@ -570,16 +595,22 @@ pub(super) fn try_ensure_host() -> Result<String, (String, i32)> {
         return Err(("neither XDG_STATE_HOME nor HOME is set, so there is nowhere to keep the host's state".to_string(), 2));
     };
     {
-        use std::os::unix::fs::DirBuilderExt;
+        use lico_os::unix::fs::DirBuilderExt;
         let _ = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&state);
+        lico_os::restrict_private(&state);
     }
     let started = std::env::current_exe().ok().and_then(|exe| {
         let mut command = std::process::Command::new(exe);
         command.arg("host").arg("--socket").arg(&socket).arg("--state-dir").arg(&state).arg("--sessions").arg("0").arg("--producing").arg("0");
         // what the host says goes to a file of its own in the state directory (owner-only), not into the void
         let log = || {
-            use std::os::unix::fs::OpenOptionsExt;
-            std::fs::OpenOptions::new().create(true).append(true).mode(0o600).open(state.join("host.log")).map(std::process::Stdio::from).unwrap_or_else(|_| std::process::Stdio::null())
+            use lico_os::unix::fs::OpenOptionsExt;
+            let path = state.join("host.log");
+            let file = std::fs::OpenOptions::new().create(true).append(true).mode(0o600).open(&path);
+            if file.is_ok() {
+                lico_os::restrict_private(&path);
+            }
+            file.map(std::process::Stdio::from).unwrap_or_else(|_| std::process::Stdio::null())
         };
         command.stdin(std::process::Stdio::null()).stdout(log()).stderr(log());
         in_a_session_of_its_own(&mut command); // closing this window does not end it

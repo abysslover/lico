@@ -66,6 +66,16 @@ fn words(text: &str) -> Vec<(usize, usize)> {
     out
 }
 
+/// Windows has no list of what `monospace` stands for: the font list would take Courier New. The ones people see in a terminal there go first.
+#[cfg(windows)]
+fn name_the_monospace(db: &mut fontdb::Database) {
+    let has = |name: &str| db.faces().any(|f| f.monospaced && f.families.iter().any(|(n, _)| n == name));
+    let known = ["Cascadia Mono", "Consolas", "Courier New"].into_iter().find(|n| has(n)).map(str::to_string);
+    if let Some(name) = known.or_else(|| db.faces().find(|f| f.monospaced).map(|f| f.families[0].0.clone())) {
+        db.set_monospace_family(name);
+    }
+}
+
 fn rename_duplicate_faces(db: &mut fontdb::Database) {
     let mut seen: HashMap<(String, u16, u8, u16), u32> = HashMap::new();
     let mut renamed = Vec::new();
@@ -144,6 +154,8 @@ pub fn system(plain: bool) -> FontSystem {
             return fs;
         }
         let (locale, mut db) = fs.into_locale_and_db();
+        #[cfg(windows)]
+        name_the_monospace(&mut db);
         rename_duplicate_faces(&mut db);
         FontSystem::new_with_locale_and_db(locale, db)
     }

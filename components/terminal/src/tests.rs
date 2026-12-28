@@ -249,7 +249,7 @@ struct Rig {
 }
 
 fn plain_folder(path: &str) -> Result<String, &'static str> {
-    std::fs::canonicalize(path).map(|c| c.to_string_lossy().into_owned()).map_err(|_| "folder_missing")
+    lico_os::real_path(path).map(|c| c.to_string_lossy().into_owned()).map_err(|_| "folder_missing")
 }
 
 impl Rig {
@@ -264,7 +264,7 @@ impl Rig {
         eventually("no pty is held from an earlier test", Duration::from_secs(5), || pty_fds() == 0);
         let dir = std::env::temp_dir().join(format!("lico_term_{}", lico_util::random::random_hex(6)));
         std::fs::create_dir_all(&dir).unwrap();
-        let dir = std::fs::canonicalize(dir).unwrap();
+        let dir = lico_os::real_path(dir).unwrap();
         let vars = vec![
             ("PATH".to_string(), std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin".into())),
             ("HOME".to_string(), dir.to_string_lossy().into_owned()),

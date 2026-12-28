@@ -5,7 +5,7 @@
 use super::*;
 use crate::session::Session;
 use crate::test_shared::{world, World};
-use std::os::unix::fs::PermissionsExt;
+use lico_os::unix::fs::PermissionsExt;
 use std::time::{Duration, Instant};
 
 const T0: u64 = 1_795_000_000;

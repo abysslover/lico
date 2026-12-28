@@ -6,6 +6,7 @@
 mod agent;
 mod encode;
 mod ops;
+#[cfg_attr(windows, path = "pty_windows.rs")]
 mod pty;
 mod tab;
 mod typed;

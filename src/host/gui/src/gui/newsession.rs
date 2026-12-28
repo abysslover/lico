@@ -333,7 +333,7 @@ impl App {
         if cache_key == already {
             return;
         }
-        let (is_git, repo, project, here) = if is_ssh || folder.is_empty() || !folder.starts_with('/') || !lico_util::shape::valid_path_shape(&folder) || self.socket.is_empty() {
+        let (is_git, repo, project, here) = if is_ssh || folder.is_empty() || !lico_os::rooted(&folder) || !lico_util::shape::valid_path_shape(&folder) || self.socket.is_empty() {
             (false, String::new(), String::new(), false)
         } else {
             let reply = self.host_call_within(json!({"op": "folder.git", "cwd": folder}), 2);
@@ -384,7 +384,7 @@ impl App {
         let folder = self.live(p, f, Field::Folder);
         let trimmed_folder = folder.trim();
         let is_ssh = self.ui.ssh_hosts.contains_key(&p.account);
-        let folder_ok = trimmed_folder.starts_with('/')
+        let folder_ok = lico_os::rooted(trimmed_folder)
             || (is_ssh && (trimmed_folder == "~" || trimmed_folder.starts_with("~/")));
         let branch = self.live(p, f, Field::Branch);
         if p.chosen_account().is_none() {

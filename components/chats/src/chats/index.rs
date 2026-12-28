@@ -9,7 +9,7 @@
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::io::{BufRead, BufReader, Read};
-use std::os::unix::fs::MetadataExt;
+use lico_os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
@@ -211,7 +211,7 @@ fn head_claude(path: &Path) -> Option<Scanned> {
         }
         let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
         if found_cwd.is_none() {
-            if let Some(c) = v.get("cwd").and_then(Value::as_str).filter(|s| s.starts_with('/') && valid_path_shape(s)) {
+            if let Some(c) = v.get("cwd").and_then(Value::as_str).filter(|s| lico_os::rooted(s) && valid_path_shape(s)) {
                 found_cwd = Some(norm_path(c).to_string());
             }
         }
@@ -258,11 +258,11 @@ fn head_codex(path: &Path) -> Option<Scanned> {
             if let Some(id) = v.pointer("/payload/id").and_then(Value::as_str).filter(|s| valid_provider_session(s)) {
                 meta_id = Some(id.to_string());
             }
-            if let Some(c) = v.pointer("/payload/cwd").and_then(Value::as_str).filter(|s| s.starts_with('/') && valid_path_shape(s)) {
+            if let Some(c) = v.pointer("/payload/cwd").and_then(Value::as_str).filter(|s| lico_os::rooted(s) && valid_path_shape(s)) {
                 found_cwd = Some(norm_path(c).to_string());
             }
         } else if found_cwd.is_none() {
-            if let Some(c) = v.get("cwd").and_then(Value::as_str).filter(|s| s.starts_with('/') && valid_path_shape(s)) {
+            if let Some(c) = v.get("cwd").and_then(Value::as_str).filter(|s| lico_os::rooted(s) && valid_path_shape(s)) {
                 found_cwd = Some(norm_path(c).to_string());
             }
         }
@@ -505,8 +505,8 @@ mod tests {
         fs::write(nested.join("agent-1.jsonl"), "{}\n").unwrap(); // deeper than a Claude record lives: not listed
         let elsewhere = scratch("elsewhere");
         claude_record(&elsewhere, "q", "cl-outside", "/work/y", "outside", 9_000);
-        std::os::unix::fs::symlink(elsewhere.join("projects").join("q"), home.join("projects").join("linked")).unwrap();
-        std::os::unix::fs::symlink(elsewhere.join("projects").join("q").join("cl-outside.jsonl"), dir.join("cl-link.jsonl")).unwrap();
+        lico_os::unix::fs::symlink(elsewhere.join("projects").join("q"), home.join("projects").join("linked")).unwrap();
+        lico_os::unix::fs::symlink(elsewhere.join("projects").join("q").join("cl-outside.jsonl"), dir.join("cl-link.jsonl")).unwrap();
         let (listed, cut) = list(Kind::Claude, &home, LIST_MAX);
         let names: Vec<String> = listed.iter().map(|(p, _)| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
         assert_eq!(names, ["cl-real.jsonl"], "neither a linked folder, a linked file, another extension nor another depth is listed");

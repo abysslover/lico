@@ -2,6 +2,7 @@
 //! `codex` or `agy`, or with nothing. Read-only: the foreground process group of the pty (`pty::Master::foreground_group`), then the command line of the group's leader from `/proc`
 //! (the same user's, bounded). Nothing is sent to the program and nothing of its screen or its conversation is read.
 
+#[cfg(not(windows))]
 use std::io::Read;
 
 /// The programs that are named. Nothing else is ever answered.
@@ -20,9 +21,10 @@ fn takes_code(flag: &str) -> bool {
     matches!(flag, "-c" | "-e" | "-p" | "--eval" | "--print")
 }
 
-/// The last component of a path, without the ending of a script.
+/// The last component of a path, without the ending of a script or `.exe`.
 fn leaf(path: &str) -> &str {
-    let name = path.rsplit('/').next().unwrap_or("");
+    let name = path.rsplit(['/', '\\']).next().unwrap_or("");
+    let name = name.strip_suffix(".exe").or_else(|| name.strip_suffix(".EXE")).unwrap_or(name);
     [".js", ".mjs", ".cjs"].iter().find_map(|e| name.strip_suffix(e)).unwrap_or(name)
 }
 
@@ -59,7 +61,14 @@ pub fn of_group(group: i32) -> Option<&'static str> {
     if group <= 1 {
         return None;
     }
-    let mut buf = Vec::new();
-    std::fs::File::open(format!("/proc/{group}/cmdline")).ok()?.take(MOST as u64).read_to_end(&mut buf).ok()?;
-    of_cmdline(&buf)
+    #[cfg(windows)]
+    {
+        return lico_os::sys::process_image_name(group as u32).and_then(|img| named(leaf(&img)));
+    }
+    #[cfg(not(windows))]
+    {
+        let mut buf = Vec::new();
+        std::fs::File::open(format!("/proc/{group}/cmdline")).ok()?.take(MOST as u64).read_to_end(&mut buf).ok()?;
+        of_cmdline(&buf)
+    }
 }

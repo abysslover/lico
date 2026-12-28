@@ -3,6 +3,7 @@
 
 use super::tab;
 use serde_json::{json, Map, Value};
+use lico_os::Bare as _;
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
@@ -93,7 +94,7 @@ pub fn valid(op: &str, request: &Map<String, Value>) -> bool {
                 "id" => matches!(v, Value::String(s) if !s.is_empty() && s.len() <= 64),
                 "tab" => valid_tab_id(v),
                 "cwd" => matches!(v, Value::String(s) if lico_util::shape::valid_path_shape(s)),
-                "shell" => matches!(v, Value::String(s) if s.starts_with('/') && lico_util::shape::valid_path_shape(s)),
+                "shell" => matches!(v, Value::String(s) if lico_os::rooted(s) && lico_util::shape::valid_path_shape(s)),
                 "ssh_host" => matches!(v, Value::String(s) if valid_ssh_host(s)),
                 "cols" => in_range(v, 1, u64::from(lico_vt::MAX_COLS)),
                 "rows" => in_range(v, 1, u64::from(lico_vt::MAX_ROWS)),
@@ -143,11 +144,16 @@ pub fn choose_shell(asked: Option<&str>, env_shell: Option<&str>, is_exec: &dyn 
     if let Some(shell) = asked {
         return if is_exec(shell) { Ok(shell.to_string()) } else { Err("shell_missing") };
     }
-    [env_shell.filter(|s| s.starts_with('/')), Some("/bin/sh")].into_iter().flatten().find(|s| is_exec(s)).map(str::to_string).ok_or("shell_missing")
+    #[cfg(windows)]
+    if true {
+        let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+        return [format!(r"{root}\System32\WindowsPowerShell\v1.0\powershell.exe"), format!(r"{root}\System32\cmd.exe")].into_iter().find(|s| is_exec(s)).ok_or("shell_missing");
+    }
+    [env_shell.filter(|s| lico_os::rooted(s)), Some("/bin/sh")].into_iter().flatten().find(|s| is_exec(s)).map(str::to_string).ok_or("shell_missing")
 }
 
 fn executable_file(path: &str) -> bool {
-    use std::os::unix::fs::PermissionsExt;
+    use lico_os::unix::fs::PermissionsExt;
     std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
 }
 
@@ -232,7 +238,7 @@ impl Terminals {
         if let Some(ssh_host) = request.get("ssh_host").and_then(Value::as_str) {
             let opener = host.ssh_open.ok_or("bad_request")?;
             let (mut command, cwd, shell) = opener(ssh_host, request.get("cwd").and_then(Value::as_str))?;
-            command.env_clear().envs(child_env(host.vars.iter().cloned()));
+            command.env_bare().envs(child_env(host.vars.iter().cloned()));
             let id = format!("t{}", self.next.fetch_add(1, Ordering::SeqCst));
             let t = tab::start(id.clone(), command, cwd.clone(), shell.clone(), Some(ssh_host.to_string()), cols, rows)?;
             let pid = t.pid;
@@ -242,7 +248,7 @@ impl Terminals {
         let cwd = folder;
         let shell = choose_shell(request.get("shell").and_then(Value::as_str), host.var("SHELL"), &executable_file)?;
         let mut command = Command::new(&shell);
-        command.env_clear().current_dir(&cwd).envs(child_env(host.vars.iter().cloned()));
+        command.env_bare().current_dir(&cwd).envs(child_env(host.vars.iter().cloned()));
         let id = format!("t{}", self.next.fetch_add(1, Ordering::SeqCst));
         let t = tab::start(id.clone(), command, cwd.clone(), shell.clone(), None, cols, rows)?;
         let pid = t.pid;

@@ -37,7 +37,7 @@ pub fn request(args: &[&str], cwd: &Path) -> Result<Value, &'static str> {
                 }
                 r["ssh_host"] = json!(host);
                 if let Some(d) = dir {
-                    if d != "~" && !d.starts_with('/') {
+                    if d != "~" && !lico_os::rooted(d) {
                         return Err("usage");
                     }
                     r["cwd"] = json!(d);

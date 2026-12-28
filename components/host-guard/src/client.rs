@@ -5,7 +5,7 @@
 
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Write};
-use std::os::unix::net::UnixStream;
+use lico_os::unix::net::UnixStream;
 use std::time::Duration;
 
 pub struct Conn {

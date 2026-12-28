@@ -9,7 +9,7 @@ use lico_llm_wire::{Message, ToolCall};
 use serde_json::{json, Map, Value};
 use std::fs::{DirBuilder, File, OpenOptions};
 use std::io::{Read, Write};
-use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
+use lico_os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::Path;
 
 /// The longest line (one message) that is written or read.

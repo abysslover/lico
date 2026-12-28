@@ -3,7 +3,7 @@
 //! and starts as garbage, so a row that is neither kept nor drawn shows.
 
 use std::collections::VecDeque;
-use std::os::unix::net::UnixStream;
+use lico_os::unix::net::UnixStream;
 
 use cosmic_text::{Buffer, Metrics, SwashCache};
 

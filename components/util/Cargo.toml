@@ -9,10 +9,11 @@ publish = false
 path = "src/lib.rs"
 
 [dependencies]
+lico-os = { path = "../../components/os" }
 
 [package.metadata.lico]
 purpose = "Small pure functions that several parts of Lico share and that need nothing of the host: base64, hex, a cadence knob, random hex from the system, the size text, the shape check of a name, a folder path or a program's session id, the open flags that refuse a link and do not wait for a pipe, the time of an ISO 8601 text and the calendar of a unix time, the allocator trim. It owns no state, no file, no socket and no policy."
 spec = "SPEC.md"
-depends = []
+depends = ["lico-os"]
 external = ["mkfifo"]
 budget = { mib = 256, seconds = 30 }

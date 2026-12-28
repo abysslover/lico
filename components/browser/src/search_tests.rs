@@ -7,7 +7,7 @@ use super::ops::valid;
 use super::search::{address, template};
 use lico_driver::Ops;
 use serde_json::{json, Map, Value};
-use std::os::unix::fs::PermissionsExt;
+use lico_os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 const GOOGLE: &str = "https://www.google.com/search?q=";
@@ -52,7 +52,7 @@ fn the_template_is_the_owners_setting_or_google_and_a_wrong_one_is_refused() {
     setting(&dir, &json!({"browser_search": bing}).to_string(), 0o660);
     assert_eq!(template(&dir), Ok(format!("{GOOGLE}%s")), "a file that the group can write says nothing");
     let _ = std::fs::remove_file(dir.join("browser.json"));
-    std::os::unix::fs::symlink("/dev/null", dir.join("browser.json")).unwrap();
+    lico_os::unix::fs::symlink("/dev/null", dir.join("browser.json")).unwrap();
     assert_eq!(template(&dir), Ok(format!("{GOOGLE}%s")), "a link says nothing");
 }
 

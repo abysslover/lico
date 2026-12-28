@@ -28,7 +28,7 @@ pub use others::{others, sentence};
 pub use seed::{seed_resumed_transcript, show_turns, show_whole};
 
 use std::collections::HashMap;
-use std::os::unix::fs::OpenOptionsExt;
+use lico_os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -121,7 +121,7 @@ fn page_item(page: lico_pages::Page) -> ChatItem {
 
 pub fn norm_path(p: &str) -> &str {
     let trimmed = p.trim_end_matches('/');
-    if trimmed.is_empty() && p.starts_with('/') {
+    if trimmed.is_empty() && lico_os::rooted(p) {
         "/"
     } else {
         trimmed
@@ -345,7 +345,7 @@ pub fn collect(shared: &Shared, request: &Map<String, Value>, port: &dyn Account
             Some(raw) => Some(norm_path(&check_folder(shared, raw)?).to_string()),
             None => None,
         };
-        let ws_root = std::fs::canonicalize(&shared.cfg.workspace_root).unwrap_or_else(|_| shared.cfg.workspace_root.clone());
+        let ws_root = lico_os::real_path(&shared.cfg.workspace_root).unwrap_or_else(|_| shared.cfg.workspace_root.clone());
         let ws_prefix = norm_path(&ws_root.to_string_lossy()).to_string();
         let in_workspace = |c: &str| -> bool {
             let nc = norm_path(c);

@@ -6,7 +6,7 @@
 //! The receiver may work elsewhere, so the host notes in the receiver's own folder which files it was given (`GIVEN`), and `inbox_read` reads those and no other file of a project.
 
 use std::io::Write;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use lico_os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -39,6 +39,9 @@ fn folder(path: &Path, mode: u32) -> std::io::Result<()> {
     match std::fs::DirBuilder::new().mode(mode).create(path) {
         Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => return Err(e),
         _ => {}
+    }
+    if mode & 0o077 == 0 {
+        lico_os::restrict_private(path);
     }
     if std::fs::symlink_metadata(path)?.is_dir() {
         Ok(())

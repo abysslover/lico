@@ -43,7 +43,7 @@ impl Rig {
             .expect("the host starts");
         let rig = Rig { dir, socket, child, fake: Some(Fake::start(script).unwrap()) };
         let end = Instant::now() + Duration::from_secs(15);
-        while std::os::unix::net::UnixStream::connect(&rig.socket).is_err() {
+        while lico_os::unix::net::UnixStream::connect(&rig.socket).is_err() {
             assert!(Instant::now() < end, "the host did not open its socket");
             std::thread::sleep(Duration::from_millis(50));
         }

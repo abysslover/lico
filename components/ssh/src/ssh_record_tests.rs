@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::ssh_remote::tests::test_shared;
-use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use lico_os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
@@ -121,7 +121,7 @@ fn a_link_a_record_open_to_others_a_shared_folder_and_a_record_over_the_limit_ar
     far.with_record("loose", b"x\n", 0o644);
     far.with_record("fine", b"x\n", 0o600);
     far.with_record("big", &vec![b'x'; TOP as usize + 1], 0o600);
-    std::os::unix::fs::symlink(far.record("fine"), far.record("link")).unwrap();
+    lico_os::unix::fs::symlink(far.record("fine"), far.record("link")).unwrap();
     std::fs::hard_link(far.record("fine"), far.record("twin")).unwrap();
     for (name, word) in [("loose", "record_refused"), ("link", "record_refused"), ("twin", "record_refused"), ("fine", "record_refused"), ("big", "record_full")] {
         assert_eq!(refused(far.hold(name)), word, "{name}");
@@ -251,7 +251,7 @@ fn a_look_reads_the_record_while_another_holds_it_holds_nothing_itself_and_makes
     far.with_record("sopen", b"{}\n", 0o644);
     far.with_record("sbig", &vec![b'x'; TOP as usize + 1], 0o600);
     assert_eq!((look("sopen"), look("sbig"), look("../sopen")), (Err("record_refused"), Err("record_full"), Err("bad_request")));
-    std::os::unix::fs::symlink(far.record("s0123456789abcdef"), far.record("slink")).unwrap();
+    lico_os::unix::fs::symlink(far.record("s0123456789abcdef"), far.record("slink")).unwrap();
     assert_eq!(look("slink"), Err("record_refused"));
 }
 
@@ -295,7 +295,7 @@ fn a_record_is_said_to_be_held_only_while_another_holds_it_and_asking_changes_no
     assert_eq!(std::fs::read(far.record(NAME)).unwrap(), before, "and it changed nothing");
     // what a holder is refused, the question is refused too; a name that is a path is refused before anything is asked
     far.with_record("sopen", b"{}\n", 0o644);
-    std::os::unix::fs::symlink(far.record(NAME), far.record("slink")).unwrap();
+    lico_os::unix::fs::symlink(far.record(NAME), far.record("slink")).unwrap();
     assert_eq!((asked("sopen"), asked("slink"), asked("../sopen")), (Err("record_refused"), Err("record_refused"), Err("bad_request")));
     // a computer that does not answer is said so within the time given, and one without python3 by its own word
     assert_eq!(held(&Far::new("exit 255").shared, "far", "local", NAME, 0, 5), Err("ssh_unreachable"));

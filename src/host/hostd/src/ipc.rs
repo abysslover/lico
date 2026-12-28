@@ -4,8 +4,8 @@
 use serde_json::{json, Map, Value};
 use std::borrow::Cow;
 use std::io::{Read, Write};
-use std::os::fd::AsRawFd;
-use std::os::unix::net::UnixStream;
+use lico_os::fd::AsRawFd;
+use lico_os::unix::net::UnixStream;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::thread;
@@ -212,7 +212,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("view.detach", "view") => valid_str(value, 64),
             ("clipboard.write", "kind") => matches!(value.as_str(), Some("text" | "image")),
             ("clipboard.write", "text") => matches!(value, Value::String(s) if !s.is_empty() && s.len() <= MAX_INPUT_TEXT), // any character: a clipboard holds what it holds
-            ("clipboard.write", "path") => matches!(value, Value::String(s) if s.starts_with('/') && lico_util::shape::valid_path_shape(s)),
+            ("clipboard.write", "path") => matches!(value, Value::String(s) if lico_os::rooted(s) && lico_util::shape::valid_path_shape(s)),
             ("clipboard.write", "timeout_ms") => in_range(value, 1, crate::clipwrite::TIMEOUT_CEILING_MS),
             ("clipboard.done", "req") => valid_request_id(value),
             ("clipboard.done", "ok") => value.is_boolean(),

@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::ssh_remote::tests::test_shared;
-use std::os::unix::fs::MetadataExt;
+use lico_os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -97,7 +97,7 @@ fn the_next_copy_takes_away_old_copies_and_nothing_else() {
         std::fs::create_dir(tmp.join(name)).unwrap();
         std::fs::write(tmp.join(name).join("inside"), b"x").unwrap();
     }
-    std::os::unix::fs::symlink(tmp.join("kept"), tmp.join("lico-files-link")).unwrap();
+    lico_os::unix::fs::symlink(tmp.join("kept"), tmp.join("lico-files-link")).unwrap();
     for name in ["lico-files-old", "other-old", "kept"] {
         File::open(tmp.join(name)).unwrap().set_modified(old).unwrap();
     }

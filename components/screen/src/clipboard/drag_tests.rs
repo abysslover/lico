@@ -3,7 +3,7 @@
 
 use super::super::x_support::{fake_png, head, serve, Owner, Serve, Xvfb};
 use super::*;
-use std::os::unix::ffi::OsStrExt;
+use lico_os::unix::ffi::OsStrExt;
 use std::sync::mpsc::{channel, Receiver};
 use std::thread::JoinHandle;
 

@@ -10,7 +10,7 @@ use lico_util::shape::{dropped, refused_char, valid_path_shape, valid_provider_s
 use lico_util::size::size_text;
 use lico_util::synthetic::{payload, realistic_line, text_line};
 use lico_util::time::{civil, parse_iso8601_ts, utc_offset};
-use std::os::unix::fs::OpenOptionsExt;
+use lico_os::unix::fs::OpenOptionsExt;
 use std::time::Duration;
 
 fn bytes_of(n: usize) -> Vec<u8> {
@@ -149,7 +149,7 @@ fn a_link_is_not_followed_at_the_last_name_and_a_pipe_with_no_writer_is_not_wait
     let dir = scratch("flags");
     let (file, link, pipe) = (dir.join("file"), dir.join("link"), dir.join("pipe"));
     std::fs::write(&file, b"x").unwrap();
-    std::os::unix::fs::symlink(&file, &link).unwrap();
+    lico_os::unix::fs::symlink(&file, &link).unwrap();
     assert!(std::fs::OpenOptions::new().read(true).custom_flags(O_NOFOLLOW).open(&file).is_ok(), "a file opens as before");
     let refused = std::fs::OpenOptions::new().read(true).custom_flags(O_NOFOLLOW).open(&link).unwrap_err();
     assert_eq!(refused.raw_os_error(), Some(40), "a link is refused with ELOOP: {refused}");

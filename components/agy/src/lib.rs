@@ -16,6 +16,7 @@ mod map;
 mod reads;
 
 use serde_json::{json, Value};
+use lico_os::Bare as _;
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -184,7 +185,7 @@ impl Agy {
 
     fn program_in(&self, folder: &Path, home: Option<&Path>, words: &[&str]) -> Command {
         let mut command = Command::new(&self.program);
-        command.args(&self.args).args(words).current_dir(folder).env_clear();
+        command.args(&self.args).args(words).current_dir(folder).env_bare();
         let passed: &[&str] = if home.is_some() { &["PATH", "LANG"] } else { &KEPT_ENV };
         for key in passed {
             if let Some(value) = std::env::var_os(key) {
@@ -192,7 +193,7 @@ impl Agy {
             }
         }
         if let Some(home) = home {
-            command.env("HOME", home);
+            command.env_home(home);
         }
         command
     }

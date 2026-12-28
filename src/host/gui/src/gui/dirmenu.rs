@@ -173,7 +173,7 @@ impl App {
         let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
         let protected = target.entry().is_some_and(|e| super::dirops::protected(std::path::Path::new(&e), home.as_deref()));
         let unpack = target.row.as_ref().filter(|(_, kind)| kind == "file").and_then(|(name, _)| super::archive::kind_of(name));
-        Ctx { remote: sb.ssh_host.is_some(), listed: sb.cwd.starts_with('/') && !sb.unreachable && sb.error.is_none(), panel_open: self.ui.panel.is_some(), on_row: target.row.is_some(), protected, busy: sb.archive_busy, archive: unpack.is_some(), unpack_missing: unpack.and_then(|(format, _)| super::archive::tool_missing(format)), zip_missing: super::archive::zip_missing() }
+        Ctx { remote: sb.ssh_host.is_some(), listed: lico_os::rooted(&sb.cwd) && !sb.unreachable && sb.error.is_none(), panel_open: self.ui.panel.is_some(), on_row: target.row.is_some(), protected, busy: sb.archive_busy, archive: unpack.is_some(), unpack_missing: unpack.and_then(|(format, _)| super::archive::tool_missing(format)), zip_missing: super::archive::zip_missing() }
     }
 
     pub(crate) fn dirmenu_close(&mut self) -> bool {

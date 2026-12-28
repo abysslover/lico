@@ -22,12 +22,12 @@ static LOOKING: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
 
 fn trimmed(dir: &str) -> &str {
     let cut = dir.trim_end_matches('/');
-    if cut.is_empty() && dir.starts_with('/') { "/" } else { cut }
+    if cut.is_empty() && lico_os::rooted(dir) { "/" } else { cut }
 }
 
 /// The root of the project `dir` is in, read from the disk: the nearest folder at or above the real path of `dir` that holds `.git`, else that real path; a folder that is not there is itself.
 fn root_on_disk(dir: &str) -> String {
-    let Ok(real) = std::fs::canonicalize(dir) else { return trimmed(dir).to_string() };
+    let Ok(real) = lico_os::real_path(dir) else { return trimmed(dir).to_string() };
     let found = real.ancestors().find(|at| at.join(".git").exists()).unwrap_or(&real);
     found.to_str().map_or_else(|| trimmed(dir).to_string(), str::to_string)
 }

@@ -22,7 +22,25 @@ fn open_window(args: &[String]) {
     }
 }
 
+/// The names of the folders the program asks for, where Windows keeps such things.
+#[cfg(windows)]
+fn windows_names() {
+    lico_os::cleanup_old_exe();
+    let of = |name: &str| std::env::var_os(name).map(std::path::PathBuf::from);
+    if let (None, Some(home)) = (of("HOME"), of("USERPROFILE")) { std::env::set_var("HOME", home); }
+    if let Some(local) = of("LOCALAPPDATA") {
+        let root = local.join("lico");
+        let _ = std::fs::create_dir_all(&root);
+        lico_os::restrict_private(&root);
+        for (name, place) in [("XDG_RUNTIME_DIR", "run"), ("XDG_STATE_HOME", "state"), ("XDG_CONFIG_HOME", "config")] {
+            if of(name).is_none() { let dir = root.join(place); let _ = std::fs::create_dir_all(&dir); lico_os::restrict_private(&dir); std::env::set_var(name, dir); }
+        }
+    }
+}
+
 fn main() {
+    #[cfg(windows)]
+    windows_names();
     memory::init_allocator();
     lico_host::register_programs(); // the two programs a provider session runs, in the port the host owns (M28-P07a)
     lico_host::register_parts(); // what takes a share in the life of a session without the kernel naming it, in the registry the host owns (M28-P07b)

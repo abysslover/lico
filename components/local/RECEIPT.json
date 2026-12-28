@@ -5,16 +5,16 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 8.9,
-    "peak_mib": 9.4,
-    "wall_s": 0.39
+    "compile_s": 9.3,
+    "peak_mib": 10.3,
+    "wall_s": 0.4
   },
-  "date": "2026-12-27",
-  "hash": "9aaf4093b86a0888a265e048b32f9d484bd5e352b0f679020bd12baee307bb9e",
+  "date": "2026-12-28",
+  "hash": "a012ae8280b83afe2befffc5c5b5dd20c5aea1964a6814f47e122a585f514f5e",
   "inputs": {
     "dependencies": [
       {
-        "hash": "8c7f17546226c643b3b52b38813b15e9f56918434a74838dcb6bf6d7170d8502",
+        "hash": "623df24986f0378d6e8e06e3b99d8d692c03db053da6db6f85aff969f2aa3513",
         "name": "lico-convo"
       },
       {
@@ -30,7 +30,7 @@
         "name": "lico-llm-wire"
       },
       {
-        "hash": "f60a596f348f51921dd507df966d5b34dc56407b2d878a2ab82dda62d90c317c",
+        "hash": "445171614ef47ab717af91fa9e062f787da62d29b62a7a127ea34c16f2c011bc",
         "name": "lico-toolloop"
       },
       {
@@ -78,7 +78,7 @@
     "ignored": 0,
     "passed": 30
   },
-  "surface_hash": "9aaf4093b86a0888a265e048b32f9d484bd5e352b0f679020bd12baee307bb9e",
+  "surface_hash": "a012ae8280b83afe2befffc5c5b5dd20c5aea1964a6814f47e122a585f514f5e",
   "tool": "lico-xtask 0.1.0",
   "version": "0.0.13"
 }

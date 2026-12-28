@@ -2,7 +2,7 @@
 //! processes kept outside every session lock, and the stop that reaches each group. Std only; moved out of `core` unchanged (M16-P07: `core` is held at its size) and out of the
 //! host into this component without a change of behaviour (M28-P06a): only the visibility of five names changed.
 
-use std::os::unix::process::CommandExt;
+use lico_os::unix::process::CommandExt;
 use std::process::{Child, Command};
 use std::sync::{mpsc, Mutex};
 use std::thread;
@@ -81,6 +81,10 @@ static PROVIDERS: Mutex<Vec<(u32, String)>> = Mutex::new(Vec::new());
 
 /// (start time, process group) of a process; the fields are counted after the last `)` because the name may hold spaces and brackets.
 fn stat_start_group(pid: u32) -> Option<(String, u32)> {
+    #[cfg(windows)]
+    if true {
+        return lico_os::sys::start_time(pid).map(|start| (start, pid));
+    }
     let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
     let fields: Vec<&str> = stat.rsplit_once(") ")?.1.split(' ').collect();
     Some((fields.get(19)?.to_string(), fields.get(2)?.parse().ok()?))
@@ -132,7 +136,12 @@ pub fn end_unnamed(children: &[u32]) {
 pub fn spawn_agent(command: Command) -> std::io::Result<Child> {
     let (reply, wait) = mpsc::channel();
     send(Job::Spawn(command, reply))?;
-    wait.recv().map_err(|_| std::io::Error::other("spawner stopped"))?
+    let child = wait.recv().map_err(|_| std::io::Error::other("spawner stopped"))?;
+    #[cfg(windows)]
+    if let Ok(child) = &child {
+        lico_os::sys::hold(child.id());
+    }
+    child
 }
 
 extern "C" {

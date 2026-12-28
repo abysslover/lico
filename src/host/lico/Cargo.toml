@@ -16,6 +16,7 @@ path = "src/main.rs"
 install_seam = ["lico-host/install_seam"]
 
 [dependencies]
+lico-os = { path = "../../../components/os" }
 lico-host = { path = "../hostd" }
 lico-cli = { path = "../../../components/cli" }
 lico-gui = { path = "../gui" }

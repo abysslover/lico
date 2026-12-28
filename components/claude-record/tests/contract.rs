@@ -131,7 +131,7 @@ fn the_record_of_an_id_is_found_in_whatever_project_folder_holds_it_and_two_file
 
 #[test]
 fn an_id_that_is_not_a_plain_name_opens_nothing_and_a_link_is_not_followed_at_any_hop() {
-    use std::os::unix::fs::symlink;
+    use lico_os::unix::fs::symlink;
     let scratch = Scratch::new("ids");
     let home = scratch.0.join("home");
     put(&home, "-work-api", ID, &[user("real", T1)]);

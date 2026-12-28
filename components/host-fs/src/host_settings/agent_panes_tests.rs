@@ -2,7 +2,7 @@
 
 use super::{agent_panes_enabled, settings_path, status_json, update_settings, Patch};
 use serde_json::json;
-use std::os::unix::fs::PermissionsExt;
+use lico_os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 
 /// A state folder with a `handoff` folder in it, and the settings file's path there.

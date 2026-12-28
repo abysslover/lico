@@ -10,7 +10,7 @@
 
 use serde_json::{json, Value};
 use std::io::Write;
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+use lico_os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -533,7 +533,7 @@ mod tests {
         assert_eq!(load(&state).unwrap(), Vec::new());
     }
 
-    use std::os::unix::fs::PermissionsExt;
+    use lico_os::unix::fs::PermissionsExt;
 
     #[test]
     fn the_record_holds_at_most_the_most_and_never_the_same_id_or_session_twice() {

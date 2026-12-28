@@ -453,7 +453,7 @@ fn a_unit_that_is_not_in_memory_is_not_touched_and_keeps_its_conversations_and_t
     let wrong_length = Unit { bytes: second.bytes + 1, ..second.clone() };
     assert_eq!(read_in(&dir, &wrong_length), None, "a file that is not of the length the manifest says is not read");
     assert!(!warm(state.path(), &wrong_length));
-    std::os::unix::fs::symlink(dir.join(&second.name), dir.join("u9k9.fm")).unwrap();
+    lico_os::unix::fs::symlink(dir.join(&second.name), dir.join("u9k9.fm")).unwrap();
     assert_eq!(read_in(&dir, &Unit { name: "u9k9.fm".into(), ..second.clone() }), None, "a link is not followed");
 }
 

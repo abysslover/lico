@@ -7,9 +7,9 @@ mod sys;
 pub use plan::{handled_fs, handled_net, plan, Confinement, Error, Limits, PathKind, PathRule, Plan, PortRule, MAX_ENV, MAX_ENV_BYTES, MAX_PATHS, MAX_PORTS, MIN_ABI};
 
 use std::fs::File;
-use std::os::fd::AsRawFd;
-use std::os::unix::fs::PermissionsExt;
-use std::os::unix::process::CommandExt;
+use lico_os::fd::AsRawFd;
+use lico_os::unix::fs::PermissionsExt;
+use lico_os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::Command;
 

@@ -2,7 +2,7 @@
 
 use super::{claude_chrome_enabled, settings_path, status_json, theme_value, update_settings, Patch};
 use serde_json::{json, Map, Value};
-use std::os::unix::fs::PermissionsExt;
+use lico_os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 
 /// A state folder with a `handoff` folder in it, and the settings file's path there.

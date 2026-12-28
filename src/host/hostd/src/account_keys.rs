@@ -12,7 +12,7 @@
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, HashMap};
 use std::io::Write;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
+use lico_os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -47,33 +47,41 @@ fn allowed(shared: &Shared, account: &str) -> (Vec<String>, PathBuf, Option<Path
 /// What a session of `account` is given when it starts: the address of the account's door in place of the bus of the person (when allowed any service), and a private read-only `GH_CONFIG_DIR`
 /// (when allowed a `gh:<host>` service). Also syncs the account's private `$HOME/.gitconfig` with safe git identity (`user.name`/`user.email` only).
 pub(crate) fn given(shared: &Arc<Shared>, account: &str) -> Vec<(&'static str, String)> {
-    let (names, folder, home) = allowed(shared, account);
-    let owner_hosts = owner_gh_hosts_path();
-    let (gh_dir, gh_hosts) = sync_gh_dir_from(&folder, &names, owner_hosts.as_deref());
-    if let Some(home) = home.as_deref() {
-        sync_gitconfig_from(home, &owner_git_config_paths(), &gh_hosts);
+    #[cfg(windows)]
+    {
+        let _ = (shared, account);
+        return Vec::new(); // Windows has no D-Bus session bus; credentials use Windows Credential Manager
     }
-    if names.is_empty() {
-        return Vec::new();
-    }
-    let mut doors = doors().lock().unwrap_or_else(|p| p.into_inner());
-    if !doors.contains_key(&folder) {
-        let (of, id) = (Arc::downgrade(shared), account.to_string());
-        let names = move || of.upgrade().map(|shared| allowed(&shared, &id).0).unwrap_or_default();
-        match Door::open(&folder.join("keys.sock"), credential(shared), names) {
-            Ok(door) => drop(doors.insert(folder.clone(), door)),
-            Err(error) => {
-                eprintln!("lico-host: no door to the keyring for account={account}: {error}");
-                return Vec::new(); // the session starts, as one without keys
+    #[cfg(not(windows))]
+    {
+        let (names, folder, home) = allowed(shared, account);
+        let owner_hosts = owner_gh_hosts_path();
+        let (gh_dir, gh_hosts) = sync_gh_dir_from(&folder, &names, owner_hosts.as_deref());
+        if let Some(home) = home.as_deref() {
+            sync_gitconfig_from(home, &owner_git_config_paths(), &gh_hosts);
+        }
+        if names.is_empty() {
+            return Vec::new();
+        }
+        let mut doors = doors().lock().unwrap_or_else(|p| p.into_inner());
+        if !doors.contains_key(&folder) {
+            let (of, id) = (Arc::downgrade(shared), account.to_string());
+            let names = move || of.upgrade().map(|shared| allowed(&shared, &id).0).unwrap_or_default();
+            match Door::open(&folder.join("keys.sock"), credential(shared), names) {
+                Ok(door) => drop(doors.insert(folder.clone(), door)),
+                Err(error) => {
+                    eprintln!("lico-host: no door to the keyring for account={account}: {error}");
+                    return Vec::new(); // the session starts, as one without keys
+                }
             }
         }
+        let Some(door) = doors.get(&folder) else { return Vec::new() };
+        let mut env = vec![("DBUS_SESSION_BUS_ADDRESS", door.address())];
+        if let Some(dir) = gh_dir {
+            env.push(("GH_CONFIG_DIR", dir.to_string_lossy().into_owned()));
+        }
+        env
     }
-    let Some(door) = doors.get(&folder) else { return Vec::new() };
-    let mut env = vec![("DBUS_SESSION_BUS_ADDRESS", door.address())];
-    if let Some(dir) = gh_dir {
-        env.push(("GH_CONFIG_DIR", dir.to_string_lossy().into_owned()));
-    }
-    env
 }
 
 /// After a change of what an account may read, or the end of the account: the connections that began before end, and the account's synthesized `gh`/git config is updated immediately.
@@ -270,6 +278,7 @@ fn write_private_file(path: &Path, content: &str, mode: u32) -> std::io::Result<
         if mode != 0o600 {
             std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(mode))?;
         }
+        lico_os::restrict_private(&tmp);
         std::fs::rename(&tmp, path)
     })();
     if result.is_err() {
@@ -314,6 +323,7 @@ fn sync_gh_dir_from(folder: &Path, names: &[String], owner_hosts: Option<&Path>)
         return (None, Vec::new());
     }
     let _ = std::fs::set_permissions(&gh_dir, std::fs::Permissions::from_mode(0o700));
+    lico_os::restrict_private(&gh_dir);
     let hosts_yml = render_gh_hosts(&matched);
     if write_private_file(&gh_dir.join("hosts.yml"), &hosts_yml, 0o400).is_err()
         || write_private_file(&gh_dir.join("config.yml"), "version: \"1\"\n", 0o400).is_err()

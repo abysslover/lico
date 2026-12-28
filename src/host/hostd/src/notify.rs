@@ -6,10 +6,11 @@
 //! shows the session within a moment one is started on it.
 //! Carries only the sanitized session label (`'name' finished` or `'name' needs approval`) — never transcript lines, approval prompt commands, or credentials.
 
+use lico_os::Bare as _;
 use std::ffi::OsString;
 use std::path::Path;
 use std::io::Read;
-use std::os::unix::process::CommandExt;
+use lico_os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
@@ -219,7 +220,7 @@ fn show(bin: &OsString, body: &str) -> bool {
 /// Runs the program to its end: whether it ended well and what it printed; none when it is not there or was let go.
 fn run_once(bin: &OsString, args: &[&str], number: u64) -> Option<(bool, String)> {
     let mut cmd = Command::new(bin);
-    cmd.args(args).env_clear().stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+    cmd.args(args).env_bare().stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
     for key in ["PATH", "LANG", "DISPLAY", "DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR"] {
         if let Some(val) = std::env::var_os(key) {
             cmd.env(key, val);

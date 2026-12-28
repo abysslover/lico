@@ -2,7 +2,7 @@
 //! `lico-agy-store` makes with the real SQLite library.
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
+use lico_os::unix::fs::PermissionsExt;
 use std::time::{Duration, UNIX_EPOCH};
 
 use lico_agy_store::testing::{PAGED, RUNNING};

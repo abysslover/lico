@@ -132,7 +132,7 @@ pub fn create_request(args: &[&str], cwd: &Path) -> Result<Value, &'static str> 
             "--cwd" => {
                 idx += 1;
                 let folder = args.get(idx).copied().ok_or("usage")?;
-                if folder == "~" || folder.starts_with("~/") || folder.starts_with('/') {
+                if folder == "~" || folder.starts_with("~/") || lico_os::rooted(folder) {
                     request["cwd"] = json!(folder);
                 } else {
                     request["cwd"] = json!(cwd.join(folder).to_string_lossy());

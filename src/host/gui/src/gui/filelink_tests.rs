@@ -101,7 +101,7 @@ fn the_machine_is_asked_for_a_short_while_and_the_answers_are_kept_for_a_few_sec
     std::fs::create_dir(dir.join("d")).expect("a folder");
     assert_eq!((probe(&dir.join("a.txt")), probe(&dir.join("d")), probe(&dir.join("nope"))), (Some(Kind::File), Some(Kind::Folder), None));
     let socket = dir.join("s.sock");
-    let _listener = std::os::unix::net::UnixListener::bind(&socket).expect("a socket");
+    let _listener = lico_os::unix::net::UnixListener::bind(&socket).expect("a socket");
     assert_eq!(probe(&socket), None, "a socket is neither a file nor a folder");
     assert_eq!((BUDGET, KEEP, TABLE, OUT), (Duration::from_millis(30), Duration::from_secs(5), 256, 16));
     let calls = Arc::new(AtomicUsize::new(0));

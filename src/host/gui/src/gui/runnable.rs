@@ -2,7 +2,7 @@
 //! folder and runs it there, where the person sees it and can stop it. Nothing is run by a press on a name alone: the line does nothing while a double click on the name can still be going on.
 
 use std::io::Read;
-use std::os::unix::fs::PermissionsExt;
+use lico_os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::time::Instant;
 

@@ -69,7 +69,7 @@ fn what_was_not_measured_or_cannot_be_trusted_is_refused_by_name_and_nothing_is_
     let linked = Scratch::new("contract-link");
     let real = put(&linked.0, "elsewhere/real.jsonl", format!("{}\n", claude("user", "2.1.330", AT, json!("x"))).as_bytes());
     std::fs::create_dir_all(linked.0.join("projects/-work-proj")).unwrap();
-    std::os::unix::fs::symlink(&real, linked.0.join(format!("projects/-work-proj/{ID}.jsonl"))).unwrap();
+    lico_os::unix::fs::symlink(&real, linked.0.join(format!("projects/-work-proj/{ID}.jsonl"))).unwrap();
     assert_eq!(read("claude", &linked.0, ID, CAP).unwrap_err(), Refusal::NotFound, "a link in place of the file is no file");
 
     let long = Scratch::new("contract-long");

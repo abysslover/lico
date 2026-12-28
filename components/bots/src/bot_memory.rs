@@ -12,7 +12,7 @@
 //! one that was really before; a note that is not a plain file (a link), longer than the bound, or not text is not read.
 
 use std::io::Write;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use lico_os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::UNIX_EPOCH;

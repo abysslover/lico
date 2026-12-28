@@ -3,7 +3,7 @@
 use super::*;
 use crate::test_shared::{config, shared_with, Scratch};
 use std::io::Read;
-use std::os::unix::net::UnixStream;
+use lico_os::unix::net::UnixStream;
 
 /// A host with one account, whose credential command says two names, and says its words to a client of the gate. The tag is short: the path of a socket may have 107 bytes.
 fn host(tag: &str) -> (Scratch, Arc<Shared>, String) {

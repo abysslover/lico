@@ -3,7 +3,7 @@
 //! `tests/test_transfer.py`, the whole way through the window in `tests/test_send_to_session_window.py`; the host here is a few lines that answer.)
 
 use std::io::{BufRead, BufReader, Write};
-use std::os::unix::net::UnixListener;
+use lico_os::unix::net::UnixListener;
 
 use cosmic_text::{Attrs, AttrsList, Color, Family};
 use serde_json::{json, Value};

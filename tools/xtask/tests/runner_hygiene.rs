@@ -114,7 +114,7 @@ fn job_tmp_dir_allocates_unique_short_subdirs_and_drops_on_panic() {
         fs::write(&ro_file, "x").unwrap();
         #[cfg(unix)]
         {
-            use std::os::unix::fs::PermissionsExt;
+            use lico_os::unix::fs::PermissionsExt;
             fs::set_permissions(&ro_file, fs::Permissions::from_mode(0o400)).unwrap();
             fs::set_permissions(&ro_dir, fs::Permissions::from_mode(0o500)).unwrap();
         }

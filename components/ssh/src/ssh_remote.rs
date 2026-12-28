@@ -7,8 +7,9 @@
 //! are added to `PATH` before `HOME` is switched to the isolated account home so user-installed
 //! `claude` and `codex` binaries resolve cleanly while keeping credentials isolated per account.
 
+use lico_os::Bare as _;
 use std::io::Read;
-use std::os::unix::process::CommandExt;
+use lico_os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
@@ -49,7 +50,7 @@ pub fn valid_account_id(id: &str) -> bool {
 /// `USER`, `LOGNAME`, `SSH_AUTH_SOCK`, `KRB5CCNAME`) so `DISPLAY` and unrelated local variables
 /// never leak into remote execution.
 pub fn sanitize_ssh_env(cmd: &mut Command) {
-    cmd.env_clear();
+    cmd.env_bare();
     for key in ["HOME", "PATH", "LANG", "USER", "LOGNAME", "SSH_AUTH_SOCK", "KRB5CCNAME"] {
         if let Some(value) = std::env::var_os(key) {
             cmd.env(key, value);

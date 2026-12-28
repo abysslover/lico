@@ -3,7 +3,7 @@ use lico_core::kept::Settings;
 use lico_host_fs::{capture_files, folder_check, fsview, host_settings, png_head, safe_open, settings_record, worktree};
 use serde_json::json;
 use std::collections::HashMap;
-use std::os::unix::fs::PermissionsExt;
+use lico_os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, RwLock};

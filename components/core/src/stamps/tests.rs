@@ -1,5 +1,5 @@
 use super::*;
-use std::os::unix::fs::PermissionsExt;
+use lico_os::unix::fs::PermissionsExt;
 
 fn scratch(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("lico_stamps_{tag}_{}", lico_util::random::random_hex(6)));
@@ -328,7 +328,7 @@ fn a_link_in_the_place_of_the_file_is_never_followed_and_a_stale_work_file_does_
     let target = root.join("target");
     std::fs::write(&target, record(0, 7)).unwrap();
     std::fs::create_dir_all(dir_for(&log)).unwrap();
-    std::os::unix::fs::symlink(&target, dir_for(&log).join("s1.times")).unwrap();
+    lico_os::unix::fs::symlink(&target, dir_for(&log).join("s1.times")).unwrap();
     let mut book = Book::new(&log, "s1");
     assert_eq!(book.stamps().len(), 0, "a link is not read");
     book.note(5, 100);
@@ -428,7 +428,7 @@ fn a_link_or_a_stale_file_at_the_work_file_is_taken_away_and_never_written_throu
     std::fs::write(&target, b"mine").unwrap();
     std::fs::create_dir_all(dir_for(&log)).unwrap();
     std::fs::write(dir_for(&log).join("s1.times"), [record(0, 1), record(3, 2), vec![9, 9]].concat()).unwrap();
-    std::os::unix::fs::symlink(&target, dir_for(&log).join("s1.times.tmp")).unwrap();
+    lico_os::unix::fs::symlink(&target, dir_for(&log).join("s1.times.tmp")).unwrap();
     let book = Book::new(&log, "s1");
     assert_eq!(book.stamps().len(), 2);
     assert_eq!(std::fs::read(&target).unwrap(), b"mine", "nothing is written through a link at the work file");

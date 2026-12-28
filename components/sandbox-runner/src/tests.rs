@@ -1,6 +1,6 @@
 use super::*;
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
+use lico_os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::{Arc, Barrier};
 use std::thread;
@@ -59,7 +59,7 @@ fn config_loading_enforces_owner_only_permissions_and_runner_checks() {
     fs::write(&real, &cfg_json).unwrap();
     fs::set_permissions(&real, fs::Permissions::from_mode(0o600)).unwrap();
     fs::remove_file(dir.join(CONFIG_FILE)).unwrap();
-    std::os::unix::fs::symlink(&real, dir.join(CONFIG_FILE)).unwrap();
+    lico_os::unix::fs::symlink(&real, dir.join(CONFIG_FILE)).unwrap();
     assert_eq!(load_profiles(&dir), Err(Error::ConfigInsecure));
     fs::remove_file(dir.join(CONFIG_FILE)).unwrap();
 

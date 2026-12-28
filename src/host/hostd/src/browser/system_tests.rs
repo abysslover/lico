@@ -5,7 +5,7 @@
 
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
-use std::os::unix::fs::PermissionsExt;
+use lico_os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -374,13 +374,13 @@ fn browser_engine_ends_with_the_last_tab_and_never_starts_without_one() {
 }
 
 /// A watch the way a window sends it, on a connection of its own: the request is written and the answer is read later (or never).
-fn send_watch(socket: &str, tab: &str, seq: u64, frame_seq: u64) -> std::os::unix::net::UnixStream {
-    let mut c = std::os::unix::net::UnixStream::connect(socket).unwrap();
+fn send_watch(socket: &str, tab: &str, seq: u64, frame_seq: u64) -> lico_os::unix::net::UnixStream {
+    let mut c = lico_os::unix::net::UnixStream::connect(socket).unwrap();
     writeln!(c, "{}", json!({"op": "browser.watch", "tab": tab, "seq": seq, "frame_seq": frame_seq, "frame": true})).unwrap();
     c
 }
 
-fn read_answer(mut c: std::os::unix::net::UnixStream, secs: u64) -> Option<Value> {
+fn read_answer(mut c: lico_os::unix::net::UnixStream, secs: u64) -> Option<Value> {
     c.set_read_timeout(Some(Duration::from_secs(secs))).unwrap();
     let mut line = Vec::new();
     let mut byte = [0u8; 1];

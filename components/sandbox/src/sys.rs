@@ -5,8 +5,8 @@ use crate::plan::{Limits, Plan};
 use crate::Error;
 use std::fs::OpenOptions;
 use std::io;
-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
-use std::os::unix::fs::OpenOptionsExt;
+use lico_os::fd::{AsRawFd, FromRawFd, OwnedFd};
+use lico_os::unix::fs::OpenOptionsExt;
 
 extern "C" {
     fn syscall(num: i64, ...) -> i64;

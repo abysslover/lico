@@ -13,6 +13,7 @@ path = "src/lib.rs"
 testing = []
 
 [dependencies]
+lico-os = { path = "../../components/os" }
 lico-agy-store = { path = "../agy-store" }
 lico-bots = { path = "../bots" }
 lico-driver = { path = "../driver" }
@@ -29,6 +30,6 @@ lico-testkit = { path = "../testkit" }
 [package.metadata.lico]
 purpose = "Hold the kernel of the host: the shared state and the operations on it (status, input, create, close, delete, stop), the session with its record, states, approvals and subscriptions, the two ports the host owns (Program for the provider programs and Part for the parts that take a share in the life of a session) with their registries, the safe cell Slot that lets each module keep its own value in the shared state, and the plain-data leaves (wire, flags, kept, peer_turn, pending_state, grants, echo, stamps) the kernel is made of. It names no module of the host: whatever the host adds is registered through the two ports or kept in a Slot."
 spec = "SPEC.md"
-depends = ["lico-agy-store", "lico-bots", "lico-driver", "lico-offered", "lico-procs", "lico-sayings", "lico-text", "lico-util"]
+depends = ["lico-agy-store", "lico-bots", "lico-driver", "lico-offered", "lico-procs", "lico-sayings", "lico-text", "lico-util", "lico-os"]
 external = []
 budget = { mib = 256, seconds = 30 }

@@ -95,7 +95,7 @@ pub struct SidebarState {
 
 pub(crate) fn norm_path(p: &str) -> &str {
     let trimmed = p.trim_end_matches('/');
-    if trimmed.is_empty() && p.starts_with('/') {
+    if trimmed.is_empty() && lico_os::rooted(p) {
         "/"
     } else {
         trimmed

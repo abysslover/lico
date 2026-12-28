@@ -3,7 +3,7 @@
 //! before the start and not after it.
 
 use std::ffi::OsStr;
-use std::os::unix::fs::PermissionsExt;
+use lico_os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 /// Whether a program named `agy` can be started here: an executable regular file (a link to one counts) in a folder of `path` (a `PATH`; an empty or a relative entry is not looked in) or in

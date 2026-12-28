@@ -12,7 +12,7 @@
 use std::collections::HashMap;
 use std::fs::OpenOptions;
 use std::io::Write;
-use std::os::unix::fs::OpenOptionsExt;
+use lico_os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -403,7 +403,7 @@ mod tests {
         keep();
         let kept: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
         assert_eq!((&kept["ut-kept"]["weekly_remaining_pct"], &kept["ut-kept"]["weekly_resets_at"], &kept["ut-heard"]["short_remaining_pct"]), (&json!(39), &json!(9), &json!(70)));
-        assert_eq!(std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(&file).unwrap().permissions()) & 0o777, 0o600);
+        assert_eq!(lico_os::unix::fs::PermissionsExt::mode(&std::fs::metadata(&file).unwrap().permissions()) & 0o777, 0o600);
         *KEPT.lock().unwrap() = None;
         for key in ["ut-kept", "ut-heard"] {
             forget(key);

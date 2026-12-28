@@ -469,7 +469,7 @@ fn the_program_is_started_in_the_folder_with_the_arguments_of_the_host_then_the_
     waited_for(&host, "the conversation to be open", |e| matches!(e, Effect::Session(_)));
     link.stop();
     let args = std::fs::read_to_string(work.join("args.log")).unwrap();
-    assert_eq!(args.lines().collect::<Vec<_>>(), ["--agy-arg", "x y", "acp", "--disable-telemetry", work.canonicalize().unwrap().to_str().unwrap()]);
+    assert_eq!(args.lines().collect::<Vec<_>>(), ["--agy-arg", "x y", "acp", "--disable-telemetry", lico_os::real_path(&work).unwrap().to_str().unwrap()]);
 }
 
 #[test]

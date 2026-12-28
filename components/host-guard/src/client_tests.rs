@@ -1,5 +1,5 @@
 use super::*;
-use std::os::unix::net::UnixListener;
+use lico_os::unix::net::UnixListener;
 use std::path::PathBuf;
 
 struct SockGuard(PathBuf);

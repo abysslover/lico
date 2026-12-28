@@ -6,7 +6,7 @@
 //! never opens the screen, whatever it says. One yes gives the control once: a note written to it later, or a look at it after the person ended the control, gives nothing.
 
 use std::io::Write;
-use std::os::unix::fs::OpenOptionsExt;
+use lico_os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 

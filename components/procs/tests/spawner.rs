@@ -4,7 +4,7 @@
 mod common;
 
 use std::io::BufRead;
-use std::os::unix::process::ExitStatusExt;
+use lico_os::unix::process::ExitStatusExt;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 

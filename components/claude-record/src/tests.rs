@@ -431,7 +431,7 @@ fn an_id_that_is_not_a_plain_name_opens_nothing() {
 
 #[test]
 fn a_link_at_any_hop_below_the_home_is_not_followed() {
-    use std::os::unix::fs::symlink;
+    use lico_os::unix::fs::symlink;
     let (scratch, home) = made_home("links");
     let outside = scratch.0.join("outside");
     std::fs::create_dir_all(&outside).unwrap();

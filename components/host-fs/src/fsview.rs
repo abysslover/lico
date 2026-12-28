@@ -5,7 +5,7 @@
 //! credentials, logs, and scratch roots are refused, and opens regular files with `O_NOFOLLOW | O_NONBLOCK` plus `fstat`.
 
 use std::io::Read;
-use std::os::unix::fs::OpenOptionsExt;
+use lico_os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
 use serde_json::{json, Value};
@@ -254,7 +254,7 @@ pub fn folder_read(shared: &Shared, path: &str) -> Reply {
         }
     })?;
     let open_path = if lmeta.file_type().is_symlink() {
-        let resolved = std::fs::canonicalize(&target).map_err(|e| {
+        let resolved = lico_os::real_path(&target).map_err(|e| {
             if e.kind() == std::io::ErrorKind::NotFound {
                 "file_missing"
             } else {
@@ -404,9 +404,9 @@ mod tests {
         std::fs::write(work.join("slides.pptx"), b"PK\x03\x04").unwrap();
         std::fs::write(work.join("notes.md"), b"hello").unwrap();
         std::fs::write(work.join("bad\u{202E}name.txt"), b"skip").unwrap();
-        std::os::unix::fs::symlink(work.join("notes.md"), work.join("shortcut")).unwrap();
-        std::os::unix::fs::symlink(work.join("Alpha"), work.join("alpha_link")).unwrap();
-        std::os::unix::fs::symlink(work.join("nonexistent.txt"), work.join("dangling")).unwrap();
+        lico_os::unix::fs::symlink(work.join("notes.md"), work.join("shortcut")).unwrap();
+        lico_os::unix::fs::symlink(work.join("Alpha"), work.join("alpha_link")).unwrap();
+        lico_os::unix::fs::symlink(work.join("nonexistent.txt"), work.join("dangling")).unwrap();
 
         let res = folder_list(&shared, work.to_str().unwrap(), false).expect("folder_list default");
         assert_eq!(res["show_hidden"], json!(false));
@@ -450,13 +450,13 @@ mod tests {
         let real = work.join("real.txt");
         std::fs::write(&real, b"ok").unwrap();
         let link = work.join("link.txt");
-        std::os::unix::fs::symlink(&real, &link).unwrap();
+        lico_os::unix::fs::symlink(&real, &link).unwrap();
         let secret_link = work.join("secret_link.txt");
-        std::os::unix::fs::symlink(&secret, &secret_link).unwrap();
+        lico_os::unix::fs::symlink(&secret, &secret_link).unwrap();
         let logs_link = work.join("logs_dir_link");
-        std::os::unix::fs::symlink(state.join("logs"), &logs_link).unwrap();
+        lico_os::unix::fs::symlink(state.join("logs"), &logs_link).unwrap();
         let dangling = work.join("dangling.txt");
-        std::os::unix::fs::symlink(work.join("nope.txt"), &dangling).unwrap();
+        lico_os::unix::fs::symlink(work.join("nope.txt"), &dangling).unwrap();
 
         assert_eq!(folder_list(&shared, state.join("logs").to_str().unwrap(), false), Err("folder_protected"));
         assert_eq!(folder_list(&shared, logs_link.to_str().unwrap(), false), Err("folder_protected"));

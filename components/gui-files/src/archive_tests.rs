@@ -1,5 +1,5 @@
 use super::*;
-use std::os::unix::fs::symlink;
+use lico_os::unix::fs::symlink;
 use std::time::Instant;
 
 /// A folder of a test, removed when the test ends: one test makes a sparse file of nine GiB in it, and 614 such folders were left in the temp folder (6.5 TiB of apparent size, 2026-12-03).

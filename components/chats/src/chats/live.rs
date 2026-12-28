@@ -124,7 +124,7 @@ fn read_procs() -> Procs {
         if !LOOKED_AT.contains(&provider.as_str()) {
             continue;
         }
-        if std::os::unix::fs::MetadataExt::uid(&match entry.metadata() { Ok(m) => m, Err(_) => continue }) != me || is_ours(pid, host) {
+        if lico_os::unix::fs::MetadataExt::uid(&match entry.metadata() { Ok(m) => m, Err(_) => continue }) != me || is_ours(pid, host) {
             continue;
         }
         let Some((_, ticks)) = stat_of(pid) else { continue };

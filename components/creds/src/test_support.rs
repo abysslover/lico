@@ -3,7 +3,7 @@
 //! is silent for five seconds or goes away; no test reaches a bus of the machine.
 
 use std::io::{Read, Write};
-use std::os::unix::net::UnixStream;
+use lico_os::unix::net::UnixStream;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 

@@ -107,10 +107,10 @@ fn only_the_accounts_named_are_read_and_nothing_is_read_through_a_link() {
     let outside = far.dir.join("outside");
     put(&outside.join("projects/-srv-work").join(format!("{OTHER}.jsonl")), &[person("an apple outside")], 1_700_000_230);
     let projects = accounts(&far).join(CLAUDE).join("claude/projects");
-    std::os::unix::fs::symlink(outside.join("projects/-srv-work"), projects.join("-a-link-to-a-folder")).unwrap();
-    std::os::unix::fs::symlink(outside.join("projects/-srv-work").join(format!("{OTHER}.jsonl")), projects.join("-srv-work").join(format!("{OTHER}.jsonl"))).unwrap();
+    lico_os::unix::fs::symlink(outside.join("projects/-srv-work"), projects.join("-a-link-to-a-folder")).unwrap();
+    lico_os::unix::fs::symlink(outside.join("projects/-srv-work").join(format!("{OTHER}.jsonl")), projects.join("-srv-work").join(format!("{OTHER}.jsonl"))).unwrap();
     std::fs::create_dir_all(accounts(&far).join("acc-linked")).unwrap();
-    std::os::unix::fs::symlink(&outside, accounts(&far).join("acc-linked/claude")).unwrap();
+    lico_os::unix::fs::symlink(&outside, accounts(&far).join("acc-linked/claude")).unwrap();
     let named = vec![(CLAUDE.to_string(), "claude".to_string()), ("acc-linked".to_string(), "claude".to_string()), ("acc-not-there".to_string(), "codex".to_string())];
     let found = asked(&far, &["apple"], &named, 5, None).unwrap();
     assert_eq!((keys(&found), found.looked, found.matched), (vec![&*format!("claude:{TALK}@{CLAUDE}")], 1, 1), "a record with the mode the program gave it is read; a link, a helper and another account are not");

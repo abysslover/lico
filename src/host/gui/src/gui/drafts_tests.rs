@@ -1,4 +1,4 @@
-use std::os::unix::fs::PermissionsExt;
+use lico_os::unix::fs::PermissionsExt;
 
 use super::super::panel::Step;
 use super::super::scroll_oracle::app;

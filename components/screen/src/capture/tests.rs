@@ -337,7 +337,7 @@ fn a_pending_file_is_private_never_follows_a_link_and_leaves_nothing_behind() {
     let victim = dir.0.join("victim.txt");
     std::fs::write(&victim, b"keep").unwrap();
     let linked = dir.0.join("linked.png");
-    std::os::unix::fs::symlink(&victim, &linked).unwrap();
+    lico_os::unix::fs::symlink(&victim, &linked).unwrap();
     let (p, mut f) = out::Pending::create(&linked).unwrap();
     f.write_all(b"new").unwrap();
     drop(f);

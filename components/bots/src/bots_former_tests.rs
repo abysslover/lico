@@ -2,7 +2,7 @@
 //! temporary directory; nothing here names a folder of the owner. The last two tests are of the read itself (M28-P09): a record that changed is never answered from the read before it.
 
 use super::*;
-use std::os::unix::fs::MetadataExt;
+use lico_os::unix::fs::MetadataExt;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 fn state() -> PathBuf {

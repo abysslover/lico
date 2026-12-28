@@ -132,7 +132,7 @@ mod tests {
         assert_eq!(spoken_in(&[words, cost, r#"{"type":"tools-used","tools":["Bash"]}"#]), at("2026-12-26T01:02:03Z"), "what the program wrote for itself is not a word");
         assert_eq!(spoken_in(&[words, r#"{"timestamp":"2026-12-26T02:00:00Z","type":"response_item","payload":{"type":"message","role":"user"}}"#]), at("2026-12-26T02:00:00Z"), "Codex");
         assert_eq!((spoken_in(&[cost]), spoken(&dir.join("none.jsonl"))), (None, None));
-        std::os::unix::fs::symlink(&record, dir.join("link.jsonl")).unwrap();
+        lico_os::unix::fs::symlink(&record, dir.join("link.jsonl")).unwrap();
         assert_eq!((last(&dir.join("link.jsonl")), last(&dir.join("none.jsonl")), last(&dir)), (None, None, None), "a link is not followed");
         assert!(valid("claude-fable-5-2") && !valid("") && !valid(&"m".repeat(61)) && !valid("claude fable") && !valid("m[1m]"));
         std::fs::remove_dir_all(&dir).unwrap();

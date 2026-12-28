@@ -4,7 +4,7 @@
 //! The folders are made under the temporary directory. The plain search (`bot_find::files_within`) is the model: for every query the two answers must be the same.
 
 use super::*;
-use std::os::unix::fs::PermissionsExt;
+use lico_os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Once;
@@ -317,7 +317,7 @@ fn a_file_behind_a_link_on_the_way_is_never_read_for_the_index_whatever_the_repo
     run_git(&tree, &["commit", "-q", "-m", "files"]);
     // after the commit the folder `real` is swapped for a link to a folder outside that has a file of the same name: the repository still lists `real/x.txt`, and a plain look at the path finds a file
     std::fs::remove_dir_all(tree.root.join("real")).unwrap();
-    std::os::unix::fs::symlink(outside.root.join("inner"), tree.root.join("real")).unwrap();
+    lico_os::unix::fs::symlink(outside.root.join("inner"), tree.root.join("real")).unwrap();
     let manifest = build(&tree, &tune());
     let docs: Vec<&str> = manifest.segments.iter().flat_map(|s| s.docs.iter().map(|d| d.rel.as_str())).collect();
     assert_eq!((docs, manifest.left), (vec!["keep.txt"], 1), "what is behind the link is not read, so it is not in the index, and it is counted as left out");

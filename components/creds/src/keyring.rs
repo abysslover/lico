@@ -3,12 +3,19 @@
 //! is stored anywhere else. Secrets travel to the local service with the `plain` transfer
 //! algorithm over the owner-only session bus; they are never put in an argument, a file or a log.
 
-use crate::dbus::{byte_array, wipe, Conn, Error as BusError, Value};
+use crate::dbus::wipe;
+#[cfg(not(windows))]
+use crate::dbus::{byte_array, Conn, Error as BusError, Value};
 
+#[cfg(not(windows))]
 const SERVICE: &str = "org.freedesktop.secrets";
+#[cfg(not(windows))]
 const ROOT: &str = "/org/freedesktop/secrets";
+#[cfg(not(windows))]
 const SERVICE_IFACE: &str = "org.freedesktop.Secret.Service";
+#[cfg(not(windows))]
 const COLLECTION_IFACE: &str = "org.freedesktop.Secret.Collection";
+#[cfg(not(windows))]
 const ITEM_IFACE: &str = "org.freedesktop.Secret.Item";
 
 #[derive(Debug, PartialEq)]
@@ -24,6 +31,16 @@ pub enum Error {
 impl Error {
     /// What the person can do about it.
     pub fn action(&self) -> String {
+        #[cfg(windows)]
+        {
+            return match self {
+                Error::NoBus | Error::NoService | Error::NoDefault => "Windows Credential Manager is unavailable in this logon session: sign in to an interactive Windows session and retry.".into(),
+                Error::Locked => "Windows Credential Manager denied access: unlock your Windows session and retry.".into(),
+                Error::NotFound => "No such credential.".into(),
+                Error::Failed(why) => format!("Windows Credential Manager failed: {why}."),
+            };
+        }
+        #[cfg(not(windows))]
         match self {
             Error::NoBus => "No session bus was found: start a desktop session or a session bus (DBUS_SESSION_BUS_ADDRESS) with a Secret Service, then retry.".into(),
             Error::NoService => "No Secret Service answers on the session bus: start one (for example gnome-keyring or KeePassXC) and retry.".into(),
@@ -43,6 +60,7 @@ impl Error {
     }
 }
 
+#[cfg(not(windows))]
 fn remote(error: BusError) -> Error {
     match error {
         BusError::NoBus => Error::NoBus,
@@ -53,12 +71,17 @@ fn remote(error: BusError) -> Error {
     }
 }
 
+#[cfg(windows)]
+pub use crate::keyring_win::Store;
+
+#[cfg(not(windows))]
 pub struct Store {
     conn: Conn,
     session: String,
     collection: String,
 }
 
+#[cfg(not(windows))]
 fn attributes(pairs: &[(&str, &str)]) -> Value {
     Value::Array(
         "{ss}".into(),
@@ -67,9 +90,11 @@ fn attributes(pairs: &[(&str, &str)]) -> Value {
 }
 
 /// What the entries that Python's `keyring` makes carry besides the service and the user name: an entry made here is found by the same tools.
+#[cfg(not(windows))]
 const MADE_AS: (&str, &str) = ("application", "Python keyring library");
 
 /// The value of an attribute among the pairs of an entry.
+#[cfg(not(windows))]
 fn attribute(pairs: &Value, wanted: &str) -> Option<String> {
     let Value::Array(_, pairs) = pairs else { return None };
     pairs.iter().find_map(|pair| match pair {
@@ -85,6 +110,7 @@ pub struct Entry {
     pub changed: u64,
 }
 
+#[cfg(not(windows))]
 impl Store {
     /// Open a session with the default keyring; every way of not being able to is a distinct error.
     pub fn open() -> Result<Store, Error> {
@@ -215,6 +241,6 @@ pub fn wipe_secret(secret: &mut Vec<u8>) {
     secret.clear();
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(windows)))]
 #[path = "keyring_tests.rs"]
 mod tests;

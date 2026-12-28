@@ -3,7 +3,7 @@
 //! (`call_socket_within`) is here too, since `M25-P28e` needed the room.
 
 use std::io::{BufRead, BufReader, Write};
-use std::os::unix::net::UnixStream;
+use lico_os::unix::net::UnixStream;
 use std::time::Duration;
 
 use serde_json::{json, Value};

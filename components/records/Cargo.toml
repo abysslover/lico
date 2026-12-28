@@ -13,6 +13,7 @@ path = "src/lib.rs"
 testing = []
 
 [dependencies]
+lico-os = { path = "../../components/os" }
 lico-agy-store = { path = "../agy-store" }
 lico-claude-record = { path = "../claude-record" }
 lico-sayings = { path = "../sayings" }
@@ -29,6 +30,6 @@ lico-zstd = { path = "../zstd", features = ["testing"] }
 [package.metadata.lico]
 purpose = "Read a conversation that began outside Lico from the program's own record (Claude Code's JSONL, Codex's rollouts, plain or compressed, agy's store) into what was said, by whom and when, pinned to the versions of each program that were measured, and refuse by name what was not. It reads, never writes, and owns no account, session, name or command."
 spec = "SPEC.md"
-depends = ["lico-agy-store", "lico-claude-record", "lico-sayings", "lico-text", "lico-util", "lico-zstd"]
+depends = ["lico-agy-store", "lico-claude-record", "lico-sayings", "lico-text", "lico-util", "lico-zstd", "lico-os"]
 external = []
 budget = { mib = 256, seconds = 30 }

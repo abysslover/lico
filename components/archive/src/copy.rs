@@ -5,8 +5,8 @@
 use std::ffi::{c_char, CString};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom, Write};
-use std::os::unix::ffi::OsStrExt;
-use std::os::unix::io::AsRawFd;
+use lico_os::unix::ffi::OsStrExt;
+use lico_os::unix::io::AsRawFd;
 use std::path::Path;
 use std::time::{Duration, Instant};
 

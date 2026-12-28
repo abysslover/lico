@@ -3,7 +3,7 @@
 //! The host chooses where capture and image-clipboard jobs write (`captures`, beside `pasted` in the state folder: 0700, emptied at host start, at most `MAX_FILES`
 //! at a time). `Files` removes its stem and any partial temporary file when dropped, and `try_lock` lets only one capture or computer job run at once.
 
-use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
+use lico_os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 

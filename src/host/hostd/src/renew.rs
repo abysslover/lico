@@ -10,10 +10,10 @@
 use std::fs::File;
 use std::io::Read;
 use std::net::TcpListener;
-use std::os::fd::{AsRawFd, IntoRawFd, RawFd};
-use std::os::unix::fs::{FileExt, MetadataExt};
-use std::os::unix::net::UnixListener;
-use std::os::unix::process::CommandExt;
+use lico_os::fd::{AsRawFd, IntoRawFd, RawFd};
+use lico_os::unix::fs::{FileExt, MetadataExt};
+use lico_os::unix::net::UnixListener;
+use lico_os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -86,7 +86,7 @@ impl Ops for Renewal {
             && request.get("v").is_none_or(|v| v.as_i64() == Some(1))
             && request.get("id").is_none_or(|id| id.as_str().is_some_and(|id| id.chars().count() <= 64))
             && ["build", "to"].iter().all(|key| of(key).is_some_and(|b| (1..=32).contains(&b.len())))
-            && of("exe").is_some_and(|path| path.starts_with('/') && lico_util::shape::valid_path_shape(path))
+            && of("exe").is_some_and(|path| lico_os::rooted(path) && lico_util::shape::valid_path_shape(path))
     }
 
     fn call(&self, shared: &Opaque, _op: &str, request: &Map<String, Value>) -> Result<Map<String, Value>, &'static str> {
@@ -99,6 +99,13 @@ impl Ops for Renewal {
 
 /// `host.renew`: this host, of the build `build`, becomes the program at `exe`, whose build is `to`. Nothing is touched when it is refused.
 fn begin(shared: &Arc<Shared>, build: &str, exe: &str, to: &str) -> Result<Map<String, Value>, &'static str> {
+    #[cfg(windows)]
+    {
+        let _ = (shared, build, exe, to);
+        return Err("option_unavailable"); // Windows updates by stop-and-restart + replace_exe, not Unix exec fd inheritance
+    }
+    #[cfg(not(windows))]
+    {
     static BEGUN: AtomicBool = AtomicBool::new(false);
     let standing = STANDING.get().ok_or("option_unavailable")?;
     if build != core::build_id() {
@@ -120,6 +127,7 @@ fn begin(shared: &Arc<Shared>, build: &str, exe: &str, to: &str) -> Result<Map<S
         BEGUN.store(false, Ordering::SeqCst); // no door could be shut: the host is as it was
     });
     Ok(obj(json!({"renewing": true})))
+    }
 }
 
 extern "C" {

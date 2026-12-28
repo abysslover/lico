@@ -4,7 +4,7 @@ use super::*;
 use lico_core::core::Config;
 use lico_host_guard::handoff::Scratch;
 use std::collections::HashMap;
-use std::os::unix::fs::PermissionsExt;
+use lico_os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicUsize;
 use std::sync::RwLock;

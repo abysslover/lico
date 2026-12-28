@@ -5,7 +5,7 @@
 use super::Error;
 use serde_json::{json, Value};
 use std::io::Write;
-use std::os::unix::fs::OpenOptionsExt;
+use lico_os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -39,7 +39,7 @@ pub fn root_of(dir: &Path) -> Result<PathBuf, Error> {
     if !lico_reach::answers(dir, lico_reach::PATIENCE) {
         return Err(Error::Refused(lico_reach::SILENT));
     }
-    let real = std::fs::canonicalize(dir).map_err(|_| Error::Refused("dir_missing"))?;
+    let real = lico_os::real_path(dir).map_err(|_| Error::Refused("dir_missing"))?;
     if !real.is_dir() {
         return Err(Error::Refused("not_a_dir"));
     }
@@ -105,8 +105,12 @@ pub fn get(state: &Path, id: &str) -> Result<Project, Error> {
 
 /// A new project id: `ID_LEN` lowercase hexadecimal characters from the system's random source (this module names nothing of the host, so that the tools can use the board without joining its cycle).
 fn random_id() -> String {
+    #[cfg(not(windows))]
     use std::io::Read;
     let mut buf = vec![0u8; ID_LEN / 2];
+    #[cfg(windows)]
+    lico_os::sys::random(&mut buf);
+    #[cfg(not(windows))]
     std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut buf)).expect("urandom");
     buf.iter().map(|b| format!("{b:02x}")).collect()
 }
@@ -133,7 +137,7 @@ pub fn move_to(state: &Path, id: &str, new_dir: &Path) -> Result<Option<Project>
     if !lico_reach::answers(new_dir, lico_reach::PATIENCE) {
         return Err(Error::Refused(lico_reach::SILENT));
     }
-    let root = std::fs::canonicalize(new_dir).map_err(|_| Error::Refused("dir_missing"))?;
+    let root = lico_os::real_path(new_dir).map_err(|_| Error::Refused("dir_missing"))?;
     if !root.is_dir() {
         return Err(Error::Refused("not_a_dir"));
     }

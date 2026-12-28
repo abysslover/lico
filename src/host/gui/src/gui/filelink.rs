@@ -77,7 +77,7 @@ pub(crate) fn names(text: &str) -> Vec<Name> {
 /// one to three Korean letters glued to it are not part of it; `:LINE` and `:LINE:COLUMN` are the position.
 fn name_in(token: &str, base: usize) -> Option<Name> {
     let token = trim_end(token);
-    if let Some(path) = token.strip_prefix("file://").map(|p| p.strip_prefix("localhost").unwrap_or(p)).filter(|p| p.starts_with('/')) {
+    if let Some(path) = token.strip_prefix("file://").map(|p| p.strip_prefix("localhost").unwrap_or(p)).filter(|p| lico_os::rooted(p)) {
         let (len, line, column) = position(path);
         return (len > 1).then(|| Name { start: base, end: base + token.len(), path: plain(&path[..len]), line, column });
     }
@@ -178,7 +178,7 @@ pub(crate) fn resolve(path: &str, cwd: &str, home: &str) -> Option<PathBuf> {
     if let Some(rest) = path.strip_prefix("~/") {
         return (!home.is_empty()).then(|| Path::new(home).join(rest));
     }
-    if path.starts_with('/') {
+    if lico_os::rooted(path) {
         return Some(PathBuf::from(path));
     }
     (!cwd.is_empty()).then(|| Path::new(cwd).join(path))

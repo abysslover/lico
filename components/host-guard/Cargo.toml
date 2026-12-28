@@ -13,6 +13,7 @@ path = "src/lib.rs"
 testing = []
 
 [dependencies]
+lico-os = { path = "../../components/os" }
 lico-core = { path = "../core" }
 lico-memguard = { path = "../memguard" }
 lico-offered = { path = "../offered" }
@@ -27,6 +28,6 @@ lico-host-guard = { path = ".", features = ["testing"] }
 [package.metadata.lico]
 purpose = "Host guardrails, telemetry, handoff storage, and local client/probe helpers extracted from hostd: memory guard, quota, token telemetry, slash command pacing, call rate limits, account issue classification, key broker, held-conversation scanner, handoff inbox store/sweep and bounded reader, local socket client, and offline provider model probe."
 spec = "SPEC.md"
-depends = ["lico-core", "lico-memguard", "lico-offered", "lico-reach", "lico-text", "lico-util"]
+depends = ["lico-core", "lico-memguard", "lico-offered", "lico-reach", "lico-text", "lico-util", "lico-os"]
 external = ["mkfifo", "sh"]
 budget = { mib = 256, seconds = 30 }

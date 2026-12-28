@@ -8,7 +8,7 @@
 
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Write};
-use std::os::unix::net::UnixStream;
+use lico_os::unix::net::UnixStream;
 
 use lico_gui_primitives::controls::Controls;
 use serde_json::{json, Value};
@@ -232,7 +232,7 @@ pub fn open_as(host: &mut impl TermHost, cwd: Option<String>, job: TermJob) {
     if cols > 0 && rows > 0 {
         (request["cols"], request["rows"]) = (json!(cols), json!(rows));
     }
-    if let Some(dir) = cwd.filter(|d| d.starts_with('/')) {
+    if let Some(dir) = cwd.filter(|d| lico_os::rooted(d)) {
         request["cwd"] = json!(dir);
     }
     call(host, request, 15, job);
@@ -250,7 +250,7 @@ pub fn open_ssh(host: &mut impl TermHost, ssh_host: String, cwd: Option<String>)
     if cols > 0 && rows > 0 {
         (request["cols"], request["rows"]) = (json!(cols), json!(rows));
     }
-    if let Some(dir) = cwd.filter(|d| *d == "~" || d.starts_with('/')) {
+    if let Some(dir) = cwd.filter(|d| *d == "~" || lico_os::rooted(d)) {
         request["cwd"] = json!(dir);
     }
     call(host, request, 15, TermJob::Open);

@@ -4,7 +4,7 @@
 //! The units are real files of a temporary state folder, made by the real `Fm`.
 
 use super::*;
-use std::os::unix::fs::{symlink, PermissionsExt};
+use lico_os::unix::fs::{symlink, PermissionsExt};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Once;
 use std::time::Duration;

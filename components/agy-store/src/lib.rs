@@ -17,7 +17,7 @@ mod wal;
 #[cfg(test)]
 mod wal_tests;
 
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
+use lico_os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 pub use sqlite::Refused;
@@ -97,7 +97,14 @@ fn open_private(path: &Path) -> Result<std::fs::File, Refused> {
     }
     let file = std::fs::OpenOptions::new().read(true).custom_flags(O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK).open(path).map_err(|_| Refused("open"))?;
     let meta = file.metadata().map_err(|_| Refused("open"))?;
-    let me = std::fs::metadata("/proc/self").map_err(|_| Refused("open"))?.uid();
+    let me = if cfg!(windows) {
+        if !lico_os::path_is_mine(path) {
+            return Err(Refused("not_private"));
+        }
+        1000
+    } else {
+        std::fs::metadata("/proc/self").map_err(|_| Refused("open"))?.uid()
+    };
     if !meta.file_type().is_file() || meta.uid() != me || meta.permissions().mode() & 0o077 != 0 {
         return Err(Refused("not_private"));
     }

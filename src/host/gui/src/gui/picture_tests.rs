@@ -3,8 +3,8 @@
 //! socket pair as the host. The real window, a real host and `xclip` are in `tests/test_picture_paste.py`.
 
 use std::io::Read as _;
-use std::os::unix::fs::PermissionsExt;
-use std::os::unix::net::UnixStream;
+use lico_os::unix::fs::PermissionsExt;
+use lico_os::unix::net::UnixStream;
 use std::path::Path;
 
 use serde_json::{json, Value};
@@ -489,7 +489,7 @@ fn a_symbolic_link_for_a_place_is_not_followed() {
     let target = dir.0.join("target.txt");
     std::fs::write(&target, b"").unwrap();
     let link = dir.0.join(NAME);
-    std::os::unix::fs::symlink(&target, &link).unwrap();
+    lico_os::unix::fs::symlink(&target, &link).unwrap();
     paste(&mut app, 1000);
     type_and_enter(&mut app, "text");
     let id = slot_id(&asked(&mut host));

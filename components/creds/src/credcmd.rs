@@ -47,6 +47,10 @@ fn secret_from_input() -> Vec<u8> {
     }
     if secret.last() == Some(&b'\n') {
         secret.pop();
+        #[cfg(windows)]
+        if secret.last() == Some(&b'\r') {
+            secret.pop();
+        }
     }
     if secret.is_empty() {
         usage("no secret on standard input");
@@ -136,13 +140,21 @@ pub fn run(args: Vec<String>) {
             Err(error) => fail(&error),
         },
         "gate" => {
-            use std::os::fd::FromRawFd;
-            let client = unsafe { std::os::unix::net::UnixStream::from_raw_fd(0) };
-            if client.peer_addr().is_err() {
-                usage("standard input is not the socket of a client");
+            #[cfg(windows)]
+            {
+                eprintln!("lico-cred: D-Bus keyring gate is unavailable on Windows");
+                std::process::exit(3);
             }
-            if let Ok(bus) = crate::dbus::Conn::session() {
-                let _ = crate::gate::serve(client, bus, &services); // it ends when the client goes
+            #[cfg(not(windows))]
+            {
+                use lico_os::fd::FromRawFd;
+                let client = unsafe { lico_os::unix::net::UnixStream::from_raw_fd(0) };
+                if client.peer_addr().is_err() {
+                    usage("standard input is not the socket of a client");
+                }
+                if let Ok(bus) = crate::dbus::Conn::session() {
+                    let _ = crate::gate::serve(client, bus, &services); // it ends when the client goes
+                }
             }
         }
         "list" => match creds::list(&dir) {
@@ -194,8 +206,8 @@ pub fn run(args: Vec<String>) {
         }
         "broker" => {
             // ask the host's broker for the key of the session this provider belongs to (the provider has no keyring bus)
-            use std::os::linux::net::SocketAddrExt;
-            use std::os::unix::net::{SocketAddr, UnixStream};
+            use lico_os::linux::net::SocketAddrExt;
+            use lico_os::unix::net::{SocketAddr, UnixStream};
             if std::io::stdout().is_terminal() {
                 usage("the secret goes to standard output for a program that asked for it, not to a terminal");
             }

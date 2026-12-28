@@ -14,8 +14,8 @@
 use serde_json::{json, Value};
 use std::ffi::c_ulong;
 use std::io::Read;
-use std::os::fd::AsRawFd;
-use std::os::unix::process::{CommandExt, ExitStatusExt};
+use lico_os::fd::AsRawFd;
+use lico_os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};

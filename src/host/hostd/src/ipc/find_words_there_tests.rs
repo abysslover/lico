@@ -3,7 +3,7 @@
 use super::*;
 use crate::test_shared::World;
 use lico_calls::test_support::Scratch;
-use std::os::unix::fs::PermissionsExt;
+use lico_os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 
 const HOST: &str = "gpu-box";

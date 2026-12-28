@@ -4,7 +4,7 @@
 
 use serde_json::{json, Map, Value};
 use std::net::{TcpListener, TcpStream};
-use std::os::fd::AsRawFd;
+use lico_os::fd::AsRawFd;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;

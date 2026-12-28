@@ -2,7 +2,7 @@
 
 use crate::testing::scratch;
 use super::*;
-use std::os::unix::fs::MetadataExt;
+use lico_os::unix::fs::MetadataExt;
 
 fn listing(dir: &Path) -> Vec<String> {
     let mut all: Vec<String> = Vec::new();
@@ -25,11 +25,11 @@ fn listing(dir: &Path) -> Vec<String> {
 fn a_folder_without_git_is_its_own_project_and_a_folder_with_git_is_found_from_below() {
     let state = scratch();
     let plain = scratch();
-    assert_eq!(project::root_of(&plain).unwrap(), std::fs::canonicalize(&plain).unwrap());
+    assert_eq!(project::root_of(&plain).unwrap(), lico_os::real_path(&plain).unwrap());
     let repo = scratch();
     std::fs::create_dir_all(repo.join(".git")).unwrap();
     std::fs::create_dir_all(repo.join("src/deep/er")).unwrap();
-    assert_eq!(project::root_of(&repo.join("src/deep/er")).unwrap(), std::fs::canonicalize(&repo).unwrap());
+    assert_eq!(project::root_of(&repo.join("src/deep/er")).unwrap(), lico_os::real_path(&repo).unwrap());
     let a = project::for_folder(&state, &repo).unwrap();
     let b = project::for_folder(&state, &repo.join("src/deep")).unwrap();
     assert_eq!(a, b, "two folders of one repository are one project");
@@ -42,7 +42,7 @@ fn a_git_file_as_a_worktree_has_marks_the_root_too() {
     let tree = scratch();
     std::fs::write(tree.join(".git"), "gitdir: elsewhere").unwrap();
     std::fs::create_dir_all(tree.join("sub")).unwrap();
-    assert_eq!(project::for_folder(&state, &tree.join("sub")).unwrap().dir, std::fs::canonicalize(&tree).unwrap().to_string_lossy());
+    assert_eq!(project::for_folder(&state, &tree.join("sub")).unwrap().dir, lico_os::real_path(&tree).unwrap().to_string_lossy());
 }
 
 #[test]
@@ -87,7 +87,7 @@ fn a_move_keeps_the_id_and_the_board_and_the_folder_it_leaves_is_a_former_folder
     let p = project::for_folder(&state, &old).unwrap();
     boards.with(&p.id, |b| b.note_put("k", "kept", None).map(|_| ())).unwrap();
     let moved = project::move_to(&state, &p.id, &new).unwrap().unwrap();
-    assert_eq!((moved.id.as_str(), moved.dir.as_str()), (p.id.as_str(), std::fs::canonicalize(&new).unwrap().to_str().unwrap()));
+    assert_eq!((moved.id.as_str(), moved.dir.as_str()), (p.id.as_str(), lico_os::real_path(&new).unwrap().to_str().unwrap()));
     assert_eq!(moved.former, vec![p.dir.clone()]);
     assert_eq!(boards.with(&p.id, |b| b.note_get("k").map(|n| n.text)).unwrap(), "kept");
     assert_eq!(project::for_folder(&state, &new).unwrap().id, p.id);
@@ -120,11 +120,11 @@ fn the_former_folders_are_at_most_eight_newest_first_and_none_twice_and_never_th
     }
     let now = project::get(&state, &p.id).unwrap();
     assert_eq!(now.former.len(), project::MAX_FORMER);
-    assert_eq!(now.former[0], std::fs::canonicalize(&homes[9]).unwrap().to_string_lossy());
+    assert_eq!(now.former[0], lico_os::real_path(&homes[9]).unwrap().to_string_lossy());
     project::move_to(&state, &p.id, &homes[9]).unwrap();
     let back = project::get(&state, &p.id).unwrap();
     assert!(!back.former.contains(&back.dir) && back.former.iter().collect::<std::collections::HashSet<_>>().len() == back.former.len());
-    assert_eq!(back.dir, std::fs::canonicalize(&homes[9]).unwrap().to_string_lossy());
+    assert_eq!(back.dir, lico_os::real_path(&homes[9]).unwrap().to_string_lossy());
 }
 
 #[test]

@@ -13,6 +13,7 @@ path = "src/lib.rs"
 testing = []
 
 [dependencies]
+lico-os = { path = "../../components/os" }
 lico-text = { path = "../text" }
 lico-util = { path = "../util" }
 serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
@@ -23,6 +24,6 @@ lico-claude-record = { path = ".", features = ["testing"] }
 [package.metadata.lico]
 purpose = "Read the whole conversation of a Claude Code session from the program's own record and turn it into the text a receiver reads: find the one file of an id under a home (no link followed, more than one file refused), read it line by line with a bound, and say by name and count what was left out. It owns no account, no session and no policy, and never writes."
 spec = "SPEC.md"
-depends = ["lico-text", "lico-util"]
+depends = ["lico-text", "lico-util", "lico-os"]
 external = []
 budget = { mib = 256, seconds = 30 }

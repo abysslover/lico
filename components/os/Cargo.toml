@@ -1,0 +1,15 @@
+[package]
+name = "lico-os"
+version = "0.0.1"
+edition = "2021"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+
+[package.metadata.lico]
+purpose = "Cross-platform OS primitives: re-exports std::os on Unix and provides native Win32 sockets, ConPTY, process/memory inspection, clipboard, and NTFS owner-only security on Windows."
+depends = []
+external = []

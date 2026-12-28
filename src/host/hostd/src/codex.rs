@@ -5,6 +5,7 @@
 //! that goes away is reported as disconnected, never as idle.
 
 use serde_json::{json, Value};
+use lico_os::Bare as _;
 use std::any::Any;
 use std::collections::HashMap;
 use std::process::{Command, Stdio};
@@ -23,10 +24,8 @@ mod served;
 use after_turn::go_on;
 
 use crate::core::{self, Shared};
-use lico_text::lines;
-use crate::session::MAX_APPROVALS;
-use crate::session::{InputState, Session, State};
-use lico_text::{clip, sanitize};
+use crate::session::{InputState, Session, State, MAX_APPROVALS};
+use lico_text::{clip, lines, sanitize};
 
 const MAX_PROVIDER_LINE: usize = 256 * 1024;
 const MAX_RECORD: usize = 4096;
@@ -253,7 +252,7 @@ fn spawn_provider(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: O
                 command.arg(arg);
             }
         }
-        command.current_dir(&workspace).env_clear();
+        command.current_dir(&workspace).env_bare();
         for key in ["PATH", "LANG"] {
             if let Some(value) = std::env::var_os(key) {
                 command.env(key, value);
@@ -279,7 +278,7 @@ fn spawn_provider(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: O
         match acct_homes {
             // a session bound to an account sees only that account's private home: its own HOME and its own provider home
             Some(homes) => {
-                command.env("HOME", homes.home).env(homes.variable, homes.provider_home).envs(bound.as_deref().map(|account| crate::account_keys::given(shared, account)).unwrap_or_default());
+                command.env_home(&homes.home).env(homes.variable, homes.provider_home).envs(bound.as_deref().map(|account| crate::account_keys::given(shared, account)).unwrap_or_default());
             }
             // a session without an account keeps the host's own provider home (the owner's, as before accounts existed), and is given three names of the desktop session
             // with it, when the host has them (`M31-P01`, as a session of Claude Code: the runtime folder of the login, the session bus, the socket of the ssh agent)

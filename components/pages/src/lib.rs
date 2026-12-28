@@ -8,7 +8,7 @@ use lico_browser_view::parse_address;
 use serde_json::{json, Value};
 use std::fs::OpenOptions;
 use std::io::{Read, Write};
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
+use lico_os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -147,9 +147,10 @@ fn render(pages: &[Page]) -> String {
 
 /// The remembered pages, newest first (as they are in the file: the file is kept in that order).
 pub fn load(dir: &Path) -> Vec<Page> {
-    let Ok(file) = OpenOptions::new().read(true).custom_flags(O_NOFOLLOW | O_CLOEXEC).open(dir.join(FILE)) else { return Vec::new() };
+    let path = dir.join(FILE);
+    let Ok(file) = OpenOptions::new().read(true).custom_flags(O_NOFOLLOW | O_CLOEXEC).open(&path) else { return Vec::new() };
     let Ok(m) = file.metadata() else { return Vec::new() };
-    let mine = std::fs::metadata("/proc/self").is_ok_and(|me| me.uid() == m.uid());
+    let mine = if cfg!(windows) { lico_os::path_is_mine(&path) } else { std::fs::metadata("/proc/self").is_ok_and(|me| me.uid() == m.uid()) };
     if !mine || m.permissions().mode() & 0o077 != 0 || m.len() > MAX_FILE {
         return Vec::new();
     }

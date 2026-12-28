@@ -38,7 +38,7 @@ pub(super) fn scan_ssh_chats(
         if !valid_path_shape(c) {
             return Err("bad_request");
         }
-        if c != "~" && !c.starts_with("~/") && !c.starts_with('/') {
+        if c != "~" && !c.starts_with("~/") && !lico_os::rooted(c) {
             return Err("folder_not_absolute");
         }
     }
@@ -165,7 +165,7 @@ pub(super) fn scan_ssh_chats(
             let parsed: Value = serde_json::from_str(raw_json).map_err(|_| "folder_unreadable")?;
             let canon = parsed["cwd"]
                 .as_str()
-                .filter(|s| s.starts_with('/') && valid_path_shape(s))
+                .filter(|s| lico_os::rooted(s) && valid_path_shape(s))
                 .map(|s| norm_path(s).to_string());
             let is_glob = raw_cwd.is_none();
             let mut out = Vec::new();

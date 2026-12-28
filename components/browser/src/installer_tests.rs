@@ -211,7 +211,7 @@ fn an_archive_with_a_path_out_a_link_a_pipe_a_stranger_or_no_engine_is_refused_b
     let cases: Vec<(&str, Fake)> = vec![
         ("dotdot", archive("e1", &["--transform", "s,^,../,"], &inroot(&["moli"]), &|_| {})),
         ("absolute", archive("e2", &["-P", "--transform", "s,^,/tmp/lico_never_written_,"], &inroot(&["moli"]), &|_| {})),
-        ("link", archive("e3", &[], &with("escape"), &|d| std::os::unix::fs::symlink("/etc/passwd", d.join("escape")).unwrap())),
+        ("link", archive("e3", &[], &with("escape"), &|d| lico_os::unix::fs::symlink("/etc/passwd", d.join("escape")).unwrap())),
         ("pipe", archive("e4", &[], &with("pipe"), &|d| assert!(Command::new("mkfifo").arg(d.join("pipe")).status().unwrap().success()))),
         ("stranger outside the archive's folder", archive("e5", &[], &with("extra"), &|d| std::fs::write(d.join("extra"), b"x").unwrap())),
         ("the engine twice", archive("e6", &[], &inroot(&["moli", "moli"]), &|_| {})),

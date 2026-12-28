@@ -36,7 +36,7 @@ fn site(address: &str) -> &str {
 
 /// Starts `program` with the address and waits a little for a refusal.
 fn hand_to(program: &OsString, address: &str, patience: Duration) -> Result<(), &'static str> {
-    use std::os::unix::process::CommandExt;
+    use lico_os::unix::process::CommandExt;
     // a group of its own: a browser that this starts is the person's and does not end with the host
     let mut child = Command::new(program).arg(address).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).process_group(0).spawn().map_err(|_| "option_unavailable")?;
     let (tell, told) = sync_channel(1);
@@ -64,12 +64,22 @@ impl Addresses {
     fn open(&self, address: &str) -> Result<Map<String, Value>, &'static str> {
         let set = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty());
         let program = match set("LICO_OPEN_CMD") {
-            Some(own) => own,
-            None if set("DISPLAY").or_else(|| set("WAYLAND_DISPLAY")).is_none() || set("LICO_NO_AUTO_OPEN").is_some() => return Err("no_display"),
-            None => "xdg-open".into(),
+            Some(own) => Some(own),
+            None if set("LICO_NO_AUTO_OPEN").is_some() => return Err("no_display"),
+            None if cfg!(windows) => None,
+            None if set("DISPLAY").or_else(|| set("WAYLAND_DISPLAY")).is_none() => return Err("no_display"),
+            None => Some("xdg-open".into()),
         };
         self.take(Instant::now())?;
-        let done = hand_to(&program, address, REFUSED_WITHIN);
+        let done = match program {
+            Some(program) => hand_to(&program, address, REFUSED_WITHIN),
+            None => {
+                #[cfg(windows)]
+                { lico_os::sys::open_url(address) }
+                #[cfg(not(windows))]
+                { Err("no_display") }
+            }
+        };
         eprintln!("lico-host: audit address.open site={} {}", site(address), done.err().unwrap_or("opened"));
         done.map(|()| json!({"opened": true}).as_object().cloned().unwrap_or_default())
     }

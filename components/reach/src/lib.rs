@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 use std::ffi::OsString;
-use std::os::unix::ffi::{OsStrExt, OsStringExt};
+use lico_os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Condvar, Mutex};
@@ -117,6 +117,11 @@ fn mount_of(path: &Path) -> Option<PathBuf> {
 
 /// Whether the path is on a mount of the network kind, whose answer may have to be waited for.
 pub fn far(path: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        return !lico_os::sys::is_local_drive(path);
+    }
+    #[cfg(not(windows))]
     mount_of(path).is_some()
 }
 

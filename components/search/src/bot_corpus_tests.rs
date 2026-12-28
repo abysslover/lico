@@ -4,7 +4,7 @@
 //! their text or their path), on plain strings; the answer of `narrow` must be the model's, file for file.
 
 use super::*;
-use std::os::unix::fs::{symlink, PermissionsExt};
+use lico_os::unix::fs::{symlink, PermissionsExt};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Once;
 use std::time::Duration;

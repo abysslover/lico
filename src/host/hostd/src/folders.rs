@@ -7,8 +7,9 @@
 //! its name is checked to be a session id and the path to be a real directory, not a link.
 
 use serde_json::{json, Map, Value};
+use lico_os::Bare as _;
 use std::io::{Read, Write};
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use lico_os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{mpsc, Arc, Mutex};
@@ -348,7 +349,7 @@ pub fn parse_help(text: &str) -> Help {
 
 fn run_help(shared: &Shared) -> Help {
     let mut command = Command::new(&shared.cfg.claude);
-    command.args(&shared.cfg.claude_args).arg("--help").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).env_clear();
+    command.args(&shared.cfg.claude_args).arg("--help").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).env_bare();
     for key in ["PATH", "LANG"] {
         if let Some(value) = std::env::var_os(key) {
             command.env(key, value);
@@ -557,7 +558,7 @@ mod tests {
         assert!(outside.join("keep.txt").exists());
         remove_scratch_in(&root, id, true);
         assert!(!root.join(id).exists());
-        std::os::unix::fs::symlink(&outside, root.join(id)).unwrap(); // a link in its place is not followed
+        lico_os::unix::fs::symlink(&outside, root.join(id)).unwrap(); // a link in its place is not followed
         remove_scratch_in(&root, id, true);
         assert!(outside.join("keep.txt").exists());
         let _ = std::fs::remove_dir_all(&base);

@@ -321,7 +321,8 @@ impl App {
         }
         let copied = super::ui::clip::fetch_selection(None, b"CLIPBOARD", LONGEST).map_err(|why| if why == "empty" { "Nothing was kept: the clipboard has no text." } else { "Nothing was kept: what is on the clipboard is too long for a key." });
         let key = copied.as_deref().map_err(|why| *why).and_then(key_of).map(|key| key.as_bytes().to_vec());
-        self.services_give(key, Path::new("/proc/self/exe")); // this very program, also when a newer one was installed in its place
+        let own = if cfg!(windows) { std::env::current_exe().unwrap_or_default() } else { std::path::PathBuf::from("/proc/self/exe") };
+        self.services_give(key, &own); // this very program, also when a newer one was installed in its place
     }
 
     fn services_give(&mut self, key: Result<Vec<u8>, &'static str>, program: &Path) {

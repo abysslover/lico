@@ -8,7 +8,7 @@
 //! The scan is bounded (processes, links per process, parents) and its answer is kept for a few seconds, so the status of every session costs one scan, not one each.
 
 use std::collections::HashMap;
-use std::os::unix::fs::MetadataExt;
+use lico_os::unix::fs::MetadataExt;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};

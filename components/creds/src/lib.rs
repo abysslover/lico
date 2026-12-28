@@ -5,5 +5,7 @@ pub mod creds;
 pub mod dbus;
 pub mod gate;
 pub mod keyring;
+#[cfg(windows)]
+mod keyring_win;
 #[cfg(test)]
 mod test_support;

@@ -2,7 +2,7 @@
 //! that is inside a line reads to its end, a writer stops after the last line it was given, a program that ended is not taken for one at rest, and a child is waited for by its number.
 
 use std::io::{BufRead, BufReader, Read, Write};
-use std::os::fd::{AsRawFd, OwnedFd};
+use lico_os::fd::{AsRawFd, OwnedFd};
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};

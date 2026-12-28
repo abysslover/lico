@@ -302,7 +302,7 @@ pub fn run_with(args: Vec<String>, browser: &dyn BrowserCliPort, display: &dyn D
             } else if is_global {
                 request["global"] = json!(true);
             } else if let Some(raw) = cwd_opt {
-                if ssh_host.is_some() || raw == "~" || raw.starts_with("~/") || raw.starts_with('/') {
+                if ssh_host.is_some() || raw == "~" || raw.starts_with("~/") || lico_os::rooted(&raw) {
                     request["cwd"] = json!(raw);
                 } else {
                     let abs = std::env::current_dir().map(|d| d.join(&raw)).unwrap_or_else(|_| raw.clone().into());

@@ -8,6 +8,7 @@ publish = false
 description = "The tools of the component rules: the module graph, the manifest and graph check, receipts, the isolated test run, the release acceptance."
 
 [dependencies]
+lico-os = { path = "../../components/os" }
 serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
 
 [dev-dependencies]

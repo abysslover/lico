@@ -7,6 +7,7 @@
 //! - `capabilities`: canonical machine-readable inventory of protocol version, build identity, operations,
 //!   socket-only operations, loopback HTTP routes, MCP agent tools, and host/window limits.
 
+use lico_os::Bare as _;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 
@@ -309,7 +310,7 @@ pub fn account_remove(shared: &Arc<Shared>, account: &str, sessions: &str) -> Re
 /// Run the credential command (the keyring's bus is passed on); true when it succeeded.
 fn credential_command(shared: &Shared, args: &[&str]) -> bool {
     let mut command = Command::new(&shared.cfg.cred_bin);
-    command.args(&shared.cfg.cred_args).arg("--data-dir").arg(&shared.cfg.cred_dir).args(args).env_clear().stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    command.args(&shared.cfg.cred_args).arg("--data-dir").arg(&shared.cfg.cred_dir).args(args).env_bare().stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     for key in ["PATH", "DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR"] {
         if let Some(value) = std::env::var_os(key) {
             command.env(key, value);
@@ -412,8 +413,8 @@ mod tests {
         let last = || crate::host_settings::status_json(&shared.cfg.handoff_dir).get("last_cwd").cloned();
         let real = scratch.0.join("proj");
         std::fs::create_dir_all(real.join("sub")).unwrap();
-        std::os::unix::fs::symlink(&real, scratch.0.join("link")).unwrap();
-        let canon = std::fs::canonicalize(&real).unwrap().to_string_lossy().into_owned();
+        lico_os::unix::fs::symlink(&real, scratch.0.join("link")).unwrap();
+        let canon = lico_os::real_path(&real).unwrap().to_string_lossy().into_owned();
         let by_link = format!("{}/link/sub/..", scratch.0.display());
         let patch = |cwd| crate::host_settings::Patch { last_cwd: Some(cwd), last_view: Some("files"), ..Default::default() };
 

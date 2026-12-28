@@ -5,20 +5,20 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 7.4,
-    "peak_mib": 112.3,
-    "wall_s": 0.58
+    "compile_s": 9.3,
+    "peak_mib": 81.1,
+    "wall_s": 0.7
   },
   "date": "2026-12-28",
-  "hash": "e1718bb84d54969b72910528601ea628a13af2398bb6a90e85fed0a89a9722e7",
+  "hash": "dda50ea7e4f04c8d1ab2b91ac9fb5dc102a07384eb41378271294c747a132d47",
   "inputs": {
     "dependencies": [
       {
-        "hash": "bcdc30c06cf4727dfbcd5b1e0959d181dcf8a1a1980a09f4d9175cbf8bc55b26",
+        "hash": "1b9b431beb644f8c0a7e86ef4d184570e46d63ec278a3362c00af694965702d0",
         "name": "lico-agy-store"
       },
       {
-        "hash": "8f3666a0a8e4426df390df77a4ce383aa1f1fc3ff5b6f32fd512b2cf3ff8ab1e",
+        "hash": "949cd5b06b98103643b3008b7e6889e1cd1f389246d827b64ae6376f7c4ee562",
         "name": "lico-bots"
       },
       {
@@ -30,23 +30,27 @@
         "name": "lico-offered"
       },
       {
-        "hash": "dfb55e806e8ee8b57676a625bcc1787ef6bbb2472a3a6d6c41a8cce12dce38e9",
+        "hash": "98ff0ee567d0d42840d9734aa4612c015c93ffae5c1e3b2889886563f887e203",
+        "name": "lico-os"
+      },
+      {
+        "hash": "c8438bc2af45aac4d18d7fd3e7099c8771e5a013b59cd6079353f07b3434504d",
         "name": "lico-procs"
       },
       {
-        "hash": "7b4ba242fad69b81d3fb29fbb920b5b583367513740c82040ff2cae0c9afe7a3",
+        "hash": "d56e4b0b54b27c68897e2075649a830fe25b84d17eddda3f7bc8ab025882bc8d",
         "name": "lico-sayings"
       },
       {
-        "hash": "7e65b50c38a4253a7b08ab24f3b711562b3bb84fad23f5258c2bfcd95848696c",
+        "hash": "cc9169c867efeb2c9adc8e8e8b72aa0c591a45960b2c7c010b1f6824a1ed4a10",
         "name": "lico-text"
       },
       {
-        "hash": "628dec620ee10635e317d5676303ef3f7c1f170d5689e63b721a71f8b8f84a83",
+        "hash": "dd15fa7c1153e0318a343a5ea28e6a0d2a266d154b26f2c7e286c947e5cdfd95",
         "name": "lico-util"
       },
       {
-        "hash": "caa90384a75a111b2c46446352e75ee365ff3d36f1f812fb3a982be27bc77797",
+        "hash": "daec00c2e4c51b291a0c1de2a6814021cff37e2a3a7dfce93df21ec96b1af21c",
         "name": "lico-testkit (dev)"
       }
     ],
@@ -54,7 +58,7 @@
     "files": [
       [
         "Cargo.toml",
-        "037db94ee8d2512d114b823b1c1853c07344793fbff19b1d5cff770e7f5d10b1"
+        "d78545dec62d8a018171a30fce1ab5e4639ec6b651b7a206de554001fcfc5bdb"
       ],
       [
         "SPEC.md",
@@ -66,7 +70,7 @@
       ],
       [
         "src/core.rs",
-        "644285ae130ea6294a5e379594bab4bae84daa8fd406e04303bd287fd56ebfea"
+        "d25af0f04be38883a4c97d8a4d1ab51d5ce1510288e4c2254c3c0da93fc4731c"
       ],
       [
         "src/core/agent_tests.rs",
@@ -130,11 +134,11 @@
       ],
       [
         "src/log.rs",
-        "e569c1984bb144441556cb753121c72ebbc7263148c2c8be4480067e2575f70e"
+        "bbbd2516e7290c874a514ac573d01961ab25464a30a645207a31272aff2d6501"
       ],
       [
         "src/log_recover_tests.rs",
-        "761c1f695ba8143c5250852331a3ed0f1f7724250db5e37cc1a2fabcd9d63b5e"
+        "a4a21a85785620bc365f139392e96535e58ef22296a4c76fc0e0711236f4e9b4"
       ],
       [
         "src/log_tests.rs",
@@ -202,15 +206,15 @@
       ],
       [
         "src/stamps/mod.rs",
-        "35804335c01bdea898b7d92159c8a1b06dbc182ddfb95b9cee7a6f3daf76a960"
+        "b2bd0417d80d32d26dd4d714738e68a001b8683efc45e3eb15d96613c7b2de9b"
       ],
       [
         "src/stamps/tests.rs",
-        "1571701091d9a96eb96393137473a2566d0547bb9716c0fa5921123e8e6846f0"
+        "fa33d9ed504a00cbbcc6909e9f3880f6b154b370b9748adf0fd62d8312b5946c"
       ],
       [
         "src/wire.rs",
-        "2183c3fc136a183074a3a70c334c2830988b4a0f87c3b8e41531b26b42aef03f"
+        "908bfb579f1116f0239b131e73f88a64cb15b0979311d27b5d4f357352c0d2ce"
       ],
       [
         "src/wire_tests.rs",
@@ -230,7 +234,7 @@
     "ignored": 0,
     "passed": 196
   },
-  "surface_hash": "0dc14e2e92c15ab6e882dd461b4fff97b1003c6c281f5202a8e65ba499e94934",
+  "surface_hash": "35e52df9adc465e45c08b0b3de4c9c58c8a5a3a8cb68ce2975dd71597ef24576",
   "tool": "lico-xtask 0.1.0",
   "version": "0.0.42"
 }

@@ -2,7 +2,7 @@
 //! tree of several levels and some steps overflow, and what was said in it, written down when it was made): the reader, which has no SQLite library of its own, is held to what the real
 //! one wrote. The damaged files are that file with a byte changed.
 
-use std::os::unix::fs::PermissionsExt;
+use lico_os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use super::proto;
@@ -214,7 +214,7 @@ fn only_a_regular_private_file_of_the_asking_user_is_opened() {
     assert_eq!(read_page(&path, None, BIG).unwrap_err(), Refused("not_private"));
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
     let link = scratch.0.join("link.db");
-    std::os::unix::fs::symlink(&path, &link).unwrap();
+    lico_os::unix::fs::symlink(&path, &link).unwrap();
     assert_eq!(read_page(&link, None, BIG).unwrap_err(), Refused("not_a_file"));
     assert_eq!(read_page(&scratch.0, None, BIG).unwrap_err(), Refused("not_a_file"));
     assert_eq!(read_page(&scratch.0.join("missing.db"), None, BIG).unwrap_err(), Refused("not_a_file"));
@@ -401,7 +401,7 @@ fn a_file_of_the_cursor_that_holds_anything_but_a_positive_number_or_is_a_link_r
         assert_eq!(cursor::read(&log, name), want, "{text:?}");
     }
     std::fs::write(dir.join("real"), "55").unwrap();
-    std::os::unix::fs::symlink(dir.join("real"), dir.join("link.agybefore")).unwrap();
+    lico_os::unix::fs::symlink(dir.join("real"), dir.join("link.agybefore")).unwrap();
     assert_eq!(cursor::read(&log, "link"), None); // a link is not followed
     std::fs::write(dir.join("s2.agybefore.tmp"), "1").unwrap();
     std::fs::write(dir.join("notes.txt"), "keep").unwrap();

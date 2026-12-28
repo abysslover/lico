@@ -3,7 +3,7 @@
 
 use serde_json::{json, Value};
 use std::io::Write;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use lico_os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
 pub fn file(dir: &Path) -> PathBuf {
@@ -11,8 +11,12 @@ pub fn file(dir: &Path) -> PathBuf {
 }
 
 pub fn random_ref() -> std::io::Result<String> {
+    #[cfg(not(windows))]
     use std::io::Read;
     let mut bytes = [0u8; 16];
+    #[cfg(windows)]
+    lico_os::sys::random(&mut bytes);
+    #[cfg(not(windows))]
     std::fs::File::open("/dev/urandom")?.read_exact(&mut bytes)?;
     Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
@@ -27,11 +31,16 @@ pub fn list(dir: &Path) -> std::io::Result<Vec<Value>> {
 
 fn save(dir: &Path, entries: &[Value]) -> std::io::Result<()> {
     std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
+    lico_os::restrict_private(dir);
     let temporary = dir.join(format!(".credentials.{}.tmp", std::process::id()));
     let mut out = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&temporary)?;
+    lico_os::restrict_private(&temporary);
     out.write_all(serde_json::to_string_pretty(entries).map_err(std::io::Error::other)?.as_bytes())?;
     out.sync_all()?;
-    std::fs::rename(&temporary, file(dir))
+    let target = file(dir);
+    std::fs::rename(&temporary, &target)?;
+    lico_os::restrict_private(&target);
+    Ok(())
 }
 
 extern "C" {
@@ -40,9 +49,12 @@ extern "C" {
 
 /// An exclusive lock for a read-modify-write of the metadata (released when the file closes).
 fn locked(dir: &Path) -> std::io::Result<std::fs::File> {
-    use std::os::fd::AsRawFd;
+    use lico_os::fd::AsRawFd;
     std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
-    let lock = std::fs::OpenOptions::new().write(true).create(true).truncate(false).mode(0o600).open(dir.join(".credentials.lock"))?;
+    lico_os::restrict_private(dir);
+    let lock_path = dir.join(".credentials.lock");
+    let lock = std::fs::OpenOptions::new().write(true).create(true).truncate(false).mode(0o600).open(&lock_path)?;
+    lico_os::restrict_private(&lock_path);
     if unsafe { flock(lock.as_raw_fd(), 2) } != 0 {
         return Err(std::io::Error::last_os_error());
     }
@@ -72,7 +84,7 @@ pub fn remove(dir: &Path, reference: &str) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::PermissionsExt;
+    use lico_os::unix::fs::PermissionsExt;
 
     extern "C" {
         fn umask(mask: u32) -> u32;

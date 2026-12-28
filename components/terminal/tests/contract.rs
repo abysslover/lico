@@ -16,7 +16,7 @@ fn req(v: Value) -> Map<String, Value> {
 }
 
 fn plain_folder(path: &str) -> Result<String, &'static str> {
-    std::fs::canonicalize(path).map(|c| c.to_string_lossy().into_owned()).map_err(|_| "folder_missing")
+    lico_os::real_path(path).map(|c| c.to_string_lossy().into_owned()).map_err(|_| "folder_missing")
 }
 
 /// A table of terminals, a folder of the test's own and what ends them: the guard closes every terminal and removes the folder, the watchdog closes them after 20 seconds.
@@ -35,7 +35,7 @@ impl World {
         SPAWNER.call_once(lico_procs::init_spawner);
         let dir = std::env::temp_dir().join(format!("lico-terminal-contract-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
         std::fs::create_dir_all(&dir).unwrap();
-        let dir = std::fs::canonicalize(dir).unwrap();
+        let dir = lico_os::real_path(dir).unwrap();
         let vars = vec![("PATH".to_string(), std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin".into())), ("HOME".to_string(), dir.to_string_lossy().into_owned())];
         let (terminals, finished) = (Terminals::new(), Arc::new(AtomicBool::new(false)));
         let (watched, flag) = (terminals.clone(), finished.clone());

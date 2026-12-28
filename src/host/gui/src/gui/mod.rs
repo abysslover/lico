@@ -52,7 +52,7 @@ mod wire; mod state_line;
 use std::collections::{HashMap, VecDeque};
 use std::io::{BufRead, BufReader, Write};
 use std::num::NonZeroU32;
-use std::os::unix::net::UnixStream;
+use lico_os::unix::net::UnixStream;
 use std::sync::Arc;
 use std::thread;
 

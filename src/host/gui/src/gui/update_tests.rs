@@ -3,7 +3,7 @@
 //! `tests/test_host_replacement.py`.)
 
 use std::io::{BufRead, BufReader, Write};
-use std::os::unix::net::UnixListener;
+use lico_os::unix::net::UnixListener;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::thread::JoinHandle;

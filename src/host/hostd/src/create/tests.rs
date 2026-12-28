@@ -669,7 +669,7 @@ fn a_project_folder_that_names_its_session_gets_that_one_and_no_second() {
     let w = room();
     let rig = std::env::temp_dir().join(format!("lico-seat-{}", std::process::id()));
     std::fs::create_dir_all(&rig).unwrap();
-    let there = rig.canonicalize().unwrap().to_string_lossy().into_owned();
+    let there = lico_os::real_path(&rig).unwrap().to_string_lossy().into_owned();
     let file = rig.join(seat::FILE);
     assert_eq!(seat::title(&there), None, "a folder without the file is as any other");
     for bad in ["", "[]", r#"{"title": 5}"#, r#"{"title": "a\nb"}"#, r#"{"title": " "}"#] {
@@ -699,7 +699,7 @@ fn a_session_a_person_opens_in_a_project_folder_without_a_name_has_the_projects_
     let w = room();
     let dir = std::env::temp_dir().join(format!("lico-seat-person-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let there = dir.canonicalize().unwrap().to_string_lossy().into_owned();
+    let there = lico_os::real_path(&dir).unwrap().to_string_lossy().into_owned();
     let opened = |change: fn(&mut crate::kept::Settings)| {
         let mut chosen = crate::kept::Settings { cwd: Some(there.clone()), ..Default::default() };
         change(&mut chosen);
@@ -722,7 +722,7 @@ fn a_name_that_is_kept_is_the_projects_and_everything_else_in_its_file_stays() {
     let w = room();
     let dir = std::env::temp_dir().join(format!("lico-seat-own-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let there = dir.canonicalize().unwrap().to_string_lossy().into_owned();
+    let there = lico_os::real_path(&dir).unwrap().to_string_lossy().into_owned();
     let (own, file) = (dir.join(seat::OWN), dir.join(seat::OWN).join(seat::ABOUT));
     std::fs::write(dir.join(seat::FILE), r#"{"title": "old"}"#).unwrap();
     assert_eq!((seat::title(&there).as_deref(), own.exists()), (Some("old"), false), "looking at a folder makes nothing in it");
@@ -758,11 +758,11 @@ fn a_name_that_is_kept_is_the_projects_and_everything_else_in_its_file_stays() {
     let far = dir.join("far");
     std::fs::rename(&own, &far).unwrap();
     std::fs::write(far.join(seat::ABOUT), r#"{"name": "far"}"#).unwrap();
-    std::os::unix::fs::symlink(&far, &own).unwrap();
+    lico_os::unix::fs::symlink(&far, &own).unwrap();
     assert_eq!((seat::title(&there).as_deref(), seat::keep(&there, "x")), (Some("old"), false));
     std::fs::remove_file(&own).unwrap();
     std::fs::create_dir(&own).unwrap();
-    std::os::unix::fs::symlink(far.join(seat::ABOUT), &file).unwrap();
+    lico_os::unix::fs::symlink(far.join(seat::ABOUT), &file).unwrap();
     assert_eq!((seat::title(&there).as_deref(), seat::keep(&there, "x")), (Some("old"), false));
     assert_eq!(std::fs::read_to_string(far.join(seat::ABOUT)).unwrap(), r#"{"name": "far"}"#);
     std::fs::remove_dir_all(&dir).unwrap();

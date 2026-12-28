@@ -12,7 +12,7 @@
 pub mod base64;
 
 use serde_json::{json, Map, Value};
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
+use lico_os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::SystemTime;
@@ -78,7 +78,7 @@ pub fn slot(handoff_dir: &Path) -> Result<Map<String, Value>, &'static str> {
     if std::fs::read_dir(&dir).map_or(MAX_SLOTS, |it| it.count()) >= MAX_SLOTS {
         return Err("busy");
     }
-    let dir = std::fs::canonicalize(&dir).map_err(|_| "slot_failed")?; // the window gets an absolute path
+    let dir = lico_os::real_path(&dir).map_err(|_| "slot_failed")?; // the window gets an absolute path
     for _ in 0..4 {
         let name = format!("{}.png", lico_util::random::random_hex(16));
         let path = dir.join(&name);

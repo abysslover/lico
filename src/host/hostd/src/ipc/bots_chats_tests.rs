@@ -7,7 +7,7 @@
 use super::*;
 use lico_records::Said;
 use std::cell::{Cell, RefCell};
-use std::os::unix::fs::symlink;
+use lico_os::unix::fs::symlink;
 use std::sync::atomic::{AtomicI32, AtomicUsize, Ordering};
 use std::time::Duration;
 

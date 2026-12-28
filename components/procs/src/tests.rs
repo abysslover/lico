@@ -1,7 +1,7 @@
 //! The unit tests of `lico-procs`: what `/proc` says about a process and when a signal may reach a group. They start `sleep` and a script of their own and signal only those; none ends the
 //! groups in the process-wide list (`end_listed_groups` has its own test binary), because the list is shared by every test of one binary.
 
-use std::os::unix::process::CommandExt;
+use lico_os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 

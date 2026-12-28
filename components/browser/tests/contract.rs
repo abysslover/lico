@@ -4,7 +4,7 @@
 use lico_browser::{Browser, Surface};
 use lico_driver::{Opaque, Ops};
 use serde_json::{json, Map, Value};
-use std::os::unix::fs::PermissionsExt;
+use lico_os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Once};
 

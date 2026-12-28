@@ -9,9 +9,10 @@
 //! What comes back is cleaned and capped by `offered` like any other text, and at most one megabyte of it is read. A caller holds no session lock: it may wait a few seconds.
 
 use serde_json::{json, Value};
+use lico_os::Bare as _;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::os::unix::fs::DirBuilderExt;
-use std::os::unix::process::CommandExt;
+use lico_os::unix::fs::DirBuilderExt;
+use lico_os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::{mpsc, Mutex};
@@ -118,7 +119,7 @@ fn program_args(args: &[String]) -> Vec<String> {
 }
 
 fn ask(provider: &str, program: &Path, args: &[String], wait: Duration) -> Vec<Model> {
-    let base = std::fs::canonicalize(std::env::temp_dir()).unwrap_or_else(|_| std::env::temp_dir());
+    let base = lico_os::real_path(std::env::temp_dir()).unwrap_or_else(|_| std::env::temp_dir());
     let home = base.join(format!("lico-offered-{}", lico_util::random::random_hex(8)));
     let found = in_home(&home, provider, program, args, wait);
     let _ = std::fs::remove_dir_all(&home);
@@ -134,7 +135,7 @@ fn in_home(home: &Path, provider: &str, program: &Path, args: &[String], wait: D
     if provider == "claude" {
         command.args(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-mode", "default", "--setting-sources", "user"]);
     }
-    command.current_dir(home).env_clear().env("HOME", home).env("CODEX_HOME", home.join(".codex"));
+    command.current_dir(home).env_bare().env_home(home).env("CODEX_HOME", home.join(".codex"));
     for name in ["PATH", "LANG"] {
         if let Some(value) = std::env::var_os(name) {
             command.env(name, value);

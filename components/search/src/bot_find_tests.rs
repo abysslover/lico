@@ -3,7 +3,7 @@
 //! The folders are made under the temporary directory and the repositories are made by the real `git` (the search runs the real one). Nothing here names a folder of the owner.
 
 use super::*;
-use std::os::unix::fs::symlink;
+use lico_os::unix::fs::symlink;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::SystemTime;
 

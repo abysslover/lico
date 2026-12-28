@@ -9,15 +9,15 @@
 //! acknowledged when the provider replays the user message with the uuid the host gave it.
 
 use serde_json::{json, Value};
+use lico_os::Bare as _;
 use std::any::Any;
 use std::collections::HashMap;
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, SyncSender};
 use std::sync::{Arc, Mutex};
 
-use lico_text::{clip, sanitize};
+use lico_text::{clip, lines, sanitize};
 use crate::core::{self, Shared};
-use lico_text::lines;
 use crate::session::{Session, State, MAX_APPROVALS};
 
 mod anew;
@@ -322,7 +322,7 @@ fn spawn(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<Str
                 command.args([flag, value]);
             }
         }
-        command.current_dir(&workspace).env_clear();
+        command.current_dir(&workspace).env_bare();
         for key in ["PATH", "LANG"] {
             if let Some(value) = std::env::var_os(key) {
                 command.env(key, value);
@@ -341,7 +341,7 @@ fn spawn(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<Str
                     (accounts.homes(&account).ok_or("busy")?, accounts.credential_ref(&account))
                 };
                 let mut given = with_ultracode(crate::claude_home::compaction_for(&homes.provider_home), ultracode); // measured with 2.1.358: `--settings` counts as a setting of the person (`autocompactSource`)
-                command.env("HOME", homes.home).env(homes.variable, homes.provider_home).envs(crate::account_keys::given(shared, &account));
+                command.env_home(&homes.home).env(homes.variable, homes.provider_home).envs(crate::account_keys::given(shared, &account));
                 if let Some(reference) = credential {
                     // the key reaches the provider only through a helper that asks this session's broker: the command names a
                     // private socket, never the key, and the provider gets no part of the keyring's bus

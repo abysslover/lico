@@ -7,7 +7,7 @@ use crate::Block;
 use lico_core::core::{find, Reply, Shared};
 use lico_core::pending_state::{Held, Record, EXPIRY};
 use lico_core::session::State;
-use std::os::unix::fs::PermissionsExt;
+use lico_os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 

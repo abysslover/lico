@@ -8,7 +8,7 @@
 //!
 //! Nowhere else (a terminal, a web page, a form) is anything taken: the pointer of the source says so.
 
-use std::os::unix::ffi::OsStrExt as _;
+use lico_os::unix::ffi::OsStrExt as _;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;

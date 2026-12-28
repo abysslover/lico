@@ -13,7 +13,7 @@
 
 use serde_json::{json, Map, Value};
 use std::io::{Read, Write};
-use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
+use lico_os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 use crate::safe_open::open_regular;
@@ -143,11 +143,11 @@ fn is_state_dir_path(settings_file: &Path, raw: &str) -> bool {
     if p == state_dir || p.starts_with(state_dir) {
         return true;
     }
-    if let Ok(state_canon) = std::fs::canonicalize(state_dir) {
+    if let Ok(state_canon) = lico_os::real_path(state_dir) {
         if p == state_canon || p.starts_with(&state_canon) {
             return true;
         }
-        if let Ok(p_canon) = std::fs::canonicalize(p) {
+        if let Ok(p_canon) = lico_os::real_path(p) {
             if p_canon == state_canon || p_canon.starts_with(&state_canon) {
                 return true;
             }
@@ -362,18 +362,18 @@ pub fn last_cwd_value(path: &Path) -> Option<String> {
     if !lico_util::shape::valid_path_shape(&raw) || !Path::new(&raw).is_absolute() {
         return None;
     }
-    let canon = std::fs::canonicalize(&raw).ok()?;
+    let canon = lico_os::real_path(&raw).ok()?;
     if !canon.is_dir() || std::fs::read_dir(&canon).is_err() {
         return None;
     }
     if let Some(state_dir) = path.parent() {
-        let state_canon = std::fs::canonicalize(state_dir).unwrap_or_else(|_| state_dir.to_path_buf());
+        let state_canon = lico_os::real_path(state_dir).unwrap_or_else(|_| state_dir.to_path_buf());
         if canon == state_canon {
             return None;
         }
         for sub in ["handoff", "logs", "log", "accounts", "cred", "workspaces", "registry"] {
             let own = state_dir.join(sub);
-            let own_canon = std::fs::canonicalize(&own).unwrap_or(own);
+            let own_canon = lico_os::real_path(&own).unwrap_or(own);
             if canon.starts_with(&own_canon) {
                 return None;
             }
@@ -745,7 +745,7 @@ mod tests {
         let work = root.join("project");
         std::fs::create_dir_all(&handoff).unwrap();
         std::fs::create_dir_all(&work).unwrap();
-        let work_canon = std::fs::canonicalize(&work).unwrap().to_string_lossy().into_owned();
+        let work_canon = lico_os::real_path(&work).unwrap().to_string_lossy().into_owned();
 
         let rep = update_settings(
             &handoff,
@@ -764,7 +764,7 @@ mod tests {
         assert_eq!(st["last_view"], json!("files"));
 
         // A directory inside the state folder is never surfaced as last_cwd even if written directly.
-        let inside = std::fs::canonicalize(&handoff).unwrap().to_string_lossy().into_owned();
+        let inside = lico_os::real_path(&handoff).unwrap().to_string_lossy().into_owned();
         let _ = update_settings(&handoff, Patch { last_cwd: Some(&inside), ..Default::default() }).unwrap();
         assert!(status_json(&handoff).get("last_cwd").is_none());
 
