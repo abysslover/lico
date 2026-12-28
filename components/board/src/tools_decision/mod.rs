@@ -5,6 +5,8 @@
 //! an agent never polls. `ack` is the asker's own word that it saw the answer, started on it, or finished it; only the asker's own cards can be acknowledged, withdrawn, replaced or amended. **`ack` is only a note for the board** (M27-P04): an answer is told once and a delivery counts as read; `amend` takes an answered card back for a correction (the person answers again, and the change is told to the asker as one line).
 
 use crate::cards::Ask;
+use crate::answer::Answer;
+use crate::auto::AUTO;
 use crate::store::Card;
 use crate::{Board, Error};
 use serde_json::{json, Map, Value};
@@ -87,13 +89,22 @@ fn ask_of<'a>(arguments: &'a Map<String, Value>, asker: &'a str) -> Result<Ask<'
     Ok(ask)
 }
 
+/// An answer as its asker reads it. It says when nobody but the host gave it (`auto.rs`).
+fn answer_said(answer: &Answer) -> Value {
+    let mut said = json!({"option": answer.option, "note": answer.note});
+    if answer.by == AUTO {
+        said["automatic"] = json!(true);
+    }
+    said
+}
+
 /// One card as a line of `list`: its number, title and state; for the asker's own answered card also the answer and where the telling stands.
 fn row(board: &Board, card: &Card, lineage: &str) -> Value {
     let mut row = json!({"card": card.id, "title": card.title, "state": card.state});
     if card.asker == lineage {
         row["mine"] = json!(true);
         if let Ok(answer) = board.answer_get(card.id) {
-            row["answer"] = json!({"option": answer.option, "note": answer.note});
+            row["answer"] = answer_said(&answer);
             if let Ok(d) = board.delivery_get(card.id) {
                 row["delivery"] = json!(d.state);
             }
@@ -137,7 +148,7 @@ pub fn run(board: &mut Board, lineage: &str, arguments: &Map<String, Value>) -> 
             if card.asker == lineage {
                 got["mine"] = json!(true);
                 if let Ok(answer) = board.answer_get(card.id) {
-                    got["answer"] = json!({"option": answer.option, "note": answer.note});
+                    got["answer"] = answer_said(&answer);
                 }
                 if !card.amend_note.is_empty() {
                     got["amended"] = json!(card.amend_note);

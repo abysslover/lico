@@ -66,7 +66,7 @@ pub struct Patch<'a> {
     /// Whether a session of Claude is connected to the Chrome of the person (`M33-P16`): only when they said so, for that browser is signed in as them.
     pub claude_chrome: Option<bool>,
     /// Whether a conversation near its limit goes on by itself in an empty context (`M33-P17`): it does by default.
-    pub goes_on: Option<bool>,
+    pub goes_on: Option<bool>, pub global_rules: Option<bool>,
 }
 
 impl<'a> Patch<'a> {
@@ -95,6 +95,7 @@ impl<'a> Patch<'a> {
             call_tab: map.get("call_tab").and_then(Value::as_bool),
             claude_chrome: map.get("claude_chrome").and_then(Value::as_bool),
             goes_on: map.get("goes_on").and_then(Value::as_bool),
+            global_rules: map.get("global_rules").and_then(Value::as_bool),
         }
     }
 }
@@ -279,6 +280,11 @@ pub fn claude_chrome_enabled(path: &Path) -> bool {
     read_object(path).is_some_and(|map| map.get("claude_chrome") == Some(&Value::Bool(true)))
 }
 
+/// Whether the sessions of an account read the rules the person has for all projects (`M33-P49`). Only a file that says `false` is no.
+pub fn global_rules(path: &Path) -> bool {
+    read_object(path).is_none_or(|map| map.get("global_rules") != Some(&Value::Bool(false)))
+}
+
 /// Whether a conversation near its limit goes on by itself (`M33-P17`). Only a file that says `false` is no.
 pub fn goes_on_by_itself(path: &Path) -> bool {
     read_object(path).is_none_or(|map| map.get("goes_on") != Some(&Value::Bool(false)))
@@ -418,11 +424,9 @@ pub fn status_json(handoff_dir: &Path) -> Value {
     if chat_verbosity != "chat" {
         out["chat_verbosity"] = Value::String(chat_verbosity.into());
     }
-    if read_object(&path).is_some_and(|map| map.get("call_tab") == Some(&json!(false))) {
-        out["call_tab"] = json!(false); // only when it is not the default, as the theme
-    }
-    if !goes_on_by_itself(&path) {
-        out["goes_on"] = json!(false);
+    let kept = read_object(&path).unwrap_or_default();
+    for key in ["call_tab", "goes_on", "global_rules"].into_iter().filter(|key| kept.get(*key) == Some(&json!(false))) {
+        out[key] = json!(false); // only when it is not the default, as the theme
     }
     if claude_chrome_enabled(&path) {
         out["claude_chrome"] = json!(true);
@@ -497,7 +501,7 @@ pub fn update_settings_at(handoff_dir: &Path, patch: Patch<'_>, now: u64) -> lic
         && patch.chat_verbosity.is_none()
         && patch.call_tab.is_none()
         && patch.claude_chrome.is_none()
-        && patch.goes_on.is_none()
+        && (patch.goes_on, patch.global_rules) == (None, None)
     {
         return Err("bad_request");
     }
@@ -632,7 +636,7 @@ pub fn update_settings_at(handoff_dir: &Path, patch: Patch<'_>, now: u64) -> lic
         }
         None => {}
     }
-    for (key, value, usual) in [("call_tab", patch.call_tab, true), ("claude_chrome", patch.claude_chrome, false), ("goes_on", patch.goes_on, true)] {
+    for (key, value, usual) in [("call_tab", patch.call_tab, true), ("claude_chrome", patch.claude_chrome, false), ("goes_on", patch.goes_on, true), ("global_rules", patch.global_rules, true)] {
         match value {
             Some(value) if value != usual => drop(map.insert(key.into(), json!(value))),
             Some(_) => drop(map.remove(key)), // (only what is not the default is kept)

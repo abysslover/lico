@@ -5,6 +5,9 @@
 //! (`lico decision answer|change`) asks the person to type the card number at a terminal; the tool of an agent has no such action, because a Lico session's shell carries nothing that tells the host
 //! who runs it. A script on the socket can still send the operation: that is stated in the plan (C3) and left to the trust of the socket (P10). The `asker` a caller of the board gives is what the
 //! caller says it is; the tool `decision` takes it from the session the host knows.
+//!
+//! `decision.auto` (M33-P48) is the switch beside the Call tab: while it is on the host answers open cards with what their asker recommends (`lico_board::auto`). It is the person's like the two above, and
+//! no tool of an agent offers it.
 
 mod decisions;
 #[cfg(test)]
@@ -20,9 +23,9 @@ use serde_json::{json, Map, Value};
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
-pub const NAMES: [&str; 17] = [
+pub const NAMES: [&str; 18] = [
     "project.show", "project.move", "board.show", "board.cards", "board.card.get", "board.card.put", "board.card.withdraw", "board.note.get", "board.note.put", "board.search", "board.check", "board.aside", "board.purge",
-    "decision.list", "decision.get", "decision.answer", "decision.change",
+    "decision.list", "decision.get", "decision.answer", "decision.change", "decision.auto",
 ];
 
 /// The longest a `decision.list` may be held while it waits for a change of the board (the window asks again when it is over).
@@ -61,12 +64,14 @@ pub fn valid(op: &str, request: &Map<String, Value>) -> bool {
         "decision.get" => &["card"],
         "decision.answer" => &["card", "option", "note", "via"],
         "decision.change" => &["card", "option", "note", "tell", "via"],
+        "decision.auto" => &["on"],
         _ => return false,
     };
     let required: &[&str] = match op {
         "project.show" => &["dir"],
         "board.card.get" | "decision.get" => &["card"],
         "decision.answer" | "decision.change" => &["card", "option"],
+        "decision.auto" => &["on"],
         "board.card.put" => &["title"],
         "board.card.withdraw" => &["card", "ver"],
         "board.note.get" => &["key"],
@@ -101,7 +106,7 @@ pub fn valid(op: &str, request: &Map<String, Value>) -> bool {
                 "query" => text_field(v, 200, false),
                 "option" => text_field(v, 64, false) && !v.as_str().is_some_and(|s| s.contains('\n')),
                 "note" => text_field(v, MAX_BODY, true),
-                "tell" => v.is_boolean(),
+                "tell" | "on" => v.is_boolean(),
                 "via" => matches!(v.as_str(), Some("window" | "terminal")),
                 "confirm" => matches!(v, Value::String(s) if project::valid_id(s)),
                 _ => false,
@@ -111,6 +116,7 @@ pub fn valid(op: &str, request: &Map<String, Value>) -> bool {
     let has = |key: &str| request.contains_key(key);
     let scoped = match op {
         "project.show" => !has("project"),
+        "decision.auto" => !has("project") && !has("dir"), // the person is away from all of them
         "project.move" => has("project") && has("dir"),
         "board.purge" | "board.aside" => !has("dir") && request.get("confirm") == request.get("project"),
         _ => has("project") != has("dir"),
@@ -162,6 +168,11 @@ pub fn run(boards: &Boards, op: &str, request: &Map<String, Value>) -> Reply {
             reply.insert("already".into(), json!(moved.is_none()));
             reply.insert("from".into(), json!(before.dir));
             Ok(reply)
+        }
+        "decision.auto" => {
+            let on = request.get("on").and_then(Value::as_bool).unwrap_or(false);
+            lico_board::auto::set(state, on, lico_board::now_ms()).map_err(|_| "settings_failed")?;
+            Ok(obj(json!({"on": on})))
         }
         "board.purge" => {
             boards.purge(text("project")).map_err(code)?;

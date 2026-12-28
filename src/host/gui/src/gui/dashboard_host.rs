@@ -1,4 +1,4 @@
-//! `M27-P04c-S2`: the Dashboard's talks with the host. One page of the tab on the screen is read by `decision.list` with the tab, the cursor of the page and what the height holds; the four counts come
+//! `M27-P04c-S2`: the Dashboard's talks with the host. One page of the tab on the screen is read by `decision.list` with the tab, the cursor of the page and what the height holds; the counts of all tabs come
 //! with it. The window keeps one page of cards and nothing else: a card's body and options are asked with `decision.get` when it is opened. While the Dashboard is open one more request waits at
 //! the host (`after_rev`, `hold_ms`) and comes back when the board changes or after `HOLD_MS`: the screen is read again only then, so an open Dashboard that nobody touches wakes nothing.
 
@@ -37,9 +37,14 @@ impl App {
             self.dirty = true;
             return;
         };
+        self.dashboard_open(dir, 0);
+    }
+
+    /// The Dashboard of the project of `dir`, at the tab `tab`.
+    pub(crate) fn dashboard_open(&mut self, dir: String, tab: usize) {
         self.panel_open(Step::Dashboard);
         if let Some(p) = self.ui.panel.as_mut() {
-            p.dashboard = Some(Dashboard { dir, tell: true, ..Dashboard::default() });
+            p.dashboard = Some(Dashboard { dir, tab, tell: true, ..Dashboard::default() });
         }
         self.dashboard_load();
     }
@@ -88,7 +93,7 @@ impl App {
         }
         let count = |k: &str| reply["counts"][k].as_u64();
         if let (Some(a), Some(b), Some(c), Some(all)) = (count("unanswered"), count("recorded"), count("decided"), count("all")) {
-            d.counts = Some([a, b, c, all]);
+            d.counts = Some([a, b, c, all, count("automatic").unwrap_or(0)]);
         }
         d.rev = reply["rev"].as_u64().unwrap_or(d.rev);
         if page {
@@ -96,7 +101,7 @@ impl App {
             d.cards = reply["rows"].as_array().into_iter().flatten().filter_map(CardView::from_json).collect();
             if let Some(full) = kept {
                 if let Some(slot) = d.cards.iter_mut().find(|c| c.id == full.id) {
-                    *slot = CardView { state: slot.state.clone(), delivery: slot.delivery.clone(), answer: slot.answer.clone(), ..full };
+                    *slot = CardView { state: slot.state.clone(), delivery: slot.delivery.clone(), answer: slot.answer.clone(), automatic: slot.automatic, ..full };
                 }
             }
             d.next = reply["next"].as_str().filter(|n| !n.is_empty()).map(str::to_string);
@@ -277,6 +282,19 @@ impl App {
             self.ui.flash = Some(line);
             return;
         }
+        self.dashboard_say(&line);
+    }
+
+    /// The automatic decision of the open card is what the person wants: it is theirs from now on, and the session goes on undisturbed.
+    pub(super) fn dashboard_keep(&mut self) {
+        let Some(d) = self.dashboard_ref().cloned() else { return };
+        let (Some(card), Some(option)) = (d.expanded, d.earlier) else { return };
+        let reply = self.host_call(json!({"op": "decision.change", "dir": d.dir, "card": card, "option": option, "tell": false, "via": "window"}));
+        let line = if reply["ok"] == json!(1) { format!("Kept: {}.", option.to_uppercase()) } else { refusal(reply["error"].as_str().unwrap_or("unknown")) };
+        if reply["ok"] == json!(1) {
+            self.dashboard_back();
+        }
+        self.dashboard_load();
         self.dashboard_say(&line);
     }
 

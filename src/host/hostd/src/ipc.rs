@@ -17,7 +17,7 @@ use crate::core::{self, Shared, MAX_REQUEST, OPS};
 use crate::session::{encode, obj, Sub};
 use crate::wire::{int, peer_is_owner, text, valid_label, valid_request_id, valid_text, MAX_INPUT_TEXT};
 
-pub(crate) use decision_tick::open_questions; // what the list of the sessions says of the open cards (M31-P07m)
+pub(crate) use decision_tick::{automatic_json, open_questions}; // what the list of the sessions says of the open cards (M31-P07m)
 mod decision_tick; // the host's telling of the person's answers, once a second (`ipc/decision_tick.rs`, M27-P02)
 pub(crate) mod real_card; // the yes to the control of the person's own screen, a card of the Dashboard (`ipc/real_card.rs`, M31-P07x)
 mod decisions; // the tool `decision` and the telling of the person's answers (`ipc/decisions.rs`, M27-P02): a part of this module too, so the cycle of the hubs does not grow
@@ -224,7 +224,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("clipboard.done", "error") => valid_str(value, 32),
             ("clipboard.done", "bytes") => in_range(value, 0, i64::MAX),
             ("clipboard.done", "width" | "height") => in_range(value, 1, 8000),
-            ("settings.set", "clipboard_write" | "agent_panes" | "agent_panes_pause" | "agent_talk" | "notifications" | "fold_answers" | "show_hidden" | "call_tab" | "claude_chrome" | "goes_on") => value.is_boolean(),
+            ("settings.set", "clipboard_write" | "agent_panes" | "agent_panes_pause" | "agent_talk" | "notifications" | "fold_answers" | "show_hidden" | "call_tab" | "claude_chrome" | "goes_on" | "global_rules") => value.is_boolean(),
             ("settings.set", "native_claude" | "native_codex") => matches!(value.as_str(), Some("on" | "off" | "ask")),
             ("settings.set", "group_by") => matches!(value.as_str(), Some("account" | "workspace")),
             ("settings.set", "theme") => matches!(value.as_str(), Some("dark" | "light" | "system")),
@@ -289,6 +289,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
                 "call_tab",
                 "claude_chrome",
                 "goes_on",
+                "global_rules",
                 "font_px",
                 "last_cwd",
                 "last_view",

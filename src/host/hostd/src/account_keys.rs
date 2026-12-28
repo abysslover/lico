@@ -52,6 +52,7 @@ fn sync_account_skills(shared: &Shared, account: &str) {
         (homes.home, homes.provider_home, entry.provider.clone())
     };
     crate::account_skills::sync_account(&target.0, &target.1, &target.2);
+    crate::account_rules::sync(crate::host_settings::global_rules(&crate::host_settings::settings_path(&shared.cfg.handoff_dir)), &target.2, &target.0, &target.1);
 }
 
 /// What a session of `account` is given when it starts: refreshes the account's read-only global skills mirror (`M34-P10`), and on Unix gives the address of the account's door in place of

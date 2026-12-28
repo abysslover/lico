@@ -226,6 +226,14 @@ pub trait Bare {
     fn env_home(&mut self, home: &Path) -> &mut Self;
 }
 
+/// Where the Rust programs of the person are installed. `cargo` on the `PATH` asks `RUSTUP_HOME` or the home for its toolchain, and in the home of an account there is none: every build
+/// of a session stopped there. The folder holds programs only; what signs in to a registry is in `CARGO_HOME`, which is not handed on.
+fn rust_tools(of: &dyn Fn(&str) -> Option<std::ffi::OsString>) -> Option<PathBuf> {
+    let named = of("RUSTUP_HOME").map(PathBuf::from);
+    let own = of(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(|home| PathBuf::from(home).join(".rustup"));
+    named.or(own).filter(|folder| folder.is_absolute() && folder.join("toolchains").is_dir())
+}
+
 impl Bare for std::process::Command {
     fn env_bare(&mut self) -> &mut Self {
         self.env_clear();
@@ -244,6 +252,9 @@ impl Bare for std::process::Command {
 
     fn env_home(&mut self, home: &Path) -> &mut Self {
         self.env("HOME", home);
+        if let Some(tools) = rust_tools(&|name| std::env::var_os(name)) {
+            self.env("RUSTUP_HOME", tools);
+        }
         #[cfg(windows)]
         {
             let roaming = home.join("AppData").join("Roaming");
@@ -281,6 +292,27 @@ mod tests {
             assert!(!rooted("relative"));
             assert!(!rooted(r"C:\Users\me"));
         }
+    }
+
+    #[test]
+    fn the_rust_programs_of_the_person_are_found_from_the_home_of_an_account_and_only_where_there_are_some() {
+        let dir = std::env::temp_dir().join(format!("lico-os-rust-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (home, other) = (dir.join("me"), dir.join("tools"));
+        let of = |named: Option<PathBuf>| {
+            let home = home.clone();
+            rust_tools(&move |name| match name {
+                "RUSTUP_HOME" => named.clone().map(Into::into),
+                "HOME" | "USERPROFILE" => Some(home.clone().into()),
+                _ => None,
+            })
+        };
+        assert_eq!(of(None), None, "no Rust there: nothing is named");
+        std::fs::create_dir_all(home.join(".rustup/toolchains")).unwrap();
+        std::fs::create_dir_all(other.join("toolchains")).unwrap();
+        assert_eq!(of(None), Some(home.join(".rustup")));
+        assert_eq!(of(Some(other.clone())), Some(other), "a place the person named goes first");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -50,7 +50,7 @@ fn sync_lock() -> &'static Mutex<()> {
     LOCK.get_or_init(|| Mutex::new(()))
 }
 
-fn owner_home() -> Option<PathBuf> {
+pub(crate) fn owner_home() -> Option<PathBuf> {
     #[cfg(windows)]
     {
         std::env::var_os("USERPROFILE")

@@ -3,7 +3,7 @@
 //! not grow.
 //!
 //! What the host never does here: it never ends or resumes a session, never types into a session that waits for the person's answer to a request of its program, never wakes or compacts a session over the
-//! person's limit, and never wakes a session to tell a change. Whatever it cannot do now it writes down as `waiting` and does when it can.
+//! person's limit, and never wakes a session to tell a change (one that corrects an automatic decision does, M33-P48). Whatever it cannot do now it writes down as `waiting` and does when it can.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex};
 use super::bots_ops::state_dir;
 use lico_board::answer::Delivery;
 use crate::core::{self, Shared};
+use lico_board::auto;
 use lico_board::decision_tell::{self as tell, Compaction, Stand, Step};
 use crate::session::{Origin, State};
 
@@ -57,6 +58,39 @@ fn look(shared: &Shared, boards: &lico_board::Boards, project: &lico_board::proj
     open.push((project.id.clone(), rev, rows));
 }
 
+/// The automatic decisions nobody has looked at, by project: (id, revision of the board it was counted at, folder, how many). Counted again when the board changed (M33-P48).
+static LEFT: Mutex<Vec<(String, u64, String, i64)>> = Mutex::new(Vec::new());
+
+/// Whether automatic decisions are on, and in which projects cards stand on one the person has not looked at: the switch beside the Call tab.
+pub(crate) fn automatic_json(shared: &Shared) -> serde_json::Value {
+    let on = state_dir(shared).is_ok_and(|state| auto::since(state).is_some());
+    let left: Vec<_> = LEFT.lock().unwrap().iter().filter(|l| l.3 > 0).map(|l| serde_json::json!({"dir": l.2, "cards": l.3})).collect();
+    serde_json::json!({"on": on, "left": left})
+}
+
+/// While the person is away every open card is answered with what its asker recommends (`lico_board::auto`). It goes before the look at the open cards, so that none of them calls the person first.
+fn decide(shared: &Arc<Shared>, boards: &lico_board::Boards, project: &str) {
+    match boards.with(project, |b| b.decide_open()) {
+        Ok(decided) => {
+            for (card, option) in decided {
+                super::real_card::answered(shared, project, card, &option);
+            }
+        }
+        Err(e) => eprintln!("lico-host: automatic decisions failed project={project} cause={}", e.code()),
+    }
+}
+
+fn count_left(boards: &lico_board::Boards, project: &lico_board::project::Project) {
+    let rev = boards.rev(&project.id);
+    if LEFT.lock().unwrap().iter().any(|l| l.0 == project.id && l.1 == rev && l.2 == project.dir) {
+        return;
+    }
+    let Ok(cards) = boards.with(&project.id, |b| b.automatic_left()) else { return };
+    let mut left = LEFT.lock().unwrap();
+    left.retain(|l| l.0 != project.id);
+    left.push((project.id.clone(), rev, project.dir.clone(), cards));
+}
+
 /// What the host sees of the session of a delivery.
 fn stand_of(shared: &Shared, state: &std::path::Path, session: &str, now: i64) -> Stand {
     let Some(found) = core::find(shared, session) else { return Stand::Gone };
@@ -97,11 +131,16 @@ pub(super) fn tick(shared: &Arc<Shared>) {
     let Ok(projects) = lico_board::project::load(state) else { return };
     let boards = lico_board::boards_for(state);
     let now = lico_board::now_ms();
+    let decides = auto::decides(state, now);
     for project in projects {
         if !boards.path(&project.id).exists() {
             continue; // a project that never had a card has no board: none is made for the telling
         }
+        if decides {
+            decide(shared, &boards, &project.id);
+        }
         look(shared, &boards, &project);
+        count_left(&boards, &project);
         let Ok(live) = boards.with(&project.id, |b| b.deliveries_live()) else { continue };
         for d in live {
             work(shared, state, &project.id, &d, now);
@@ -139,7 +178,8 @@ fn work(shared: &Arc<Shared>, state: &std::path::Path, project: &str, d: &Delive
         }
     }
     let stand = stand_of(shared, state, &session, now);
-    match tell::plan(d, stand) {
+    let corrects = d.change_due && boards.with(project, |b| b.corrects_automatic(d.card)).unwrap_or(false);
+    match tell::plan(d, stand, corrects) {
         Step::Nothing => {}
         Step::Wait => note(&|b| b.delivery_wait(d.card, now)),
         Step::Compact => {
@@ -166,11 +206,11 @@ fn told(shared: &Arc<Shared>, project: &str, d: &Delivery, session: &str, now: i
     }
 }
 
-/// Tell the change of an answer as one line, into the turn that runs (the plan only asks for this while the session is at work). A line that could not be sent is tried again at the next tick.
+/// Tell the change of an answer as one line, into the turn that runs (the plan asks for this while the session is at work, or to correct an automatic decision). A line that could not be sent is tried again at the next tick.
 fn told_change(shared: &Arc<Shared>, project: &str, d: &Delivery, session: &str, now: i64, state: &std::path::Path) {
     let boards = lico_board::boards_for(state);
-    let Ok(answer) = boards.with(project, |b| b.answer_get(d.card)) else { return }; // an amended card has no answer until it is answered again
-    let text = tell::change_text(&crate::transfer::hhmm_now(), d.card, &d.told_option, &answer);
+    let Ok((answer, corrects)) = boards.with(project, |b| Ok((b.answer_get(d.card)?, b.corrects_automatic(d.card)?))) else { return }; // an amended card has no answer until it is answered again
+    let text = tell::change_text(&crate::transfer::hhmm_now(), d.card, &d.told_option, &answer, corrects);
     if send(shared, session, &format!("dec-{}-c{}", d.card, answer.rev), &text) {
         if let Err(e) = boards.with(project, |b| b.delivery_change_told(d.card, now)) {
             eprintln!("lico-host: decision change not written card={} cause={}", d.card, e.code());

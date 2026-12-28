@@ -19,12 +19,12 @@ pub fn answer_json(a: &Answer) -> Value {
     json!({"option": a.option, "note": a.note, "by": a.by, "at": a.at, "rev": a.rev, "tell": a.tell})
 }
 
-/// What the person's side shows of the answers of one card (M27-P04, D13): the answer that stands (null while the card is open, which an amended card is), the earlier ones as `{option, note, at, rev}` oldest first,
+/// What the person's side shows of the answers of one card (M27-P04, D13): the answer that stands (null while the card is open, which an amended card is), the earlier ones as `{option, note, by, at, rev}` oldest first,
 /// the revision (how many answers the card has had) and whether the newest answer is a change that the person chose not to tell the session of.
 pub fn answers_view(all: &[Answer], card_open: bool) -> (Value, Vec<Value>, i64, bool) {
     let stands = if card_open { None } else { all.last() };
     let before = all.len() - usize::from(stands.is_some());
-    let earlier = all[..before].iter().map(|a| json!({"option": a.option, "note": a.note, "at": a.at, "rev": a.rev})).collect();
+    let earlier = all[..before].iter().map(|a| json!({"option": a.option, "note": a.note, "by": a.by, "at": a.at, "rev": a.rev})).collect();
     let untold = stands.is_some_and(|a| a.rev > 1 && !a.tell);
     (stands.map_or(Value::Null, answer_json), earlier, all.len() as i64, untold)
 }

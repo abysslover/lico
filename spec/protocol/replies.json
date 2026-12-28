@@ -20,6 +20,7 @@
       "`held_by`: another process drives the conversation of this session: the session is read-only (M25-P30)", "`memory`: of a running session, from the second status call on",
       "a question the host asks for an agent's request; the program's own has none", "`allowed`: what the person said yes to for as long as the session lives",
       "`opened`: the session of the last system notice the person clicked (M31-P07x)", "`decisions`: the open cards of every project: the window brings them up (M31-P07m)",
+      "`automatic`: whether cards are answered as their asker recommends, and in which projects how many of those the person has not looked at (M33-P48)",
       "`pane_cues`: which pane tab an agent acted in lately and how long ago (M24-P05b); empty when none did"
     ],
     "pid": {"type": "integer"},
@@ -76,6 +77,12 @@
           "dir": {"type": "string", "max_length": 1024}, "card": {"type": "integer", "minimum": 1}, "title": {"type": "string", "max_length": 800},
           "asker": {"type": "string", "max_length": 64}
         }
+      }
+    },
+    "automatic?": {
+      "fields": {
+        "on": {"type": "boolean"},
+        "left": {"type": "array", "items": {"fields": {"dir": {"type": "string", "max_length": 1024}, "cards": {"type": "integer", "minimum": 1}}}}
       }
     },
     "pane_cues?": {

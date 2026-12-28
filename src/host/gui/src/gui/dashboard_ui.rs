@@ -54,6 +54,9 @@ pub struct CardView {
     pub amended_by: String,
     /// The words of the answer that stands, as the list carries them.
     pub answer: String,
+    /// The answer that stands was decided automatically; an earlier one was, and the person decided since (`M33-P48`).
+    pub automatic: bool,
+    pub was_automatic: bool,
 }
 
 /// What a line of the screen stands for, for a click.
@@ -66,6 +69,8 @@ pub(crate) enum Row {
     Part(String),
     Send,
     Change,
+    /// An automatic decision is what the person wants (`M33-P48`).
+    Keep,
     Tell,
     Earlier,
     Later,
@@ -75,7 +80,7 @@ pub(crate) enum Row {
     Back,
     /// The line of the day, the week and the month of the tab `Usage`: the same keys.
     Spans,
-    /// The line of the four tabs: Left and Right choose one when the arrows are on it, a press goes to the next.
+    /// The line of the tabs: Left and Right choose one when the arrows are on it, a press goes to the next.
     Tabs,
 }
 
@@ -88,7 +93,11 @@ pub(crate) struct Line {
 }
 
 /// The tabs of the Dashboard as the host names them, and the words the screen gives them.
-pub(crate) const TABS: [(&str, &str); 4] = [("unanswered", "Unanswered"), ("recorded", "Recorded"), ("decided", "Decided"), ("all", "All")];
+pub(crate) const TABS: [(&str, &str); 5] = [("unanswered", "Unanswered"), ("recorded", "Recorded"), ("decided", "Decided"), ("all", "All"), ("automatic", "Automatic")];
+/// The tab of the decisions that were made automatically and that the person has not kept or changed yet (`M33-P48`). Its cards stand in one of the others too.
+pub(crate) const AUTOMATIC: usize = 4;
+/// Who gave an answer that nobody gave (`lico_board::auto::AUTO`).
+const AUTO: &str = "auto";
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Dashboard {
@@ -107,9 +116,9 @@ pub struct Dashboard {
     /// The answer the expanded card has now (the option id), when it was answered, and the person's note with it.
     pub earlier: Option<String>,
     pub earlier_note: String,
-    /// The tab on the screen (the index in `TABS`) and the counts of the four as the host last said them (none: counted from the cards held, as the tests do).
+    /// The tab on the screen (the index in `TABS`) and the counts of all as the host last said them (none: counted from the cards held, as the tests do).
     pub tab: usize,
-    pub counts: Option<[u64; 4]>,
+    pub counts: Option<[u64; TABS.len()]>,
     /// The revision of the board the cards were read at, the cursor of the page after this one, and the cursors of the pages left behind (the first page has none).
     pub rev: u64,
     pub next: Option<String>,
@@ -179,6 +188,8 @@ impl CardView {
             revision: v["revision"].as_u64().unwrap_or(1),
             amended_by: text("amended_by"),
             answer: shown(v["answer"].as_str().unwrap_or_default()),
+            automatic: v["by"] == AUTO || v["answer"]["by"] == AUTO,
+            was_automatic: v["earlier"].as_array().into_iter().flatten().any(|a| a["by"] == AUTO),
         })
     }
 }
@@ -195,13 +206,14 @@ impl Dashboard {
         (open, waiting, answered)
     }
 
-    /// The four tabs' counts: the host's, else counted from the cards held.
-    pub(crate) fn tab_counts(&self) -> [u64; 4] {
+    /// The tabs' counts: the host's, else counted from the cards held.
+    pub(crate) fn tab_counts(&self) -> [u64; TABS.len()] {
         self.counts.unwrap_or_else(|| {
-            let mut c = [0u64; 4];
+            let mut c = [0u64; TABS.len()];
             for card in &self.cards {
                 c[card.mark_tab()] += 1;
                 c[3] += 1;
+                c[AUTOMATIC] += u64::from(card.automatic);
             }
             c
         })
@@ -227,11 +239,11 @@ impl Dashboard {
         self.lines(now, name).into_iter().map(|l| (l.text, l.row)).collect()
     }
 
-    /// The tabs that are drawn: Unanswered and Decided always, Recorded while it holds a card, All when it says more than one of the others; the one on the screen always.
+    /// The tabs that are drawn: Unanswered and Decided always, Automatic and Recorded while they hold a card, All when it says more than one of the others; the one on the screen always.
     pub(crate) fn shown_tabs(&self) -> Vec<usize> {
         let c = self.tab_counts();
         let filled = c[..3].iter().filter(|n| **n > 0).count();
-        (0..TABS.len()).filter(|i| *i == self.tab || matches!(i, 0 | 2) || (*i == 1 && c[1] > 0) || (*i == 3 && filled > 1)).chain([NUMBERS]).collect()
+        [0, AUTOMATIC, 1, 2, 3].into_iter().filter(|i| *i == self.tab || matches!(i, 0 | 2) || (matches!(i, 1 | &AUTOMATIC) && c[*i] > 0) || (*i == 3 && filled > 1)).chain([NUMBERS]).collect()
     }
 
     /// The drawn tab `by` places from the one on the screen: none past an end, unless `round`.
@@ -278,6 +290,7 @@ impl Dashboard {
             let said = match (counts[3], self.tab) {
                 (0, _) => "No cards yet. An agent asks here when it needs your decision.",
                 (_, 0) => "Nothing waits for you.",
+                (_, AUTOMATIC) => "You have looked at every automatic decision.",
                 _ => "Nothing here.",
             };
             space(&mut lines);
@@ -332,6 +345,9 @@ impl CardView {
 
     /// What became of a card that is not open, for its line in the list: the answer, and where the asker has not taken it yet that it waits.
     fn outcome(&self) -> String {
+        if self.automatic && self.state != "open" && self.state != "withdrawn" {
+            return format!("Automatic: {}", self.answer); // (that nobody decided it is more than where the telling stands)
+        }
         match (self.state.as_str(), self.mark_tab()) {
             ("open", _) => String::new(),
             ("withdrawn", _) => "withdrawn".into(),
@@ -425,6 +441,7 @@ impl App {
                     d.chosen = None;
                 }
             }
+            Row::Keep => self.dashboard_keep(),
             Row::Tell => {
                 if let Some(d) = self.dashboard_mut() {
                     d.tell = !d.tell;
@@ -563,7 +580,7 @@ impl App {
     pub(crate) fn dashboard_json(&self) -> Value {
         let Some(d) = self.dashboard_ref() else { return Value::Null };
         let (open, waiting, answered) = d.counts();
-        let cards: Vec<Value> = d.cards.iter().map(|c| json!({"card": c.id, "title": c.title, "state": c.state, "delivery": c.delivery, "asker": c.asker, "options": c.options.iter().map(|o| o.id.clone()).collect::<Vec<_>>()})).collect();
+        let cards: Vec<Value> = d.cards.iter().map(|c| json!({"card": c.id, "title": c.title, "state": c.state, "delivery": c.delivery, "asker": c.asker, "automatic": c.automatic, "options": c.options.iter().map(|o| o.id.clone()).collect::<Vec<_>>()})).collect();
         let counts = d.tab_counts();
         let rect = |i: usize| self.ui.toolbar_geom.board.iter().find(|(n, k, _)| *n == "tab" && *k == i).map(|(_, _, r)| json!(r));
         let tabs: Vec<Value> = TABS.iter().enumerate().map(|(i, (id, word))| json!({"id": id, "name": word, "count": counts[i], "active": i == d.tab, "rect": rect(i)})).collect();

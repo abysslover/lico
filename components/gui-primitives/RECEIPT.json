@@ -5,23 +5,23 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 47.0,
+    "compile_s": 10.2,
     "peak_mib": 0.0,
-    "wall_s": 0.0
+    "wall_s": 0.01
   },
   "date": "2026-12-28",
-  "hash": "3680d80182efc1dd86ff6170f26d442190105766af53aa283839da78692f8163",
+  "hash": "fa61a5cd514f4500182e7d1f555f9aded6c96bafbce9cf4f48ffc045dd23bf1b",
   "inputs": {
     "dependencies": [],
     "externals": [],
     "files": [
       [
         "Cargo.toml",
-        "3274d42f79b87fbe8a126f3fb62a4cb16c7a592a576cfe3f064da36a1acf86c1"
+        "90abc7b8ce21917a970f05d52f1df0299d5216d751949bf438e486c76a123fd2"
       ],
       [
         "SPEC.md",
-        "c0798bda5abf078886a6203342dd1390ae31af4bc74a099046866276b81a950f"
+        "5f685b31dbb6489b39703aebff8b62d0003f21615b79456e2607ddaf262f5e05"
       ],
       [
         "lang/en.txt",
@@ -29,15 +29,15 @@
       ],
       [
         "lang/ko.txt",
-        "9f9ba29b2f3d9829bb549cc6c195d419fc7891bb732ad4dca79c0d2182047ec1"
+        "c780d7d4470a99c9bed35dddc2fda4ec1a19aa4edc9f9ff420ac781fe161b2b2"
       ],
       [
         "src/controls.rs",
-        "d976910f268239f1e527b12fcd4db2d981e1725bc40976a623bf0b1b45dc0086"
+        "eb7bc5cd8c896c12b702a2ea9a7847aab2d827d0b62ecffabb9ffa68b0db75c8"
       ],
       [
         "src/icons.rs",
-        "c400524310e635f5f598021e5069abb90c06ebdd9e41367076935336749370b0"
+        "c189c909e67b7d6accf0eb39449d42f6cb5511429b52045fd0f67d3ea145ce09"
       ],
       [
         "src/icons_tests.rs",
@@ -85,7 +85,7 @@
       ],
       [
         "tests/contract.rs",
-        "4ed8979f01ae06a942826bdaef0c0660eeb19b0d465fe9f445ad11587f733133"
+        "018afa9889be0d341cc882d3ffd63d02a68c52648f2c2342dac842a47e864a24"
       ]
     ],
     "lock": "d7efd0a7a7eb25218a7ce848b1eb6928465a7569604a6f4a3189e9480e0adf8c",
@@ -97,7 +97,7 @@
     "ignored": 0,
     "passed": 51
   },
-  "surface_hash": "91f7415bf6899950a71f8941750f4706a90c685b35182dae26b4548326de20fb",
+  "surface_hash": "96f6f91f317797fa1d83cfe0c8470b0ac7656ca928aeb85cde8fcee4c17724b2",
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.33"
+  "version": "0.0.34"
 }

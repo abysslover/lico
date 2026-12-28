@@ -35,14 +35,14 @@ fn dressed(board: &Board, id: i64, mut card: Value) -> Result<Value, Error> {
 
 /// A row of a tab as the window reads it: the words of the answer it has, no body and no options, which come with `decision.get` when the card is opened.
 fn row_json(row: &Row) -> Value {
-    json!({"card": row.id, "title": row.title, "state": row.state, "tab": row.tab().name(), "asker": row.asker, "created_at": row.created_at, "updated_at": row.updated_at, "delivery": row.delivery, "answer": row.answer})
+    json!({"card": row.id, "title": row.title, "state": row.state, "tab": row.tab().name(), "asker": row.asker, "created_at": row.created_at, "updated_at": row.updated_at, "delivery": row.delivery, "answer": row.answer, "by": row.by})
 }
 
 fn counts_json(c: &TabCounts) -> Value {
-    json!({"unanswered": c.unanswered, "recorded": c.recorded, "decided": c.decided, "all": c.all})
+    json!({"unanswered": c.unanswered, "recorded": c.recorded, "decided": c.decided, "all": c.all, "automatic": c.automatic})
 }
 
-/// `decision.list` with a `tab`: one page of the tab, the counts of all four tabs and the cursor of the next page (null when there is none). The host decides which tab holds a card.
+/// `decision.list` with a `tab`: one page of the tab, the counts of all tabs and the cursor of the next page (null when there is none). The host decides which tab holds a card.
 fn list_by_tab(board: &Board, project: &str, tab: Tab, request: &Map<String, Value>) -> Result<Map<String, Value>, Error> {
     let after = request.get("cursor").and_then(Value::as_str).and_then(Cursor::parse);
     let limit = request.get("limit").and_then(Value::as_i64).unwrap_or(50);

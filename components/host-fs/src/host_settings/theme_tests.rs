@@ -1,6 +1,6 @@
 //! The setting `theme` (`M24-P11d`): the window's look, `dark` (the look it has always had, and the default), `light`, or `system` (the desktop's). The host only keeps the word; the window draws.
 
-use super::{claude_chrome_enabled, settings_path, status_json, theme_value, update_settings, Patch};
+use super::{claude_chrome_enabled, global_rules, settings_path, status_json, theme_value, update_settings, Patch};
 use serde_json::{json, Map, Value};
 use lico_os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
@@ -119,6 +119,17 @@ fn claude_reaches_the_chrome_of_the_person_only_when_they_said_so() {
     assert!(claude_chrome_enabled(&file) && on["settings"]["claude_chrome"] == json!(true));
     update_settings(&handoff, Patch { claude_chrome: Some(false), ..Default::default() }).unwrap();
     assert!(!claude_chrome_enabled(&file) && !std::fs::read_to_string(&file).unwrap_or_default().contains("claude_chrome"));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn an_account_reads_the_rules_of_the_person_until_they_say_no_and_only_the_no_is_kept() {
+    let (root, handoff, file) = state();
+    assert!(global_rules(&file) && status_json(&handoff).get("global_rules").is_none());
+    let off = update_settings(&handoff, Patch { global_rules: Some(false), ..Default::default() }).unwrap();
+    assert!(!global_rules(&file) && off["settings"]["global_rules"] == json!(false));
+    update_settings(&handoff, Patch { global_rules: Some(true), ..Default::default() }).unwrap();
+    assert!(global_rules(&file) && !std::fs::read_to_string(&file).unwrap_or_default().contains("global_rules"));
     let _ = std::fs::remove_dir_all(&root);
 }
 

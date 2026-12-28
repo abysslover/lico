@@ -92,8 +92,12 @@ impl Dashboard {
         if !card.amended_by.is_empty() {
             said.push_str(&format!(", amended by {}", name(&card.amended_by)));
         }
+        if card.was_automatic {
+            said.push_str(", first decided automatically");
+        }
         match card.revision {
             0 | 1 => {}
+            2 if card.was_automatic => {}
             2 => said.push_str(", answer changed once"),
             n => said.push_str(&format!(", answer changed {} times", n - 1)),
         }
@@ -105,7 +109,7 @@ impl Dashboard {
         said
     }
 
-    /// What stands still under the text: the tick box of a change, the note and `Send`, or `Change answer`, and what the last action said.
+    /// What stands still under the text: the tick box of a change, the note and `Send`, or `Change answer` (and `Keep it` for an automatic decision), and what the last action said.
     fn foot(&self, card: &CardView) -> Vec<Line> {
         let mut lines = vec![plain(" ".into())];
         let choosing = self.takes_a_note();
@@ -124,6 +128,10 @@ impl Dashboard {
             lines.push(plain(" ".into()));
             lines.push(button(if self.changing { "Save change" } else { "Send" }, Row::Send));
         } else if card.state != "withdrawn" {
+            if card.automatic {
+                lines.push(button("Keep it", Row::Keep));
+                lines.push(plain(" ".into()));
+            }
             lines.push(button("Change answer", Row::Change));
         }
         if self.solo {
@@ -141,7 +149,8 @@ impl Dashboard {
         let (label, note) = option.map_or_else(|| (self.earlier_note.clone(), ""), |o| (labelled(&o.id, &o.text), self.earlier_note.as_str()));
         let mut words = wrap_cols(&super::clean_line(&label), cols.saturating_sub(32)).into_iter();
         let first = words.next().unwrap_or_default();
-        lines.push(Line { text: format!("      (*) {first}   Your answer"), row: Row::Nothing, look: Look::Radio { on: true, label: first, tag: "Your answer".into(), focused: false } });
+        let tag = if card.automatic { "Decided automatically" } else { "Your answer" };
+        lines.push(Line { text: format!("      (*) {first}   {tag}"), row: Row::Nothing, look: Look::Radio { on: true, label: first, tag: tag.into(), focused: false } });
         for row in words.flat_map(|w| rows_of("", &w, cols)).chain(rows_of("", note, cols)) {
             lines.push(read(row));
         }
@@ -170,6 +179,7 @@ impl Dashboard {
             let mut words = wrap_cols(&super::clean_line(&labelled(&o.id, &o.text)), cols.saturating_sub(32)).into_iter();
             let label = words.next().unwrap_or_default();
             let tag = match (best, had) {
+                (true, true) if card.automatic => "Recommended, decided automatically",
                 (true, true) => "Recommended, your answer now",
                 (true, false) => "Recommended",
                 (false, true) => "Your answer now",

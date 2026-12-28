@@ -40,7 +40,7 @@ fn the_names_the_host_uses_exist_with_their_shapes() {
     let _: fn(&str) -> Option<Tab> = Tab::parse;
     let _: fn(&str) -> Option<Cursor> = Cursor::parse;
     let _: fn(&mut Board, &str, &serde_json::Map<String, serde_json::Value>) -> Result<String, String> = tools_decision::run;
-    let _: fn(&Delivery, Stand) -> Step = tell::plan;
+    let _: fn(&Delivery, Stand, bool) -> Step = tell::plan;
     let _: fn(i64, i64, bool, bool) -> Compaction = tell::compaction;
     let _: fn(&str, &[(Card, Answer)]) -> String = tell::waiting_text;
     assert!(tell::MAX_WAITING > 0);
@@ -61,7 +61,7 @@ fn a_board_is_owner_only_and_a_card_goes_from_ask_to_answer_to_told() {
     assert_ne!(answered.state, "open");
     let delivery = board.delivery_get(card.id).unwrap();
     assert_eq!(delivery.told, 0, "an answer is not told by the board itself; the host does it");
-    assert_eq!(tell::plan(&delivery, Stand::Gone), Step::Wait);
+    assert_eq!(tell::plan(&delivery, Stand::Gone, false), Step::Wait);
 }
 
 #[test]

@@ -44,7 +44,7 @@ fn a_sign_in_runs_in_the_folder_of_the_account_and_nothing_of_it_reaches_log_reg
     assert!(own.join("codex/auth.json").exists());
     assert_eq!(std::fs::read_to_string(own.join("home/received_code")).unwrap(), "CANARYCODE9");
     // no display, no bus, none of the variables of the host
-    let allowed = ["HOME", "CODEX_HOME", "NO_COLOR", "BROWSER", "PATH", "LANG", "PWD", "SHLVL", "_", "LC_CTYPE"];
+    let allowed = ["HOME", "CODEX_HOME", "RUSTUP_HOME", "NO_COLOR", "BROWSER", "PATH", "LANG", "PWD", "SHLVL", "_", "LC_CTYPE"];
     assert!(seen["env"].as_array().unwrap().iter().all(|name| allowed.contains(&name.as_str().unwrap())), "{seen}");
     assert!(seen["cwd"] == own.join("home").to_str().unwrap() && seen["words"] == json!(["login"]), "{seen}");
     for secret in ["CANARYCODE9", "CANARYURLSTATE7"] {

@@ -5,28 +5,28 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 47.0,
-    "peak_mib": 17.6,
-    "wall_s": 0.3
+    "compile_s": 10.2,
+    "peak_mib": 25.5,
+    "wall_s": 0.27
   },
   "date": "2026-12-28",
-  "hash": "47f7789a1a1c6ba353d58ed57774dba8e4aa51a7ee3fab16eead2303932bf872",
+  "hash": "e62ee9c8f69d551ad718beeec5fffea36183591ab513d0b202dd69e1bedd679a",
   "inputs": {
     "dependencies": [
       {
-        "hash": "4dc53560f28ccc8b39f00526642d2ce3302c2512da08dfb0c4a85a1bf3d48977",
+        "hash": "cafbfd9ccf1bb874f4f83f905d521a01c82f0f19af421fb8a1d6f37557509b84",
         "name": "lico-core"
       },
       {
-        "hash": "91f7415bf6899950a71f8941750f4706a90c685b35182dae26b4548326de20fb",
+        "hash": "96f6f91f317797fa1d83cfe0c8470b0ac7656ca928aeb85cde8fcee4c17724b2",
         "name": "lico-gui-primitives"
       },
       {
-        "hash": "f2bd1212e3ddba6eb2f11e2e4b14dffe38c10c0ece8f1e93c019fdee84a75233",
+        "hash": "7c97c767b82263183eb7c0fa4dbe67335d77d848ad753c3980d52dca4413c36a",
         "name": "lico-text"
       },
       {
-        "hash": "71bb5faf0d052d5188c38d0fd61d9b7e66655623bd5977611c5f0f8682be9761",
+        "hash": "1c3eba4aa61c8710d8ab07472b95a2fc9b626038ba57ff6b9b46b53e8024b66e",
         "name": "lico-util"
       }
     ],
@@ -110,7 +110,7 @@
     "ignored": 0,
     "passed": 107
   },
-  "surface_hash": "ea71f70b09fee49d80a80c03bc51b96c12981ac547dfe3fc9c002a181a7f9836",
+  "surface_hash": "0b49194d7cf4ae47e6d6a5e86acf8aa5572870d12ef27500d8fdc44eb9c4f139",
   "tool": "lico-xtask 0.1.0",
   "version": "0.0.12"
 }

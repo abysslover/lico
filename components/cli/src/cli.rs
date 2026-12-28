@@ -91,7 +91,7 @@ pub const USAGE: &str = "usage: lico [--socket PATH] <command>\n\
   call list [--all] | call show ID | call start --from S1 --to S2 [TEXT|-]\n\
   call say ID TEXT|- [--to SESSION] | call hangup ID | call close ID\n\
                                  manage persistent inter-session Call Rooms (`⇄ A / B`)\n\
-  settings [--clipboard-write on|off] [--agent-panes on|off] [--agent-talk on|off] [--notifications on|off] [--claude-chrome on|off] [--go-on on|off] [--group-by account|workspace] [--font-size 12..20] [--native-claude on|off|ask] [--native-codex on|off|ask]\n\
+  settings [--clipboard-write on|off] [--agent-panes on|off] [--agent-talk on|off] [--notifications on|off] [--claude-chrome on|off] [--go-on on|off] [--global-rules on|off] [--group-by account|workspace] [--font-size 12..20] [--native-claude on|off|ask] [--native-codex on|off|ask]\n\
            [--show-hidden on|off] [--last-cwd DIR] [--last-view start|files|session] [--last-session ID]\n\
                                  show or update host and window settings\n\
   session show ID                one session

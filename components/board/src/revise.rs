@@ -16,23 +16,26 @@ pub const MAX_AMEND_NOTE: usize = 500;
 
 impl Board {
     /// The person changes the answer of an answered card: `option` and `note` as in `answer`, `tell` whether the asker's session is told of the change (the tick box of the window; true by default
-    /// everywhere else). A change recorded with `tell` false leaves the delivery untouched. A card that is open (never answered, or amended) has nothing to change, and a closed one cannot be changed.
+    /// everywhere else). A change recorded with `tell` false leaves the delivery untouched. A card that is open (never answered, or amended) has nothing to change, and a closed one cannot be
+    /// changed, except one that was decided automatically: the person sees it only afterwards, and a change that is told opens it for its asker again.
     pub fn change(&mut self, card: i64, option: &str, note: &str, tell: bool, by: &str) -> Result<Card, Error> {
         check_shape(option, note, by)?;
         let now = now_ms();
         let tx = self.conn.transaction()?;
         let row = tx.query_row(&format!("SELECT {CARD_COLUMNS} FROM cards WHERE id = ?"), [card], card_of).optional()?.ok_or(Error::NotFound)?;
+        let by_whom: Option<String> = tx.query_row("SELECT by FROM answers WHERE card = ? ORDER BY seq DESC LIMIT 1", [card], |r| r.get(0)).optional()?;
         match row.state.as_str() {
             "answered" => {}
+            "done" if by_whom.as_deref() == Some(super::auto::AUTO) => {} // nobody but the asker has seen it (`auto.rs`)
             "open" => return Err(Error::Refused("not_answered")),
             _ => return Err(Error::Refused("not_changeable")),
         }
         check_answer(&row, option, note, by)?;
-        tx.execute("UPDATE cards SET ver = ver + 1, updated_at = ?1 WHERE id = ?2", params![now, card])?;
+        tx.execute("UPDATE cards SET ver = ver + 1, updated_at = ?1, state = CASE WHEN ?3 THEN 'answered' ELSE state END WHERE id = ?2", params![now, card, tell])?;
         put_answer(&tx, card, option, note, by, tell, now)?;
         if tell {
             // only a session that was told has anything to hear; one that was not told yet gets the newest answer with its first telling
-            tx.execute("UPDATE deliveries SET change_due = 1 WHERE card = ? AND told > 0", [card])?;
+            tx.execute("UPDATE deliveries SET change_due = 1, state = CASE state WHEN 'done' THEN 'told' ELSE state END WHERE card = ? AND told > 0", [card])?;
         }
         log(&tx, now, "card.answer_changed", Some(card), "", &format!("{option}{}", if tell { "" } else { " untold" }))?;
         let changed = tx.query_row(&format!("SELECT {CARD_COLUMNS} FROM cards WHERE id = ?"), [card], card_of)?;

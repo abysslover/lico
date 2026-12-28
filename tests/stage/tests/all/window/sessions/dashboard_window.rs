@@ -121,7 +121,7 @@ fn the_dashboard_lists_the_cards_of_the_folder_and_one_send_answers_a_card_and_a
     let d = dashboard(&w);
     assert!(d["tab"] == "unanswered" && d["pictured"] == true, "{d}");
     let tab_summary: Vec<(&str, u64, bool)> = d["tabs"].as_array().unwrap().iter().map(|t| (t["id"].as_str().unwrap(), t["count"].as_u64().unwrap(), t["active"].as_bool().unwrap())).collect();
-    assert_eq!(tab_summary, [("unanswered", 2, true), ("recorded", 0, false), ("decided", 0, false), ("all", 2, false)]);
+    assert_eq!(tab_summary, [("unanswered", 2, true), ("recorded", 0, false), ("decided", 0, false), ("all", 2, false), ("automatic", 0, false)]);
 
     let first = shown["cards"].as_array().unwrap().iter().find(|c| c["title"] == "Ship the build?").unwrap()["card"].as_i64().unwrap();
     click_line(&w, "Ship the build?");
@@ -393,4 +393,70 @@ fn a_question_of_an_agent_comes_up_by_itself_when_nothing_is_typed_and_is_answer
 
     conn.ok(json!({"op": "decision.answer", "dir": work, "card": 2, "option": "A", "via": "terminal"}));
     wait_until(|| badge().is_null() && !icon()["label"].as_str().unwrap_or("").contains("wait"));
+}
+
+#[test]
+fn the_switch_beside_the_call_tab_lets_the_questions_be_decided_while_nobody_is_there() {
+    let (desk, work, w, mut conn) = start_project_desk();
+    let auto = || w.ui()["tabs"]["automatic"].clone();
+    let (sid, _) = new_session(&mut conn, "claude", json!({"cwd": work}));
+    wait_until(|| desk.state().join(format!("tools/{sid}.mcp.json")).exists());
+    w.click(w.tab_body(&sid));
+    w.until(|u| u["selected"] == sid);
+    let off = wait_for(|| Some(auto()).filter(|a| a["shown"] == true && a["on"] == false && a["left"] == 0));
+    shot(&w, "automatic_1_off.png");
+    w.click(centre(&off["switch"]));
+    wait_until(|| auto()["on"] == true && w.ui()["header"].to_string().contains("Automatic decisions are on"));
+    shot(&w, "automatic_2_on.png");
+    std::thread::sleep(Duration::from_millis(5_500)); // the time to turn it off again: a question asked in it comes up as always
+
+    asked(&desk.state(), &sid, "Ship the build?", "tests are green", OPTIONS, "A. it is small", "r1");
+    asked(&desk.state(), &sid, "Rename the module?", "", OPTIONS, "B. nobody asked for it", "r2");
+    wait_until(|| auto()["left"] == 2);
+    assert!(w.ui()["panel"].is_null() && w.ui()["toolbar"]["questions"].is_null(), "nothing comes up and nothing waits");
+    shot(&w, "automatic_3_two_decided.png");
+    w.click(centre(&auto()["switch"]));
+    wait_until(|| auto()["on"] == false && w.ui()["header"].to_string().contains("2 were made without you"));
+    assert_eq!(auto()["left"], 2, "off, they still wait to be looked at");
+}
+
+#[test]
+fn the_person_keeps_or_changes_each_automatic_decision_afterwards() {
+    let (desk, work, w, mut conn) = start_project_desk();
+    let auto = || w.ui()["tabs"]["automatic"].clone();
+    let says = |words: &str| w.until(|u| u["panel"]["body"].as_array().is_some_and(|b| b.iter().any(|l| l.as_str().is_some_and(|s| s.contains(words)))));
+    std::fs::write(desk.state().join("automatic_decisions"), "1").unwrap(); // on since long ago
+    a_project(&desk, &work, &w, &mut conn);
+    wait_until(|| auto()["on"] == true && auto()["left"] == 2);
+
+    w.click(centre(&auto()["picture"]));
+    let d = wait_for(|| Some(dashboard(&w)).filter(|d| d["tab"] == "automatic" && d["cards"].as_array().is_some_and(|c| c.len() == 2)));
+    assert!(d["cards"].as_array().unwrap().iter().all(|c| c["automatic"] == true), "{d}");
+    says("Automatic: ship it");
+    shot(&w, "automatic_4_tab.png");
+    click_line(&w, "Ship the build?");
+    says("Decided automatically");
+    says("[ Keep it ]");
+    shot(&w, "automatic_5_card.png");
+    click_line(&w, "[ Keep it ]");
+    says("Kept: A.");
+    wait_until(|| titles(&w) == ["Rename the module?"]);
+
+    click_line(&w, "Rename the module?");
+    says("[ Change answer ]");
+    click_line(&w, "[ Change answer ]");
+    says("Recommended, decided automatically");
+    click_line(&w, "( ) A");
+    wait_until(|| dashboard(&w)["chosen"] == "A");
+    click_line(&w, "[ Save change ]");
+    says("You have looked at every automatic decision.");
+    wait_until(|| auto()["left"] == 0);
+    let cards = [1, 2].map(|n| card_of(&mut conn, &work, n));
+    for (card, option) in cards.iter().zip(["A", "A"]) {
+        assert!(card["answer"]["by"] == "window" && card["answer"]["option"] == option && card["earlier"][0]["by"] == "auto", "{card}");
+    }
+    click_tab(&w, "decided");
+    click_line(&w, "Rename the module?");
+    says("first decided automatically");
+    shot(&w, "automatic_6_put_right.png");
 }

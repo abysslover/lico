@@ -48,11 +48,11 @@ fn a_page_holds_slim_rows_the_counts_of_all_four_tabs_the_cursor_and_the_revisio
     std::thread::sleep(std::time::Duration::from_millis(5)); // the answer is the newer change of the two cards
     call(&boards, json!({"op": "decision.answer", "dir": dir, "card": first, "option": "A", "via": "window"})).unwrap();
     let all = call(&boards, json!({"op": "decision.list", "dir": dir, "tab": "all", "limit": 1})).unwrap();
-    assert_eq!(all["counts"], json!({"unanswered": 1, "recorded": 1, "decided": 0, "all": 2}), "a card that was answered and not yet told is Recorded");
+    assert_eq!(all["counts"], json!({"unanswered": 1, "recorded": 1, "decided": 0, "automatic": 0, "all": 2}), "a card that was answered and not yet told is Recorded");
     assert_eq!(all["rows"].as_array().unwrap().len(), 1);
     let row = &all["rows"][0];
     assert_eq!(row["card"].as_i64(), Some(first));
-    assert_eq!(row.as_object().unwrap().keys().cloned().collect::<std::collections::BTreeSet<_>>(), ["answer", "asker", "card", "created_at", "delivery", "state", "tab", "title", "updated_at"].iter().map(|s| s.to_string()).collect(), "no body and no options in a row: the page of a card asks decision.get");
+    assert_eq!(row.as_object().unwrap().keys().cloned().collect::<std::collections::BTreeSet<_>>(), ["answer", "asker", "by", "card", "created_at", "delivery", "state", "tab", "title", "updated_at"].iter().map(|s| s.to_string()).collect(), "no body and no options in a row: the page of a card asks decision.get");
     assert_eq!(row["answer"], "yes", "the words of the option the person chose");
     assert!(all["next"].is_string() && all["rev"].as_u64().unwrap() > 0 && all["project"] == json!(id));
     let next = call(&boards, json!({"op": "decision.list", "dir": dir, "tab": "all", "limit": 1, "cursor": all["next"]})).unwrap();

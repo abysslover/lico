@@ -66,6 +66,8 @@ pub enum Icon {
     Box,
     /// The receiver of a telephone: the Call tab (`M33-P15`).
     Phone,
+    /// A tick inside a ring whose end is an arrowhead: decisions that are made by themselves (`M33-P48`).
+    Decides,
 }
 
 impl Icon {
@@ -112,6 +114,7 @@ impl Icon {
             Icon::Sound => "sound",
             Icon::Box => "box",
             Icon::Phone => "phone",
+            Icon::Decides => "decides",
         }
     }
 
@@ -125,7 +128,7 @@ impl Icon {
         }
     }
 
-    pub const ALL: [Icon; 40] = [Icon::Phone, Icon::Up, Icon::Folder, Icon::Sheet, Icon::TextSheet, Icon::Picture, Icon::Film, Icon::Sound, Icon::Box, Icon::Plus, Icon::Bot, Icon::Browser, Icon::Account, Icon::Claude, Icon::Codex, Icon::Local, Icon::Terminal, Icon::Agy, Icon::Key, Icon::Pencil, Icon::Star, Icon::Trash, Icon::TrashX, Icon::Back, Icon::Forward, Icon::Reload, Icon::Moon, Icon::Sun, Icon::Auto, Icon::Check, Icon::Cross, Icon::Copy, Icon::Paste, Icon::Level(2, 4), Icon::Search, Icon::Dashboard, Icon::ChatOnly, Icon::ChatDetail, Icon::Fold, Icon::Unfold];
+    pub const ALL: [Icon; 41] = [Icon::Phone, Icon::Decides, Icon::Up, Icon::Folder, Icon::Sheet, Icon::TextSheet, Icon::Picture, Icon::Film, Icon::Sound, Icon::Box, Icon::Plus, Icon::Bot, Icon::Browser, Icon::Account, Icon::Claude, Icon::Codex, Icon::Local, Icon::Terminal, Icon::Agy, Icon::Key, Icon::Pencil, Icon::Star, Icon::Trash, Icon::TrashX, Icon::Back, Icon::Forward, Icon::Reload, Icon::Moon, Icon::Sun, Icon::Auto, Icon::Check, Icon::Cross, Icon::Copy, Icon::Paste, Icon::Level(2, 4), Icon::Search, Icon::Dashboard, Icon::ChatOnly, Icon::ChatDetail, Icon::Fold, Icon::Unfold];
 }
 
 type Put<'a> = dyn FnMut(f32, f32, f32, f32, u32) + 'a;
@@ -538,6 +541,18 @@ pub fn draw(buf: &mut [u32], width: usize, height: usize, icon: Icon, r: Rect, i
             }
             polygon(&mut put, &[at(0.04, 0.16), at(0.26, 0.02), at(0.44, 0.28), at(0.24, 0.42)], ink);
             polygon(&mut put, &[at(0.58, 0.76), at(0.72, 0.56), at(0.98, 0.74), at(0.84, 0.96)], ink);
+        }
+        Icon::Decides => {
+            // the ring is open at its upper right, where the arrowhead stands; the tick is thinner than the one of `Check`, which stands alone
+            let (r, turn) = (side * 0.42, side * 0.10);
+            let on = |deg: f32| (cx + r * deg.to_radians().cos(), cy + r * deg.to_radians().sin());
+            for k in 0..28 {
+                stroke(&mut put, on(10.0 + 10.0 * k as f32), on(20.0 + 10.0 * k as f32), turn.round().max(1.0), ink);
+            }
+            let tip = on(-34.0);
+            polygon(&mut put, &[(tip.0 - side * 0.27, tip.1 - side * 0.20), (tip.0 + side * 0.10, tip.1 - side * 0.12), (tip.0 - side * 0.16, tip.1 + side * 0.14)], ink);
+            stroke(&mut put, (cx - side * 0.20, cy + side * 0.02), (cx - side * 0.05, cy + side * 0.17), t * 0.8, ink);
+            stroke(&mut put, (cx - side * 0.05, cy + side * 0.17), (cx + side * 0.20, cy - side * 0.12), t * 0.8, ink);
         }
         Icon::Up => {
             let (reach, vh) = (side * 0.44, side * 0.24);

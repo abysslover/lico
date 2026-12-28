@@ -1,0 +1,128 @@
+//! `M33-P48`: the switch of the automatic decisions, left of the Call tab (the owner's words of 2026-12-29): while the person is away, asleep say, the host answers the cards with what their askers
+//! recommend, so that the work goes on. The host decides and writes (`lico_board::auto`); this file is the picture, the number of the decisions nobody has looked at yet, and the two clicks: the
+//! slide turns it on and off, the picture opens those decisions, which the person keeps or changes in the tab `Automatic` of the Dashboard.
+
+use cosmic_text::{Color, FontSystem, SwashCache};
+use serde_json::{json, Value};
+
+use super::controls::{self, Action, Controls, Rect};
+use super::ui::icons::{self, Icon};
+use super::{bot_switch, App};
+
+/// The colour of the number: something waits for the person.
+const WAITS: Color = Color::rgb(0xF6, 0xBD, 0x58);
+const QUIET: u32 = 0xFF9E_ABBC;
+
+#[derive(Default)]
+pub(crate) struct State {
+    /// The host said how it stands: a host of an earlier program does not, and there is no switch then.
+    pub known: bool,
+    pub on: bool,
+    /// The projects with automatic decisions nobody has looked at, and how many.
+    pub left: Vec<(String, u64)>,
+    /// Where the last frame drew the picture (with the number) and the slide.
+    pub look: Option<Rect>,
+    pub slide: Option<Rect>,
+}
+
+impl State {
+    fn number(&self) -> u64 {
+        self.left.iter().map(|l| l.1).sum()
+    }
+
+    /// Draws the switch with its right edge at `x1` and says where it begins; `x1` when there is none.
+    pub(crate) fn draw(&mut self, controls: &mut Controls, (fs, swash): (&mut FontSystem, &mut SwashCache), (buf, width, height): (&mut [u32], usize, usize), (x1, y0, y1): (f32, f32, f32), s: f32) -> f32 {
+        (self.look, self.slide) = (None, None);
+        if !self.known {
+            return x1;
+        }
+        let place = bot_switch::place(x1 - 6.0 * s, y0, y1, s, self.on);
+        let side = (y1 - y0 - 2.0 * s).max(8.0);
+        let number = match self.number() {
+            0 => String::new(),
+            n if n > 99 => "99+".into(),
+            n => n.to_string(),
+        };
+        let words = if number.is_empty() { 0.0 } else { controls.width(fs, &number) + 4.0 * s };
+        let x0 = place.track[0] - 6.0 * s - words - side - 6.0 * s;
+        let fill = if self.on { 0xFF19_3338 } else { 0xFF16_1F2A };
+        controls::fill(buf, width, height, [x0, y0, x1, y1], fill);
+        let at = [x0 + 6.0 * s, y0 + s, x0 + 6.0 * s + side, y0 + s + side];
+        icons::draw(buf, width, height, Icon::Decides, at, if self.on { bot_switch::ON } else { QUIET }, fill);
+        if !number.is_empty() {
+            controls.text(fs, swash, buf, width, height, at[2] + 4.0 * s, y0 + s, place.track[0] as i32, &number, WAITS);
+        }
+        bot_switch::draw(buf, width, height, &place, self.on);
+        let (look, slide) = ([x0, y0, place.hit[0], y1], [place.hit[0], y0, x1, y1]);
+        controls.target(look, Action::AutoLeft);
+        controls.target(slide, Action::AutoDecide(!self.on));
+        (self.look, self.slide) = (Some(look), Some(slide));
+        x0
+    }
+}
+
+/// What the line after the header says when the switch was turned: how many of the questions that wait are answered soon, or how many were decided meanwhile.
+fn words(on: bool, open: usize, left: u64) -> String {
+    match (on, open, left) {
+        (true, 0, _) => "Automatic decisions are on: each question is answered as the agent recommends.".into(),
+        (true, 1, _) => "Automatic decisions are on: the question that waits is answered in 5 seconds.".into(),
+        (true, n, _) => format!("Automatic decisions are on: the {n} questions that wait are answered in 5 seconds."),
+        (false, _, 0) => "Automatic decisions are off: questions wait for you.".into(),
+        (false, _, 1) => "Automatic decisions are off. 1 was made without you; the picture beside the switch shows it.".into(),
+        (false, _, n) => format!("Automatic decisions are off. {n} were made without you; the picture beside the switch shows them."),
+    }
+}
+
+impl App {
+    /// The host's list came: whether it is on, and where decisions wait to be looked at.
+    pub(crate) fn auto_sync(&mut self, value: &Value) {
+        let left = value["left"].as_array().into_iter().flatten().filter_map(|l| Some((l["dir"].as_str()?.to_string(), l["cards"].as_u64()?))).collect();
+        let next = (value["on"].is_boolean(), value["on"] == json!(true), left);
+        let auto = &mut self.ui.auto;
+        if next != (auto.known, auto.on, std::mem::take(&mut auto.left)) {
+            self.dirty = true;
+        }
+        (auto.known, auto.on, auto.left) = next;
+    }
+
+    /// A click on the slide or on the picture beside it; false for any other action.
+    pub(crate) fn auto_click(&mut self, action: &Action) -> bool {
+        match action {
+            Action::AutoDecide(on) => self.auto_turn(*on),
+            Action::AutoLeft => self.auto_look(),
+            _ => return false,
+        }
+        self.dirty = true;
+        true
+    }
+
+    fn auto_turn(&mut self, on: bool) {
+        let reply = self.host_call(json!({"op": "decision.auto", "on": on}));
+        if reply["ok"] != json!(1) {
+            self.ui.flash = Some(format!("Automatic decisions: {}", lico_gui_primitives::words::clause(reply["error"].as_str().unwrap_or("unknown"))));
+            return;
+        }
+        self.ui.auto.on = on;
+        self.ui.flash = Some(words(on, self.ui.questions.open.len(), self.ui.auto.number()));
+    }
+
+    /// The decisions nobody has looked at: those of the project in front, else of the first project that has some.
+    fn auto_look(&mut self) {
+        let here = self.project_dir();
+        let left = &self.ui.auto.left;
+        let of_here = left.iter().find(|l| here.as_ref().is_some_and(|d| std::path::Path::new(d).starts_with(&l.0)));
+        match of_here.or(left.first()).map(|l| l.0.clone()) {
+            Some(dir) => self.dashboard_open(dir, super::dashboard_ui::AUTOMATIC),
+            None => self.ui.flash = Some("No automatic decision waits for a look.".into()),
+        }
+    }
+
+    pub(crate) fn auto_json(&self) -> Value {
+        let auto = &self.ui.auto;
+        json!({"shown": auto.slide.is_some(), "on": auto.on, "left": auto.number(), "picture": auto.look, "switch": auto.slide})
+    }
+}
+
+#[cfg(test)]
+#[path = "auto_decide_tests.rs"]
+mod tests;

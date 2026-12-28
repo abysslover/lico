@@ -90,6 +90,7 @@ pub enum Cmd {
     /// The conversations of Claude may work in the person's own Chrome (`M33-P16`).
     ToggleClaudeChrome,
     ToggleGoesOn,
+    ToggleGlobalRules,
     ToggleNativeCodex,
     ToggleVirtualDisplay,
     StopRealScreen,
@@ -135,7 +136,7 @@ pub(crate) fn group_of(cmd: Cmd) -> Option<&'static str> {
         Cmd::FindLlm | Cmd::SandboxRunner | Cmd::ToggleVirtualDisplay => "Tools",
         Cmd::FontLarger | Cmd::FontSmaller | Cmd::FontReset => "Text size",
         Cmd::ToggleGroupBy | Cmd::ToggleChatVerbosity | Cmd::ToggleCallTab | Cmd::ToggleEvents => "Show",
-        Cmd::ToggleClipWrite | Cmd::TogglePanes | Cmd::ToggleTalk | Cmd::ToggleNotifications | Cmd::ToggleFoldAnswers | Cmd::CycleLanguage | Cmd::ToggleClaudeChrome | Cmd::ToggleGoesOn | Cmd::ToggleNativeClaude | Cmd::ToggleNativeCodex => "Settings",
+        Cmd::ToggleClipWrite | Cmd::TogglePanes | Cmd::ToggleTalk | Cmd::ToggleNotifications | Cmd::ToggleFoldAnswers | Cmd::CycleLanguage | Cmd::ToggleClaudeChrome | Cmd::ToggleGoesOn | Cmd::ToggleGlobalRules | Cmd::ToggleNativeClaude | Cmd::ToggleNativeCodex => "Settings",
         _ => return None,
     })
 }
@@ -343,6 +344,7 @@ impl App {
                     Entry { label: super::lang_host::label(self.ui.language), key: "", cmd: Cmd::CycleLanguage, reason: None },
                     Entry { label: format!("Claude may use my Chrome: {}", if self.ui.claude_chrome { "on" } else { "off" }), key: "", cmd: Cmd::ToggleClaudeChrome, reason: panel_reason },
                     Entry { label: format!("Long conversations go on by themselves: {}", if self.ui.compacts_instead { "off" } else { "on" }), key: "", cmd: Cmd::ToggleGoesOn, reason: panel_reason },
+                    Entry { label: format!("Accounts read my global rules: {}", if self.ui.rules_stay_out { "off" } else { "on" }), key: "", cmd: Cmd::ToggleGlobalRules, reason: panel_reason },
                     Entry { label: self.native_menu_label("claude"), key: "", cmd: Cmd::ToggleNativeClaude, reason: panel_reason },
                     Entry { label: self.native_menu_label("codex"), key: "", cmd: Cmd::ToggleNativeCodex, reason: panel_reason },
                 ]);
@@ -496,6 +498,7 @@ impl App {
             Cmd::SandboxRunner => self.sandbox_open(),
             Cmd::ToggleClaudeChrome => self.toggle_claude_chrome(),
             Cmd::ToggleGoesOn => self.toggle_goes_on(),
+            Cmd::ToggleGlobalRules => self.toggle_global_rules(),
             Cmd::ToggleNativeClaude => self.toggle_native("claude"),
             Cmd::ToggleNativeCodex => self.toggle_native("codex"),
             Cmd::ToggleVirtualDisplay => self.toggle_virtual_display(),
@@ -627,6 +630,18 @@ impl App {
             self.ui.flash = Some(said.into());
         } else {
             self.ui.flash = Some("Could not change the Chrome setting.".into());
+        }
+    }
+
+    fn toggle_global_rules(&mut self) {
+        let reply = self.host_call(serde_json::json!({"op": "settings.set", "global_rules": self.ui.rules_stay_out}));
+        if reply["ok"] == serde_json::json!(1) {
+            self.ui.rules_stay_out = reply["settings"]["global_rules"] == serde_json::json!(false);
+            self.send("{\"op\":\"status\"}");
+            let said = if self.ui.rules_stay_out { "Sessions of an account that start from now on do not read your global rules." } else { "Sessions of an account that start from now on read your global rules." };
+            self.ui.flash = Some(said.into());
+        } else {
+            self.ui.flash = Some("Could not change the setting.".into());
         }
     }
 

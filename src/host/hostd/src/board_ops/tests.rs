@@ -38,7 +38,7 @@ fn the_operations_are_listed_all_of_them_are_socket_only_and_only_the_decision_v
         // the verbs that write a person's answer are `decision.answer` and `decision.change` (plan C3, M27-P04): socket-only, and no tool of an agent offers it (the tool tests pin that); the cards of P01 are answered by no verb at all
         assert!(op == "decision.answer" || (!op.contains("answer") && !op.contains("decide")), "{op} would let a shell of an agent answer");
     }
-    assert_eq!(NAMES.len(), 17);
+    assert_eq!(NAMES.len(), 18);
 }
 
 #[test]
@@ -262,4 +262,20 @@ fn an_amended_card_is_open_has_no_answer_and_all_its_answers_are_earlier() {
     assert_eq!((got["state"].as_str(), got["answer"].is_null(), got["earlier"].as_array().unwrap().len(), got["amended_by"].as_str(), got["amend_note"].as_str()), (Some("open"), true, 1, Some("s1"), Some("I read the old tests")));
     assert_eq!(call(&boards, json!({"op": "decision.change", "dir": dir, "card": card, "option": "B"})).err(), Some("not_answered"), "an open card is answered, not changed");
     assert_eq!(call(&boards, json!({"op": "decision.answer", "dir": dir, "card": card, "option": "B"})).unwrap()["revision"], 2, "answered again: the second answer of the card");
+}
+
+#[test]
+fn the_switch_of_the_automatic_decisions_belongs_to_no_project_and_stays_since_it_was_turned_on() {
+    assert!(ok(json!({"op": "decision.auto", "on": true})) && ok(json!({"op": "decision.auto", "on": false})));
+    assert!(!ok(json!({"op": "decision.auto"})) && !ok(json!({"op": "decision.auto", "on": "yes"})));
+    assert!(!ok(json!({"op": "decision.auto", "on": true, "dir": "/work/a"})) && !ok(json!({"op": "decision.auto", "on": true, "card": 1})));
+    let (boards, _, _) = world();
+    assert_eq!(lico_board::auto::since(boards.state()), None, "off until the person turns it on");
+    assert_eq!(call(&boards, json!({"op": "decision.auto", "on": true})).unwrap()["on"], true);
+    let since = lico_board::auto::since(boards.state());
+    assert!(since.is_some());
+    call(&boards, json!({"op": "decision.auto", "on": true})).unwrap();
+    assert_eq!(lico_board::auto::since(boards.state()), since, "turned on twice is on since the first time");
+    assert_eq!(call(&boards, json!({"op": "decision.auto", "on": false})).unwrap()["on"], false);
+    assert_eq!(lico_board::auto::since(boards.state()), None);
 }

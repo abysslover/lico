@@ -22,6 +22,7 @@ pub use lico_calls::{
 mod calls_host;
 
 pub mod account_keys; // the entries of the keyring an account may read (M33-P28)
+pub mod account_rules; // the global rules of the person in the home of an account (M33-P49)
 pub mod account_skills; // read-only global skills mirror for isolated account homes (M34-P10)
 mod accounts;
 pub mod address_open; // a web address in the person's own browser (M33-P27)

@@ -17,6 +17,8 @@ pub enum Tab {
     /// Answered and told (or seen, started, done), and the cards the asker withdrew.
     Decided,
     All,
+    /// The answer that stands was automatic and the person has not looked at it (`auto.rs`): these cards are in Recorded or Decided too.
+    Automatic,
 }
 
 impl Tab {
@@ -26,6 +28,7 @@ impl Tab {
             "recorded" => Some(Tab::Recorded),
             "decided" => Some(Tab::Decided),
             "all" => Some(Tab::All),
+            "automatic" => Some(Tab::Automatic),
             _ => None,
         }
     }
@@ -36,6 +39,7 @@ impl Tab {
             Tab::Recorded => "recorded",
             Tab::Decided => "decided",
             Tab::All => "all",
+            Tab::Automatic => "automatic",
         }
     }
 
@@ -44,6 +48,7 @@ impl Tab {
     fn from(self) -> &'static str {
         match self {
             Tab::Recorded => "deliveries d CROSS JOIN cards c ON c.id = d.card",
+            Tab::Automatic => "answers u CROSS JOIN cards c ON c.id = u.card LEFT JOIN deliveries d ON d.card = c.id",
             _ => "cards c LEFT JOIN deliveries d ON d.card = c.id",
         }
     }
@@ -55,6 +60,7 @@ impl Tab {
             Tab::Recorded => "(c.state = 'answered' AND d.state IN ('pending','waiting','stalled'))",
             Tab::Decided => "(c.state <> 'open' AND NOT (c.state = 'answered' AND coalesce(d.state, '') IN ('pending','waiting','stalled')))",
             Tab::All => "1",
+            Tab::Automatic => "(u.by = 'auto' AND NOT EXISTS (SELECT 1 FROM answers later WHERE later.card = u.card AND later.seq > u.seq) AND c.state IN ('answered','done'))",
         }
     }
 }
@@ -75,6 +81,8 @@ pub struct TabCounts {
     pub recorded: i64,
     pub decided: i64,
     pub all: i64,
+    /// Of these the ones that were decided automatically and wait for the person to look at them.
+    pub automatic: i64,
 }
 
 /// One line of a tab: what the board shows before a card is opened.
@@ -90,15 +98,18 @@ pub struct Row {
     pub delivery: String,
     /// The words of the answer that stands (`""` while the card is open, or was withdrawn unanswered): the text of the option, or the person's own words; the first `ANSWER_SHOWN` characters.
     pub answer: String,
+    /// Who gave it: `window`, `terminal`, `auto`... (`""` with no answer).
+    pub by: String,
 }
 
 /// The most characters of an answer a row carries.
 pub const ANSWER_SHOWN: usize = 160;
 
-/// What a row is read from, in the order of `Row`; the last three make the words of the answer.
+/// What a row is read from, in the order of `Row`; the options, the option and the note make the words of the answer.
 const COLUMNS: &str = "c.id, c.title, c.state, c.asker, c.created_at, c.updated_at, coalesce(d.state, ''), c.options, \
     CASE c.state WHEN 'open' THEN '' ELSE coalesce((SELECT a.option FROM answers a WHERE a.card = c.id ORDER BY a.seq DESC LIMIT 1), '') END, \
-    CASE c.state WHEN 'open' THEN '' ELSE coalesce((SELECT a.note FROM answers a WHERE a.card = c.id ORDER BY a.seq DESC LIMIT 1), '') END";
+    CASE c.state WHEN 'open' THEN '' ELSE coalesce((SELECT a.note FROM answers a WHERE a.card = c.id ORDER BY a.seq DESC LIMIT 1), '') END, \
+    CASE c.state WHEN 'open' THEN '' ELSE coalesce((SELECT a.by FROM answers a WHERE a.card = c.id ORDER BY a.seq DESC LIMIT 1), '') END";
 
 /// The words of the answer `option`: the note when the person wrote their own, the text of the option of the card, or the id where the option has no other words (a card of P01).
 fn answer_words(options: &str, option: &str, note: &str) -> String {
@@ -140,14 +151,14 @@ impl Cursor {
 pub const MAX_PAGE: i64 = 200;
 
 impl Board {
-    /// The counts of the four tabs, from the indexes (no row is read).
+    /// The counts of the tabs, from the indexes (no card is read).
     pub fn tab_counts(&self) -> Result<TabCounts, Error> {
         let (unanswered, recorded, all): (i64, i64, i64) = self.conn.query_row(
             "SELECT (SELECT count(*) FROM cards WHERE state = 'open'), (SELECT count(*) FROM cards c JOIN deliveries d ON d.card = c.id WHERE c.state = 'answered' AND d.state IN ('pending','waiting','stalled')), (SELECT count(*) FROM cards)",
             [],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )?;
-        Ok(TabCounts { unanswered, recorded, decided: all - unanswered - recorded, all })
+        Ok(TabCounts { unanswered, recorded, decided: all - unanswered - recorded, all, automatic: self.automatic_left()? })
     }
 
     /// A page of `tab`: the newest first, the rows after `after` (the first page when none), at most `limit` (1..=200). The cursor is the key of the last row when more rows follow, else none.
@@ -163,7 +174,7 @@ impl Board {
         let mut rows = stmt
             .query_map(params![from.at, from.id, limit + 1], |r| {
                 let answer = answer_words(&r.get::<_, String>(7)?, &r.get::<_, String>(8)?, &r.get::<_, String>(9)?);
-                Ok(Row { id: r.get(0)?, title: r.get(1)?, state: r.get(2)?, asker: r.get(3)?, created_at: r.get(4)?, updated_at: r.get(5)?, delivery: r.get(6)?, answer })
+                Ok(Row { id: r.get(0)?, title: r.get(1)?, state: r.get(2)?, asker: r.get(3)?, created_at: r.get(4)?, updated_at: r.get(5)?, delivery: r.get(6)?, answer, by: r.get(10)? })
             })?
             .collect::<Result<Vec<_>, _>>()?;
         let more = rows.len() as i64 > limit;

@@ -27,7 +27,7 @@ pub const OPS: &[&str] = &[
     "browser.open", "browser.list", "browser.close", "browser.shot", "browser.show", "browser.resize", "browser.hide", "browser.go", "browser.nav", "browser.watch", "browser.input", "browser.reopen", "browser.forget", "address.open", "account.keys", "account.keys.set", "account.keys.entries",
     "terminal.open", "terminal.list", "terminal.close", "terminal.input", "terminal.resize", "terminal.watch", "terminal.text",
     "project.show", "project.move", "board.show", "board.cards", "board.card.get", "board.card.put", "board.card.withdraw", "board.note.get", "board.note.put", "board.search", "board.check", "board.aside", "board.purge",
-    "decision.list", "decision.get", "decision.answer", "decision.change",
+    "decision.list", "decision.get", "decision.answer", "decision.change", "decision.auto",
     "sandbox.profiles", "sandbox.list", "sandbox.new", "sandbox.put", "sandbox.run", "sandbox.inspect", "sandbox.pull", "sandbox.clean", "sandbox.tui_cmd",
     "provider.install", "provider.install.status", "provider.install.cancel",
 ];

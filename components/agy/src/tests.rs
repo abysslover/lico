@@ -668,7 +668,7 @@ fn the_program_runs_in_the_home_of_its_account_with_the_path_and_no_other_place_
     let account = named(&agy.command(workspace, Some(home), None, "s8"));
     assert_eq!(account.get("HOME").map(String::as_str), Some("/accounts/a1/home"), "the account's home is the program's home");
     assert_eq!(account.get("LICO_SESSION").map(String::as_str), Some("s8"), "and so is the program of an account");
-    assert!(account.keys().all(|k| ["PATH", "LANG", "HOME", "LICO_SESSION"].contains(&k.as_str())), "no XDG name of the person's reaches the program of an account: {account:?}");
+    assert!(account.keys().all(|k| ["PATH", "LANG", "HOME", "LICO_SESSION", "RUSTUP_HOME"].contains(&k.as_str())), "no XDG name of the person's reaches the program of an account: {account:?}");
     assert_eq!(account.get("PATH"), own.get("PATH"), "the path is the host's, as for every program it starts");
 }
 

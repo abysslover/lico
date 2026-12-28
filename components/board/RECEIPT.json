@@ -5,20 +5,20 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 47.0,
-    "peak_mib": 18.1,
-    "wall_s": 2.69
+    "compile_s": 118.1,
+    "peak_mib": 11.8,
+    "wall_s": 8.76
   },
   "date": "2026-12-28",
-  "hash": "c4b837ee2789d3e7ae22a27399ece1b418570b7ed02a669d5fc235ca64867827",
+  "hash": "2055b5a9fda98d576d8c932a9d36c37104d1b11301f6a732f789419eb681a7d2",
   "inputs": {
     "dependencies": [
       {
-        "hash": "31d3b146236da21a05f1d439af1f8b8ac3aa27ce52088538249b18b713542b18",
+        "hash": "60c6b106affcf25a10997fdd24b385d6c6e019fec8cdef9c0e38c1646f0d69e9",
         "name": "lico-os"
       },
       {
-        "hash": "84aae28a0572fff34867dadff4231c3927a9aaf8de157dff8076b7bc663d0c80",
+        "hash": "32baccd4e952b0b191f38f79a914bae45eb029adcb4de8ae97af4afccce80e14",
         "name": "lico-reach"
       }
     ],
@@ -26,11 +26,11 @@
     "files": [
       [
         "Cargo.toml",
-        "1a491d9123619339ca9dab36b7ed1b76d6ca1ec462fa632223556242cc17c44c"
+        "ee6a817923e03e90bcd5d5637de4275118cd90b179a67a2f55d5b7cb58d4f5cd"
       ],
       [
         "SPEC.md",
-        "68600782e806a488acaecbc01b4b41d8d706424c34dfff341e365438df727b4f"
+        "866404a36000ffd05eae3294606901228dc9fc79fc287b44d5e4594212055c5c"
       ],
       [
         "src/answer.rs",
@@ -43,6 +43,14 @@
       [
         "src/asked_in_text.rs",
         "e2f8baa65ede69510c78a848caed8f6da4d453d82c963409d4e76d9c71d767d0"
+      ],
+      [
+        "src/auto.rs",
+        "f77a76912794b9db15b72e05e638846d000485d3f4237e70e20140f5b25ad29e"
+      ],
+      [
+        "src/auto_tests.rs",
+        "e282a24709e22b79ee0a1c7c3e36f4d72b3ab25bdf91a3feaa5e297ed2c5c0dd"
       ],
       [
         "src/cards.rs",
@@ -62,15 +70,15 @@
       ],
       [
         "src/decision_tell/mod.rs",
-        "958bc25f2f6b14745af661e3eaa4ab72442a4852a7e0a3a587bf9b5540822f7c"
+        "920909cf32cb90221639057bcd46cd0734c9cacf3da5e3feb6037d4c32bf208e"
       ],
       [
         "src/decision_tell/tests.rs",
-        "99e00fbb585eb8feee5af88a4f505f85844df400f62055a58dd1c8767ec3902a"
+        "df6714a74b4ba0f6d71f081ec26fe5b30bffc12d1dbf6c51039e339ae7b68b95"
       ],
       [
         "src/lib.rs",
-        "b134492d67ec246c67d1ec314d2b6f7bd1efddcb13aaf1e5d4943e7d9e2e583e"
+        "2dc1484a1affb2ba7a79d00b617b018e1da4298c119d8dcfed1f85ced25587ef"
       ],
       [
         "src/project.rs",
@@ -86,7 +94,7 @@
       ],
       [
         "src/revise.rs",
-        "5c25af80b440713c1555524370b1d792410285e5f2afb3a90a8de5075ab5aaaf"
+        "4726a256b8105b2123b67f1392788f01673c2eddc141f2da9338ad91682c019d"
       ],
       [
         "src/revise_tests.rs",
@@ -114,7 +122,7 @@
       ],
       [
         "src/tabs.rs",
-        "fc291ddc9c902551a253bdabcf20eb0c877d920c2aa7402e92db9d60d7355daa"
+        "1f3a2387818e45f9dffd8062ee567b9ea0ada541bfadfc175fdf83d8e758cf4a"
       ],
       [
         "src/tabs_tests.rs",
@@ -126,7 +134,7 @@
       ],
       [
         "src/tools_decision/mod.rs",
-        "128b0d905b12771224ba444d82f5f682b5b37ec6b30aea337720629b807f23f0"
+        "1ce90c84a919f6c62a298fed494552bc12671d779803b68809c1cb97acd7f218"
       ],
       [
         "src/tools_decision/tests.rs",
@@ -134,23 +142,23 @@
       ],
       [
         "src/view.rs",
-        "c339b925144d0c297c14a85f03d3f08a06fd25ca28cb599daea87cbdf31442e1"
+        "ad183980606d81bbe8bf2776cc65a9531e652703d6febcb57f37cba7272ae0bc"
       ],
       [
         "tests/contract.rs",
-        "bd178f10f4c4a1fa6706e665f53cd8662e0e224ff3818e11862d242e594dd2e1"
+        "f8b0de631b5185fc4f52f23700251845be26b8e3847ac90ad4b6a0a5be4fe9ba"
       ]
     ],
     "lock": "a5d31f5729dae7963e4c620fa233cef297486e753eb502df383c17497aa5b55b",
     "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
   },
   "result": {
-    "count": 126,
+    "count": 133,
     "failed": 0,
     "ignored": 1,
-    "passed": 125
+    "passed": 132
   },
-  "surface_hash": "d5e74349e1801f598ae6d3d93cc9b79d76ea2f7bf4df6be2929b2a7c662e3c48",
+  "surface_hash": "35583c20b20321c0dfebd8b869912dcb30d2624dd81006dd9603fa68e01ac087",
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.12"
+  "version": "0.0.13"
 }

@@ -52,8 +52,8 @@ fn an_account_is_a_private_home_on_this_computer_and_the_program_signs_in_there_
     wait_until(|| login(&mut conn, "status", &who)["state"] == "succeeded");
     let seen: Value = serde_json::from_slice(&std::fs::read(home.join("seen.json")).unwrap()).unwrap();
     assert!(seen["words"] == json!(["acp", "--login", "--disable-telemetry"]) && seen["cwd"] == home.to_str().unwrap(), "{seen}");
-    // no display, no bus, no variable of another provider, none of the host
-    assert!(within(&seen["env"], &["HOME", "NO_COLOR", "BROWSER", "PATH", "LANG", "PWD", "SHLVL", "_", "LC_CTYPE"]), "{seen}");
+    // no display, no bus, no variable of another provider, none of the host; `RUSTUP_HOME` names programs only (M33-P49)
+    assert!(within(&seen["env"], &["HOME", "RUSTUP_HOME", "NO_COLOR", "BROWSER", "PATH", "LANG", "PWD", "SHLVL", "_", "LC_CTYPE"]), "{seen}");
     assert!(home.join(".gemini/antigravity-cli/signed_in").exists() && !folder.join("home/.gemini").exists(), "what the program keeps is in the home of the account");
     for secret in ["CANARYCODE9", "CANARYURLSTATE7"] {
         assert!(that_hold(secret, &[&host.log, &folder.join("registry")]).is_empty() && !host.errors().contains(secret), "{secret}");
@@ -89,11 +89,14 @@ fn a_session_runs_in_the_home_of_its_account_else_of_the_default_one_else_of_the
     assert!(conn.session(&alone).get("account").is_none());
 
     let (one, two) = (account(&mut conn, "agy", "One"), account(&mut conn, "agy", "Two"));
+    std::fs::write(own.join(".gemini/GEMINI.md"), "Write it in Rust.\n").unwrap();
+    let rules = |who: &str| std::fs::read_to_string(homes(who).join(".gemini/GEMINI.md")).unwrap_or_default();
     let (sid, generation) = new_session(&mut conn, "agy", json!({"cwd": work}));
+    assert!(rules(&one).ends_with("\nWrite it in Rust.\n"), "a session of an account reads the global rules of the person (M33-P49): {}", rules(&one));
     assert_eq!(conn.session(&sid)["account"], one, "the first account is the default");
     wait_until(|| marks(&homes(&one)) == 1);
     let env = starts(&folder)[1]["env"].take();
-    assert!(within(&env, &["PATH", "LANG", "HOME", "LC_CTYPE", "LICO_SESSION", "TMPDIR"]), "no folder of the person's: {env}");
+    assert!(within(&env, &["PATH", "LANG", "HOME", "RUSTUP_HOME", "LC_CTYPE", "LICO_SESSION", "TMPDIR"]), "no folder of the person's but the Rust programs: {env}");
     assert_eq!(marks(&own), 1);
     let (other, _) = new_session(&mut conn, "agy", json!({"cwd": work, "account": two}));
     assert_eq!(conn.session(&other)["account"], two);
@@ -108,7 +111,10 @@ fn a_session_runs_in_the_home_of_its_account_else_of_the_default_one_else_of_the
     wait_until(|| marks(&own) == 2);
 
     conn.ok(json!({"op": "account.default", "account": two}));
+    assert!(!rules(&two).is_empty());
+    conn.ok(json!({"op": "settings.set", "global_rules": false}));
     let (third, _) = new_session(&mut conn, "agy", json!({"cwd": work}));
+    assert_eq!(rules(&two), "", "until the person says no");
     assert_eq!(conn.session(&third)["account"], two);
     conn.ok(json!({"op": "account.remove", "account": two, "sessions": "end"}));
     assert_eq!(conn.refused(here(json!({}))), "unknown_account", "there are accounts and none is the default: never the home of the person instead");

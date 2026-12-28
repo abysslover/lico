@@ -293,3 +293,58 @@ fn a_question_left_in_the_text_is_sent_to_the_dashboard_once_and_every_session_k
     let words = answer["result"]["instructions"].as_str().unwrap();
     assert!(status == 200 && words.starts_with("`decision` is the Dashboard (대시보드)"), "where the person decides comes first: {words:.80}");
 }
+
+/// How soon a card is decided once the switch was turned on: the time to turn it off again, and a tick.
+const DECIDED: Duration = Duration::from_secs(12);
+
+#[test]
+fn while_the_person_is_away_a_card_is_answered_as_its_asker_recommends_and_says_so_and_a_correction_reaches_a_session_that_rests() {
+    let w = World::new();
+    let work = w.project();
+    let s = w.at_work(&work);
+    let asks = |title: &str, body: &str| w.asks(&s, json!({"title": title, "body": body, "options": options(), "recommend": "B, nobody is in a hurry", "not_approved": "a push"}));
+    let now = |card: i64| get(&w.host, &work, card);
+    let automatic = || w.ok(json!({"op": "status"}))["automatic"].take();
+    assert_eq!(automatic(), json!({"on": false, "left": []}), "off until the person turns it on");
+    w.call(&s, "decision", json!({"action": "auto", "on": "true"})).unwrap_err();
+
+    // one that waited already, and one with no recommendation, which nobody can follow
+    let first = asks("Ship the build?", "the tests are green");
+    put_for_nobody(&w, &work, "Which way?");
+    assert_eq!(w.ok(json!({"op": "decision.auto", "on": true}))["on"], true);
+    std::thread::sleep(A_TICK);
+    assert_eq!(now(first)["state"], "open", "there is time to turn it off again");
+    let told = wait_upto(DECIDED, || w.told(&s, first).pop());
+    for part in ["decided automatically while the person is away: B (wait), the option you recommended.", "Not approved: a push", "Keep asking a card for each choice that is theirs"] {
+        assert!(told.contains(part) && !told.contains("the person chose"), "{part}: {told}");
+    }
+    let card = now(first);
+    assert!(card["answer"]["by"] == "auto" && card["answer"]["option"] == "B", "{card}");
+    assert_eq!(now(2)["state"], "open", "a card that recommends nothing waits for the person");
+    let read = w.answer(&s, "decision", json!({"action": "get", "card": first.to_string()}));
+    assert_eq!(read["answer"]["automatic"], true, "{read}");
+
+    // the next one is decided at once, and its asker closes it
+    let second = asks("Rename the module?", "");
+    w.until_told(&s, second, "decided automatically");
+    w.answer(&s, "decision", json!({"action": "ack", "card": second.to_string(), "kind": "done"}));
+    wait_until(|| automatic() == json!({"on": true, "left": [{"dir": work, "cards": 2}]}));
+
+    // the person is back: the next card waits, one decision is kept and the other is put right, though its card is closed and its session rests
+    w.ok(json!({"op": "decision.auto", "on": false}));
+    let third = asks("And this one?", "");
+    let page = w.ok(json!({"op": "decision.list", "dir": work, "tab": "automatic"}));
+    let rows: Vec<_> = page["rows"].as_array().unwrap().iter().map(|r| (r["card"].as_i64().unwrap(), r["by"].as_str().unwrap())).collect();
+    assert!(rows.len() == 2 && rows.contains(&(first, "auto")) && rows.contains(&(second, "auto")), "{page}");
+    w.until_idle(&s);
+    w.person("decision.change", &work, first, "B", json!({"tell": false, "via": "window"}));
+    w.person("decision.change", &work, second, "A", json!({"note": "we ship today", "via": "window"}));
+    let change = w.until_told(&s, second, "changed by the owner");
+    assert!(change.contains("was B, now A. Note: we ship today. It was decided automatically while they were away, and is not what they want: put right what you built on it"), "{change}");
+    let card = now(second);
+    assert!(card["earlier"][0]["by"] == "auto" && card["answer"]["by"] == "window", "who decided what can always be read: {card}");
+    wait_until(|| automatic() == json!({"on": false, "left": []}));
+    std::thread::sleep(A_TICK);
+    assert_eq!((w.told(&s, first).len(), w.told(&s, second).len()), (1, 2), "one that is kept disturbs nobody, a correction is told once");
+    assert!(now(third)["state"] == "open" && w.told(&s, third).is_empty(), "with the switch off a card waits for the person");
+}

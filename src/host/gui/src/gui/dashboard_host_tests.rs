@@ -43,7 +43,7 @@ fn opening_asks_for_the_first_page_of_the_first_tab_and_keeps_the_counts_the_cur
     a.dashboard_toggle();
     assert_eq!(host.join().unwrap(), [json!({"op": "decision.list", "dir": "/work/repo", "tab": "unanswered", "limit": VISIBLE})], "no cursor on the first page, and no more than a page");
     let dash = d(&a);
-    assert_eq!((dash.counts, dash.rev, dash.next.clone(), dash.cards.len(), dash.tab), (Some([2, 1, 4, 7]), 11, Some("90-2".into()), 2, 0));
+    assert_eq!((dash.counts, dash.rev, dash.next.clone(), dash.cards.len(), dash.tab), (Some([2, 1, 4, 7, 0]), 11, Some("90-2".into()), 2, 0));
     assert_eq!(dash.cards[0].title, "second");
     let top = a.dashboard_rows();
     assert_eq!(top[0].0, "[Unanswered 2]   Recorded 1   Decided 4   All 7   Usage");
@@ -162,7 +162,7 @@ fn an_answer_sends_the_option_and_the_card_goes_to_the_tab_it_belongs_in() {
     a.dashboard_send("go ahead");
     let asked = host.join().unwrap();
     assert_eq!(asked[2], json!({"op": "decision.answer", "dir": "/work/repo", "card": 4, "option": "a", "via": "window", "note": "go ahead"}));
-    assert_eq!((d(&a).cards.len(), d(&a).counts, d(&a).tab, d(&a).expanded), (0, Some([0, 0, 1, 1]), 0, None), "the Unanswered tab no longer holds it; the Decided tab does");
+    assert_eq!((d(&a).cards.len(), d(&a).counts, d(&a).tab, d(&a).expanded), (0, Some([0, 0, 1, 1, 0]), 0, None), "the Unanswered tab no longer holds it; the Decided tab does");
     assert!(d(&a).line.starts_with("Answered: A."));
 }
 

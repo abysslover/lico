@@ -6,9 +6,10 @@
 //! and `events` can never be altered (triggers of the database refuse it). The module names no other module of the host: a leaf like `bots`, so the operations that serve it live elsewhere.
 //!
 //! Nothing here lets an agent make a person's answer: `Board::answer` is for the host's own code that has checked who answers (the terminal command of P02, the window of a later phase, a chat
-//! quote checked by the host); no tool of an agent calls it.
+//! quote checked by the host); no tool of an agent calls it. While the person is away the host answers with what the asker recommends, when the person turned that on (`auto`).
 
 pub mod answer;
+pub mod auto;
 pub mod asked_in_text;
 pub mod cards;
 pub mod db;
@@ -28,6 +29,8 @@ pub mod testing;
 
 #[cfg(test)]
 mod answer_tests;
+#[cfg(test)]
+mod auto_tests;
 #[cfg(test)]
 mod cards_tests;
 #[cfg(test)]

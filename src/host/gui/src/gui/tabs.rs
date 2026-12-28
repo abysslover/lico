@@ -180,6 +180,7 @@ impl App {
             "browser_items": browser_items,
             "drag": super::tab_drag::state(self.ui.tab_drag.as_ref(), self.ui.tabs_geom.drag_mark),
             "folder": self.folder_tabs_json(self.ui.tabs_geom.elsewhere_rect),
+            "automatic": self.auto_json(),
             "prev_rect": self.ui.tabs_geom.prev_rect,
             "next_rect": self.ui.tabs_geom.next_rect,
         })
@@ -292,6 +293,11 @@ impl App {
             tabs_limit_x = r[0] - 6.0 * s;
             tab.rect = r;
             self.ui.calls.tab_items_geom.push(tab);
+        }
+        // `M33-P48`: the switch of the automatic decisions, left of the Call tab
+        let begins = self.ui.auto.draw(controls, (&mut *fs, &mut *swash), (&mut *buf, width, height), (tabs_limit_x, by0, by1), s);
+        if begins < tabs_limit_x {
+            tabs_limit_x = begins - 6.0 * s;
         }
 
         let close_w = controls.width(fs, "\u{00d7}") + 8.0 * s;

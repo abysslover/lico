@@ -90,6 +90,8 @@ fn word_of(action: &Action, maximized: bool) -> [&'static str; 2] {
         Action::CloseTab(_) => ["Close this tab", "The conversation stays in Chats"],
         Action::CloseBrowserTab(_) | Action::CloseTerminalTab(_) => ["Close this tab", ""],
         Action::BotSwitch(_) => ["Pinned to its folder or not", "A click changes it"],
+        Action::AutoDecide(on) => [if *on { "Automatic decisions: off" } else { "Automatic decisions: on" }, "On, every question is answered as the agent recommends while you are away"],
+        Action::AutoLeft => ["Decisions made while you were away", "A click shows them, to keep or to change"],
         Action::TabScroll(d) => [if *d < 0 { "The tabs before" } else { "The tabs after" }, ""],
         Action::SidebarNavBack => ["The folder you were in before", ""],
         Action::SidebarNavForward => ["The folder you went back from", ""],

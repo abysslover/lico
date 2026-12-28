@@ -1,4 +1,4 @@
-# lico-board 0.0.12 - specification
+# lico-board 0.0.13 - specification
 
 Written for: `lico-board 0.0.2` (M28-P03; 0.0.2, M31-P07n: `ask` and `replace` are refused unless they have options, each option has both `pro` and `con` filled in, and `recommend` begins with the id of one; so since 0.0.9). The code is the three modules that lived in the host library as `board`, `tools_decision` and `decision_tell`, moved verbatim with their 112 unit tests (84, 13 and 15).
 

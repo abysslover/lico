@@ -1,4 +1,4 @@
-# lico-os 0.0.1 - specification
+# lico-os 0.0.2 - specification
 
 Written for M34 (Lico on Windows): a zero-dependency platform boundary crate so every other component compiles cleanly on both Linux and Windows without duplicating `#[cfg]` boilerplate.
 
@@ -20,7 +20,7 @@ Re-exports `std::os::{fd, linux, unix}` on Unix, and on Windows provides native 
 | `resolve_program(program) -> PathBuf` | Resolves executables across `PATH` and user tool dirs (`~/.local/bin`, `~/bin`, `%LOCALAPPDATA%\agy\bin`, `%LOCALAPPDATA%\Programs\OpenAI\Codex\bin`, `%APPDATA%\npm`); returns `program` unchanged if missing |
 | `find_program(program) -> Option<PathBuf>` | Same resolution as `resolve_program`, returning `None` when not installed (`find_program_with` and `default_program_dirs` for deterministic probing) |
 | `Bare::env_bare(&mut Command)` | Clears environment; retains Windows system location keys on Windows |
-| `Bare::env_home(&mut Command, home)` | Sets `HOME` and on Windows isolates `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `HOMEDRIVE`, `HOMEPATH` |
+| `Bare::env_home(&mut Command, home)` | Sets `HOME` and on Windows isolates `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `HOMEDRIVE`, `HOMEPATH`; names the Rust toolchains of the person in `RUSTUP_HOME`, where there are some |
 | `sys`, `conpty`, `clipboard`, `sec` (`#[cfg(windows)]`) | Native Win32 process/memory/drive/URL, ConPTY, clipboard, and NTFS security modules |
 
 ## Invariants
@@ -28,7 +28,7 @@ Re-exports `std::os::{fd, linux, unix}` on Unix, and on Windows provides native 
 - **I1** Zero external crate dependencies (`depends = []`, `external = []`).
 - **I2** On Unix, `fd`, `linux`, `unix` are direct re-exports of `std::os` with zero runtime overhead.
 - **I3** Wine compatibility shims are gated to debug builds (`#[cfg(debug_assertions)]`) and never active in release binaries.
-- **I4** `Bare::env_home` never leaves host profile variables pointing at the person's profile inside an isolated account session.
+- **I4** `Bare::env_home` never leaves host profile variables pointing at the person's profile inside an isolated account session. `RUSTUP_HOME` names programs only; `CARGO_HOME`, which holds sign-ins, is never named.
 
 ## Dependencies
 

@@ -6,9 +6,10 @@
 //! **A session over the person's limit is never woken and never compacted**: the card waits.
 //!
 //! **M27-P04 (D12, D13): a delivery counts as read.** An answer is told **once**: there is no second telling, no gap between tellings and no stall. What can be told afterwards is a *change* of the
-//! answer, as one short line (`change_text`), never the card again; it goes only into a turn that runs, never wakes an idle session and never reaches a session that is over the limit, blocked or gone.
+//! answer, as one short line (`change_text`), never the card again; it goes only into a turn that runs, never wakes an idle session (a correction of an automatic decision does, `auto.rs`) and never reaches a session that is over the limit, blocked or gone.
 
 use crate::answer::{Answer, Delivery};
+use crate::auto::AUTO;
 use crate::cards::OTHER;
 use crate::store::Card;
 
@@ -43,11 +44,13 @@ pub enum Step {
     Compact,
 }
 
-/// What to do about one delivery, given what the host sees of the session.
-pub fn plan(d: &Delivery, stand: Stand) -> Step {
+/// What to do about one delivery, given what the host sees of the session. `corrects`: a change that is due corrects an automatic decision (`auto.rs`), which the session worked on in good faith while the
+/// person was away. It cannot wait for a turn that may never come: it wakes a session that rests.
+pub fn plan(d: &Delivery, stand: Stand, corrects: bool) -> Step {
     if d.told > 0 {
         // delivered: counts as read. Only a change that is due is told, and only into a turn that runs
-        return if d.change_due && d.state != "done" && stand == Stand::Busy { Step::Change } else { Step::Nothing };
+        let hears = stand == Stand::Busy || (corrects && matches!(stand, Stand::Idle { over_limit: false, .. }));
+        return if d.change_due && d.state != "done" && hears { Step::Change } else { Step::Nothing };
     }
     if !matches!(d.state.as_str(), "pending" | "waiting") {
         return Step::Nothing;
@@ -90,6 +93,9 @@ fn option_words(card: &Card, id: &str) -> String {
         .unwrap_or_else(|| id.to_string())
 }
 
+/// What goes with an automatic decision, so that the board stays what it is while the person sits there: every choice that is theirs is asked, and they find it again.
+const AUTOMATIC: &str = "It counts as their answer. They look at every one of these cards later and may change it; you are told then. Keep asking a card for each choice that is theirs, as often as when they sit here: a choice made without a card is one they cannot find again.\n";
+
 /// The text of a telling, as the agent reads it: written to be understood after a compaction (the card is named in a line), never a command beyond the card. `hhmm` is the time the host writes in its notices.
 pub fn told_text(hhmm: &str, card: &Card, answer: &Answer) -> String {
     let chose = if answer.option == OTHER { "chose their own words".to_string() } else { format!("chose {}", option_words(card, &answer.option)) };
@@ -104,9 +110,14 @@ pub fn told_text(hhmm: &str, card: &Card, answer: &Answer) -> String {
     } else {
         format!(" Their note: \"{}\".", answer.note.trim())
     };
-    let mut text = format!("[from lico | {hhmm} | decision {id}]\nYour card {id}, \"{title}\": the person {chose}.{note}\n", id = card.id, title = card.title);
+    let automatic = answer.by == AUTO;
+    let outcome = if automatic { format!("decided automatically while the person is away: {}, the option you recommended.", option_words(card, &answer.option)) } else { format!("the person {chose}.{note}") };
+    let mut text = format!("[from lico | {hhmm} | decision {id}]\nYour card {id}, \"{title}\": {outcome}\n", id = card.id, title = card.title);
     if !card.not_approved.trim().is_empty() {
         text.push_str(&format!("Not approved: {}\n", card.not_approved.trim()));
+    }
+    if automatic {
+        text.push_str(AUTOMATIC);
     }
     text.push_str(&format!("Act on it, then reply with the tool decision (action ack, card {}, seen).", card.id));
     text
@@ -116,8 +127,8 @@ pub fn told_text(hhmm: &str, card: &Card, answer: &Answer) -> String {
 pub const CHANGE_NOTE_CUT: usize = 500;
 
 /// The line that tells a change of an answer (M27-P04, D13): the option the session was last told, the option that stands now, and the person's note when there is one. Never the card again. The session may
-/// read the card with the tool decision if it needs the options. The same option again is `confirmed`.
-pub fn change_text(hhmm: &str, card: i64, was: &str, now: &Answer) -> String {
+/// read the card with the tool decision if it needs the options. The same option again is `confirmed`. One that corrects an automatic decision (`corrects`) asks for what was built on it.
+pub fn change_text(hhmm: &str, card: i64, was: &str, now: &Answer, corrects: bool) -> String {
     let outcome = if was == now.option { "confirmed".to_string() } else { format!("now {}", now.option) };
     let note: String = now.note.split_whitespace().collect::<Vec<_>>().join(" ");
     let note = if note.is_empty() {
@@ -131,7 +142,11 @@ pub fn change_text(hhmm: &str, card: i64, was: &str, now: &Answer) -> String {
     } else {
         format!(" Note: {note}.")
     };
-    format!("[from lico | {hhmm} | decision {card}]\nDecision {card} changed by the owner: was {was}, {outcome}.{note}")
+    if now.by == AUTO {
+        return format!("[from lico | {hhmm} | decision {card}]\nDecision {card} decided automatically again: was {was}, {outcome}.");
+    }
+    let corrected = if corrects && was != now.option { " It was decided automatically while they were away, and is not what they want: put right what you built on it, and tell them what cannot be undone." } else { "" };
+    format!("[from lico | {hhmm} | decision {card}]\nDecision {card} changed by the owner: was {was}, {outcome}.{note}{corrected}")
 }
 
 /// The words put before the first input of a new session when answers of an earlier session of the project wait (one line for each card, at most `MAX_WAITING` of them): the card, the choice, and where to
@@ -141,7 +156,10 @@ pub const MAX_WAITING: i64 = 10;
 pub fn waiting_text(hhmm: &str, waiting: &[(Card, Answer)]) -> String {
     let mut text = format!("[from lico | {hhmm} | decisions]\nThe person answered cards of an earlier session of this project, and nobody has been told:\n");
     for (card, answer) in waiting {
-        let chose = if answer.option == OTHER { "their own words".to_string() } else { option_words(card, &answer.option) };
+        let mut chose = if answer.option == OTHER { "their own words".to_string() } else { option_words(card, &answer.option) };
+        if answer.by == AUTO {
+            chose.push_str(" (decided automatically while they are away)");
+        }
         text.push_str(&format!("- card {}, \"{}\": {chose}. Read it with the tool decision (action get, card {}).\n", card.id, card.title, card.id));
     }
     text
