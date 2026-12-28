@@ -202,6 +202,13 @@ fn spawn_xvfb() -> Result<Entry, &'static str> {
 
 /// Start or reuse the private virtual display of `session`, updating its idle clock.
 pub fn ensure_for_session(session: &str) -> Result<String, &'static str> {
+    #[cfg(windows)]
+    {
+        let _ = session;
+        return Err("option_unavailable");
+    }
+    #[cfg(not(windows))]
+    {
     let mut stale = None;
     {
         let mut map = table();
@@ -240,6 +247,7 @@ pub fn ensure_for_session(session: &str) -> Result<String, &'static str> {
         end_entry(loser);
     }
     Ok(out)
+    }
 }
 
 /// Socket op `display.ensure` (host supplies session running check).

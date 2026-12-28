@@ -186,7 +186,7 @@ impl Agy {
     }
 
     fn program_in(&self, folder: &Path, home: Option<&Path>, tmp_dir: Option<&Path>, words: &[&str]) -> Command {
-        let mut command = Command::new(&self.program);
+        let mut command = Command::new(lico_os::resolve_program(&self.program));
         command.args(&self.args).args(words).current_dir(folder).env_bare();
         let passed: &[&str] = if home.is_some() { &["PATH", "LANG"] } else { &KEPT_ENV };
         for key in passed {

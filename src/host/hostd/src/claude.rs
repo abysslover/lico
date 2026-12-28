@@ -296,7 +296,7 @@ fn spawn(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<Str
         (cmd, None)
     } else {
         let workspace = crate::folders::working_dir(shared, session)?;
-        let mut command = Command::new(&shared.cfg.claude);
+        let mut command = Command::new(lico_os::resolve_program(&shared.cfg.claude));
         command.args(&shared.cfg.claude_args).args([
             "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--replay-user-messages",
         ]);

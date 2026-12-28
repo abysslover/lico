@@ -125,15 +125,15 @@ pub(crate) fn agy_program() -> PathBuf {
 /// The login command line: the provider's own, or the test double given with `--login-bin`.
 pub(crate) fn command_of(shared: &Shared, provider: &str, words: &[&str]) -> Command {
     let mut command = if let Some(bin) = &shared.cfg.login_bin {
-        let mut c = Command::new(bin);
+        let mut c = Command::new(lico_os::resolve_program(bin));
         c.args(&shared.cfg.login_args);
         c
     } else if provider == "claude" {
-        Command::new(&shared.cfg.claude)
+        Command::new(lico_os::resolve_program(&shared.cfg.claude))
     } else if provider == "agy" {
-        Command::new(agy_program())
+        Command::new(lico_os::resolve_program(&agy_program()))
     } else {
-        Command::new(&shared.cfg.codex)
+        Command::new(lico_os::resolve_program(&shared.cfg.codex))
     };
     if shared.cfg.login_bin.is_none() && provider == "claude" {
         command.arg("auth");

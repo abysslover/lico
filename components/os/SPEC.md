@@ -17,6 +17,7 @@ Re-exports `std::os::{fd, linux, unix}` on Unix, and on Windows provides native 
 | `path_is_mine(path) -> bool` | Owner check via `/proc/self` UID on Unix and NTFS owner SID on Windows |
 | `replace_exe(target, new_exe) -> io::Result<()>` | Atomic rename on Unix; rename-running-exe-to-`.old` swap on Windows |
 | `cleanup_old_exe()` | Best-effort removal of `<current_exe>.old` on Windows startup |
+| `resolve_program(program) -> PathBuf` | Pass-through on Unix; resolves `.exe`/`.cmd`/`.bat` shims across `PATH` and user tool dirs on Windows |
 | `Bare::env_bare(&mut Command)` | Clears environment; retains Windows system location keys on Windows |
 | `Bare::env_home(&mut Command, home)` | Sets `HOME` and on Windows isolates `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `HOMEDRIVE`, `HOMEPATH` |
 | `sys`, `conpty`, `clipboard`, `sec` (`#[cfg(windows)]`) | Native Win32 process/memory/drive/URL, ConPTY, clipboard, and NTFS security modules |

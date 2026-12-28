@@ -12,8 +12,11 @@ pub fn installed(path: Option<&OsStr>, home: Option<&Path>) -> bool {
     let mut dirs: Vec<PathBuf> = path.map(|p| std::env::split_paths(p).collect()).unwrap_or_default();
     if let Some(home) = home {
         dirs.extend([home.join(".local").join("bin"), home.join("bin")]);
+        #[cfg(windows)]
+        dirs.push(home.join("AppData").join("Roaming").join("npm"));
     }
-    dirs.iter().filter(|d| d.is_absolute()).any(|d| std::fs::metadata(d.join("agy")).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0))
+    let names: &[&str] = if cfg!(windows) { &["agy.exe", "agy.cmd", "agy.bat", "agy"] } else { &["agy"] };
+    dirs.iter().filter(|d| d.is_absolute()).any(|d| names.iter().any(|n| std::fs::metadata(d.join(n)).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)))
 }
 
 /// `installed` for this window: its own `PATH` and home.

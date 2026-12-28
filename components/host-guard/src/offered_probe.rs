@@ -130,7 +130,7 @@ fn in_home(home: &Path, provider: &str, program: &Path, args: &[String], wait: D
     if std::fs::DirBuilder::new().mode(0o700).recursive(true).create(home.join(".codex")).is_err() {
         return Vec::new();
     }
-    let mut command = Command::new(program);
+    let mut command = Command::new(lico_os::resolve_program(program));
     command.args(args);
     if provider == "claude" {
         command.args(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-mode", "default", "--setting-sources", "user"]);

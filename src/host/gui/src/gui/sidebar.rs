@@ -107,21 +107,16 @@ pub(crate) fn paths_match(a: &str, b: &str) -> bool {
 }
 
 fn spawn_external_cmd(program: &str, target: &str) -> bool {
-    match Command::new(program)
-        .arg(target)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-    {
-        Ok(mut child) => {
-            std::thread::spawn(move || {
-                let _ = child.wait();
-            });
-            true
-        }
-        Err(_) => false,
-    }
+    let Ok(mut child) = Command::new(program).arg(target).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() else { return false };
+    std::thread::spawn(move || { let _ = child.wait(); });
+    true
+}
+
+fn open_default_external(target: &str) -> bool {
+    #[cfg(windows)]
+    { lico_os::sys::open_url(target).is_ok() }
+    #[cfg(not(windows))]
+    { spawn_external_cmd("xdg-open", target) }
 }
 
 impl SidebarState {
@@ -579,8 +574,10 @@ impl App {
             }
         } else if std::env::var_os("LICO_NO_AUTO_OPEN").is_some() {
             format!("System open suppressed (LICO_NO_AUTO_OPEN): {display_name}")
-        } else if spawn_external_cmd("xdg-open", target) {
+        } else if open_default_external(target) {
             format!("Opened with system default: {display_name}")
+        } else if cfg!(windows) {
+            format!("Could not open with system default: {display_name}")
         } else {
             format!("xdg-open is not available: {target}")
         };

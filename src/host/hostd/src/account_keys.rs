@@ -541,6 +541,13 @@ impl Ops for Keys {
     }
 
     fn call(&self, shared: &Opaque, op: &str, request: &Map<String, Value>) -> Result<Map<String, Value>, &'static str> {
+        #[cfg(windows)]
+        {
+            let _ = (shared, op, request);
+            return Err("option_unavailable");
+        }
+        #[cfg(not(windows))]
+        {
         let shared = shared.clone().downcast::<Shared>().map_err(|_| "bad_request")?;
         let text = |key: &str| request.get(key).and_then(Value::as_str).ok_or("bad_request");
         let account = text("account")?;
@@ -564,6 +571,7 @@ impl Ops for Keys {
         let (found, state) = in_the_keyring(&shared, &["services"], "name", "entries");
         let names = together(found, &allowed(&shared, account).0);
         Ok(json!({"account": account, "keyring": state, "names": names}).as_object().cloned().unwrap_or_default())
+        }
     }
 
     fn stop(&self) {

@@ -245,9 +245,17 @@ impl Ops for SandboxOps {
         valid(op, request)
     }
     fn call(&self, shared: &Opaque, op: &str, request: &Map<String, Value>) -> Reply {
-        let shared = shared.clone().downcast::<crate::core::Shared>().map_err(|_| "settings_failed")?;
-        let state = shared.cfg.registry_dir.parent().ok_or("settings_failed")?;
-        run_op(state, op, request)
+        #[cfg(windows)]
+        {
+            let _ = (shared, op, request);
+            return Err("option_unavailable");
+        }
+        #[cfg(not(windows))]
+        {
+            let shared = shared.clone().downcast::<crate::core::Shared>().map_err(|_| "settings_failed")?;
+            let state = shared.cfg.registry_dir.parent().ok_or("settings_failed")?;
+            run_op(state, op, request)
+        }
     }
     fn stop(&self) {
         stop_all();

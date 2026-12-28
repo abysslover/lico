@@ -14,7 +14,72 @@ pub mod sec;
 #[cfg(windows)]
 pub mod sys;
 
+#[cfg(any(windows, test))]
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
+
+/// Resolves a program name or path to an executable file on Windows, probing `PATHEXT`
+/// (preferring `.exe` before `.cmd`/`.bat`/`.com`) across `PATH` and standard user tool directories
+/// so npm/scoop `.cmd` shims (e.g. `codex.cmd`, `claude.cmd`) launch via `std::process::Command`.
+/// On Unix returns `program` unchanged.
+pub fn resolve_program(program: &Path) -> PathBuf {
+    #[cfg(not(windows))]
+    {
+        program.to_path_buf()
+    }
+    #[cfg(windows)]
+    {
+        let mut extras = Vec::new();
+        if let Some(home) = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(PathBuf::from) {
+            extras.push(home.join(".local").join("bin"));
+            extras.push(home.join("bin"));
+        }
+        if let Some(appdata) = std::env::var_os("APPDATA").map(PathBuf::from) {
+            extras.push(appdata.join("npm"));
+        }
+        resolve_program_with(program, std::env::var_os("PATH").as_deref(), std::env::var_os("PATHEXT").as_deref(), &extras)
+    }
+}
+
+#[cfg(any(windows, test))]
+fn resolve_program_with(program: &Path, path_env: Option<&OsStr>, pathext: Option<&OsStr>, extra_dirs: &[PathBuf]) -> PathBuf {
+    if program.as_os_str().is_empty() {
+        return program.to_path_buf();
+    }
+    let mut exts: Vec<String> = vec![".exe".to_string()];
+    let raw_ext = pathext.and_then(|e| e.to_str()).unwrap_or(".EXE;.CMD;.BAT;.COM");
+    for part in raw_ext.split(';').map(str::trim).filter(|s| s.starts_with('.') && s.len() > 1) {
+        let lower = part.to_ascii_lowercase();
+        if !exts.contains(&lower) {
+            exts.push(lower);
+        }
+    }
+    let probe = |base: &Path| -> Option<PathBuf> {
+        if base.extension().is_some() {
+            return base.is_file().then(|| base.to_path_buf());
+        }
+        for ext in &exts {
+            let mut os = base.as_os_str().to_os_string();
+            os.push(ext);
+            let cand = PathBuf::from(os);
+            if cand.is_file() {
+                return Some(cand);
+            }
+        }
+        base.is_file().then(|| base.to_path_buf())
+    };
+    if program.components().count() > 1 {
+        return probe(program).unwrap_or_else(|| program.to_path_buf());
+    }
+    let mut dirs: Vec<PathBuf> = path_env.map(|p| std::env::split_paths(p).collect()).unwrap_or_default();
+    dirs.extend(extra_dirs.iter().cloned());
+    for dir in dirs.into_iter().filter(|d| !d.as_os_str().is_empty()) {
+        if let Some(found) = probe(&dir.join(program)) {
+            return found;
+        }
+    }
+    program.to_path_buf()
+}
 
 /// A path from the root of the system: `/x`, and on Windows `C:\x`, `C:/x`, or UNC `\\server\share`.
 pub fn rooted(path: impl AsRef<str>) -> bool {
@@ -187,6 +252,24 @@ mod tests {
         replace_exe(&target, &next).unwrap();
         assert_eq!(std::fs::read(&target).unwrap(), b"new");
         assert!(path_is_mine(&target));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn resolve_program_finds_cmd_shims_and_prefers_exe() {
+        let dir = std::env::temp_dir().join(format!("lico-os-resolve-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let bin = dir.join("bin");
+        let npm = dir.join("npm");
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::create_dir_all(&npm).unwrap();
+        std::fs::write(npm.join("codex.cmd"), b"@echo off\r\n").unwrap();
+        std::fs::write(bin.join("claude.cmd"), b"@echo off\r\n").unwrap();
+        std::fs::write(bin.join("claude.exe"), b"MZ").unwrap();
+        let path_env = std::env::join_paths([&bin]).unwrap();
+        assert_eq!(resolve_program_with(Path::new("claude"), Some(&path_env), Some(OsStr::new(".CMD;.EXE")), &[npm.clone()]), bin.join("claude.exe"), ".exe wins over .cmd in same dir");
+        assert_eq!(resolve_program_with(Path::new("codex"), Some(&path_env), Some(OsStr::new(".EXE;.CMD;.BAT")), &[npm.clone()]), npm.join("codex.cmd"), "finds npm .cmd shim");
+        assert_eq!(resolve_program_with(Path::new("missing_tool"), Some(&path_env), None, &[npm]), PathBuf::from("missing_tool"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

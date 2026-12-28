@@ -246,7 +246,7 @@ fn spawn_provider(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: O
         } else {
             None
         };
-        let mut command = Command::new(&shared.cfg.codex);
+        let mut command = Command::new(lico_os::resolve_program(&shared.cfg.codex));
         for arg in &shared.cfg.codex_args {
             if arg != "--lico-mcp" {
                 command.arg(arg);

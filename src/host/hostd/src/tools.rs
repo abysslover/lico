@@ -90,7 +90,7 @@ fn write_config(path: &Path, port: u16, key: &str, secret: &str) -> std::io::Res
     let config = json!({"mcpServers": {"lico": {"type": "http", "url": format!("http://127.0.0.1:{port}/mcp"), "headers": {"Authorization": format!("Bearer {key}.{secret}")}}}});
     // O_EXCL: a file that is there is never followed or written into
     let mut file = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(path)?;
-    file.write_all(config.to_string().as_bytes())
+    lico_os::restrict_private(path); file.write_all(config.to_string().as_bytes())
 }
 
 /// The key id and the secret of an `Authorization` header, when they have the shape the host makes.
@@ -219,7 +219,7 @@ fn state() -> MutexGuard<'static, State> {
 pub fn reset(dir: PathBuf) -> std::io::Result<()> {
     std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&dir)?;
     std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))?;
-    remove_configs(&dir);
+    lico_os::restrict_private(&dir); remove_configs(&dir);
     state().dir = Some(dir);
     Ok(())
 }
