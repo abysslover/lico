@@ -1,7 +1,8 @@
 # M33-P30 And P31 Report: Handoffs In The Project, And A Button Back
 
 - Status: done (2026-12-28)
-- Version: 1.0.0
+- Published: 2026-12-28, pull request #130, main at d0d096ff
+- Version: 1.0.1
 - Branch: `phase/M33-P30-handoffs-in-the-project`
 - Release: none (the program is newer than the published `lico 0.10.99` and keeps its number: 0.11.0 is kept for Windows)
 
