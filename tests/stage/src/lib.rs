@@ -3,19 +3,28 @@
 //! What a test starts is stopped when its value is dropped, also when the test fails. Nothing here looks at the person's own home, settings, sign-ins or memory.
 
 mod conn;
+mod display;
 mod host;
+pub mod menus;
 mod place;
+pub mod proc;
 mod programs;
 pub mod protocol;
 mod record;
+mod session_bus;
 mod silent_mount;
+mod window;
 
 pub use conn::{Conn, Ends};
+pub use display::{Display, Shot, LIGHT};
 pub use host::{host, Host, Start};
 pub use place::{build, repo, short_base, Folder};
 pub use programs::{argv, calls, claude_args, folders_of, new_session, received, said_by_the_person, sent, texts_of, Programs};
+pub use proc::Proc;
 pub use record::{echoes, lines, records, registered};
+pub use session_bus::{InputMethod, Keyring, Keys};
 pub use silent_mount::SilentMount;
+pub use window::{centre, Desk, Ground, Window, TEXT_X};
 
 use std::time::{Duration, Instant};
 

@@ -323,8 +323,6 @@ def test_a_crate_path_the_scan_cannot_read_makes_its_module_use_everything_and_s
     print(result.warnings[0])
 
 
-LEGACY_FILES = ["tests/test_korean_ime.py", "tests/test_view_lifecycle.py", "tests/test_client_integration.py", "tests/test_unicode_clients.py"]
-
 
 def test_the_cargo_job_hands_several_module_filters_to_the_test_binary_not_to_cargo(tmp_path):
     # `cargo test a:: b::` is refused ("unexpected argument"); libtest takes any number of filters after `--` (a core.rs change found this)

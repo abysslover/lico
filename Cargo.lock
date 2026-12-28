@@ -1229,9 +1229,11 @@ name = "lico-stage"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "lico-png",
  "lico-text",
  "lico-util",
  "serde_json",
+ "x11rb",
 ]
 
 [[package]]

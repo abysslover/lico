@@ -172,7 +172,7 @@ fn codex_gets_the_folder_the_model_and_the_level_that_were_chosen() {
 #[test]
 fn a_folder_that_is_not_safe_or_not_there_gives_a_reason_and_no_session_and_a_delete_never_reaches_outside() {
     let folder = Folder::new();
-    let run = claude_host(&folder);
+    let run = host(&folder, Start::default().args(Programs::new().with(&folder, "claude", &[]).with(&folder, "codex", &[]).args(&folder)));
     let mut conn = run.conn();
     let base = |name: &str| text(&folder.join(name)).to_string();
     std::fs::write(folder.join("a_file"), "x").unwrap();

@@ -19,7 +19,9 @@ name = "all"
 path = "tests/all/main.rs"
 
 [dependencies]
+lico-png = { path = "../../components/png" }
 lico-text = { path = "../../components/text" }
 lico-util = { path = "../../components/util" }
 libc = "0.2"
+x11rb = { version = "=0.13.2", default-features = false, features = ["xtest"] }
 serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }

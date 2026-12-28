@@ -89,7 +89,6 @@
 "tests/test_everyday_comfort.py" = ["cli", "host_session", "gui_sidebar"]
 "tests/test_m02_milestone_review.py" = ["cli", "host_session", "gui_transcript"]
 "tests/test_claude_adapter.py" = ["host_providers"]
-"tests/test_client_integration.py" = ["smoke", "synth"]
 "tests/test_codex_adapter.py" = ["host_providers"]
 "tests/test_conversation.py" = ["host_tools"]
 "tests/test_credential_store.py" = ["creds"]
@@ -107,7 +106,6 @@
 "tests/test_host_replacement.py" = ["gui_window"]
 "tests/test_host_resources.py" = ["host_control", "synth"]
 "tests/test_identity.py" = ["smoke", "cli"]
-"tests/test_korean_ime.py" = ["smoke", "synth"]
 "tests/test_login.py" = ["account"]
 "tests/test_signin_state.py" = ["account"]
 "tests/test_login_real_shape.py" = ["account"]
@@ -168,10 +166,7 @@
 "tests/test_tool_send.py" = ["host_tools"]
 "tests/test_transfer.py" = ["host_tools"]
 "tests/test_unicode_clients.py" = ["gui_transcript"]
-"tests/test_view_lifecycle.py" = ["smoke", "synth"]
 "tests/test_xjob.py" = ["cli"]
-"tests/test_window_keys.py" = ["gui_window"]
-"tests/test_window_stdout.py" = ["gui_window"]
 "tests/test_workspace_navigator.py" = ["gui_sidebar"]
 "tests/test_toolbar_and_nav.py" = ["gui_chrome"]
 "tests/test_browser_tab.py" = ["browser"]
@@ -768,7 +763,7 @@ tests = [
     "tests/test_stamps_window.py", "tests/test_status_at_bottom_window.py", "tests/test_tab_place.py",
     "tests/test_terminal_tab.py", "tests/test_tool_connection.py", "tests/test_tool_send.py",
     "tests/test_toolbar_and_nav.py", "tests/test_toolbar_icons_and_bottom_rows.py", "tests/test_top_rows_window.py",
-    "tests/test_transfer.py", "tests/test_two_tabs_home_chats.py", "tests/test_window_stdout.py",
+    "tests/test_transfer.py", "tests/test_two_tabs_home_chats.py",
     "tests/test_words_window.py", "tests/test_workspace_files.py", "tests/test_workspace_navigator.py",
     "tests/test_workspace_restore.py",
 ]
@@ -795,15 +790,23 @@ glob = ".github/workflows/release.yml"
 reason = "the release workflow: it runs on GitHub when a tag is pushed, and no test reads it (the guards of [everywhere] still do)"
 
 [[inert]]
-glob = "tests/test_folders.py"
+glob = "tests/test_korean_ime.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "tests/test_host_core.py"
+glob = "tests/test_client_integration.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "tests/test_protocol_conformance.py"
+glob = "tests/test_window_stdout.py"
+reason = "gone in this commit: its tests are in `tests/stage`"
+
+[[inert]]
+glob = "tests/test_window_keys.py"
+reason = "gone in this commit: its tests are in `tests/stage`"
+
+[[inert]]
+glob = "tests/test_view_lifecycle.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]

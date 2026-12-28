@@ -59,7 +59,7 @@ pub struct Host {
 }
 
 /// Half of 16 GiB is free: a host under test never takes the memory of the machine the tests run on for its own (a low one is said in the window).
-fn memory_file(directory: &Path) -> PathBuf {
+pub(crate) fn memory_file(directory: &Path) -> PathBuf {
     let path = directory.join("meminfo");
     std::fs::write(&path, format!("MemTotal:       {} kB\nMemAvailable:   {} kB\n", 16 << 20, 8 << 20)).unwrap();
     path
@@ -79,8 +79,8 @@ pub fn host(folder: &Folder, start: Start) -> Host {
         command.arg("--retain").arg(start.retain.to_string());
     }
     command.arg("--log-dir").arg(&log).arg("--agent").arg(build().join("lico-synth-agent")).args(&start.args);
-    // the real homes of the three programs are never seen
-    command.env("HOME", directory.join("home")).env("LICO_MEMINFO", memory_file(directory)).env("LICO_NOTIFY_BIN", "").env_remove("CLAUDE_CONFIG_DIR").env_remove("CODEX_HOME");
+    // the real homes of the three programs are never seen, nor the programs themselves: a host that is given no stand-in for one finds none
+    command.env("PATH", "/usr/bin:/bin").env("HOME", directory.join("home")).env("LICO_MEMINFO", memory_file(directory)).env("LICO_NOTIFY_BIN", "").env_remove("CLAUDE_CONFIG_DIR").env_remove("CODEX_HOME");
     for (name, value) in &start.env {
         match value {
             Some(value) => command.env(name, value),
@@ -89,15 +89,14 @@ pub fn host(folder: &Folder, start: Start) -> Host {
     }
     let said = std::fs::OpenOptions::new().create(true).append(true).open(&errors).unwrap();
     command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(said);
-    // SAFETY: both calls are allowed between fork and exec. The host goes with the test process, also when that one is killed.
+    // SAFETY: the call is allowed between fork and exec.
     unsafe {
         command.pre_exec(|| {
             libc::umask(0o022);
-            libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL);
             Ok(())
         });
     }
-    let mut child = on_the_starter(command);
+    let mut child = crate::proc::spawn(command);
     let mut line = String::new();
     BufReader::new(child.stdout.take().unwrap()).read_line(&mut line).unwrap();
     let ready: Value = serde_json::from_str(&line).unwrap_or_else(|_| {
@@ -113,25 +112,6 @@ pub fn host(folder: &Folder, start: Start) -> Host {
         http_port: ready["http_port"].as_u64().map(|p| p as u16),
         child,
     }
-}
-
-/// The signal of `PR_SET_PDEATHSIG` comes when the **thread** that started the child ends, so one thread that lasts starts them all.
-fn on_the_starter(command: Command) -> Child {
-    use std::sync::{mpsc, Mutex, OnceLock};
-    type Job = (Command, mpsc::Sender<std::io::Result<Child>>);
-    static STARTER: OnceLock<Mutex<mpsc::Sender<Job>>> = OnceLock::new();
-    let starter = STARTER.get_or_init(|| {
-        let (give, take) = mpsc::channel::<Job>();
-        std::thread::spawn(move || {
-            for (mut command, back) in take {
-                let _ = back.send(command.spawn());
-            }
-        });
-        Mutex::new(give)
-    });
-    let (back, got) = mpsc::channel();
-    starter.lock().unwrap_or_else(|p| p.into_inner()).send((command, back)).unwrap();
-    got.recv().unwrap().expect("the host starts")
 }
 
 impl Host {
