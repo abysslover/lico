@@ -54,7 +54,7 @@
             "items": {
               "fields": {
                 "approval_id": {"type": "integer", "minimum": 1}, "prompt": {"type": "string", "max_length": 200},
-                "tool?": {"type": "string", "enum": ["send", "create", "history", "capture", "clipboard_read", "clipboard_write", "computer"]}
+                "tool?": {"type": "string", "enum": ["send", "create", "history", "llm_endpoints", "capture", "clipboard_read", "clipboard_write", "computer"]}
               }
             }
           },

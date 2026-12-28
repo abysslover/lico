@@ -80,7 +80,7 @@ fn an_account_of_another_computer_is_made_in_three_ways_and_signed_in_there_in_a
     command.arg("--socket").arg(&host.socket).args(["account", "login", &codex]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut typed = command.spawn().unwrap();
     typed.stdin.take().unwrap().write_all(format!("{CODE}\n").as_bytes()).unwrap();
-    let done = typed.wait_with_output().unwrap();
+    let done = lico_stage::proc::finished(typed, lico_stage::COMMAND);
     let said = String::from_utf8([done.stdout, done.stderr].concat()).unwrap();
     assert!(done.status.success() && said.contains("signed in") && !said.contains(CODE), "{said}");
     assert_eq!(signed(), true);

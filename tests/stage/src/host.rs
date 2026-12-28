@@ -21,11 +21,13 @@ pub struct Start {
     pub args: Vec<OsString>,
     /// `None` takes the variable away.
     pub env: Vec<(String, Option<OsString>)>,
+    /// Signals it is started ignoring, as `nohup` starts a program that ignores the hang-up.
+    pub ignores: Vec<i32>,
 }
 
 impl Default for Start {
     fn default() -> Start {
-        Start { sessions: 0, producing: 0, rate: 100, history: 0, retain: 100_000, says_retain: true, args: Vec::new(), env: Vec::new() }
+        Start { sessions: 0, producing: 0, rate: 100, history: 0, retain: 100_000, says_retain: true, args: Vec::new(), env: Vec::new(), ignores: Vec::new() }
     }
 }
 
@@ -89,10 +91,14 @@ pub fn host(folder: &Folder, start: Start) -> Host {
     }
     let said = std::fs::OpenOptions::new().create(true).append(true).open(&errors).unwrap();
     command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(said);
-    // SAFETY: the call is allowed between fork and exec.
+    let ignores = start.ignores.clone();
+    // SAFETY: the calls are allowed between fork and exec.
     unsafe {
-        command.pre_exec(|| {
+        command.pre_exec(move || {
             libc::umask(0o022);
+            for signal in &ignores {
+                libc::signal(*signal, libc::SIG_IGN);
+            }
             Ok(())
         });
     }
@@ -121,8 +127,9 @@ impl Host {
     }
 
     /// The program as a command against this host.
+    #[track_caller]
     pub fn cli(&self, args: &[&str]) -> Output {
-        Command::new(build().join("lico")).arg("--socket").arg(&self.socket).args(args).stdin(Stdio::null()).output().expect("lico runs")
+        crate::proc::run(Command::new(build().join("lico")).arg("--socket").arg(&self.socket).args(args).stdin(Stdio::null()), crate::COMMAND)
     }
 
     pub fn errors(&self) -> String {

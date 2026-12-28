@@ -108,7 +108,7 @@ fn one_life(folder: &Folder, conversation: Option<String>, turns: usize) -> Stri
         assert_eq!(done["result"]["stopReason"], "end_turn", "{done}");
     }
     drop(input);
-    let end = child.wait_with_output().unwrap();
+    let end = lico_stage::proc::finished(child, lico_stage::COMMAND);
     assert!(end.status.success(), "{}", String::from_utf8_lossy(&end.stderr));
     number
 }

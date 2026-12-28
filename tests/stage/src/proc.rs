@@ -1,8 +1,10 @@
 //! Processes of a test: they end with it, also when it fails or is killed.
 
+use std::io::Read;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
-use std::process::{Child, Command, ExitStatus};
+use std::process::{Child, Command, ExitStatus, Output, Stdio};
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 /// A process that is killed when its value is dropped.
@@ -46,6 +48,41 @@ impl Drop for Proc {
     fn drop(&mut self) {
         self.kill();
     }
+}
+
+/// The end of a command and what it wrote, both within `upto`: one that hangs is killed and the test ends here. Pipes the caller did not ask for stay empty.
+#[track_caller]
+pub fn finished(child: Child, upto: Duration) -> Output {
+    let mut child = Proc(child);
+    let end = Instant::now() + upto;
+    let (out, err) = (reader(child.0.stdout.take()), reader(child.0.stderr.take()));
+    let left = || end.saturating_duration_since(Instant::now());
+    let Some(status) = child.ends_within(upto) else {
+        child.kill();
+        let said = [out, err].map(|pipe| String::from_utf8_lossy(&pipe.recv_timeout(Duration::from_millis(200)).unwrap_or_default()).into_owned());
+        panic!("the command did not end in {upto:?}; it wrote {said:?}");
+    };
+    // whoever it started may hold its pipes open
+    let [stdout, stderr] = [out, err].map(|pipe| pipe.recv_timeout(left().max(Duration::from_millis(200))).unwrap_or_else(|_| panic!("the command ended and its output stayed open for {upto:?}")));
+    Output { status, stdout, stderr }
+}
+
+/// The same for a command that is yet to be started. Its input is what the caller set.
+#[track_caller]
+pub fn run(command: &mut Command, upto: Duration) -> Output {
+    finished(command.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap_or_else(|cause| panic!("{command:?}: {cause}")), upto)
+}
+
+fn reader(pipe: Option<impl Read + Send + 'static>) -> mpsc::Receiver<Vec<u8>> {
+    let (tell, told) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut all = Vec::new();
+        if let Some(mut pipe) = pipe {
+            let _ = pipe.read_to_end(&mut all);
+        }
+        let _ = tell.send(all);
+    });
+    told
 }
 
 pub fn signal(pid: i32, which: i32) {

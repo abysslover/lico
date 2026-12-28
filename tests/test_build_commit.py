@@ -4,7 +4,7 @@ from lico_measure import suite
 
 
 def test_suite_select_build_profile_uses_gate_for_ordinary_changed_runs_and_release_for_a_full_one():
-    assert suite.select_build_profile(["tests/test_rig_teardown.py", "tests/test_recovery.py"]) == "gate"
+    assert suite.select_build_profile(["tests/test_rig_teardown.py", "tests/test_stamps.py"]) == "gate"
     assert suite.select_build_profile(["tests/test_stale_host.py"]) == "gate"
     assert suite.select_build_profile([]) == "gate"
     assert suite.select_build_profile(["tests/test_rig_teardown.py"], full=True) == "release"

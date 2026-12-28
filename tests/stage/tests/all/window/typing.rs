@@ -73,6 +73,12 @@ fn ctrl_u_clears_the_line_and_a_held_backspace_takes_several() {
     window.type_text("abcdefgh");
     window.hold("BackSpace", Duration::from_millis(1100)); // the key repeats
     assert!(field(&window).len() <= 5, "{:?}", field(&window));
+    let left = field(&window).len();
+    window.display.key_down("a");
+    std::thread::sleep(Duration::from_millis(1100));
+    window.key("Right"); // (the letter is written before this one is read)
+    window.display.key_up("a");
+    assert_eq!(field(&window).len(), left + 1, "a key of these tests that comes up late writes its letter once");
 }
 
 #[test]

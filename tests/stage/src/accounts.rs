@@ -25,7 +25,7 @@ pub fn cred_in(env: &[(String, OsString)], data: &Path, args: &[&str], given: Op
     if let (Some(mut stdin), Some(text)) = (child.stdin.take(), given) {
         let _ = stdin.write_all(text.as_bytes()); // one that refuses early does not read it
     }
-    child.wait_with_output().unwrap()
+    crate::proc::finished(child, crate::COMMAND)
 }
 
 /// A new account of a provider: its id.

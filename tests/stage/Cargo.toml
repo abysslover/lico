@@ -19,9 +19,9 @@ name = "all"
 path = "tests/all/main.rs"
 
 [dependencies]
-lico-png = { path = "../../components/png" }
-lico-text = { path = "../../components/text" }
+lico-png = { path = "../../components/png", features = ["testing"] }
 lico-testkit = { path = "../../components/testkit" }
+lico-text = { path = "../../components/text" }
 lico-util = { path = "../../components/util" }
 lico-xtask = { path = "../../tools/xtask" }
 libc = "0.2"

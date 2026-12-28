@@ -23,7 +23,7 @@ fn typed(host: &Host, account: &str, text: &str) -> (Option<i32>, String, String
     command.arg("--socket").arg(&host.socket).args(["account", "login", account]);
     let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
     let _ = child.stdin.take().unwrap().write_all(text.as_bytes());
-    let Output { status, stdout, stderr } = child.wait_with_output().unwrap();
+    let Output { status, stdout, stderr } = lico_stage::proc::finished(child, lico_stage::COMMAND);
     (status.code(), String::from_utf8(stdout).unwrap(), String::from_utf8(stderr).unwrap())
 }
 

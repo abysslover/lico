@@ -57,7 +57,7 @@ fn a_command_explains_a_host_of_another_build_in_one_sentence() {
         }
         seen
     });
-    let done = Command::new(build().join("lico")).arg("--socket").arg(&socket).args(["chat", "list", "--global"]).output().unwrap();
+    let done = lico_stage::proc::run(Command::new(build().join("lico")).arg("--socket").arg(&socket).args(["chat", "list", "--global"]).stdin(std::process::Stdio::null()), lico_stage::COMMAND);
     assert!(old.join().unwrap().contains(&"session.chats".to_string()));
     assert_eq!(done.status.code(), Some(2), "{done:?}");
     let said = String::from_utf8(done.stderr).unwrap();

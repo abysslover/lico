@@ -40,9 +40,7 @@
 "tests/test_clipboard_write.py" = ["screen"]
 "tests/test_one_touch_window.py" = ["gui_wizard"]
 "tests/test_account_screen.py" = ["account"]
-"tests/test_pane_tool.py" = ["terminal", "host_tools"]
 "tests/test_session_choices.py" = ["host_providers"]
-"tests/test_continue.py" = ["records"]
 "tests/test_pinned_bot.py" = ["bots"]
 "tests/test_pin_session.py" = ["bots"]
 "tests/test_bot_librarian.py" = ["bots"]
@@ -51,13 +49,10 @@
 "tests/test_bot_index.py" = ["bots"]
 "tests/test_bot_move.py" = ["bots"]
 "tests/test_bot_hist_index.py" = ["bots"]
-"tests/test_find_words.py" = ["search"]
-"tests/test_words_window.py" = ["search"]
 "tests/test_bots_tab_window.py" = ["bots"]
 "tests/test_dashboard_window.py" = ["board"]
 "tests/test_pin_codex_agy.py" = ["bots"]
 "tests/test_bot_switch_window.py" = ["bots"]
-"tests/test_one_conversation.py" = ["records", "chats", "host_providers", "agy"]   # the owner's rule: every program and every way a conversation goes on
 "tests/test_continue_records.py" = ["records"]
 "tests/test_continue_window.py" = ["records"]
 "tests/test_pane_switch_window.py" = ["terminal", "gui_window"]
@@ -82,9 +77,6 @@
 "tests/test_m02_milestone_review.py" = ["cli", "host_session", "gui_transcript"]
 "tests/test_claude_adapter.py" = ["host_providers"]
 "tests/test_codex_adapter.py" = ["host_providers"]
-"tests/test_conversation.py" = ["host_tools"]
-"tests/test_directory_pagination.py" = ["gui_sidebar"]
-"tests/test_forged_leads.py" = ["host_session"]
 "tests/test_input_echo.py" = ["host_session"]
 "tests/test_host_control.py" = ["host_control", "synth"]
 "tests/test_host_replacement.py" = ["gui_window"]
@@ -102,7 +94,6 @@
 "tests/test_permission_mode.py" = ["gui_wizard"]
 "tests/test_provider_isolation.py" = ["host_providers", "synth"]
 "tests/test_python_requirement.py" = []
-"tests/test_recovery.py" = ["host_session"]
 "tests/test_reference_mapping.py" = []
 "tests/test_resource_scope.py" = []
 "tests/test_rig_teardown.py" = ["gui_window"]
@@ -118,21 +109,14 @@
 "tests/test_send_to_session_window.py" = ["gui_editor"]
 "tests/test_reconnect_window.py" = ["gui_editor"]
 "tests/test_session_memory.py" = ["gui_cards"]
-"tests/test_session_lifecycle.py" = ["host_session"]
 "tests/test_memory_guard_window.py" = ["gui_cards"]
 "tests/test_machine_memory_source.py" = ["gui_cards"]
 "tests/test_tab_press_rule.py" = []
 "tests/test_stale_host.py" = ["smoke", "cli", "synth"]
 "tests/test_stamps.py" = ["host_session"]
 "tests/test_stamps_window.py" = ["gui_times"]
-"tests/test_times_follow_the_screen.py" = ["gui_times"]
-"tests/test_file_link_window.py" = ["gui_transcript"]
-"tests/test_image_peek_window.py" = ["gui_transcript"]
-"tests/test_scroll_after_return_window.py" = ["gui_transcript"]
 "tests/test_text_rules.py" = ["host_providers"]
-"tests/test_tool_connection.py" = ["host_tools"]
 "tests/test_tool_create.py" = ["host_tools"]
-"tests/test_tool_history.py" = ["host_tools"]
 "tests/test_tool_send.py" = ["host_tools"]
 "tests/test_transfer.py" = ["host_tools"]
 "tests/test_unicode_clients.py" = ["gui_transcript"]
@@ -144,18 +128,12 @@
 "tests/test_terminal_cli.py" = ["terminal"]
 "tests/test_sandbox_cli.py" = ["sandbox"]
 "tests/test_sandbox_window.py" = ["sandbox"]
-"tests/test_directories_menu.py" = ["gui_sidebar"]
-"tests/test_conversation_view.py" = ["gui_transcript"]
 "tests/test_quota_display.py" = ["gui_cards"]
 "tests/test_workspace_files.py" = ["gui_sidebar"]
 "tests/test_workspace_restore.py" = ["gui_sidebar"]
 "tests/test_session_tabs_and_telemetry.py" = ["gui_window"]
-"tests/test_left_directory_sidebar.py" = ["gui_sidebar"]
-"tests/test_chats_pagination_and_resume.py" = ["chats"]
-"tests/test_chats_only_what_was_said.py" = ["chats"]
 "tests/test_chats_end_to_end.py" = ["chats"]
 "tests/test_llm_dialog_follow_up.py" = ["llm"]
-"tests/test_llm_tool.py" = ["llm"]
 "tests/test_llm_window.py" = ["llm"]
 "tests/test_local_ssh_window.py" = ["ssh", "screen", "ssh_files"]
 "tests/test_llm_end_to_end.py" = ["llm"]
@@ -169,7 +147,6 @@
 "tests/test_chat_card_state.py" = ["chats"]
 "tests/test_native_end_to_end.py" = ["chats"]
 "tests/test_chats_resume_latest.py" = ["chats"]
-"tests/test_chats_of_all_sessions.py" = ["chats"]
 "tests/test_chat_index.py" = ["chats"]
 "tests/test_chats_subagents.py" = ["chats"]
 "tests/test_chats_compressed_codex.py" = ["chats"]
@@ -578,7 +555,7 @@ reason = "what a name, a folder path and an input text may hold: the protocol ru
 
 [[sources]]
 glob = "components/claude-record/fixtures/*"
-tests = ["tests/test_conversation.py"]
+tests = []
 reason = "records of the real program, scrubbed: the unit tests and the contract test of the component `lico-claude-record` take them (include_str!), the hand-over through the protocol library in test_conversation"
 
 [[sources]]
@@ -588,7 +565,7 @@ reason = "the word search of the conversations kept on another computer (M30-P03
 
 [[sources]]
 glob = "tests/fixtures/provider_text.json"
-tests = ["tests/test_reference_mapping.py", "tests/test_forged_leads.py"]
+tests = ["tests/test_reference_mapping.py"]
 cargo = ["lead_table_tests::"]
 reason = "a line of agent text and the record it becomes: the reference mapping reads it in its Python test, the built program in test_forged_leads, the host rule in a unit test of lead_table_tests.rs (include_str!)"
 
@@ -599,21 +576,21 @@ tests = [
     "tests/test_bot_hist_index.py", "tests/test_bot_index.py",
     "tests/test_bot_librarian.py", "tests/test_bot_memory.py", "tests/test_bot_move.py",
     "tests/test_bot_slash.py", "tests/test_bot_switch_window.py", "tests/test_bots_tab_window.py",
-    "tests/test_call_rooms_and_mentions.py", "tests/test_chat_index.py", "tests/test_chats_of_all_sessions.py",
-    "tests/test_chats_pagination_and_resume.py", "tests/test_chats_resume_latest.py", "tests/test_claude_adapter.py",
+    "tests/test_call_rooms_and_mentions.py", "tests/test_chat_index.py",
+    "tests/test_chats_resume_latest.py", "tests/test_claude_adapter.py",
     "tests/test_codex_adapter.py", "tests/test_codex_refused_thread.py", "tests/test_collapsible_tools_and_create_tab.py",
-    "tests/test_continue.py", "tests/test_continue_records.py", "tests/test_continue_window.py",
-    "tests/test_dashboard_window.py", "tests/test_find_words.py",
-    "tests/test_forged_leads.py", "tests/test_host_replacement.py", "tests/test_input_echo.py",
+    "tests/test_continue_records.py", "tests/test_continue_window.py",
+    "tests/test_dashboard_window.py",
+    "tests/test_host_replacement.py", "tests/test_input_echo.py",
     "tests/test_login_window.py", "tests/test_model_effort_window.py",
     "tests/test_native_first_run.py", "tests/test_peer_reply_copy_and_dir_nav.py",
     "tests/test_permission_mode.py", "tests/test_picture_input.py", "tests/test_picture_paste.py",
     "tests/test_pin_codex_agy.py", "tests/test_pin_session.py", "tests/test_pinned_bot.py",
     "tests/test_provider_isolation.py", "tests/test_quota_display.py", "tests/test_reconnect_window.py",
-    "tests/test_recovery.py", "tests/test_session_choices.py", "tests/test_session_comms_and_ux_fixes.py",
+    "tests/test_session_choices.py", "tests/test_session_comms_and_ux_fixes.py",
     "tests/test_session_tabs_and_telemetry.py", "tests/test_stamps.py",
     "tests/test_text_rules.py", "tests/test_tool_create.py", "tests/test_transfer.py",
-    "tests/test_unicode_clients.py", "tests/test_words_window.py",
+    "tests/test_unicode_clients.py",
 ]
 reason = "the simulator of the Codex app server and its capabilities, started by path"
 
@@ -625,11 +602,10 @@ tests = [
     "tests/test_bot_hist_index.py",
     "tests/test_bot_index.py", "tests/test_bot_librarian.py", "tests/test_bot_memory.py",
     "tests/test_bot_move.py", "tests/test_bot_slash.py", "tests/test_bot_switch_window.py",
-    "tests/test_bots_tab_window.py", "tests/test_dashboard_window.py", "tests/test_find_words.py",
+    "tests/test_bots_tab_window.py", "tests/test_dashboard_window.py",
     "tests/test_login_screen.py", "tests/test_session_choices.py", "tests/test_model_effort_window.py",
-    "tests/test_continue.py", "tests/test_continue_window.py", "tests/test_continue_records.py",
+    "tests/test_continue_window.py", "tests/test_continue_records.py",
     "tests/test_pin_codex_agy.py", "tests/test_pin_session.py", "tests/test_pinned_bot.py",
-    "tests/test_words_window.py",
 ]
 reason = "the simulator of agy acp and its capabilities, started or read by path"
 
@@ -645,7 +621,7 @@ reason = "compressed records made by the real zstd program, and the manifest wit
 
 [[sources]]
 glob = "tools/fake-engine/**"
-tests = ["tests/test_file_link_window.py", "tests/test_remembered_pages.py"]
+tests = ["tests/test_remembered_pages.py"]
 cargo = ["browser::"]
 reason = "the stand-in of the browser engine, a program the system tests of the host's browser and the tests with a browser tab start (`tests/stage` runs whole at every commit)"
 
@@ -675,34 +651,34 @@ tests = [
     "tests/test_bot_move.py", "tests/test_bot_slash.py", "tests/test_bot_switch_window.py",
     "tests/test_bots_tab_window.py", "tests/test_call_rooms_and_mentions.py", "tests/test_card_window.py",
     "tests/test_chat_card_state.py", "tests/test_chat_index.py", "tests/test_chat_list_polish.py",
-    "tests/test_chats_end_to_end.py", "tests/test_chats_of_all_sessions.py", "tests/test_chats_only_what_was_said.py",
-    "tests/test_chats_pagination_and_resume.py", "tests/test_chats_resume_latest.py", "tests/test_chats_subagent_cards_window.py",
+    "tests/test_chats_end_to_end.py",
+    "tests/test_chats_resume_latest.py", "tests/test_chats_subagent_cards_window.py",
     "tests/test_claude_adapter.py", "tests/test_collapsible_tools_and_create_tab.py", "tests/test_computer_use.py",
-    "tests/test_continue.py", "tests/test_continue_records.py", "tests/test_continue_window.py",
-    "tests/test_conversation.py", "tests/test_conversation_view.py", "tests/test_dashboard_window.py",
-    "tests/test_decision_cards.py", "tests/test_directory_pagination.py",
-    "tests/test_everyday_comfort.py", "tests/test_file_link_window.py", "tests/test_find_words.py",
+    "tests/test_continue_records.py", "tests/test_continue_window.py",
+    "tests/test_dashboard_window.py",
+    "tests/test_decision_cards.py",
+    "tests/test_everyday_comfort.py",
     "tests/test_follow_held_window.py",
-    "tests/test_forged_leads.py", "tests/test_icon_toolbar_wizard.py",
-    "tests/test_input_echo.py", "tests/test_left_directory_sidebar.py", "tests/test_llm_dialog_follow_up.py",
+    "tests/test_icon_toolbar_wizard.py",
+    "tests/test_input_echo.py", "tests/test_llm_dialog_follow_up.py",
     "tests/test_llm_end_to_end.py", "tests/test_llm_end_to_end_m13.py", "tests/test_llm_window.py",
     "tests/test_local_ssh_window.py", "tests/test_lost_login_window.py", "tests/test_m02_milestone_review.py",
     "tests/test_memory_guard_window.py",
     "tests/test_model_effort_window.py",
     "tests/test_native_end_to_end.py", "tests/test_native_first_run.py", "tests/test_navigation.py",
-    "tests/test_new_session_screen.py", "tests/test_pane_tool.py",
+    "tests/test_new_session_screen.py",
     "tests/test_peer_reply_copy_and_dir_nav.py", "tests/test_permission_mode.py", "tests/test_picture_input.py",
     "tests/test_picture_paste.py", "tests/test_pin_codex_agy.py", "tests/test_pin_session.py",
     "tests/test_pinned_bot.py", "tests/test_quota_display.py", "tests/test_reconnect_window.py",
     "tests/test_remembered_pages.py", "tests/test_running_elsewhere.py", "tests/test_running_elsewhere_window.py",
     "tests/test_sandbox_window.py", "tests/test_seeded_times_window.py", "tests/test_send_to_session_window.py",
     "tests/test_session_actions_window.py", "tests/test_session_choices.py", "tests/test_session_comms_and_ux_fixes.py",
-    "tests/test_session_lifecycle.py", "tests/test_session_memory.py", "tests/test_session_tabs_and_telemetry.py",
+    "tests/test_session_memory.py", "tests/test_session_tabs_and_telemetry.py",
     "tests/test_signed_in_key_window.py",
     "tests/test_stamps_window.py",
-    "tests/test_tool_connection.py", "tests/test_tool_send.py",
+    "tests/test_tool_send.py",
     "tests/test_transfer.py", "tests/test_two_tabs_home_chats.py",
-    "tests/test_words_window.py", "tests/test_workspace_files.py", "tests/test_workspace_navigator.py",
+    "tests/test_workspace_files.py", "tests/test_workspace_navigator.py",
     "tests/test_workspace_restore.py",
 ]
 reason = "the simulator of the Claude stream and its capabilities, started by path"
@@ -726,127 +702,95 @@ glob = ".github/workflows/release.yml"
 reason = "the release workflow: it runs on GitHub when a tag is pushed, and no test reads it (the guards in `tests/stage/tests/all/tree` still do)"
 
 [[inert]]
-glob = "tests/test_mark_table.py"
+glob = "tests/test_chats_of_all_sessions.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "tests/test_model_names.py"
+glob = "tests/test_chats_only_what_was_said.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "tests/test_single_executable.py"
+glob = "tests/test_chats_pagination_and_resume.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "tests/test_menu_bar.py"
+glob = "tests/test_continue.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "tests/test_menu_tree.py"
+glob = "tests/test_conversation.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "tests/test_toolbar_and_nav.py"
+glob = "tests/test_conversation_view.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "tests/test_toolbar_icons_and_bottom_rows.py"
+glob = "tests/test_directories_menu.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "tests/test_top_rows_window.py"
+glob = "tests/test_directory_pagination.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "tests/test_status_at_bottom_window.py"
+glob = "tests/test_file_link_window.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "src/lico_measure/notices.py"
-reason = "gone in this commit: it is `cargo xtask notices`"
-
-[[inert]]
-glob = "src/lico_protocol/gen_unicode_marks.py"
-reason = "gone in this commit: the tables are data with a digest"
-
-[[inert]]
-glob = "src/lico_protocol/gen_unicode_openers.py"
-reason = "gone in this commit: the tables are data with a digest"
-
-[[inert]]
-glob = "tests/test_account_lifecycle.py"
+glob = "tests/test_find_words.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "tests/test_accounts.py"
+glob = "tests/test_forged_leads.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "tests/test_agy_bot_tool.py"
+glob = "tests/test_image_peek_window.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "tests/test_agy_peers.py"
+glob = "tests/test_left_directory_sidebar.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "tests/test_agy_place_note.py"
+glob = "tests/test_llm_tool.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "tests/test_agy_start_at_first_input.py"
+glob = "tests/test_one_conversation.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "tests/test_block_select.py"
+glob = "tests/test_pane_tool.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "tests/test_browser_light_theme.py"
+glob = "tests/test_recovery.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "tests/test_credential_store.py"
+glob = "tests/test_scroll_after_return_window.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "tests/test_editor_selection.py"
+glob = "tests/test_session_lifecycle.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "tests/test_first_view.py"
+glob = "tests/test_times_follow_the_screen.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "tests/test_frame_cost.py"
+glob = "tests/test_tool_connection.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "tests/test_input_box.py"
+glob = "tests/test_tool_history.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "tests/test_mask_code_line.py"
-reason = "gone in this commit: its tests are in `tests/stage`"
-
-[[inert]]
-glob = "tests/test_middle_paste.py"
-reason = "gone in this commit: its tests are in `tests/stage`"
-
-[[inert]]
-glob = "tests/test_native_account.py"
-reason = "gone in this commit: its tests are in `tests/stage`"
-
-[[inert]]
-glob = "tests/test_path_status_bar.py"
-reason = "gone in this commit: its tests are in `tests/stage`"
-
-[[inert]]
-glob = "tests/test_signin_state.py"
-reason = "gone in this commit: its tests are in `tests/stage`"
-
-[[inert]]
-glob = "tests/test_theme.py"
+glob = "tests/test_words_window.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]

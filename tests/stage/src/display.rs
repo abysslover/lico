@@ -6,7 +6,7 @@ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 use x11rb::connection::Connection;
-use x11rb::protocol::xproto::{self, AtomEnum, ConnectionExt as _, ImageFormat, InputFocus, Window as Id};
+use x11rb::protocol::xproto::{self, AtomEnum, AutoRepeatMode, ChangeKeyboardControlAux, ConnectionExt as _, ImageFormat, InputFocus, Window as Id};
 use x11rb::protocol::{xtest::ConnectionExt as _, Event};
 use x11rb::rust_connection::RustConnection;
 use x11rb::wrapper::ConnectionExt as _;
@@ -52,6 +52,12 @@ impl Display {
 
     #[track_caller]
     pub fn sized(width: u16, height: u16) -> Display {
+        Display::with_depth(width, height, 24)
+    }
+
+    /// One with so many bits a point; only one of 24 is read by `shot` and `pixel`.
+    #[track_caller]
+    pub fn with_depth(width: u16, height: u16, depth: u8) -> Display {
         let mut ends = [0; 2];
         // SAFETY: `ends` has room for the two descriptors, and each is owned by one value from here on.
         let (read, write) = unsafe {
@@ -59,7 +65,7 @@ impl Display {
             (OwnedFd::from_raw_fd(ends[0]), OwnedFd::from_raw_fd(ends[1]))
         };
         let mut server = Command::new("Xvfb");
-        server.args(["-displayfd", "1", "-screen", "0", &format!("{width}x{height}x24"), "-nolisten", "tcp", "-noreset"]);
+        server.args(["-displayfd", "1", "-screen", "0", &format!("{width}x{height}x{depth}"), "-nolisten", "tcp", "-noreset"]);
         server.stdin(Stdio::null()).stdout(Stdio::from(write)).stderr(Stdio::null());
         let server = Proc::start(server);
         let mut said = String::new();
@@ -70,6 +76,7 @@ impl Display {
         let root = conn.setup().roots[0].root;
         let display = Display { name, width, height, conn, root, keys: RefCell::new(Keys { low: 0, width: 1, syms: Vec::new() }), _server: server };
         display.read_keys();
+        display.key_repeats(false);
         display
     }
 
@@ -88,6 +95,17 @@ impl Display {
         let image = self.conn.get_image(ImageFormat::Z_PIXMAP, self.root, 0, 0, self.width, self.height, !0).unwrap().reply().unwrap();
         let pixels = image.data.chunks_exact(4).map(|p| u32::from_le_bytes([p[0], p[1], p[2], 0])).collect();
         Shot { width: self.width.into(), height: self.height.into(), pixels }
+    }
+
+    /// Paints the ground so that no two parts of it are alike.
+    pub fn paint(&self) {
+        let gc = self.conn.generate_id().unwrap();
+        self.conn.create_gc(gc, self.root, &xproto::CreateGCAux::new()).unwrap();
+        for y in 0..self.height {
+            let row: Vec<u8> = (0..u32::from(self.width)).flat_map(|x| (x.wrapping_mul(0x9e37_79b1) ^ u32::from(y).wrapping_mul(0x85eb_ca77)).rotate_left(11).to_le_bytes()).collect();
+            self.conn.put_image(ImageFormat::Z_PIXMAP, self.root, gc, self.width, 1, 0, y as i16, 0, 24, &row).unwrap();
+        }
+        self.sync();
     }
 
     /// The 0xRRGGBB at a point of the screen.
@@ -200,6 +218,12 @@ impl Display {
         let keys = self.keys.borrow();
         let on = |column: usize| (column < keys.width).then(|| keys.syms.iter().skip(column).step_by(keys.width).position(|s| *s == sym)).flatten().map(|n| keys.low + n as u8);
         on(0).map(|key| (key, false)).or_else(|| on(1).map(|key| (key, true)))
+    }
+
+    /// Whether a key that stays down is pressed again and again. Off from the start: on a busy machine the release of a key comes so late that the server repeats a letter that was typed once.
+    pub fn key_repeats(&self, on: bool) {
+        let mode = if on { AutoRepeatMode::ON } else { AutoRepeatMode::OFF };
+        self.conn.change_keyboard_control(&ChangeKeyboardControlAux::new().auto_repeat_mode(mode)).unwrap().check().unwrap();
     }
 
     fn one_key(&self, code: u8, down: bool) {

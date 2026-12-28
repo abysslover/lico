@@ -11,7 +11,7 @@ use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
 /// Lines with tabs, accents and a character of four bytes (12 in JSON), cut to `size` bytes at most.
-fn long_text(size: usize) -> String {
+pub fn long_text(size: usize) -> String {
     let mut text: String = (0..).map(|n| format!("line {n}\tcafé 한글 \u{1f600}\n")).scan(0, |sum, line| (*sum < size).then(|| { *sum += line.len(); line })).collect();
     text.truncate((0..=size).rev().find(|at| text.is_char_boundary(*at)).unwrap());
     text
@@ -218,7 +218,7 @@ fn the_command_line_makes_a_session_in_a_folder_renames_places_and_sends_a_long_
     let lico = |args: &[&str], given: &str| -> Output {
         let mut child = Command::new(build().join("lico")).arg("--socket").arg(&run.socket).args(args).current_dir(folder.path()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
         let _ = child.stdin.take().unwrap().write_all(given.as_bytes()); // it may refuse before it has read all
-        child.wait_with_output().unwrap()
+        lico_stage::proc::finished(child, lico_stage::COMMAND)
     };
     let said = |args: &[&str]| -> Value {
         let out = lico(args, "");

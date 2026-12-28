@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// One HTTP request with every part of its head in the hand of the test.
 pub struct Ask<'a> {
@@ -22,19 +22,28 @@ impl Default for Ask<'_> {
     }
 }
 
-/// What came back; `status` 0 when the connection was closed without an answer.
+/// What came back; `status` 0 when no answer came, and then `lost` says why.
 #[derive(Debug)]
 pub struct Answer {
     pub status: u16,
     /// The names in lower case.
     pub headers: BTreeMap<String, String>,
     pub body: Vec<u8>,
+    /// How the connection ended before its time: what went wrong with the sending and the reading, and after how long.
+    pub lost: Option<String>,
 }
 
 impl Answer {
     /// The body when it is a JSON object, else null.
     pub fn json(&self) -> Value {
         serde_json::from_slice(&self.body).ok().filter(Value::is_object).unwrap_or(Value::Null)
+    }
+
+    /// The same for a caller that needs an answer: without one the test ends here, with the reason.
+    #[track_caller]
+    fn needed(self, what: &str) -> (u16, Value) {
+        assert!(self.status != 0, "no answer to {what}: {}", self.lost.as_deref().unwrap_or(""));
+        (self.status, self.json())
     }
 }
 
@@ -56,10 +65,16 @@ pub fn ask(port: u16, ask: Ask) -> Answer {
     data.extend(&ask.body);
     let mut sock = TcpStream::connect(("127.0.0.1", port)).unwrap_or_else(|cause| panic!("port {port}: {cause}"));
     sock.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
-    let _ = sock.write_all(&data); // a listener that refuses early may close while the body is on its way
+    let began = Instant::now();
+    let sent = sock.write_all(&data); // a listener that refuses early may close while the body is on its way
     let mut got = Vec::new();
-    let _ = sock.read_to_end(&mut got);
-    parsed(&got)
+    let read = sock.read_to_end(&mut got);
+    let mut answer = parsed(&got);
+    if answer.status == 0 || read.is_err() {
+        let word = |what: Result<(), std::io::Error>| what.map_or_else(|cause| format!("{:?} ({cause})", cause.kind()), |()| "to its end".into());
+        answer.lost = Some(format!("after {:?}: sent {}, read {}, {} bytes came", began.elapsed(), word(sent), word(read.map(|_| ())), got.len()));
+    }
+    answer
 }
 
 fn parsed(got: &[u8]) -> Answer {
@@ -68,7 +83,7 @@ fn parsed(got: &[u8]) -> Answer {
     let mut lines = head.split("\r\n");
     let status = lines.next().filter(|l| l.starts_with("HTTP/")).and_then(|l| l.split(' ').nth(1)).and_then(|n| n.parse().ok()).unwrap_or(0);
     let headers = lines.filter_map(|l| l.split_once(": ")).map(|(name, value)| (name.to_lowercase(), value.to_string())).collect();
-    Answer { status, headers, body: end.map(|at| got[at + 4..].to_vec()).unwrap_or_default() }
+    Answer { status, headers, body: end.map(|at| got[at + 4..].to_vec()).unwrap_or_default(), lost: None }
 }
 
 /// One call of the API of a host (`--http`), with its token.
@@ -79,8 +94,7 @@ pub fn api(port: u16, token: &str, method: &str, path: &str, body: Option<Value>
     if !body.is_empty() {
         headers.push(("Content-Type", "application/json".into()));
     }
-    let answer = ask(port, Ask { method, path, headers, body });
-    (answer.status, answer.json())
+    ask(port, Ask { method, path, headers, body }).needed(&format!("{method} {path}"))
 }
 
 /// What the program of a session reads from the file of `--mcp-config`.
@@ -124,8 +138,7 @@ impl ToolDoor {
         }
         let mut headers = vec![("Authorization", self.authorization.clone()), ("Content-Type", "application/json".into())];
         headers.extend(more.iter().map(|(name, value)| (*name, value.to_string())));
-        let answer = ask(self.port, Ask { headers, body: message.to_string().into_bytes(), ..Ask::default() });
-        (answer.status, answer.json())
+        ask(self.port, Ask { headers, body: message.to_string().into_bytes(), ..Ask::default() }).needed(&message.to_string())
     }
 
     /// Calls a tool and returns its `result`.

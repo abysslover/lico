@@ -19,7 +19,7 @@
 //!
 //! Files beside `--received`: `.die` ends it at its start, `.refuse_resume` and `.held_thread` refuse a `thread/resume`, `.goal` holds the goal of the conversation (it outlives the program),
 //! `.goal_end` ends the turn of a goal with the state written in it, `.slow_compact` keeps the turn that makes the conversation shorter going.
-//! Options: `--survive-eof`, `--grandchild FILE`, `--resume-delay S`, `--persistent` (a model with that effort), `--refuse-thread`.
+//! Options: `--survive-eof`, `--grandchild FILE`, `--resume-delay S`, `--persistent` (a model with that effort), `--refuse-thread`, `--own-numbers` (no two processes give a conversation the same number, as the real program).
 
 use serde_json::{json, Value};
 use std::collections::{HashSet, VecDeque};
@@ -389,7 +389,8 @@ impl Codex {
         }
         // a second one in the same program is another conversation, and what the first left running goes on (0.180.0)
         self.threads += u32::from(starts);
-        self.thread = given.map_or_else(|| format!("th-{}", self.threads), str::to_string);
+        let begins = if self.args.has("--own-numbers") { format!("th-{}-", std::process::id()) } else { "th-".into() };
+        self.thread = given.map_or_else(|| format!("{begins}{}", self.threads), str::to_string);
         if starts {
             let _ = std::fs::remove_file(self.beside("goal")); // a new conversation has no goal
         }

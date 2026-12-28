@@ -15,6 +15,7 @@
 //! | `env`, `proxyenv`, `keyenv` | the names of its environment; the values of the two proxy variables; its two homes and the length and a short hash of the key the helper gives |
 //! | `askuser`, `askrm` | what is asked in every permission mode |
 //! | `hostile`, `bad`, `bigask`, `pictures` | hundreds of requests; output that is no JSON or too long; a request over what the host holds; pictures in the results of tools |
+//! | `insist:T` | T, and T again as the answer to each word of the host about the Dashboard |
 //! | `lines:N`, `hangul:N`, `say:J`, `updates:W` | many lines; one long line of wide glyphs; the texts of the JSON list J; W as a word before a tool |
 //! | `steps:N`, `steps:N:TOKENS` | N commands and no word; N steps with a tool each, in a conversation that holds TOKENS, with the hook between them |
 //! | `hold:A:C:G` | A MiB of its own, C in a child and G in the child of that |
@@ -71,6 +72,7 @@ struct Claude {
     put: Vec<String>,
     ends_when_told: bool,
     held: Vec<Vec<u8>>,
+    insists: Option<String>,
     /// The numbers the host gave with `initialize` for the hook after each batch of tools.
     hooks: Vec<Value>,
 }
@@ -112,6 +114,7 @@ pub fn run(args: Vec<String>) {
         put: Vec::new(),
         ends_when_told: false,
         held: Vec::new(),
+        insists: None,
         hooks: Vec::new(),
         args,
         log,
@@ -420,6 +423,11 @@ impl Claude {
                 self.say(&format!("holding {} {} {}", parts[0], parts[1], parts[2]));
             }
             "say" => serde_json::from_str::<Vec<Value>>(rest).expect("say: takes a JSON list").iter().for_each(|part| self.say(&as_given(part))),
+            _ if self.insists.is_some() && text.starts_with("[from lico") && text.contains("| dashboard]") => self.say(&self.insists.clone().unwrap()),
+            "insist" => {
+                self.insists = Some(rest.into());
+                self.say(rest);
+            }
             "updates" => {
                 for (thinking, display) in [(String::new(), "updates"), (format!("{rest}\n\n"), "updates"), ("A THOUGHT OF ITS OWN".into(), "summarized")] {
                     let mut message = assistant_line(&self.session, json!([{"type": "thinking", "thinking": thinking, "signature": "x"}]));

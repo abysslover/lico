@@ -246,7 +246,7 @@ fn a_terminal_of_the_host_is_taken_in_and_a_page_and_a_terminal_are_shown_in_tur
     assert!(taken["shown"] == false && taken["active"].is_null(), "its tab is there and nothing is shown: {taken}");
     assert_eq!(taken["tabs"][0]["cwd"], path(&work));
     window.click(centre(&taken["tabs"][0]["rect"]));
-    let shown = when(&window, |t| t["shown"] == true && text(t).contains("\nof-the-host"));
+    let shown = when(&window, |t| t["shown"] == true && text(t).matches("of-the-host").count() == 2); // what was typed and what it said; a prompt that came late stands before the second
     assert!(shown["header"].as_str().unwrap().starts_with("terminal | ") && has(&shown["header"], path(&work)), "{}", shown["header"]);
 
     window.click(window.tool_button("new_browser"));

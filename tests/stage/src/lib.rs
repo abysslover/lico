@@ -23,6 +23,7 @@ pub mod seeds;
 mod session_bus;
 mod silent_mount;
 mod terminal;
+pub mod terminals;
 mod window;
 mod window_manager;
 
@@ -57,9 +58,12 @@ pub fn wait_upto<T>(upto: Duration, mut check: impl FnMut() -> Option<T>) -> T {
     }
 }
 
+/// How long a command of the program may take.
+pub const COMMAND: Duration = Duration::from_secs(20);
+
 #[track_caller]
 pub fn wait_for<T>(check: impl FnMut() -> Option<T>) -> T {
-    wait_upto(Duration::from_secs(20), check)
+    wait_upto(Duration::from_secs(10), check)
 }
 
 /// As `wait_for`, for a condition that only holds or does not.

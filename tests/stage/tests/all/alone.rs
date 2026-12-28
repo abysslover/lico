@@ -16,7 +16,7 @@ fn alone(desk: &Desk) -> PathBuf {
 }
 
 fn run(desk: &Desk, program: &Path, args: &[&str]) -> Output {
-    desk.command_of(program, args).output().unwrap()
+    lico_stage::proc::run(&mut desk.command_of(program, args), lico_stage::COMMAND)
 }
 
 fn said(desk: &Desk, program: &Path, args: &[&str]) -> String {

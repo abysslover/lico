@@ -256,7 +256,7 @@ def test_every_test_file_holds_a_test_or_is_named_acceptance_only():
 
 def test_in_the_real_tree_a_window_change_leaves_the_host_and_credential_tests_alone_and_a_core_change_does_not(monkeypatch):
     result, tests = real(GUI + "ui.rs")
-    assert "tests/test_rig_teardown.py" in tests and "tests/test_recovery.py" not in tests
+    assert "tests/test_rig_teardown.py" in tests and "tests/test_stamps.py" not in tests
     assert result.cargo == {"gui::"} and not result.everything
     # The users of the kernel are asked with its record out of the way, and then with it held: what the record of `core.rs` says of the tree as it stands
     # depends on whether the tests of the kernel differ from the last commit, and this test passed from M30-P15 to M30-P17 only because they did (M30-P18).
@@ -264,17 +264,17 @@ def test_in_the_real_tree_a_window_change_leaves_the_host_and_credential_tests_a
     result, tests = real("components/core/src/core.rs")
     assert result.components == {"lico-core", "lico-host-fs", "lico-host-guard", "lico-ssh", "lico-gui-editor", "lico-gui-files", "lico-gui-transcript", "lico-chats", "lico-screen-tools", "lico-cli", "lico-calls"} and {"ipc::", "calls_host::", "gui::"} <= result.cargo, "the kernel is re-exported by the host's root: the modules that name a re-exported name are its users"
     assert "quota::" not in result.cargo and "guard::" not in result.cargo, "a module that names nothing of the kernel is not its user"
-    assert {"tests/test_rig_teardown.py", "tests/test_recovery.py"} <= set(tests)
+    assert {"tests/test_rig_teardown.py", "tests/test_stamps.py"} <= set(tests)
     assert real("components/core/src/session.rs")[0].components == {"lico-core", "lico-host-fs", "lico-host-guard", "lico-ssh", "lico-gui-editor", "lico-gui-files", "lico-gui-transcript", "lico-chats", "lico-screen-tools", "lico-cli", "lico-calls"}
     monkeypatch.setattr(testmap, "solid_change", lambda *a, **k: (True, ""))
     held, held_tests = real("components/core/src/core.rs")
     assert held.components == result.components and held.cargo == set() and not held.everything, "a change its own tests hold builds the kernel and those that depend on it, and runs no test of a module of the host"
-    assert "tests/test_recovery.py" not in held_tests and "tests/test_rig_teardown.py" not in held_tests and len(held_tests) < len(tests), f"and no test of the suite that starts the host or the window: {held_tests}"
+    assert "tests/test_stamps.py" not in held_tests and "tests/test_rig_teardown.py" not in held_tests and len(held_tests) < len(tests), f"and no test of the suite that starts the host or the window: {held_tests}"
     monkeypatch.setattr(testmap, "solid_change", lambda *a, **k: (False, None))
     result, tests = real("tests/test_rig_teardown.py")
     assert tests == ["tests/test_rig_teardown.py", "tests/test_tab_press_rule.py"] and not result.cargo       # itself, and the guards that read the whole tree
     result, tests = real("src/lico_measure/captures.py")
-    assert "tests/test_rig_teardown.py" in tests and "tests/test_recovery.py" not in tests
+    assert "tests/test_rig_teardown.py" in tests and "tests/test_stamps.py" not in tests
     assert real("a/file/nobody/declared.bin")[1] == REAL_TESTS
     print(f"real map: gui/ui.rs -> {len(real(GUI + 'ui.rs')[1])} of {len(REAL_TESTS)} test files; core.rs -> {len(real('components/core/src/core.rs')[1])}; a test file -> 4 (itself and the three guards)")
 
@@ -738,8 +738,8 @@ def test_build_peak_uses_its_own_bound_and_domain_receipt_ignores_unrelated_comp
     assert receipts.key("tests/test_sandbox_window.py", graph, REAL, files, {**hashes, "components/sandbox-runner/src/lib.rs": "x"}, {}) != k0
     hashes_spine = {**hashes, "src/host/gui/src/gui/events.rs": "changed_spine"}
     assert receipts.key("tests/test_sandbox_window.py", graph, REAL, files, hashes_spine, {}) != k0
-    assert receipts.key("tests/test_scroll_after_return_window.py", graph, REAL, files, dict(hashes_spine), {}) != receipts.key("tests/test_scroll_after_return_window.py", graph, REAL, files, dict(hashes), {})
-    assert receipts.key("tests/test_recovery.py", graph, REAL, files, dict(hashes_spine), {}) == receipts.key("tests/test_recovery.py", graph, REAL, files, dict(hashes), {})
+    assert receipts.key("tests/test_unicode_clients.py", graph, REAL, files, dict(hashes_spine), {}) != receipts.key("tests/test_unicode_clients.py", graph, REAL, files, dict(hashes), {})
+    assert receipts.key("tests/test_stamps.py", graph, REAL, files, dict(hashes_spine), {}) == receipts.key("tests/test_stamps.py", graph, REAL, files, dict(hashes), {})
     build = tmp_path / "build"
     for prof in ("release", "gate"):
         (build / "host_hostd" / prof).mkdir(parents=True)

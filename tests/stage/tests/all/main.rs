@@ -10,6 +10,8 @@ mod login;
 mod models;
 mod other_build;
 mod protocol;
+mod talks;
+mod tools;
 mod tree;
 mod views;
 mod window;

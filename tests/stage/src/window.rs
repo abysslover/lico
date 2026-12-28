@@ -165,8 +165,9 @@ impl Ground {
     }
 
     /// The program as a command against the host of this desk.
+    #[track_caller]
     pub fn cli(&self, args: &[&str]) -> std::process::Output {
-        self.command(&[&["--socket", self.socket.to_str().unwrap()], args].concat()).output().unwrap()
+        crate::proc::run(&mut self.command(&[&["--socket", self.socket.to_str().unwrap()], args].concat()), crate::COMMAND)
     }
 
     /// The folder in which the host keeps what it must not forget.
@@ -470,7 +471,7 @@ impl Window {
     /// Asks it until `check` has an answer, and returns that.
     #[track_caller]
     pub fn when<T>(&self, mut check: impl FnMut(&Value) -> Option<T>) -> T {
-        let end = Instant::now() + Duration::from_secs(15);
+        let end = Instant::now() + Duration::from_secs(10);
         let mut said = Value::Null;
         wait_upto(Duration::from_secs(30), || {
             said = self.ui();
@@ -478,7 +479,7 @@ impl Window {
             let shown = |place: &str| said.pointer(place).cloned().unwrap_or_default();
             assert!(
                 found.is_some() || Instant::now() < end,
-                "the condition was not reached in 15s; the window says: selected {}, header {}, terminal {} {}, panel {}, box {}",
+                "the condition was not reached in 10s; the window says: selected {}, header {}, terminal {} {}, panel {}, box {}",
                 shown("/selected"),
                 shown("/header"),
                 shown("/terminal/lines"),
@@ -592,9 +593,11 @@ impl Window {
     #[track_caller]
     pub fn hold(&self, word: &str, long: Duration) {
         let since = self.frames();
+        self.display.key_repeats(true);
         self.display.key_down(word);
         std::thread::sleep(long);
         self.display.key_up(word);
+        self.display.key_repeats(false);
         self.settle(since, 600);
     }
 
