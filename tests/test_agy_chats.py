@@ -14,7 +14,7 @@ from lico_measure.rig import private_dir
 from tests.gui_helpers import centre
 from tests.test_agy_session import sent, simulator_args, started_as
 from tests.adapter_helpers import usual_umask, wait_for
-from tests.test_terminal_tab import rig, shot
+from tests.terminal_tab_helpers import rig, shot
 
 A = "11111111-aaaa-4bbb-8ccc-000000000001"
 B = "22222222-aaaa-4bbb-8ccc-000000000002"

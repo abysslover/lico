@@ -13,7 +13,7 @@ from lico_measure.rig import private_dir
 from tests.gui_helpers import menu_click
 from tests.adapter_helpers import usual_umask, wait_for
 from tests.test_icon_toolbar_wizard import _ready, _rig
-from tests.test_terminal_tab import terminal_from_the_icon
+from tests.terminal_tab_helpers import terminal_from_the_icon
 from tests.domain_helpers import config_of, rpc
 
 CUE = "(Ctrl+Alt+Esc stops agents)"

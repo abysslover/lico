@@ -9,7 +9,7 @@ from pathlib import Path
 
 from lico_measure.captures import ProductWindow
 from lico_measure.p02 import LICO, ProtoConn as Conn
-from tests.test_browser_tab import browser, centre, fake_engine, go_to, open_tab, painted
+from tests.browser_tab_helpers import browser, centre, fake_engine, go_to, open_tab, painted
 from tests.adapter_helpers import wait_for
 
 

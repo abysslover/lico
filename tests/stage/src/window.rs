@@ -283,6 +283,27 @@ impl Deref for Window {
 
 /// The middle of a rectangle (left, top, right, bottom) of `ui`.
 #[track_caller]
+/// Why a window has not drawn what the host says: every session it lists must have the state, the activity and the time of the last activity (or of the last change of the state, when that is
+/// later) of the host's `status`, and no frame may be owed for a list it took. None: it has.
+pub fn unsettled(status: &Value, account: &Value) -> Option<String> {
+    let word = |value: &Value| value.as_str().unwrap_or("").to_string();
+    let time = |value: &Value| value.as_i64().unwrap_or(0);
+    let list = |rows: &Value, at: &dyn Fn(&Value) -> i64| -> std::collections::BTreeMap<String, (String, String, i64)> {
+        rows.as_array().unwrap().iter().map(|r| (word(&r["session"]), (word(&r["state"]), word(&r["activity"]), at(r)))).collect()
+    };
+    let of_programs = status["sessions"].as_array().unwrap().iter().filter(|s| s["provider"].is_string()).cloned().collect();
+    let host = list(&of_programs, &|s| time(&s["last_active_at"]).max(time(&s["state_at"])));
+    let window = list(&account["rows"], &|r| time(&r["last_active_at"]));
+    let frame = &account["frame"];
+    if time(&frame["listings"]) == 0 {
+        Some(format!("it took no list yet: {frame}"))
+    } else if time(&frame["listing_drawn"]) < time(&frame["listing_wanted"]) {
+        Some(format!("a frame is owed: {frame}"))
+    } else {
+        (window != host).then(|| format!("window {window:?}\nhost {host:?}"))
+    }
+}
+
 pub fn centre(rect: &Value) -> (f64, f64) {
     let at = |n: usize| rect[n].as_f64().unwrap_or_else(|| panic!("no rectangle: {rect}"));
     ((at(0) + at(2)) / 2.0, (at(1) + at(3)) / 2.0)
@@ -629,25 +650,17 @@ impl Window {
 
     // ---- its list and its tabs
 
-    /// What it says once what it has drawn is what the host says now: every session it lists has the state, the activity and the time of the last activity that the host says at that moment,
-    /// and no frame is owed for a list it took. The place of a tab or of a row is read from this and from no earlier account: a tab that is opened, closed or pinned moves the ones after it.
+    /// What it says once what it has drawn is what the host says now (`unsettled`). The place of a tab or of a row is read from this and from no earlier account: a tab that is opened, closed or
+    /// pinned moves the ones after it.
     #[track_caller]
     pub fn settled(&self) -> Value {
         let mut conn = self.conn();
-        let of = |row: &Value, at: i64| (row["state"].as_str().unwrap_or("").to_string(), row["activity"].as_str().unwrap_or("").to_string(), at);
         let end = Instant::now() + Duration::from_secs(10);
         loop {
             let status = conn.call(serde_json::json!({"op": "status"}));
-            let said: std::collections::BTreeMap<String, _> = status["sessions"].as_array().unwrap().iter().filter(|s| s["provider"].is_string())
-                .map(|s| (s["session"].as_str().unwrap().to_string(), of(s, s["last_active_at"].as_i64().unwrap_or(0).max(s["state_at"].as_i64().unwrap_or(0))))).collect();
             let account = self.ui();
-            let rows: std::collections::BTreeMap<String, _> = account["rows"].as_array().unwrap().iter()
-                .map(|r| (r["session"].as_str().unwrap().to_string(), of(r, r["last_active_at"].as_i64().unwrap_or(0)))).collect();
-            let frame = &account["frame"];
-            if frame["listings"].as_u64() > Some(0) && frame["listing_drawn"].as_u64() >= frame["listing_wanted"].as_u64() && rows == said {
-                return account;
-            }
-            assert!(Instant::now() < end, "the window did not draw what the host says: {frame}\nwindow {rows:?}\nhost {said:?}");
+            let Some(why) = unsettled(&status, &account) else { return account };
+            assert!(Instant::now() < end, "the window did not draw what the host says: {why}");
             std::thread::sleep(ms(15));
         }
     }

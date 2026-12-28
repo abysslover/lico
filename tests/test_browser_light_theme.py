@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from lico_measure.captures import ProductWindow
 from lico_measure.p02 import LICO
-from tests.test_browser_tab import browser, centre, click_new_tab, fake_engine, shot
+from tests.browser_tab_helpers import browser, centre, click_new_tab, fake_engine, shot
 from tests.adapter_helpers import wait_for
 
 ADDRESS = "https://pages.test/start"

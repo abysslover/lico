@@ -4,8 +4,8 @@ use lico_stage::{echoes, host, wait_until, Desk, Folder, Start, Window};
 use serde_json::Value;
 use std::time::{Duration, Instant};
 
-const KEYS: [&str; 20] = ["d", "k", "s", "s", "u", "d", "g", "k", "t", "p", "d", "y", "space", "g", "k", "s", "r", "m", "f", "space"];
-const TEXT: &str = "안녕하세요 한글 ";
+pub const KEYS: [&str; 20] = ["d", "k", "s", "s", "u", "d", "g", "k", "t", "p", "d", "y", "space", "g", "k", "s", "r", "m", "f", "space"];
+pub const TEXT: &str = "안녕하세요 한글 ";
 
 fn pause(ms: u64) {
     std::thread::sleep(Duration::from_millis(ms));

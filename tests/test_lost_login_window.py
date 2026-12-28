@@ -18,7 +18,7 @@ from tests.domain_helpers import _seed_claude_jsonl
 from tests.adapter_helpers import usual_umask, wait_for
 from tests.adapter_helpers import FAKE
 from tests.adapter_helpers import claude_args
-from tests.test_terminal_tab import shot
+from tests.terminal_tab_helpers import shot
 
 CODE = "CANARYCODE9"
 

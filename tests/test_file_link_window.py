@@ -13,7 +13,7 @@ from tests.account_helpers import account
 from tests.adapter_helpers import new_claude, records, status_of
 from tests.adapter_helpers import usual_umask, wait_for
 from tests.adapter_helpers import claude_args
-from tests.test_browser_tab import fake_engine
+from tests.browser_tab_helpers import fake_engine
 
 
 def test_a_name_that_is_there_is_underlined_under_the_pointer_and_a_click_opens_it():

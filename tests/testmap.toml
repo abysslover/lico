@@ -144,7 +144,6 @@
 "tests/test_install_seam_absent.py" = ["host_control"]
 "tests/test_memory_guard_window.py" = ["gui_cards"]
 "tests/test_machine_memory_source.py" = ["gui_cards"]
-"tests/test_tab_place.py" = ["gui_window"]
 "tests/test_tab_press_rule.py" = []
 "tests/test_block_select.py" = ["gui_transcript"]
 "tests/test_theme.py" = ["gui_chrome"]
@@ -168,14 +167,12 @@
 "tests/test_xjob.py" = ["cli"]
 "tests/test_workspace_navigator.py" = ["gui_sidebar"]
 "tests/test_toolbar_and_nav.py" = ["gui_chrome"]
-"tests/test_browser_tab.py" = ["browser"]
 "tests/test_remembered_pages.py" = ["browser"]
 "tests/test_board_cli.py" = ["board"]
 "tests/test_decision_cards.py" = ["board"]
 "tests/test_terminal_cli.py" = ["terminal"]
 "tests/test_sandbox_cli.py" = ["sandbox"]
 "tests/test_sandbox_window.py" = ["sandbox"]
-"tests/test_terminal_tab.py" = ["terminal"]
 "tests/test_directories_menu.py" = ["gui_sidebar"]
 "tests/test_conversation_view.py" = ["gui_transcript"]
 "tests/test_quota_display.py" = ["gui_cards"]
@@ -705,6 +702,12 @@ tests = ["tests/test_continue_records.py"]
 reason = "compressed records made by the real zstd program, and the manifest with the SHA-256 of what each one decodes to (made by Python, not by Rust): the unit tests of `lico-zstd` include them (`include_bytes!`) and hand them to `lico-records` and `lico-chats`, and the hand-over test copies one into a Codex home"
 
 [[sources]]
+glob = "tools/fake-engine/**"
+tests = ["tests/test_browser_light_theme.py", "tests/test_file_link_window.py", "tests/test_remembered_pages.py"]
+cargo = ["browser::"]
+reason = "the stand-in of the browser engine, a program the system tests of the host's browser and the tests with a browser tab start (`tests/stage` runs whole at every commit)"
+
+[[sources]]
 glob = "tests/agy_store_db.py"
 tests = ["tests/test_agy_store_resume.py", "tests/test_agy_store_scroll.py", "tests/test_follow_held.py"]
 reason = "the builder of a store like the one agy keeps (the real SQLite library, the table agy makes), imported by the host test and by the generator of the fixtures"
@@ -754,8 +757,8 @@ tests = [
     "tests/test_session_actions_window.py", "tests/test_session_choices.py", "tests/test_session_comms_and_ux_fixes.py",
     "tests/test_session_lifecycle.py", "tests/test_session_memory.py", "tests/test_session_tabs_and_telemetry.py",
     "tests/test_signed_in_key_window.py", "tests/test_signin_state.py", "tests/test_ssh_sessions_and_files.py",
-    "tests/test_stamps_window.py", "tests/test_status_at_bottom_window.py", "tests/test_tab_place.py",
-    "tests/test_terminal_tab.py", "tests/test_tool_connection.py", "tests/test_tool_send.py",
+    "tests/test_stamps_window.py", "tests/test_status_at_bottom_window.py",
+    "tests/test_tool_connection.py", "tests/test_tool_send.py",
     "tests/test_toolbar_and_nav.py", "tests/test_toolbar_icons_and_bottom_rows.py", "tests/test_top_rows_window.py",
     "tests/test_transfer.py", "tests/test_two_tabs_home_chats.py",
     "tests/test_words_window.py", "tests/test_workspace_files.py", "tests/test_workspace_navigator.py",
@@ -784,27 +787,15 @@ glob = ".github/workflows/release.yml"
 reason = "the release workflow: it runs on GitHub when a tag is pushed, and no test reads it (the guards of [everywhere] still do)"
 
 [[inert]]
-glob = "tests/test_login.py"
+glob = "tests/test_tab_place.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "tests/test_maximized_start.py"
+glob = "tests/test_browser_tab.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "tests/test_llm_discover.py"
-reason = "gone in this commit: its tests are in `tests/stage`"
-
-[[inert]]
-glob = "tests/test_llm_discover_speed.py"
-reason = "gone in this commit: its tests are in `tests/stage`"
-
-[[inert]]
-glob = "tests/test_llm_discover_ssh.py"
-reason = "gone in this commit: its tests are in `tests/stage`"
-
-[[inert]]
-glob = "tests/test_chats_rename.py"
+glob = "tests/test_terminal_tab.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]

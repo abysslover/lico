@@ -20,7 +20,7 @@ from pathlib import Path
 
 import lico_measure.captures as captures
 from lico_measure.captures import ProductWindow
-from tests.test_browser_tab import browser, open_tab, painted
+from tests.browser_tab_helpers import browser, open_tab, painted
 from tests.adapter_helpers import wait_for
 
 SEAM_BIN = os.environ["LICO_SEAM_BIN"]

@@ -20,7 +20,7 @@ from lico_measure.p02 import ProtoConn as Conn
 from lico_measure.rig import private_dir
 from tests.gui_helpers import centre
 from tests.adapter_helpers import usual_umask, wait_for
-from tests.test_terminal_tab import rig
+from tests.terminal_tab_helpers import rig
 
 LINES = ["Open terminal", "New folder", "Rename", "Delete", "Extract", "Compress"]
 

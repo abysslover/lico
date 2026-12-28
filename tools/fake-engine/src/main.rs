@@ -186,7 +186,7 @@ fn main() {
                     }
                 }
             }
-            if call.method.starts_with("Input.") {
+            if call.method.starts_with("Input.") || call.method == "Page.reload" {
                 if let Some(h) = &home {
                     let ns = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
                     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(format!("{h}/input.log")) {

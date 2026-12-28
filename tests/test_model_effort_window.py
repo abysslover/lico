@@ -19,7 +19,7 @@ from tests.adapter_helpers import new_claude
 from tests.adapter_helpers import CODEX_FIXTURE, CODEX_SIM, usual_umask, wait_for
 from tests.adapter_helpers import claude_args
 from tests.test_session_choices import config_requests, control_requests
-from tests.test_terminal_tab import open_by_menu, rig, run
+from tests.terminal_tab_helpers import open_by_menu, rig, run
 
 SCREENS = Path(os.environ["LICO_M25_SCREENS"]) if os.environ.get("LICO_M25_SCREENS") else None
 

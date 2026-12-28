@@ -19,7 +19,7 @@ from tests.test_agy_session import simulator_args
 from tests.test_agy_tile import fake_agy
 from tests.adapter_helpers import usual_umask, wait_for
 from tests.adapter_helpers import FAKE as FAKE_CODEX, URL as URL_CODEX
-from tests.test_terminal_tab import rig
+from tests.terminal_tab_helpers import rig
 
 CODE = "CANARYCODE9"
 

@@ -14,7 +14,7 @@ from tests.gui_helpers import centre, menu_click
 from tests.test_agy_session import simulator_args, started_as
 from tests.adapter_helpers import usual_umask, wait_for
 from tests.test_pin_codex_agy import agy_starts
-from tests.test_terminal_tab import new_session_button, rig, shot, walk_into_inner
+from tests.terminal_tab_helpers import new_session_button, rig, shot, walk_into_inner
 
 FAKE = '#!/bin/sh\necho "agy-up $# args in $(pwd)"\nsleep 60\n'
 
