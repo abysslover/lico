@@ -4,7 +4,6 @@ use super::*;
 use crate::handoff::Scratch;
 use std::io::Write as _;
 use std::net::TcpListener;
-use lico_os::unix::fs::PermissionsExt;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
@@ -155,8 +154,7 @@ fn already_installed_returns_immediately_without_hitting_server() {
     let bin_dir = env.home_dir.as_ref().unwrap().join(".local").join("bin");
     std::fs::create_dir_all(&bin_dir).unwrap();
     let existing = bin_dir.join("agy");
-    std::fs::write(&existing, b"#!/bin/sh\necho existing\n").unwrap();
-    std::fs::set_permissions(&existing, std::fs::Permissions::from_mode(0o755)).unwrap();
+    lico_testkit::stand_in(&existing, "#!/bin/sh\necho existing\n");
 
     let mgr = InstallManager::new(&env);
     let rep = mgr.start("agy", env.clone()).unwrap();

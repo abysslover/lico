@@ -518,8 +518,9 @@ impl App {
                     (false, false) => format!("{}: no account yet", t.word),
                 });
             }
-            let not_installed: Vec<&str> = tiles.iter().filter(|t| !t.enabled && t.provider != "local" && !self.provider_is_installed_with_panel(p, t.provider)).map(|t| t.word).collect();
-            let grey: Vec<&str> = tiles.iter().filter(|t| !t.enabled && t.provider != "agy" && t.provider != "local" && self.provider_is_installed_with_panel(p, t.provider)).map(|t| t.word).collect();
+            let has_acct = |prov: &str| p.accounts.iter().any(|a| a.1 == prov);
+            let grey: Vec<&str> = tiles.iter().filter(|t| !t.enabled && t.provider != "agy" && t.provider != "local" && !has_acct(t.provider)).map(|t| t.word).collect();
+            let not_installed: Vec<&str> = tiles.iter().filter(|t| !t.enabled && t.provider != "local" && (t.provider == "agy" || has_acct(t.provider)) && !self.provider_is_installed_with_panel(p, t.provider)).map(|t| t.word).collect();
             if !grey.is_empty() || !not_installed.is_empty() {
                 lines.push(String::new());
             }

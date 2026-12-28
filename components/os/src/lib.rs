@@ -343,12 +343,19 @@ mod tests {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            let bin_file = local_bin.join("claude");
-            std::fs::write(&bin_file, b"#!/bin/sh\n").unwrap();
-            std::fs::set_permissions(&bin_file, std::fs::Permissions::from_mode(0o644)).unwrap();
             let extras = default_program_dirs(Some(&dir), None, None);
+            let non_exec = local_bin.join("claude");
+            std::fs::write(&non_exec, b"not-runnable\n").unwrap();
+            std::fs::set_permissions(&non_exec, std::fs::Permissions::from_mode(0o644)).unwrap();
             assert_eq!(find_program_with(Path::new("claude"), None, None, &extras), None, "non-executable file ignored on unix");
-            std::fs::set_permissions(&bin_file, std::fs::Permissions::from_mode(0o755)).unwrap();
+            let _ = std::fs::remove_file(&non_exec);
+            let bin_file = local_bin.join("claude");
+            let status = std::process::Command::new("sh")
+                .args(["-c", "printf '#!/bin/sh\\n' > \"$1\" && chmod 755 \"$1\"", "_"])
+                .arg(&bin_file)
+                .status()
+                .unwrap();
+            assert!(status.success());
             assert_eq!(find_program_with(Path::new("claude"), None, None, &extras), Some(bin_file));
         }
         let _ = std::fs::remove_dir_all(&dir);

@@ -113,6 +113,8 @@ impl InstallEnv {
             std::env::var_os("HOME").map(PathBuf::from)
         };
         let non_empty = |p: &Path, fallback: &str| if p.as_os_str().is_empty() { PathBuf::from(fallback) } else { p.to_path_buf() };
+        let agy_cfg = crate::signin::agy_program();
+        let agy_is_real = agy_cfg.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.to_ascii_lowercase().starts_with("agy"));
         Self {
             state_dir,
             path_env: std::env::var_os("PATH"),
@@ -122,7 +124,7 @@ impl InstallEnv {
             appdata: std::env::var_os("APPDATA").map(PathBuf::from),
             claude_program: non_empty(&shared.cfg.claude, "claude"),
             codex_program: non_empty(&shared.cfg.codex, "codex"),
-            agy_program: non_empty(&crate::signin::agy_program(), "agy"),
+            agy_program: if agy_is_real { agy_cfg } else { PathBuf::from("agy") },
             #[cfg(test)]
             url_override: None,
             #[cfg(test)]
@@ -611,7 +613,12 @@ fn manager_for(env: &InstallEnv) -> Arc<InstallManager> {
 /// machine, used by the `status` IPC reply so the GUI sees newly installed binaries immediately.
 pub fn providers_installed(shared: &Shared) -> Value {
     let env = InstallEnv::from_shared(shared);
-    json!({ "claude": env.find("claude").is_some(), "codex": env.find("codex").is_some(), "agy": env.find("agy").is_some() })
+    let custom_login = shared.cfg.login_bin.is_some();
+    json!({
+        "claude": custom_login || env.find("claude").is_some(),
+        "codex": custom_login || env.find("codex").is_some(),
+        "agy": env.find("agy").is_some(),
+    })
 }
 
 /// Strict request validator for `provider.install`, `provider.install.status`, and `provider.install.cancel`.

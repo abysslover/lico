@@ -83,6 +83,9 @@ def test_capabilities_matches_across_socket_cli_and_http():
                 "sandbox.pull",
                 "sandbox.clean",
                 "sandbox.tui_cmd",
+                "provider.install",
+                "provider.install.status",
+                "provider.install.cancel",
             ]
             assert set(sock_cap["mcp_tools"]) == {
                 "sessions",

@@ -5,20 +5,20 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 65.7,
+    "compile_s": 9.2,
     "peak_mib": 12.2,
-    "wall_s": 0.45
+    "wall_s": 1.09
   },
   "date": "2026-12-28",
-  "hash": "bbdc3a69d7e6213b58fe30a34a93c1376d654535ca1b64a7470b9eb5df4098a5",
+  "hash": "793c24effbb203348b6a80e45686fe5fbb2b516ec6b8333ff2d367ed390420f6",
   "inputs": {
     "dependencies": [
       {
-        "hash": "72c69b8bfc526122a278c55540790df00cfd8e0e16c2a4524f9f99980de0a943",
+        "hash": "dc2ac7eed84bc487f2d90e8f6cc9ea2b0f3876207507c3431eac520a4779111b",
         "name": "lico-claude-record"
       },
       {
-        "hash": "e103155daf032577a657cf50273187eae73d4a97d314ea0bb6b41baba03ecc44",
+        "hash": "9a16d383a941bba477cc5c9eb0476b5d7a0ac7f94af1fc3d75f7d7c5fe6014c7",
         "name": "lico-core"
       },
       {
@@ -26,23 +26,23 @@
         "name": "lico-driver"
       },
       {
-        "hash": "914c0f5de7c4a0c01ee8cc69fd141b227aba519817ca01a11d16b68205f10579",
+        "hash": "ffbe382e689033600fd71dc89b203f1070162479325b7481476bccd494ae1b5f",
         "name": "lico-host-guard"
       },
       {
-        "hash": "2f2cc3552b7cec64047db26ae0b8fdfdc50418b75ffb731c2622f2e71a37b3d8",
+        "hash": "31d3b146236da21a05f1d439af1f8b8ac3aa27ce52088538249b18b713542b18",
         "name": "lico-os"
       },
       {
-        "hash": "c810a2d78afcac0a8b4187224f8412bdb2c10d3ff307c6cc1a95ad21bd2d2f5e",
+        "hash": "107050c27e014aacf8f735b7ee25d66a5e9df66e03c93010bd1955df91d7d38c",
         "name": "lico-text"
       },
       {
-        "hash": "60df2535ed513bf6e348d7f75e74c4062befea059cd74cec31e7818eb923829f",
+        "hash": "0a16580c0fb7cd08709742ef84614a419e0aed1fb2688f5d62c0ba3be1a39aea",
         "name": "lico-util"
       },
       {
-        "hash": "a83834038884997c40d5e261bcc5072b3c43c2674968e1c0347059a45609bfa1",
+        "hash": "7f9bf1fab97fdc5843a5f29b3f2fa7aa5a0ff84d1bc9b14492e66b156b0faaba",
         "name": "lico-chats (dev)"
       }
     ],
@@ -162,7 +162,7 @@
     "ignored": 0,
     "passed": 153
   },
-  "surface_hash": "db2edf6bc785142a8b43504579aa2bbb7c1a3dfebfee533139fb12a9ed872100",
+  "surface_hash": "eafad7540bae00e68f2caec07cb2d356a1b99e8cb192394b4caff97fdbcf69ec",
   "tool": "lico-xtask 0.1.0",
   "version": "0.0.26"
 }
