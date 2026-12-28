@@ -6,6 +6,7 @@ pub mod heap;
 pub mod hex;
 pub mod knob;
 pub mod random;
+pub mod sha256;
 pub mod shape;
 pub mod size;
 pub mod synthetic;

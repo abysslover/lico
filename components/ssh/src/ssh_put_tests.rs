@@ -16,8 +16,9 @@ impl Far {
     fn new(first: &str) -> Far {
         let dir = std::env::temp_dir().join(format!("lico_ssh_put_{}", lico_util::random::random_hex(6)));
         std::fs::create_dir_all(dir.join("tmp")).unwrap();
+        std::fs::create_dir(dir.join("home")).unwrap();
         let ssh = dir.join("ssh.sh");
-        lico_testkit::stand_in(&ssh, &format!("#!/bin/sh\nfor last; do :; done\nexport TMPDIR={}\n{first}\nexec sh -c \"$last\"\n", dir.join("tmp").display()));
+        lico_testkit::stand_in(&ssh, &format!("#!/bin/sh\nfor last; do :; done\nexport TMPDIR={} HOME={}\nunset XDG_STATE_HOME\n{first}\nexec sh -c \"$last\"\n", dir.join("tmp").display(), dir.join("home").display()));
         let shared = test_shared(&dir.join("state"), ssh);
         Far { dir, shared }
     }
@@ -65,9 +66,11 @@ fn a_copy_that_stops_half_way_gives_no_path_and_leaves_no_folder() {
     short.size = 5000; // the file got shorter after it was opened
     assert_eq!(put_files(&far.shared, "far", vec![far.file(1, "first", b"fine"), short]).unwrap_err(), "remote_failed");
     assert!(far.folders().is_empty(), "{:?}", far.folders());
-    let slow = Far::new("sleep 20");
+    let slow = Far::new("case \"$last\" in *put*) sleep 20 ;; esac");
     let began = std::time::Instant::now();
     assert_eq!(put_files_within(&slow.shared, "far", vec![slow.file(0, "a", b"x")], 1).unwrap_err(), "remote_timeout");
+    let silent = Far::new("sleep 20");
+    assert_eq!(put_files_within(&silent.shared, "far", vec![silent.file(0, "a", b"x")], 1).unwrap_err(), "ssh_unreachable", "it did not even say whether it has the program");
     assert!(began.elapsed().as_secs() < 10);
     let off = Far::new("exit 255");
     assert_eq!(put_files(&off.shared, "far", vec![off.file(0, "a", &vec![1; 500_000])]).unwrap_err(), "ssh_unreachable");

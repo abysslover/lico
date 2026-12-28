@@ -44,7 +44,7 @@ from .manifests import _tree_of, git_show
 
 REPO = Path(__file__).resolve().parents[2]
 RECORDS = "tests/solid.toml"
-COPIED = ("components/", "src/host/", "tools/", "tests/fixtures/", "spec/")      # what a copy of the tree holds: the sources, and what they read from outside their folders
+COPIED = ("components/", "src/host/", "tools/", "tests/fixtures/", "tests/stage/", "spec/")    # what a copy of the tree holds: the sources, and what they read from outside their folders
 MEMORY = 4 << 30                                                                # the memory one test program may write to, in bytes (address space
                                                                                 # that is only set aside is not counted: each thread sets 64 MiB aside)
 PATIENCE = (60.0, 20)                                                           # tests that run longer than the larger of: seconds, times what they take unchanged, did not end

@@ -3,7 +3,7 @@
 //!
 //! This file is a test program of its own: it is stopped and continued while it reads, and no other test shares the process.
 
-use lico_ssh::llm::http::{first_contact, get, Contact};
+use lico_far::llm::http::{first_contact, get, Contact};
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::process::{Command, Stdio};

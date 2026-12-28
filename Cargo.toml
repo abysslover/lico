@@ -3,7 +3,7 @@
 [workspace]
 resolver = "2"
 members = ["components/convo", "components/ws", "components/proxy", "components/engine",
-    "components/memguard", "components/browser-view", "components/frame", "components/sandbox", "components/sandbox-runner", "components/cdp", "components/cdp-fake", "components/llm-fake", "components/llm-http", "components/llm-wire", "components/toolloop", "components/usage", "components/png", "components/vt", "components/fmindex", "components/util", "components/reach", "components/search", "components/board", "components/bots", "components/zstd", "components/text", "components/agy-store", "components/claude-record", "components/sayings", "components/records", "components/procs", "components/archive", "components/driver", "components/terminal", "components/local", "components/offered", "components/agy", "components/pages", "components/browser", "components/core", "components/creds", "components/host-fs", "components/screen", "components/host-guard", "components/ssh", "components/gui-primitives", "components/gui-editor", "components/gui-files", "components/gui-filelist", "components/markdown", "components/gui-terminal", "components/gui-transcript", "components/chats", "components/screen-tools", "components/cli", "components/calls", "components/testkit", "src/host/hostd", "src/host/gui", "src/host/lico", "tests/stage", "tools/xtask", "tools/fake-engine"]
+    "components/memguard", "components/browser-view", "components/frame", "components/sandbox", "components/sandbox-runner", "components/cdp", "components/cdp-fake", "components/llm-fake", "components/llm-http", "components/llm-wire", "components/toolloop", "components/usage", "components/png", "components/vt", "components/fmindex", "components/util", "components/reach", "components/search", "components/board", "components/bots", "components/zstd", "components/text", "components/agy-store", "components/claude-record", "components/sayings", "components/records", "components/procs", "components/archive", "components/driver", "components/terminal", "components/local", "components/offered", "components/agy", "components/pages", "components/browser", "components/core", "components/creds", "components/host-fs", "components/screen", "components/host-guard", "components/far", "components/ssh", "components/gui-primitives", "components/gui-editor", "components/gui-files", "components/gui-filelist", "components/markdown", "components/gui-terminal", "components/gui-transcript", "components/chats", "components/screen-tools", "components/cli", "components/calls", "components/testkit", "src/host/hostd", "src/host/gui", "src/host/lico", "tests/stage", "tools/xtask", "tools/fake-engine"]
 
 [profile.release]
 opt-level = 2
@@ -15,6 +15,13 @@ strip = true
 
 # What is put on GitHub (M33-P38, the owner's choice of 2026-12-28, card 35): 12.8 MB in place of 20.2 MB. It takes about five minutes from scratch, so nothing but the release workflow uses it.
 [profile.small]
+inherits = "release"
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+
+# The program for other computers (`components/far`), which is built into this one and sent there: every byte of it is in Lico twice, once for each kind of computer.
+[profile.far]
 inherits = "release"
 opt-level = "s"
 lto = "fat"

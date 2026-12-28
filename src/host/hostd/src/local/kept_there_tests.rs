@@ -124,7 +124,7 @@ fn an_earlier_record_of_this_computer_is_moved_there_compared_and_only_then_remo
 
 #[test]
 fn a_copy_that_the_other_computer_cannot_write_whole_changes_nothing_here_and_leaves_nothing_there() {
-    let far = Far::new("ulimit -f 16"); // a file of 8 KiB at the most
+    let far = Far::new("case \"$last\" in *record*) ulimit -f 16 ;; esac"); // a record of 8 KiB at the most
     let old = vec![b'x'; 20_000];
     std::fs::write(far.here("big"), &old).unwrap();
     assert_eq!(failed(far.open("big")), "remote_failed");
@@ -184,10 +184,11 @@ fn a_record_another_holds_is_said_in_plain_words_and_every_refusal_has_a_word_of
     assert!(far.open("s1").is_ok());
     let line = |code| refusal("far", code);
     assert_eq!(line("record_held"), (Some("[the conversation record on far cannot be opened: another Lico has this conversation open, or the connection to it was just lost (try again in a minute)]".into()), "record_held"));
-    assert_eq!(line("remote_python_missing"), (Some("[far has no python3, which Lico needs to keep the conversation there]".into()), "remote_python_missing"));
+    assert_eq!(line("remote_unsupported"), (Some("[far cannot run the small program that keeps the conversation there (Linux on Intel, AMD or ARM)]".into()), "remote_unsupported"));
     assert_eq!(line("record_refused").1, "record_unreadable");
     assert_eq!(line("record_full"), (Some("[the conversation record on far cannot be opened: it is full]".into()), "too_large"));
     assert_eq!(line("remote_full").1, "remote_full");
+    assert_eq!(line("folder_missing"), (Some("[the conversation record on far cannot be opened: the home folder there is missing (is its disk mounted?)]".into()), "folder_missing"));
     assert_eq!(line("remote_failed").1, "remote_failed");
     assert_eq!(line("ssh_unreachable"), (None, "ssh_unreachable"));
     for (code, error) in [("record_full", Error::Full), ("record_held", Error::Held), ("record_refused", Error::NotOwnerOnly), ("remote_full", Error::NoRoom), ("ssh_unreachable", Error::Away), ("remote_failed", Error::Away)] {

@@ -1,5 +1,6 @@
 #!/bin/sh
 # Reproducible build of the single executable: `build-release.sh OUTPUT_DIR` leaves `lico` and `lico.sha256` there.
+# The toolchain needs the targets of the helper program for other computers once: rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl
 # Run from a checkout; the crates come from the lock file (set CARGO_NET_OFFLINE=true when they are already cached).
 # Source and cache paths are rewritten, so the file does not depend on, or contain, where it was built.
 set -eu

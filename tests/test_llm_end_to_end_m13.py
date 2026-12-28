@@ -90,7 +90,7 @@ def test_the_dialog_keeps_folds_and_refreshes_and_the_command_agrees_with_it():
                 wait_for(lambda: _find(w)["host"] != alias)
                 _key(w, "Right")
                 back = wait_for(lambda: (x := _find(w)) and x["host"] == alias and x["state"] == "done" and x)
-                assert back["cached"] is True and _calls(root) == [alias], "the host was called once"
+                assert back["cached"] is True and _calls(root) == [alias] * 3, "the host was asked once: the question, the helper program, the question again"
                 _key(w, "Escape")
                 wait_for(lambda: _find(w) is None)
 

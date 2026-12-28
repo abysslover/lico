@@ -14,8 +14,9 @@ fn world() -> World {
     let dir = Scratch::new("file_place");
     let tmp = dir.0.join("tmp");
     std::fs::create_dir(&tmp).unwrap();
+    std::fs::create_dir(dir.0.join("far_home")).unwrap();
     let ssh = dir.0.join("ssh.sh");
-    lico_testkit::stand_in(&ssh, &format!("#!/bin/sh\nfor last; do :; done\nTMPDIR={} exec sh -c \"$last\"\n", tmp.display()));
+    lico_testkit::stand_in(&ssh, &format!("#!/bin/sh\nfor last; do :; done\nexport TMPDIR={} HOME={}\nunset XDG_STATE_HOME\nexec sh -c \"$last\"\n", tmp.display(), dir.0.join("far_home").display()));
     let mut cfg = config(&dir.0.join("state"));
     cfg.ssh_bin = ssh;
     let w = World::attach(Arc::new(shared_with(cfg)), dir, &[AWAY, HERE, PANE]);

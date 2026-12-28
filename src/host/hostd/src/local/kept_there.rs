@@ -308,12 +308,13 @@ pub(super) fn discard(shared: &Shared, host: &str, id: &str) {
 /// A start that could not open the record there: the line for the person (none when the computer simply does not answer) and the protocol's word.
 pub(super) fn refusal(host: &str, code: &'static str) -> (Option<String>, &'static str) {
     let (why, word) = match code {
-        "remote_python_missing" => return (Some(format!("[{host} has no python3, which Lico needs to keep the conversation there]")), code),
+        "remote_unsupported" => return (Some(format!("[{host} cannot run the small program that keeps the conversation there (Linux on Intel, AMD or ARM)]")), code),
         "record_refused" => ("the folder or the file is open to others, or is not a plain file", "record_unreadable"),
         "record_held" => ("another Lico has this conversation open, or the connection to it was just lost (try again in a minute)", code),
         "record_full" => ("it is full", "too_large"),
         "record_not_found" => return (Some(format!("[the conversation kept on {host} is no longer there: it was deleted from another Lico, or that computer keeps its files in another place now]")), code),
         "remote_full" => ("the disk there is full", code),
+        "folder_missing" => ("the home folder there is missing (is its disk mounted?)", code),
         "remote_failed" => ("that computer could not open it", code),
         _ => return (None, code),
     };

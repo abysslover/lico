@@ -121,7 +121,7 @@ fn a_copy_that_failed_says_why_and_puts_nothing_in_the_box() {
     a.ui.rows[0].ssh_host = "far".into();
     let_go(&mut a, files(&["/tmp/a.txt"], None)); // no host answers in this window
     assert_eq!((a.ed.text(), note(&a).as_deref(), a.ui.drag.copying.len()), ("", Some("Not copied: far did not take it."), 0));
-    for (code, part) in [("ssh_unreachable", "far did not answer"), ("too_large", "256 MiB"), ("file_not_regular", "folder"), ("file_missing", "cannot be read"), ("remote_full", "no room"), ("remote_timeout", "too long"), ("remote_python_missing", "python3")] {
+    for (code, part) in [("ssh_unreachable", "far did not answer"), ("too_large", "256 MiB"), ("file_not_regular", "folder"), ("file_missing", "cannot be read"), ("remote_full", "no room"), ("remote_timeout", "too long"), ("remote_unsupported", "Linux on Intel, AMD or ARM")] {
         a.on_placed(copying("s", None), &json!({"ok": 0, "error": code}));
         assert!(note(&a).is_some_and(|n| n.contains(part)) && a.ed.is_empty(), "{code}: {:?}", note(&a));
     }

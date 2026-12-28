@@ -9,6 +9,15 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.99, on main after its release — 2026-12-28 (`M33-P44`)
+
+- **A computer reached over ssh needs no Python any more.** Lico looked at its files, conversations and model servers with a script in Python. It now sends a small program of its own there, once. It is one file in `~/.local/state/lico/far` of your user there; it needs no administrator, opens no port and carries no sign-in or key.
+- **It runs on Linux with an Intel, AMD or ARM processor.** On another system, a Mac too, Lico says that the computer cannot run it. A Mac with Python did answer until now.
+- **The card says what stays.** When an agent wants to look for model servers on another computer, the card names the helper program that stays there.
+- **A home that is not there is said.** When the disk with the home folder is not mounted, Lico says so and makes no folder in its place.
+- **A busy computer loses no answer.** Lico waited 0.2 seconds for the words of an ssh command that had ended. When this computer was very busy that was too short, and a good answer was shown as a failure.
+- **The executable grows by about 1.3 MB.** Whoever builds Lico runs `rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl` once before.
+
 ## 0.10.99, on main after its release — 2026-12-28 (`M33-P43`)
 
 - **An answer to an agent that is never idle reaches it.** What one session answers another waits for the end of the running turn. For an agy session it was handed over only when nothing else was in line at that moment; a third session that kept asking held thirteen messages back for three and a half hours. They now go into the line at every end of a turn, in the order they came.

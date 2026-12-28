@@ -1,4 +1,4 @@
-# lico-util 0.0.5 - specification
+# lico-util 0.0.6 - specification
 
 Written in M28-P01 (the small shared leaves; the plan is `doc/plans/202612/20261210/20261210_09_M28-P01_shared_leaves_plan.md`) from the code as it stood in the host: every function here is the host's own, moved without a change of behaviour. The `#[allow(dead_code)]` lines the host kept on four of them are gone (a public function of a library needs none).
 
@@ -14,6 +14,7 @@ Small pure functions that several parts of Lico share and that need nothing of t
 | `hex::hex(&[u8]) -> String`, `hex::unhex(&str) -> Option<Vec<u8>>` | lower-case hexadecimal text of bytes, and back (upper case, an odd length or another character is `None`) |
 | `knob::millis_from(Option<&str>, floor, default) -> u64`, `knob::shortened(name, floor, default) -> Duration` | a cadence a test may shorten through an environment variable: a value outside `floor..=default` is ignored |
 | `random::random_hex(bytes) -> String` | `2 * bytes` lower-case hex characters read from `/dev/urandom` |
+| `sha256::Sha256::{new, update, finish_hex}`, `sha256::hex_of(&[u8]) -> String` | a SHA-256 (FIPS 180-4) of bytes given in pieces of any size, as 64 lower-case hex characters (added in 0.0.6, M33-P44, moved down from `lico-archive`, because the program that works on other computers needs it too) |
 | `size::size_text(bytes) -> String` | `4 B`, `4.0 KiB`, `1.5 MiB` |
 | `shape::MAX_PATH`, `shape::dropped(u32) -> bool`, `shape::refused_char(char) -> bool`, `shape::valid_path_shape(&str) -> bool` | the shape of a name or folder path and the list of code points removed from provider text |
 | `shape::valid_provider_session(&str) -> bool` | the shape of the id a program (Claude, Codex, agy) gave its session: letters, digits, `-` and `_`, 1 to 64 bytes, no leading `-` (added in 0.0.2, M28-P05c, moved down from the host's `provider_record`) |
@@ -32,6 +33,7 @@ The public names are exactly these.
 - **I2** `unhex(hex(b)) == Some(b)`; `hex` writes lower case only and `unhex` reads lower case only.
 - **I3** `millis_from` never returns a value above `default` or below `floor` unless it is `default`; an unreadable value is `default`.
 - **I4** `random_hex(n)` is `2n` hex characters from the system source, and panics only if the source cannot be read.
+- **I4b** `Sha256` gives the published vectors, and the same digest however the bytes are cut into pieces.
 - **I5** `size_text` rounds half up to one decimal and writes MiB from 1,024 KiB (a value that rounds to 1,024.0 KiB is written as MiB).
 - **I6** `valid_path_shape` is false for the empty text, for more than `MAX_PATH` characters (characters, not bytes), and for any control character or character `dropped` names; U+200C and U+200D stay.
 - **I6b** `valid_provider_session` is false for the empty text, for more than 64 bytes, for a leading `-`, and for any byte that is not an ASCII letter, digit, `-` or `_` (so `..`, a slash, a dot, a space, a line break and every non-ASCII character are refused: an id is never a path).
@@ -51,7 +53,7 @@ The standard library only (`depends = []`, `external = []`).
 
 ## Versioning
 
-Adding a function or a constant is a patch (0.0.2 added `valid_provider_session`, 0.0.3 the `flags`, 0.0.4 the `time` parser, 0.0.5 `civil` and `utc_offset`). Changing what a function returns for an input it already accepted is a minor and needs the owner's word. The host pins the version in its manifest.
+Adding a function or a constant is a patch (0.0.2 added `valid_provider_session`, 0.0.3 the `flags`, 0.0.4 the `time` parser, 0.0.5 `civil` and `utc_offset`, 0.0.6 `sha256`). Changing what a function returns for an input it already accepted is a minor and needs the owner's word. The host pins the version in its manifest.
 
 ## Contract tests
 

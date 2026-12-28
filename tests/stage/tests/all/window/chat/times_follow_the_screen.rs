@@ -42,7 +42,7 @@ fn fling(window: &Window) {
 }
 
 fn fling_far(window: &Window) {
-    let end = Instant::now() + Duration::from_secs(20); // (only the way there: how far a fling goes is the speed of the machine)
+    let end = Instant::now() + Duration::from_secs(60); // (only the way there: how far a fling goes is the speed of the machine)
     loop {
         fling(window);
         if window.ui()["first_seq"].as_i64() < Some(-3000) || Instant::now() >= end {

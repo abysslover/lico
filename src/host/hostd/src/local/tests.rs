@@ -334,7 +334,7 @@ fn the_key_command_refuses_a_bad_endpoint_and_a_bad_command_before_it_touches_th
 /// here in a home of its own (`far_home`), the computer `offline-box` does not answer, and the port of the first tunnel to
 /// `taken-box` is taken by another program.
 fn far_ssh(dir: &std::path::Path) -> (std::path::PathBuf, std::path::PathBuf) {
-    std::fs::create_dir_all(dir).unwrap();
+    std::fs::create_dir_all(dir.join("far_home")).unwrap();
     let mock_ssh = dir.join("mock_ssh.py");
     let pid_log = dir.join("pids.log");
     let script = [

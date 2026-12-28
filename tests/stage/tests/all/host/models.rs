@@ -216,15 +216,19 @@ fn a_search_of_46_servers_waits_for_the_quiet_time_once_and_keeps_every_bound() 
     assert!(banners.iter().all(|server| server.got().iter().all(|got| got.raw.is_empty())), "a server that speaks first was sent something");
 }
 
-const COMPUTERS: [&str; 9] = ["gpu-box", "offline-box", "hang-box", "nopy-box", "slow-box", "flood-box", "bsd-box", "empty-box", "huge-box"];
+const COMPUTERS: [&str; 10] = ["gpu-box", "offline-box", "hang-box", "other-box", "closed-box", "slow-box", "flood-box", "bsd-box", "empty-box", "huge-box"];
 
 /// The computers of these tests and a host that reaches them. The table of a computer is `processes/NAME`.
 fn far(folder: &Folder, start: impl FnOnce(Start) -> Start) -> (Computers, Host) {
     let there: Vec<_> = COMPUTERS.into_iter().filter(|name| !["offline-box", "hang-box"].contains(name)).collect();
     let computers = Computers::new(folder, &COMPUTERS, &there);
-    let shell = folder.folder("only_a_shell");
-    std::os::unix::fs::symlink("/bin/sh", shell.join("sh")).unwrap();
-    computers.path("nopy-box", &shell);
+    // another system than the helper program is made for, and a home where nothing can be made a program
+    let (other, closed) = (folder.folder("other_system"), folder.folder("no_programs"));
+    lico_testkit::stand_in(&other.join("uname"), "#!/bin/sh\n[ \"$1\" = -s ] && echo FreeBSD || echo amd64\n");
+    std::os::unix::fs::symlink("/bin/true", closed.join("chmod")).unwrap();
+    for (name, first) in [("other-box", other), ("closed-box", closed)] {
+        computers.path(name, std::path::Path::new(&format!("{}:/usr/bin:/bin", first.display())));
+    }
     computers.says("slow-box", "exec sleep 60");
     computers.says("flood-box", "head -c 300000 /dev/zero | tr '\\0' x");
     let bsd = json!({"host": null, "os": "freebsd", "scope": "same_user", "supported": false, "source": "remote_script", "listening": 0, "probed": 0, "skipped": 0, "elapsed_ms": 1,
@@ -265,10 +269,11 @@ fn another_computer_gives_the_same_answer_as_this_one_and_says_where_each_server
     let found = found(&there);
     assert!(found[&openai.port]["bind"] == "loopback" && found[&ollama.port]["bind"] == "all", "the bind says whether a tunnel is needed: {there}");
     assert!(found[&openai.port]["kind"] == "openai" && found[&ollama.port]["kind"] == "ollama" && found[&banner.port]["kind"] == "not-http", "{there}");
-    assert_eq!(computers.calls(), ["gpu-box"], "one call of ssh");
+    assert_eq!(computers.calls(), ["gpu-box"; 3], "it is asked, gets the helper program, and is asked again");
     assert!(banner.got().iter().all(|got| got.raw.is_empty()), "a server that speaks first was sent something");
     assert_eq!(timeless(printed(&host, &["llm", "discover", "--ssh-host", "gpu-box"])), timeless(there));
     assert_eq!(printed(&host, &["llm", "discover", "--ssh-host", "gpu-box", "--all-users"])["scope"], "all_users");
+    assert_eq!(computers.calls().len(), 5, "the program is there now: one call of ssh for each look");
 }
 
 #[test]
@@ -279,7 +284,8 @@ fn a_computer_that_fails_ends_soon_with_a_word_for_it() {
         ("offline-box", "ssh_unreachable"),
         ("hang-box", "ssh_unreachable"),
         ("nowhere-box", "ssh_unreachable"),
-        ("nopy-box", "remote_python_missing"),
+        ("other-box", "remote_unsupported"),
+        ("closed-box", "remote_unsupported"),
         ("flood-box", "remote_output_too_large"),
     ];
     for (computer, error) in expected {
@@ -316,7 +322,7 @@ fn another_computer_is_searched_within_the_same_bounds() {
     assert!(start.elapsed() < Duration::from_secs(12), "{:?}", start.elapsed());
 }
 
-/// Two more quiet times would be 300 ms more, however busy the machine is; the time itself (python and ssh start too) says less, and three times as many servers cost a busy machine up to 150 ms.
+/// Two more quiet times would be 300 ms more, however busy the machine is; the time itself (a program and ssh start too) says less, and three times as many servers cost a busy machine up to 150 ms.
 #[test]
 fn another_computer_waits_for_the_quiet_time_once_too() {
     let folder = Folder::new();

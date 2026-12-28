@@ -1,0 +1,27 @@
+[package]
+name = "lico-far"
+version = "0.0.1"
+edition = "2021"
+description = "The part of Lico that works on another computer: one small program without any library of the system, sent there once over SSH, and the search for model servers that runs the same on this computer."
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "lico-far"
+path = "src/main.rs"
+
+[dependencies]
+lico-util = { path = "../util" }
+serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+lico-testkit = { path = "../testkit" }
+
+[package.metadata.lico]
+purpose = "Do on another computer what Lico does there: list and read its folders, hold, list and search the conversation records kept there, take files that are sent, find its model servers and read the conversations of Claude Code and Codex; as one small static program whose answers are lines that `lico-ssh` reads. It opens no connection to another computer, keeps nothing running, and never sends or stores a login."
+spec = "SPEC.md"
+depends = ["lico-util"]
+external = ["mkfifo", "sh"]
+budget = { mib = 256, seconds = 30 }

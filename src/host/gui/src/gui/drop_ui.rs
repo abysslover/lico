@@ -113,7 +113,7 @@ fn not_copied(code: &str, host: &str) -> String {
         "file_not_regular" => "A folder cannot be copied there. Drop the files that are in it.".to_string(),
         "file_missing" | "file_unreadable" | "folder_protected" => "That file cannot be read.".to_string(),
         "remote_full" => format!("Not copied: there is no room left on {host}."),
-        "remote_python_missing" => format!("Not copied: {host} has no python3, which the copy needs."),
+        "remote_unsupported" => format!("Not copied: {host} cannot run the small program the copy needs (Linux on Intel, AMD or ARM)."),
         "remote_timeout" | "host_timeout" => format!("Not copied: {host} took too long."),
         "ssh_unreachable" => format!("Not copied: {host} did not answer."),
         _ => format!("Not copied: {host} did not take it."),

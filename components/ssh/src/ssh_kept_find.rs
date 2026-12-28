@@ -1,7 +1,7 @@
 //! The words of a search in the conversations kept in the home of another computer (M30-P03, M30-P09): the search runs there, and only what holds the words
 //! comes back.
 //!
-//! The far end is the script `FAR` (`ssh_kept_find_far`), sent each time as the list of `ssh_kept` is. It reads three kinds of record of that user as one list,
+//! The far end is `lico-far find`. It reads three kinds of record of that user as one list,
 //! the newest first: the records Lico keeps there (the folder `<state>/lico/kept/<kind>`), and under each account the caller names the conversations Claude Code
 //! and Codex wrote themselves. It names a record when its title and folder (the note beside it, or else the first words the person said) hold every word, or one
 //! saying of the person or of the agent does. A line of a tool is not a saying. Letters are folded one character for one, as `lico-search` folds them, so that the
@@ -12,26 +12,24 @@
 //! Codex reads). The far end does not judge that: with a part that does not begin where the saying does it sends the beginning of the saying (`Said::start`), and
 //! the caller judges with the rule of this machine (`lico-sayings`).
 //!
-//! The words and the names of the accounts are written to the standard input of the script. Its command line holds the script, the kind and numbers: on a
+//! The words and the names of the accounts are written to the standard input of the program. Its command line holds the kind and numbers: on a
 //! computer that others use, the command line of a process is theirs to read.
 //!
-//! Bounded: the script stops reading after `READ_SECS`, or before a record that would take the call over `READ_BUDGET` bytes, and says where the page that follows
+//! Bounded: the program stops reading after `READ_SECS`, or before a record that would take the call over `READ_BUDGET` bytes, and says where the page that follows
 //! starts (the first record of a page is read whatever its size, for the time there is). When the time ends inside a record in which nothing held the words so
 //! far, the page that follows goes on inside it, from the byte the far end names: a record too long for one call is read to its end over several. A record Lico
 //! keeps is read only when it is a regular file of that user closed to everybody else; a record of a program has the mode that program gave it, and is read when
 //! it is a regular file of that user. Nothing is read through a link.
-
-use std::io::Write;
 
 use serde_json::{json, Value};
 
 use lico_core::core::Shared;
 use lico_util::shape::{valid_path_shape, valid_provider_session};
 
+use crate::far;
 use crate::ssh_kept::{kept_of, Kept, FIRST_MAX};
-use crate::ssh_kept_find_far::FAR;
 use crate::ssh_record::{valid_record_name, NOTE_MAX};
-use crate::ssh_remote::{made, run_made, shell_quote, valid_account_id, Feed};
+use crate::ssh_remote::valid_account_id;
 
 /// The most records one call names in full.
 pub const HITS_MAX: usize = 30;
@@ -233,19 +231,15 @@ pub(crate) fn find_within(shared: &Shared, host: &str, kind: &str, ask: &Ask, bo
     if !valid_record_name(kind) || PROGRAMS.contains(&kind) || words.is_empty() || words.iter().any(String::is_empty) || limit == 0 || limit > HITS_MAX || !named {
         return Err("bad_request");
     }
-    let args = format!("{kind} {NOTE_MAX} {FIRST_MAX} {SAID_MAX} {SAID_KEPT} {} {} {LINE_MAX} {NAMES_MAX} {START_MAX}", bounds.secs, bounds.budget);
-    let line = format!("command -v python3 >/dev/null 2>&1 || {{ echo 'LICO_KEPT err remote_python_missing'; exit 0; }}; exec python3 -I -c {} {args}", shell_quote(FAR));
+    let bounds = [NOTE_MAX as u64, FIRST_MAX as u64, SAID_MAX as u64, SAID_KEPT as u64, bounds.secs, bounds.budget, LINE_MAX as u64, NAMES_MAX as u64, START_MAX as u64].map(|n| n.to_string());
+    let args: Vec<&str> = ["find", kind].into_iter().chain(bounds.iter().map(String::as_str)).collect();
     let asked = json!({"words": words, "after": place.map(|p| p.0), "from": place.and_then(|p| p.1), "limit": limit, "accounts": accounts}).to_string();
-    let feed: Feed = Box::new(move |mut pipe| {
-        let _ = pipe.write_all(asked.as_bytes()); // a far end that has no python3 ends without reading it
-    });
-    let (_, said) = run_made(made(shared, host, &line, true, CALL_SECS)?, Some(feed), ANSWER_BYTES, CALL_SECS).map_err(|code| if code == "remote_timeout" { "ssh_unreachable" } else { code })?;
+    let (_, said) = far::ask(shared, host, &args, Some(asked.into_bytes()), ANSWER_BYTES, CALL_SECS)?;
     let mut search = Search::default();
     for line in said.lines() {
         let Some(rest) = line.strip_prefix("LICO_KEPT ") else { continue };
         match rest.split_once(' ') {
             Some(("end", tail)) => return ended(kind, search, tail).ok_or("remote_failed"),
-            Some(("err", "remote_python_missing")) => return Err("remote_python_missing"),
             Some(("err", "record_refused")) => return Err("record_refused"),
             Some(("err", "record_not_found")) => return Err("record_not_found"),
             Some(("err", "bad_request")) => return Err("bad_request"),

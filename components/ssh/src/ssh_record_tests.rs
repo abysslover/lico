@@ -60,8 +60,9 @@ fn refused(found: Result<Found, &'static str>) -> &'static str {
 }
 
 fn sha256_here(path: &std::path::Path) -> String {
-    let said = Command::new("python3").args(["-I", "-c", "import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())"]).arg(path).output().unwrap();
-    String::from_utf8(said.stdout).unwrap().trim().to_string()
+    let mut sum = lico_util::sha256::Sha256::new();
+    sum.update(&std::fs::read(path).unwrap());
+    sum.finish_hex()
 }
 
 #[test]
@@ -148,12 +149,12 @@ fn a_name_that_is_a_path_is_refused_before_anything_is_asked() {
 }
 
 #[test]
-fn a_computer_that_does_not_answer_has_no_python_or_goes_silent_is_said_so_within_the_time_given() {
+fn a_computer_that_does_not_answer_is_of_another_system_or_goes_silent_is_said_so_within_the_time_given() {
     assert_eq!(refused(Far::new("exit 255").hold("a")), "ssh_unreachable");
     assert_eq!(refused(Far::new("exit 3").hold("a")), "remote_failed");
-    let bare = Far::new("mkdir -p \"$HOME/bin\"; ln -sf /bin/sh \"$HOME/bin/sh\"; PATH=\"$HOME/bin\"");
-    assert_eq!(refused(bare.hold("a")), "remote_python_missing");
-    assert_eq!(remove(&bare.shared, "far", "local", "a", 0).unwrap_err(), "remote_python_missing");
+    let bare = Far::new(crate::testing::OTHER_SYSTEM);
+    assert_eq!(refused(bare.hold("a")), "remote_unsupported");
+    assert_eq!(remove(&bare.shared, "far", "local", "a", 0).unwrap_err(), "remote_unsupported");
     let slow = Far::new("sleep 20");
     let began = Instant::now();
     assert_eq!(refused(hold_within(&slow.shared, "far", "local", "a", TOP, Timing { start_secs: 1, ..QUICK })), "ssh_unreachable");
@@ -221,7 +222,7 @@ fn a_look_reads_the_record_while_another_holds_it_holds_nothing_itself_and_makes
     let look = |name: &str| look(&far.shared, "far", "local", name, TOP);
     // nothing is there: no folder is made for a look
     assert_eq!(look("s0123456789abcdef"), Err("record_not_found"));
-    assert!(!far.dir.join("home/.local/state/lico").exists(), "a look makes nothing there");
+    assert!(!far.dir.join("home/.local/state/lico/kept").exists(), "a look makes nothing there");
     let Found { mut held, .. } = far.hold("s0123456789abcdef").unwrap();
     let first = "{\"v\":1,\"t\":\"user\",\"text\":\"what was said\"}\n";
     held.add(first.as_bytes()).unwrap();
@@ -262,7 +263,7 @@ fn a_record_is_said_to_be_held_only_while_another_holds_it_and_asking_changes_no
     let asked = |name: &str| held(&far.shared, "far", "local", name, 0, 5);
     // nothing is there: no folder is made for the question
     assert_eq!(asked(NAME), Err("record_not_found"));
-    assert!(!far.dir.join("home/.local/state/lico").exists(), "the question makes nothing there");
+    assert!(!far.dir.join("home/.local/state/lico/kept").exists(), "the question makes nothing there");
     let Found { held: mut holder, .. } = far.hold(NAME).unwrap();
     holder.add(b"{\"v\":1,\"t\":\"user\",\"text\":\"what was said\"}\n").unwrap();
     assert_eq!(asked(NAME), Ok(true), "a session of another computer has it open");
@@ -297,10 +298,10 @@ fn a_record_is_said_to_be_held_only_while_another_holds_it_and_asking_changes_no
     far.with_record("sopen", b"{}\n", 0o644);
     std::os::unix::fs::symlink(far.record(NAME), far.record("slink")).unwrap();
     assert_eq!((asked("sopen"), asked("slink"), asked("../sopen")), (Err("record_refused"), Err("record_refused"), Err("bad_request")));
-    // a computer that does not answer is said so within the time given, and one without python3 by its own word
+    // a computer that does not answer is said so within the time given, and one of another system by its own word
     assert_eq!(held(&Far::new("exit 255").shared, "far", "local", NAME, 0, 5), Err("ssh_unreachable"));
-    let bare = Far::new("mkdir -p \"$HOME/bin\"; ln -sf /bin/sh \"$HOME/bin/sh\"; PATH=\"$HOME/bin\"");
-    assert_eq!(held(&bare.shared, "far", "local", NAME, 0, 5), Err("remote_python_missing"));
+    let bare = Far::new(crate::testing::OTHER_SYSTEM);
+    assert_eq!(held(&bare.shared, "far", "local", NAME, 0, 5), Err("remote_unsupported"));
     let slow = Far::new("sleep 20");
     let began = Instant::now();
     assert_eq!(held(&slow.shared, "far", "local", NAME, 0, 1), Err("ssh_unreachable"));

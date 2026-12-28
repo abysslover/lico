@@ -127,7 +127,7 @@ fn a_second_lico_opens_the_conversation_the_first_made_shows_what_was_said_and_g
 fn watched_ssh(dir: &Path, ssh: &Path) -> (std::path::PathBuf, std::path::PathBuf, std::path::PathBuf) {
     let (watched, calls, silent) = (dir.join("watched_ssh.sh"), dir.join("calls.log"), dir.join("silent"));
     let script = format!(
-        "#!/bin/sh\nfor last; do :; done\ncase \"$last\" in\n*' held local '*) echo held >> {calls}; [ -e {silent} ] && exit 255 ;;\n*' remove local '*) echo remove >> {calls} ;;\nesac\nexec {ssh} \"$@\"\n",
+        "#!/bin/sh\nfor last; do :; done\ncase \"$last\" in\n*record*held*local*) echo held >> {calls}; [ -e {silent} ] && exit 255 ;;\n*record*remove*local*) echo remove >> {calls} ;;\nesac\nexec {ssh} \"$@\"\n",
         silent = silent.display(),
         calls = calls.display(),
         ssh = ssh.display()

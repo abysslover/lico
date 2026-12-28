@@ -96,12 +96,12 @@ fn a_look_at_another_computer_is_named_on_the_card_and_in_the_message() {
 
     let card = w.wants(&agent, "llm_endpoints", json!({"host": "gpu-box"}));
     let prompt = w.prompt(&agent);
-    assert!(prompt.contains("ssh host 'gpu-box'") && prompt.contains("nothing stored"), "{prompt}");
+    assert!(prompt.contains("ssh host 'gpu-box'") && prompt.contains("leaves a small helper program of Lico there, in ~/.local/state/lico |"), "{prompt}");
     assert!(computers.calls().is_empty(), "ssh was called before the yes");
     w.allow(&agent, card);
     let told = w.when_handed(FOUND);
     assert!(["on ssh host 'gpu-box'", "remote-llama", "a later use would need a tunnel"].iter().all(|part| told.contains(part)), "{told}");
-    assert_eq!(computers.calls(), ["gpu-box"]);
+    assert_eq!(computers.calls(), ["gpu-box"; 3], "it is asked, gets the helper program, and is asked again");
 
     let card = w.wants(&agent, "llm_endpoints", json!({"host": "offline-box"}));
     let decided: Value = w.decide(&agent, card, "allow");

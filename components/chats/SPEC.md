@@ -1,4 +1,4 @@
-# lico-chats 0.0.22: the specification
+# lico-chats 0.0.23: the specification
 
 **Purpose.** Discover and index Claude, Codex, and agy chats across local and SSH accounts or native provider homes, seed and follow resumed transcripts, serve session history/stamps readback, expose native account entries, and run provider record checks without depending on `lico-host`.
 
@@ -60,6 +60,8 @@ Operations return `Result<_, &'static str>` (`"bad_request"`, `"unknown_account"
 77 unit tests across `claude_home`, `native`, `native_entries_tests`, `records::tests`, `chats::{mod, agy, held, index, kept_tests, kin_tests, latest, live, model, others, seed, turns}` plus public contract tests in `tests/contract.rs`. `kept_tests` lists the records of a stand-in for `ssh` (written by `lico_testkit::stand_in`).
 
 ## Changes
+
+0.0.23: The list of the conversations of Claude Code and Codex on another computer, and the end of one, are asked of the program `lico-far` there; the names of the accounts go on its standard input and their labels stay on this computer (M33-P44).
 
 0.0.22: `chats::last_said` and the field `said_of` of `session.chats`: one conversation, with the last words of the person and of the agent, read from the end of its record or else from the log of its session (M33-P39).
 

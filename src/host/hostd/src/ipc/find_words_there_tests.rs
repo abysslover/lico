@@ -226,10 +226,7 @@ fn what_a_program_wrote_on_the_side_of_the_person_is_no_saying_here_as_in_the_li
 
 #[test]
 fn a_record_too_long_for_one_call_is_gone_on_with_by_the_page_that_follows() {
-    let (w, kept) = far_with(&[], lico_ssh::testing::STEPPED_FIRST);
-    let bin = kept.ancestors().nth(6).unwrap().join("bin");
-    std::fs::create_dir_all(&bin).unwrap();
-    lico_testkit::stand_in(&bin.join("python3"), lico_ssh::testing::STEPPED_CLOCK);
+    let (w, kept) = far_with(&[], lico_ssh::testing::STEPPED);
     let claude = account(&w, "claude", Some(HOST));
     let mut lines = vec![person("the start of a long talk")];
     lines.extend((1..200).map(|n| if n == 190 { person("the word is persimmon") } else { agent(&format!("filling {n}")) }));

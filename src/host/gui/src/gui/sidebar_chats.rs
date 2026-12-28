@@ -765,7 +765,7 @@ mod tests {
     fn a_local_llm_chat_kept_on_another_computer_is_asked_for_by_its_record_and_that_computer_and_its_refusals_are_said_in_words() {
         let entry = parse_chat_items(&json!({"items": [{"provider": "local", "provider_session": "s-0123456789abcdef", "ssh_host": "far", "cwd": "/srv/x", "title": "t"}]})).remove(0);
         assert_eq!(kept_there_request(&entry), json!({"op": "session.create", "kind": "local", "resume_id": "s-0123456789abcdef", "ssh_host": "far"}), "no server, no model, no mode: the note there says them");
-        for code in ["record_not_found", "record_format", "record_held", "record_unreadable", "ssh_unreachable", "remote_python_missing"] {
+        for code in ["record_not_found", "record_format", "record_held", "record_unreadable", "ssh_unreachable", "remote_unsupported"] {
             let words = chats_error_text(code);
             assert!(words.ends_with('.') && words.len() > 30 && !words.contains(code), "{code}: {words}");
         }

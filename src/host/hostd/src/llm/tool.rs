@@ -35,7 +35,9 @@ pub fn llm_endpoints(shared: &Shared, caller: &str, arguments: &Map<String, Valu
         None => ("this machine".to_string(), "local"),
     };
     let who = format!("search for Local LLM servers on {place}");
-    let card = format!("find Local LLM servers | listening ports of the user's own processes on {place} | GET /v1/models and /api/tags only, nothing stored");
+    // what stays on the other computer is said before the yes, and early in the line, which is cut at its end: the program that looks there is sent once (lico_ssh::far)
+    let stays = if host.is_some() { "leaves a small helper program of Lico there, in ~/.local/state/lico" } else { "nothing stored" };
+    let card = format!("find Local LLM servers on {place} | {stays} | listening ports of the user's own processes, GET /v1/models and /api/tags only");
     if pending::unasked(shared) {
         return perform(shared, caller, target, "");
     }
@@ -76,7 +78,7 @@ pub(crate) fn perform(shared: &Shared, caller: &str, target: &str, _text: &str) 
 fn why(code: &str) -> &'static str {
     match code {
         "ssh_unreachable" => "the host could not be reached over ssh without a question",
-        "remote_python_missing" => "the host has no python3",
+        "remote_unsupported" => "the host cannot run the small program Lico needs there (Linux on Intel, AMD or ARM)",
         "remote_timeout" => "the host did not answer in time",
         "remote_output_too_large" => "the host sent more text than the host reads",
         "bad_request" => "that is not a host name",

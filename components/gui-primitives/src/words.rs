@@ -73,7 +73,7 @@ pub fn known(code: &str) -> Option<&'static str> {
         "worktree_dirty" => "the separate working folder has changes that are not committed",
         // other computers
         "ssh_unreachable" => "that computer cannot be reached now",
-        "remote_python_missing" => "that computer has no python3, which Lico needs there",
+        "remote_unsupported" => "that computer cannot run the small program Lico needs there (Linux on Intel, AMD or ARM)",
         "remote_timeout" => "that computer did not answer in time",
         "remote_output_too_large" => "that computer sent more than Lico reads",
         "remote_failed" => "it did not work on that computer",

@@ -51,11 +51,16 @@ pub fn valid_ssh_host(s: &str) -> bool {
 
 /// Builds a non-interactive `ssh` command targeting `host` with `-T -o BatchMode=yes` and optional `-F <ssh_config>`.
 pub fn ssh_base_command(shared: &Shared, host: &str, connect_timeout_secs: u64) -> Result<Command, &'static str> {
+    base_command(&shared.cfg.ssh_bin, shared.cfg.ssh_config.as_deref(), host, connect_timeout_secs)
+}
+
+/// `ssh_base_command` where the host itself is not at hand.
+pub(crate) fn base_command(ssh: &Path, config: Option<&Path>, host: &str, connect_timeout_secs: u64) -> Result<Command, &'static str> {
     if !valid_ssh_host(host) {
         return Err("bad_request");
     }
-    let mut cmd = Command::new(&shared.cfg.ssh_bin);
-    if let Some(cfg_path) = &shared.cfg.ssh_config {
+    let mut cmd = Command::new(ssh);
+    if let Some(cfg_path) = config {
         cmd.arg("-F").arg(cfg_path);
     }
     cmd.args([
@@ -522,7 +527,7 @@ pub fn ssh_check_within(shared: &Shared, host: &str, timeout: Duration) -> Reply
     };
 
     let pipe_grace = Duration::from_millis(200);
-    let stdout = out_rx.recv_timeout(pipe_grace).unwrap_or_default();
+    let stdout = out_rx.recv_timeout(crate::ssh_remote::LAST_WORDS).unwrap_or_default();
     let stderr = err_rx.recv_timeout(pipe_grace).unwrap_or_default();
 
     if !exit.success() {
@@ -708,7 +713,7 @@ mod tests {
                  printf 'LICO_HOME=/remote/alice\\nLICO_PROV=claude\\nLICO_PROV=codex\\n'\n\
                  exit 0 ;;\n\
                hang-box)\n\
-                 python3 -c 'import os, time; os.setsid(); time.sleep(1.5)' &\n\
+                 setsid sleep 1.5 &\n\
                  sleep 10\n\
                  exit 0 ;;\n\
                *)\n\

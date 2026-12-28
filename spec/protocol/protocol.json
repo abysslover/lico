@@ -10,7 +10,7 @@
     "unknown_view", "busy", "unknown_account", "credential_store_unavailable", "build_changed", "stopping", "folder_not_absolute", "folder_missing", "folder_not_directory",
     "folder_unreadable", "folder_not_answering", "folder_protected", "option_unavailable", "no_conversation_yet", "no_code_expected", "expired", "record_not_found", "record_ambiguous", "record_format",
     "unknown_record_version", "record_compressed", "record_unreadable", "settings_failed", "xvfb_unavailable", "no_display", "worktree_needs_folder", "not_git_repo", "invalid_branch",
-    "chat_running_elsewhere", "native_off", "branch_exists", "worktree_failed", "worktree_dirty", "file_missing", "file_not_regular", "file_unreadable", "ssh_unreachable", "remote_python_missing", "remote_timeout",
+    "chat_running_elsewhere", "native_off", "branch_exists", "worktree_failed", "worktree_dirty", "file_missing", "file_not_regular", "file_unreadable", "ssh_unreachable", "remote_unsupported", "remote_timeout",
     "remote_output_too_large", "remote_failed", "remote_full", "record_held", "unknown_call", "read_only", "unknown_bot", "bot_exists", "bot_pinned", "not_in_folder", "archived", "no_login", "login_unavailable"
   ],
   "operations": {

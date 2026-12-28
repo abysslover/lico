@@ -163,12 +163,9 @@ def normalised(reply: dict) -> dict:
 def _rig(root: Path) -> tuple[Path, Path]:
     """An ssh config and a fake `ssh` that behaves per host alias."""
     cfg = root / "ssh_config"
-    cfg.write_text("".join(f"Host {h}\n  HostName 10.20.0.{i}\n  User u{i}\n\n" for i, h in enumerate(["gpu-box", "offline-box", "hang-box", "nopy-box", "slow-box", "flood-box", "bsd-box", "empty-box", "huge-box"], 11)))
+    cfg.write_text("".join(f"Host {h}\n  HostName 10.20.0.{i}\n  User u{i}\n\n" for i, h in enumerate(["gpu-box", "offline-box", "hang-box", "slow-box", "flood-box", "bsd-box", "empty-box", "huge-box"], 11)))
     cfg.chmod(0o600)
-    (root / 'nopy_bin').mkdir(exist_ok=True)  # a host that has a shell and no python3
-    if not (root / 'nopy_bin' / 'sh').exists():
-        os.symlink('/bin/sh', root / 'nopy_bin' / 'sh')
-    for h in ["gpu-box", "nopy-box", "slow-box", "flood-box", "bsd-box", "empty-box", "huge-box"]:
+    for h in ["gpu-box", "slow-box", "flood-box", "bsd-box", "empty-box", "huge-box"]:
         (root / "remote_hosts" / h / "user_home").mkdir(parents=True, exist_ok=True)
     mock = root / "mock_ssh.py"
     mock.write_text(
@@ -199,7 +196,7 @@ def _rig(root: Path) -> tuple[Path, Path]:
         "    print('LICO_JSON={\"host\":null,\"os\":\"freebsd\",\"scope\":\"same_user\",\"supported\":false,\"source\":\"remote_script\",\"listening\":0,\"probed\":0,\"skipped\":0,\"elapsed_ms\":1,\"endpoints\":[],\"reason\":\"os_unknown\"}')\n"
         "    sys.exit(0)\n"
         "os.chdir(str(uhome))\n"
-        "env = {'HOME': str(uhome), 'PATH': str(root / 'nopy_bin') if host == 'nopy-box' else '/usr/bin:/bin', 'LANG': 'C.UTF-8'}\n"
+        "env = {'HOME': str(uhome), 'PATH': '/usr/bin:/bin', 'LANG': 'C.UTF-8'}\n"
         "os.execve('/bin/sh', ['/bin/sh', '-c', remote_cmd], env)\n"
     )
     mock.chmod(0o700)

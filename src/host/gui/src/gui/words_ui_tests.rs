@@ -641,7 +641,7 @@ fn a_new_search_is_of_the_computer_the_left_side_shows_then_and_a_computer_that_
     let early = Words { there: Some("gpu-box".into()), asked: "kiwi".into(), trail: vec![None], cut: true, next: Some("local:s00000000000000aa".into()), ..Default::default() };
     let rows: Vec<String> = early.rows(NOW).into_iter().map(|r| r.0).collect();
     assert!(rows.iter().any(|l| l == "Nothing so far has all of \"kiwi\" in the chats kept on gpu-box.") && rows.iter().any(|l| l.contains("More >")), "{rows:?}");
-    for code in ["remote_python_missing", "record_refused", "remote_failed"] {
+    for code in ["remote_unsupported", "record_refused", "remote_failed"] {
         assert!(refusal(code).starts_with("Th") && !refusal(code).contains(code), "{code}: a sentence, not the word of the host");
     }
 }

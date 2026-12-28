@@ -12,12 +12,9 @@ const OTHER: &str = "ffffffff-bbbb-4ccc-8ddd-eeeeeeeeeeee";
 const THREAD: &str = "abcdabcd-bbbb-7ccc-8ddd-eeeeeeeeeeee";
 const KEPT: &str = "s00000000000000aa";
 
-/// A far end whose clock goes by steps (`testing::STEPPED_CLOCK`): a call of three seconds ends at the 127th line of a record.
+/// A far end whose clock goes by steps (`testing::STEPPED`): a call of three seconds ends at the 127th line of a record.
 fn stepped() -> Far {
-    let far = Far::new(crate::testing::STEPPED_FIRST);
-    std::fs::create_dir_all(far.dir.join("bin")).unwrap();
-    lico_testkit::stand_in(&far.dir.join("bin/python3"), crate::testing::STEPPED_CLOCK);
-    far
+    Far::new(crate::testing::STEPPED)
 }
 
 fn accounts(far: &Far) -> PathBuf {
@@ -175,7 +172,7 @@ fn the_words_and_the_names_of_the_accounts_go_on_the_standard_input_and_what_is_
     put(&claude_at(&far, CLAUDE, TALK), &[person("the word is pomegranate-7731")], 1_700_000_300);
     assert_eq!(keys(&asked(&far, &["pomegranate-7731"], &both(), 5, None).unwrap()), vec![&*format!("claude:{TALK}@{CLAUDE}")]);
     let started = std::fs::read_to_string(far.dir.join("started")).unwrap();
-    assert!(started.contains("python3 -I -c") && started.contains("LICO_KEPT"), "the command line of the far end was kept: {} bytes", started.len());
+    assert!(started.contains("lico/far") && started.contains("find"), "the command line of the far end was kept: {} bytes", started.len());
     assert!(!started.contains("pomegranate") && !started.contains(CLAUDE) && !started.contains(CODEX), "others on that computer can read a command line");
     std::fs::remove_file(far.dir.join("started")).unwrap();
     let many: Vec<(String, String)> = (0..=ACCOUNTS_MAX).map(|n| (format!("acc-{n}"), "claude".to_string())).collect();

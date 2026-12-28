@@ -8,7 +8,7 @@ mod copy;
 mod manifest;
 mod pass;
 mod schedule;
-pub mod sha256;
+pub use lico_util::sha256;
 mod sources;
 #[cfg(test)]
 mod tests;

@@ -1,9 +1,9 @@
 //! A conversation record kept in the home of another computer (M30-P01): the work was done there, so its record lives there, and this computer writes it over SSH.
 //!
-//! One connection is held for as long as the record is in use. Its far end is the script `FAR`, which Lico sends each time: it makes the folder
+//! One connection is held for as long as the record is in use. Its far end is `lico-far record` (`far`): it makes the folder
 //! `<state>/lico/kept/<kind>` (open to its owner only) under the home there, opens `<name>.jsonl` (never through a link, a regular file of that user, closed to
 //! everybody else), takes an exclusive lock on it and answers with the bytes it holds. Then it serves requests until its input closes: add bytes at the end (written
-//! and synced before the answer), cut the file to a length, say the SHA-256 of the file. The lock is the system's: it is gone when the script ends, however it ends.
+//! and synced before the answer), cut the file to a length, say the SHA-256 of the file. The lock is the system's: it is gone when the program ends, however it ends.
 //!
 //! A connection that was cut without a word (a computer that slept or lost its network) must not hold the lock for hours, so this side says a short word every
 //! `Timing::word_secs` while it holds the record, and the far end leaves after `Timing::quiet_secs` without any. Whatever is said to the far end is written by a
@@ -13,15 +13,13 @@
 //! removal of a record takes its note with it.
 
 use std::io::{BufRead, BufReader, Read, Write};
-use std::os::unix::process::CommandExt;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::time::Duration;
 
 use lico_core::core::Shared;
 
-use crate::ssh::ssh_base_command;
-use crate::ssh_remote::{made, run_made, sanitize_ssh_env, shell_quote};
+use crate::far::{Need, Way};
 
 extern "C" {
     fn kill(pid: i32, sig: i32) -> i32;
@@ -46,202 +44,14 @@ pub const NOTE_MAX: usize = 2048;
 /// What is read past before the far end's first line (a login script there may print something).
 const NOISE_MAX: usize = 64 * 1024;
 
-const FAR: &str = r#"
-import errno, fcntl, hashlib, os, select, signal, stat, sys
-what, kind, name = sys.argv[1], sys.argv[2], sys.argv[3]
-out = sys.stdout.buffer
-def say(text):
-    out.write(b'LICO_REC ' + text.encode() + b'\n')
-    out.flush()
-def leave(code):
-    say('err ' + code)
-    sys.exit(0)
-def code_of(e):
-    return 'remote_full' if e.errno in (errno.ENOSPC, errno.EDQUOT) else 'remote_failed'
-base = os.environ.get('XDG_STATE_HOME') or os.path.join(os.path.expanduser('~'), '.local', 'state')
-folder = os.path.join(base, 'lico', 'kept', kind)
-path = os.path.join(folder, name + '.jsonl')
-def late(*_):
-    leave('record_held')
-def opened(flags, wait=0, hold=True):
-    seen = os.lstat(folder)
-    if not stat.S_ISDIR(seen.st_mode) or seen.st_uid != os.geteuid() or seen.st_mode & 0o077:
-        leave('record_refused')
-    try:
-        fd = os.open(path, flags | (os.O_RDWR | os.O_APPEND if hold else os.O_RDONLY) | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
-    except OSError as e:
-        if e.errno == errno.ELOOP:
-            leave('record_refused')
-        raise
-    seen = os.fstat(fd)
-    if not stat.S_ISREG(seen.st_mode) or seen.st_uid != os.geteuid() or seen.st_mode & 0o077 or seen.st_nlink != 1:
-        leave('record_refused')
-    if not hold:
-        return fd, seen.st_size
-    try:
-        if wait:
-            signal.signal(signal.SIGALRM, late)
-            signal.alarm(wait)
-            fcntl.flock(fd, fcntl.LOCK_EX)
-            signal.alarm(0)
-        else:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError as e:
-        if e.errno in (errno.EWOULDBLOCK, errno.EACCES):
-            leave('record_held')
-        raise
-    seen = os.fstat(fd)
-    if seen.st_nlink != 1:
-        leave('record_held')
-    return fd, seen.st_size
-if what == 'remove':
-    try:
-        if os.path.lexists(path):
-            fd, _ = opened(0, int(sys.argv[4]))
-            os.unlink(path)
-        for beside in ('.about', '.about.new'):
-            try:
-                os.unlink(path[:-6] + beside)
-            except FileNotFoundError:
-                pass
-        say('ok')
-    except OSError as e:
-        leave(code_of(e))
-    sys.exit(0)
-if what == 'held':
-    try:
-        if not os.path.lexists(path):
-            leave('record_not_found')
-        opened(0, int(sys.argv[4]))
-        say('ok')
-    except OSError as e:
-        leave(code_of(e))
-    sys.exit(0)
-top, quiet = int(sys.argv[4]), int(sys.argv[5])
-try:
-    made = not os.path.lexists(path)
-    if what in ('open', 'look'):
-        if made:
-            leave('record_not_found')
-        fd, size = opened(0, hold=what == 'open')
-    else:
-        os.makedirs(folder, mode=0o700, exist_ok=True)
-        fd, size = opened(os.O_CREAT)
-    if size > top:
-        leave('record_full')
-    held = b''
-    while len(held) < size:
-        part = os.pread(fd, min(size - len(held), 1 << 20), len(held))
-        if not part:
-            break
-        held += part
-    size = len(held)
-except FileNotFoundError:
-    leave('record_not_found')
-except OSError as e:
-    leave(code_of(e))
-say('ok %d %d' % (made, size))
-out.write(held)
-out.flush()
-del held
-buf = b''
-note_top = 2048
-def more():
-    global buf
-    if not select.select([0], [], [], quiet)[0]:
-        sys.exit(0)
-    part = os.read(0, 1 << 16)
-    if not part:
-        sys.exit(0)
-    buf += part
-def line():
-    global buf
-    while b'\n' not in buf:
-        if len(buf) > 64:
-            sys.exit(0)
-        more()
-    got, _, buf = buf.partition(b'\n')
-    return got.decode('ascii', 'replace').split()
-def body(n):
-    global buf
-    while len(buf) < n:
-        more()
-    got, buf = buf[:n], buf[n:]
-    return got
-while True:
-    ask = line()
-    try:
-        if ask == ['w']:
-            continue
-        if len(ask) == 2 and ask[0] == 'a' and ask[1].isdigit() and int(ask[1]) <= top:
-            data = body(int(ask[1]))
-            if size + len(data) > top:
-                say('err record_full')
-                continue
-            try:
-                done = 0
-                while done < len(data):
-                    done += os.write(fd, data[done:])
-                os.fsync(fd)
-            except OSError as e:
-                try:
-                    os.ftruncate(fd, size)
-                except OSError:
-                    sys.exit(0)
-                say('err ' + code_of(e))
-                continue
-            size += len(data)
-            say('ok')
-        elif len(ask) == 2 and ask[0] == 'c' and ask[1].isdigit() and int(ask[1]) <= size:
-            os.ftruncate(fd, int(ask[1]))
-            os.fsync(fd)
-            size = int(ask[1])
-            say('ok')
-        elif len(ask) == 2 and ask[0] == 'n' and ask[1].isdigit() and int(ask[1]) <= note_top:
-            data = body(int(ask[1]))
-            side = path[:-6] + '.about'
-            try:
-                os.unlink(side + '.new')
-            except FileNotFoundError:
-                pass
-            nfd = os.open(side + '.new', os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
-            try:
-                done = 0
-                while done < len(data):
-                    done += os.write(nfd, data[done:])
-                os.fsync(nfd)
-            finally:
-                os.close(nfd)
-            os.rename(side + '.new', side)
-            say('ok')
-        elif ask == ['h']:
-            sum, at = hashlib.sha256(), 0
-            while at < size:
-                part = os.pread(fd, min(size - at, 1 << 20), at)
-                if not part:
-                    break
-                sum.update(part)
-                at += len(part)
-            say('ok ' + sum.hexdigest())
-        else:
-            sys.exit(0)
-    except OSError as e:
-        say('err ' + code_of(e))
-"#;
-
 /// A name the far end takes: a kind of record (`local`) or the number of a session, never a path.
 pub fn valid_record_name(name: &str) -> bool {
     !name.is_empty() && name.len() <= 64 && name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-') && !name.starts_with('-')
 }
 
-fn shell_line(args: &str) -> String {
-    format!("umask 077; command -v python3 >/dev/null 2>&1 || {{ echo 'LICO_REC err remote_python_missing'; exit 0; }}; exec python3 -I -c {} {args}", shell_quote(FAR))
-}
-
 /// The words the far end may refuse with; anything else it says is `remote_failed`.
 fn refusal(code: &str) -> &'static str {
     match code.trim() {
-        "remote_python_missing" => "remote_python_missing",
         "record_refused" => "record_refused",
         "record_held" => "record_held",
         "record_full" => "record_full",
@@ -252,6 +62,7 @@ fn refusal(code: &str) -> &'static str {
 }
 
 enum Said {
+    Need(Need),
     Start { created: bool, bytes: Vec<u8> },
     Ok(String),
     Err(&'static str),
@@ -269,6 +80,10 @@ fn listen(pipe: std::process::ChildStdout, top: u64, said: Sender<Said>) {
             _ => return,
         }
         let text = String::from_utf8_lossy(&line);
+        if let Some(need) = Need::in_line(&text).filter(|_| !started) {
+            let _ = said.send(Said::Need(need));
+            return;
+        }
         let Some(rest) = text.trim_end().strip_prefix("LICO_REC ") else {
             noise += line.len();
             if started || noise > NOISE_MAX {
@@ -357,13 +172,14 @@ fn held_as(verb: &str, shared: &Shared, host: &str, kind: &str, name: &str, top:
     if !valid_record_name(kind) || !valid_record_name(name) {
         return Err("bad_request");
     }
-    let mut cmd: Command = ssh_base_command(shared, host, timing.start_secs.clamp(1, 5))?;
-    sanitize_ssh_env(&mut cmd);
-    cmd.arg(format!("sh -c {}", shell_quote(&shell_line(&format!("{verb} {kind} {name} {top} {}", timing.quiet_secs)))))
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .process_group(0);
+    let way = Way::to(shared, host)?;
+    let (most, quiet) = (top.to_string(), timing.quiet_secs.to_string());
+    way.sending_it(|| begun(way.asking(&["record", verb, kind, name, &most, &quiet], true, timing.start_secs)?, top, timing))
+}
+
+/// One connection to the far end and its first answer: the record held, or what that computer needs before it can.
+fn begun(mut cmd: Command, top: u64, timing: Timing) -> Result<Result<Found, Need>, &'static str> {
+    cmd.stderr(Stdio::null());
     let mut child = cmd.spawn().map_err(|_| "ssh_unreachable")?;
     let (pipe_in, pipe_out) = (child.stdin.take(), child.stdout.take());
     let (said_tx, said) = std::sync::mpsc::channel();
@@ -375,13 +191,14 @@ fn held_as(verb: &str, shared: &Shared, host: &str, kind: &str, name: &str, top:
     std::thread::Builder::new().name("ssh-record-speak".into()).spawn(move || speak(pipe_in, asked, word)).map_err(|_| "busy")?;
     let (created, bytes) = match held.said.recv_timeout(Duration::from_secs(timing.start_secs)) {
         Ok(Said::Start { created, bytes }) => (created, bytes),
+        Ok(Said::Need(need)) => return Ok(Err(need)),
         Ok(Said::Err(code)) => return Err(code),
         Ok(Said::Ok(_)) => return Err("remote_failed"),
         Err(RecvTimeoutError::Timeout) => return Err("ssh_unreachable"),
         // it ended without a word: `ssh` itself says 255 when it could not connect
         Err(RecvTimeoutError::Disconnected) => return Err(if held.ended_as_unreachable() { "ssh_unreachable" } else { "remote_failed" }),
     };
-    Ok(Found { held, bytes, created })
+    Ok(Ok(Found { held, bytes, created }))
 }
 
 impl Held {
@@ -403,7 +220,7 @@ impl Held {
         match answer {
             Some(Said::Ok(word)) => Ok(word),
             Some(Said::Err(code)) => Err(code),
-            Some(Said::Start { .. }) | None => {
+            Some(Said::Start { .. } | Said::Need(_)) | None => {
                 self.end();
                 Err("ssh_unreachable")
             }
@@ -467,7 +284,9 @@ impl Drop for Held {
 
 /// A removal that is made ready with the host's settings and run later: it may wait for the far end, so it is run where nobody waits for its answer.
 pub struct Removal {
-    cmd: Command,
+    way: Way,
+    kind: String,
+    name: String,
     wait_secs: u64,
 }
 
@@ -477,20 +296,18 @@ pub fn removal(shared: &Shared, host: &str, kind: &str, name: &str, wait_secs: u
     if !valid_record_name(kind) || !valid_record_name(name) {
         return Err("bad_request");
     }
-    let wait_secs = wait_secs.min(600);
-    let cmd = made(shared, host, &shell_line(&format!("remove {kind} {name} {wait_secs}")), false, TIMING.answer_secs + wait_secs)?;
-    Ok(Removal { cmd, wait_secs })
+    Ok(Removal { way: Way::to(shared, host)?, kind: kind.to_string(), name: name.to_string(), wait_secs: wait_secs.min(600) })
 }
 
 impl Removal {
     pub fn run(self) -> Result<(), &'static str> {
-        done(self.cmd, TIMING.answer_secs + self.wait_secs)
+        done(&self.way, "remove", &self.kind, &self.name, self.wait_secs, TIMING.answer_secs + self.wait_secs)
     }
 }
 
-/// A command that the far end answers with one word, run within `secs`: `ok`, or what it refused with.
-fn done(cmd: Command, secs: u64) -> Result<(), &'static str> {
-    let (_, said) = run_made(cmd, None, 4096, secs).map_err(|code| if code == "remote_timeout" { "ssh_unreachable" } else { code })?;
+/// A question that the far end answers with one word within `secs`: `ok`, or what it refused with.
+fn done(way: &Way, verb: &str, kind: &str, name: &str, wait_secs: u64, secs: u64) -> Result<(), &'static str> {
+    let (_, said) = way.ask(&["record", verb, kind, name, &wait_secs.to_string()], None, 4096, secs).map_err(|code| if code == "remote_timeout" { "ssh_unreachable" } else { code })?;
     for line in said.lines() {
         match line.strip_prefix("LICO_REC ").map(|rest| rest.split(' ').collect::<Vec<_>>()).as_deref() {
             Some(["ok"]) => return Ok(()),
@@ -509,7 +326,7 @@ pub fn held(shared: &Shared, host: &str, kind: &str, name: &str, wait_secs: u64,
         return Err("bad_request");
     }
     let wait_secs = wait_secs.min(secs);
-    match done(made(shared, host, &shell_line(&format!("held {kind} {name} {wait_secs}")), false, secs)?, secs) {
+    match done(&Way::to(shared, host)?, "held", kind, name, wait_secs, secs) {
         Ok(()) => Ok(false),
         Err("record_held") => Ok(true),
         Err(code) => Err(code),

@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
+use crate::far;
 use crate::policy::HostPort;
 use crate::ssh::{ssh_base_command, valid_ssh_host};
 use lico_core::core::{Reply, Shared};
@@ -73,16 +74,22 @@ pub(crate) fn run_ssh_fed(shared: &Shared, host: &str, inner: &str, feed: Option
 
 /// The command of a bounded run, made with the host's settings; `run_made` runs it, on whatever thread.
 pub(crate) fn made(shared: &Shared, host: &str, inner: &str, fed: bool, timeout_secs: u64) -> Result<Command, &'static str> {
-    let connect_secs = timeout_secs.clamp(1, 3);
-    let mut cmd = ssh_base_command(shared, host, connect_secs)?;
+    Ok(piped(ssh_base_command(shared, host, timeout_secs.clamp(1, 3))?, inner, fed))
+}
+
+/// The command of a bounded run from the base command of a computer.
+pub(crate) fn piped(mut cmd: Command, inner: &str, fed: bool) -> Command {
     sanitize_ssh_env(&mut cmd);
     cmd.arg(format!("sh -c {}", shell_quote(inner)))
         .stdin(if fed { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .process_group(0);
-    Ok(cmd)
+    cmd
 }
+
+/// How long the output of a command that ended may still take to arrive; something it left behind may hold the pipe open for ever.
+pub(crate) const LAST_WORDS: Duration = Duration::from_secs(5);
 
 pub(crate) fn run_made(mut cmd: Command, feed: Option<Feed>, max_out: usize, timeout_secs: u64) -> Result<(bool, String), &'static str> {
     let mut child = cmd.spawn().map_err(|_| "ssh_unreachable")?;
@@ -124,7 +131,8 @@ pub(crate) fn run_made(mut cmd: Command, feed: Option<Feed>, max_out: usize, tim
     match status {
         Some(st) if st.code() == Some(255) => Err("ssh_unreachable"),
         Some(st) => {
-            let stdout = out_rx.recv_timeout(Duration::from_millis(200)).unwrap_or_default();
+            // what it said is on its way: on a busy computer the thread that reads it may come to it late, and an answer that was given is never dropped for that
+            let stdout = out_rx.recv_timeout(LAST_WORDS).unwrap_or_default();
             Ok((st.success(), stdout))
         }
         None => Err("remote_timeout"),
@@ -157,59 +165,7 @@ pub fn folder_list(shared: &Shared, host: &str, cwd: &str, show_hidden: bool, po
     if cwd != "~" && !cwd.starts_with("~/") && !cwd.starts_with('/') {
         return Err("folder_not_absolute");
     }
-    let py = concat!(
-        "import json, os, stat, sys\n",
-        "raw, show_hidden = sys.argv[1], sys.argv[2] == '1'\n",
-        "target = os.path.expanduser(raw) if (raw == '~' or raw.startswith('~/')) else raw\n",
-        "state_root = os.path.realpath(os.path.join(os.path.expanduser('~'), '.local', 'state', 'lico'))\n",
-        "if not os.path.lexists(target) and not os.path.exists(target):\n",
-        "    print('LICO_ERR=folder_missing'); sys.exit(0)\n",
-        "try:\n",
-        "    canon = os.path.realpath(target)\n",
-        "except OSError:\n",
-        "    print('LICO_ERR=folder_unreadable'); sys.exit(0)\n",
-        "if not os.path.exists(canon):\n",
-        "    print('LICO_ERR=folder_missing'); sys.exit(0)\n",
-        "if not os.path.isdir(canon):\n",
-        "    print('LICO_ERR=folder_not_directory'); sys.exit(0)\n",
-        "if canon == state_root or canon.startswith(state_root + '/'):\n",
-        "    print('LICO_ERR=folder_protected'); sys.exit(0)\n",
-        "try:\n",
-        "    it = list(os.scandir(canon))\n",
-        "except OSError:\n",
-        "    print('LICO_ERR=folder_unreadable'); sys.exit(0)\n",
-        "items = []\n",
-        "for e in it:\n",
-        "    n = e.name\n",
-        "    if not n or n in ('.', '..') or (not show_hidden and n.startswith('.')) or len(n) > 255:\n",
-        "        continue\n",
-        "    try:\n",
-        "        if e.is_symlink():\n",
-        "            try:\n",
-        "                st = e.stat(follow_symlinks=True)\n",
-        "                if stat.S_ISDIR(st.st_mode): items.append([n, 'dir', 0, int(st.st_mtime)])\n",
-        "                elif stat.S_ISREG(st.st_mode): items.append([n, 'file', int(st.st_size), int(st.st_mtime)])\n",
-        "                else: items.append([n, 'link', 0])\n",
-        "            except OSError:\n",
-        "                items.append([n, 'link', 0])\n",
-        "        elif e.is_dir(follow_symlinks=False): items.append([n, 'dir', 0, int(e.stat(follow_symlinks=False).st_mtime)])\n",
-        "        elif e.is_file(follow_symlinks=False):\n",
-        "            st = e.stat(follow_symlinks=False)\n",
-        "            items.append([n, 'file', int(st.st_size), int(st.st_mtime)])\n",
-        "    except OSError:\n",
-        "        continue\n",
-        "p = os.path.dirname(canon) if canon != '/' else None\n",
-        "if p and (p == state_root or p.startswith(state_root + '/')):\n",
-        "    p = None\n",
-        "print('LICO_JSON=' + json.dumps({'cwd': canon, 'parent': p, 'items': items}))\n",
-    );
-    let inner = format!(
-        "python3 -c {} {} {}",
-        shell_quote(py),
-        shell_quote(cwd),
-        if show_hidden { "'1'" } else { "'0'" }
-    );
-    let (ok, stdout) = run_ssh_bounded(shared, host, &inner, 2 * 1024 * 1024, REMOTE_OP_TIMEOUT_SECS)?;
+    let (ok, stdout) = far::ask(shared, host, &["list", cwd, if show_hidden { "1" } else { "0" }], None, 2 * 1024 * 1024, REMOTE_OP_TIMEOUT_SECS)?;
     if !ok {
         return Err("folder_unreadable");
     }
@@ -309,68 +265,8 @@ pub fn folder_read(shared: &Shared, host: &str, path: &str, port: &dyn HostPort)
     else {
         return Err("file_not_regular");
     };
-    let py = concat!(
-        "import json, os, stat, sys\n",
-        "raw_in, max_b = sys.argv[1], int(sys.argv[2])\n",
-        "raw = os.path.expanduser(raw_in) if raw_in.startswith('~/') else raw_in\n",
-        "state_root = os.path.realpath(os.path.join(os.path.expanduser('~'), '.local', 'state', 'lico'))\n",
-        "parent_raw = os.path.dirname(raw) or '/'\n",
-        "name = os.path.basename(raw)\n",
-        "if not os.path.exists(parent_raw):\n",
-        "    print('LICO_ERR=folder_missing'); sys.exit(0)\n",
-        "canon_parent = os.path.realpath(parent_raw)\n",
-        "if not os.path.isdir(canon_parent):\n",
-        "    print('LICO_ERR=folder_not_directory'); sys.exit(0)\n",
-        "if canon_parent == state_root or canon_parent.startswith(state_root + '/'):\n",
-        "    print('LICO_ERR=folder_protected'); sys.exit(0)\n",
-        "target = os.path.join(canon_parent, name)\n",
-        "try:\n",
-        "    lst = os.lstat(target)\n",
-        "except FileNotFoundError:\n",
-        "    print('LICO_ERR=file_missing'); sys.exit(0)\n",
-        "except OSError:\n",
-        "    print('LICO_ERR=file_unreadable'); sys.exit(0)\n",
-        "open_target = target\n",
-        "if stat.S_ISLNK(lst.st_mode):\n",
-        "    try:\n",
-        "        open_target = os.path.realpath(target)\n",
-        "        rst = os.lstat(open_target)\n",
-        "    except FileNotFoundError:\n",
-        "        print('LICO_ERR=file_missing'); sys.exit(0)\n",
-        "    except OSError:\n",
-        "        print('LICO_ERR=file_unreadable'); sys.exit(0)\n",
-        "    if open_target == state_root or open_target.startswith(state_root + '/'):\n",
-        "        print('LICO_ERR=folder_protected'); sys.exit(0)\n",
-        "    if not stat.S_ISREG(rst.st_mode):\n",
-        "        print('LICO_ERR=file_not_regular'); sys.exit(0)\n",
-        "elif not stat.S_ISREG(lst.st_mode):\n",
-        "    if stat.S_ISDIR(lst.st_mode):\n",
-        "        cd = os.path.realpath(target)\n",
-        "        if cd == state_root or cd.startswith(state_root + '/'):\n",
-        "            print('LICO_ERR=folder_protected'); sys.exit(0)\n",
-        "    print('LICO_ERR=file_not_regular'); sys.exit(0)\n",
-        "flags = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0)\n",
-        "try:\n",
-        "    fd = os.open(open_target, flags)\n",
-        "    try:\n",
-        "        fst = os.fstat(fd)\n",
-        "        if not stat.S_ISREG(fst.st_mode):\n",
-        "            print('LICO_ERR=file_not_regular'); sys.exit(0)\n",
-        "        chunks, rem = [], max_b + 1\n",
-        "        while rem > 0:\n",
-        "            b = os.read(fd, rem)\n",
-        "            if not b: break\n",
-        "            chunks.append(b); rem -= len(b)\n",
-        "        data = b''.join(chunks)\n",
-        "        print('LICO_JSON=' + json.dumps({'path': target, 'cwd': canon_parent, 'size': int(fst.st_size), 'hex': data.hex()}))\n",
-        "    finally:\n",
-        "        os.close(fd)\n",
-        "except OSError:\n",
-        "    print('LICO_ERR=file_unreadable')\n",
-    );
     let max_preview_bytes = port.max_preview_bytes();
-    let inner = format!("python3 -c {} {} '{}'", shell_quote(py), shell_quote(path), max_preview_bytes);
-    let (ok, stdout) = run_ssh_bounded(shared, host, &inner, 256 * 1024, REMOTE_OP_TIMEOUT_SECS)?;
+    let (ok, stdout) = far::ask(shared, host, &["read", path, &max_preview_bytes.to_string()], None, 256 * 1024, REMOTE_OP_TIMEOUT_SECS)?;
     if !ok {
         return Err("file_unreadable");
     }
@@ -434,28 +330,7 @@ pub fn check_remote_folder(shared: &Shared, host: &str, text: &str) -> Result<St
     if text != "~" && !text.starts_with("~/") && !text.starts_with('/') {
         return Err("folder_not_absolute");
     }
-    let py = concat!(
-        "import os, sys\n",
-        "raw_in = sys.argv[1]\n",
-        "raw = os.path.expanduser(raw_in) if (raw_in == '~' or raw_in.startswith('~/')) else raw_in\n",
-        "state_root = os.path.realpath(os.path.join(os.path.expanduser('~'), '.local', 'state', 'lico'))\n",
-        "if not os.path.lexists(raw) and not os.path.exists(raw):\n",
-        "    print('LICO_ERR=folder_missing'); sys.exit(0)\n",
-        "canon = os.path.realpath(raw)\n",
-        "if not os.path.exists(canon):\n",
-        "    print('LICO_ERR=folder_missing'); sys.exit(0)\n",
-        "if not os.path.isdir(canon):\n",
-        "    print('LICO_ERR=folder_not_directory'); sys.exit(0)\n",
-        "if canon == state_root or canon.startswith(state_root + '/'):\n",
-        "    print('LICO_ERR=folder_protected'); sys.exit(0)\n",
-        "try:\n",
-        "    os.listdir(canon)\n",
-        "except OSError:\n",
-        "    print('LICO_ERR=folder_unreadable'); sys.exit(0)\n",
-        "print('LICO_OK=' + canon)\n",
-    );
-    let inner = format!("python3 -c {} {}", shell_quote(py), shell_quote(text));
-    let (ok, stdout) = run_ssh_bounded(shared, host, &inner, 8 * 1024, REMOTE_OP_TIMEOUT_SECS)?;
+    let (ok, stdout) = far::ask(shared, host, &["check", text], None, 8 * 1024, REMOTE_OP_TIMEOUT_SECS)?;
     if !ok {
         return Err("folder_unreadable");
     }

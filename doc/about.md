@@ -102,9 +102,12 @@ tar -xzf lico-v*-linux-x86_64.tar.gz
 ./lico/lico
 ```
 
-Build the single executable from a clean public clone (Rust `1.89` or newer):
+Build the single executable from a clean public clone (Rust `1.89` or newer). The first
+line is needed once: Lico carries a small helper program for other computers, and it is
+built for these two targets.
 
 ```sh
+rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl
 cargo build --release --locked -p lico    # target/release/lico
 ```
 

@@ -99,7 +99,7 @@ fn a_link_a_record_open_to_others_a_note_that_is_no_note_and_a_name_that_is_none
 }
 
 #[test]
-fn more_records_than_the_list_names_are_said_so_and_a_computer_without_python_or_without_an_answer_is_said_so() {
+fn more_records_than_the_list_names_are_said_so_and_a_computer_of_another_system_or_without_an_answer_is_said_so() {
     let far = Far::new("");
     far.with_record(A, b"", 0o600);
     for i in 0..LIST_MAX {
@@ -110,8 +110,8 @@ fn more_records_than_the_list_names_are_said_so_and_a_computer_without_python_or
     aged(&far, A, 4_000_000_000);
     let listed = list(&far.shared, "far", "local", None).unwrap();
     assert_eq!((listed.kept.len(), listed.left_out, listed.kept[0].name.as_str()), (LIST_MAX, true, A), "the newest are the ones named");
-    let bare = Far::new("mkdir -p \"$HOME/bin\"; ln -sf /bin/sh \"$HOME/bin/sh\"; PATH=\"$HOME/bin\"");
-    assert_eq!(list(&bare.shared, "far", "local", None), Err("remote_python_missing"));
+    let bare = Far::new(crate::testing::OTHER_SYSTEM);
+    assert_eq!(list(&bare.shared, "far", "local", None), Err("remote_unsupported"));
     assert_eq!(list(&Far::new("exit 255").shared, "far", "local", None), Err("ssh_unreachable"));
     assert_eq!(list(&Far::new("echo 'LICO_KEPT {\"name\":\"s00000000000000aa\",\"bytes\":0,\"at\":1,\"about\":null,\"first\":\"\"}'; exit 0").shared, "far", "local", None), Err("remote_failed"), "an answer without its last line is no answer");
 }

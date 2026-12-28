@@ -11,12 +11,6 @@ tests = "0fc5cc834fa593ec2e56824fe2fdd99723ec92f5591023fcfdf61839ca52219c"
 changes = 29
 
 [[solid]]
-file = "components/archive/src/sha256.rs"
-source = "c6cf7f3f25477f774f1f4d848f14dbdb7f70355fb4871cf97a59bbf638cffba2"
-tests = "1854b17c3d2a116b1e398f5b9eafb60f6a8b540d3fc17bddd34b15b96408672d"
-changes = 15
-
-[[solid]]
 file = "components/board/src/db.rs"
 source = "4b0d6f5229b5ec8de2505d7caef5ceb3549b606f173b20972c70d81c42ba533f"
 tests = "c200e9405a79474b139a684dd5740d449de4e8bd0c1b8ce0e78dc329a32023e3"
@@ -397,31 +391,37 @@ changes = 6
 [[solid]]
 file = "components/util/src/base64.rs"
 source = "99d83e02ea1eb1f97660a7ea7154569278dbc3dad3904d77de6bc48b9ab3aab8"
-tests = "6c7cb84accaf17deca89268b0693b166fbe4f49dc3cc09bef55b67f3adc994cd"
+tests = "f93115ef9b367eda73e35998fa018b8e5c0da923801bb2ced0fb99cb1fcbbc8b"
 changes = 13
 
 [[solid]]
 file = "components/util/src/hex.rs"
 source = "f4e58f426d34b6a13c8de07216278da1ba85f08abb54d2ff78ff20aba8aa0c49"
-tests = "6c7cb84accaf17deca89268b0693b166fbe4f49dc3cc09bef55b67f3adc994cd"
+tests = "f93115ef9b367eda73e35998fa018b8e5c0da923801bb2ced0fb99cb1fcbbc8b"
 changes = 4
+
+[[solid]]
+file = "components/util/src/sha256.rs"
+source = "c6cf7f3f25477f774f1f4d848f14dbdb7f70355fb4871cf97a59bbf638cffba2"
+tests = "f93115ef9b367eda73e35998fa018b8e5c0da923801bb2ced0fb99cb1fcbbc8b"
+changes = 15
 
 [[solid]]
 file = "components/util/src/shape.rs"
 source = "9bfa08ca92e4082b086053b6e357f9974d9f24d3f51cbd262e600e1141bde3dd"
-tests = "6c7cb84accaf17deca89268b0693b166fbe4f49dc3cc09bef55b67f3adc994cd"
+tests = "f93115ef9b367eda73e35998fa018b8e5c0da923801bb2ced0fb99cb1fcbbc8b"
 changes = 17
 
 [[solid]]
 file = "components/util/src/size.rs"
 source = "c315fc1fa96268f59fa51809cc5148aa59426e5e09367b3ca04487d6e4338989"
-tests = "6c7cb84accaf17deca89268b0693b166fbe4f49dc3cc09bef55b67f3adc994cd"
+tests = "f93115ef9b367eda73e35998fa018b8e5c0da923801bb2ced0fb99cb1fcbbc8b"
 changes = 3
 
 [[solid]]
 file = "components/util/src/synthetic.rs"
 source = "7dca535b28301f512f34a514b48828c824be52b758eb4ecd1c5d4120aa3f7386"
-tests = "6c7cb84accaf17deca89268b0693b166fbe4f49dc3cc09bef55b67f3adc994cd"
+tests = "f93115ef9b367eda73e35998fa018b8e5c0da923801bb2ced0fb99cb1fcbbc8b"
 changes = 4
 
 [[solid]]

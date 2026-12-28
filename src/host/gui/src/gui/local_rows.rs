@@ -178,7 +178,7 @@ pub(super) fn model_after(s: &Server, current: &str, by: isize) -> String {
 /// Why a chat over ssh was not started, when it is the record of the conversation that could not be made in the home of the other computer (M30-P01).
 pub(super) fn record_refusal(code: &str) -> Option<&'static str> {
     Some(match code {
-        "remote_python_missing" => "That computer has no python3, which Lico needs to keep the conversation there.",
+        "remote_unsupported" => "That computer cannot run the small program that keeps the conversation there: it runs on Linux with an Intel, AMD or ARM processor.",
         "record_unreadable" => "The folder Lico keeps conversations in on that computer is open to other people, so nothing is written there.",
         "record_held" => "Another Lico has this conversation open.",
         "remote_full" => "That computer has no room left on its disk.",
@@ -240,11 +240,11 @@ mod tests {
 
     #[test]
     fn a_record_that_cannot_be_made_on_the_other_computer_is_said_in_a_whole_sentence() {
-        for code in ["remote_python_missing", "record_unreadable", "record_held", "remote_full", "remote_failed"] {
+        for code in ["remote_unsupported", "record_unreadable", "record_held", "remote_full", "remote_failed"] {
             let words = record_refusal(code).unwrap();
             assert!(words.ends_with('.') && words.len() > 30 && !words.contains(code), "{code}: {words}");
         }
-        assert!(record_refusal("remote_python_missing").unwrap().contains("python3"));
+        assert!(record_refusal("remote_unsupported").unwrap().contains("runs on Linux"));
         assert_eq!(record_refusal("ssh_unreachable"), None, "the form has its own words for the rest");
     }
 

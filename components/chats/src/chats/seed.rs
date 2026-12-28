@@ -15,7 +15,7 @@ use lico_util::shape::valid_path_shape;
 use lico_util::shape::valid_provider_session;
 use lico_core::session::Session;
 use lico_ssh::ssh::valid_ssh_host;
-use lico_ssh::ssh_remote::{map_remote_err_pub, run_ssh_bounded, shell_quote, REMOTE_OP_TIMEOUT_SECS};
+use lico_ssh::ssh_remote::{map_remote_err_pub, REMOTE_OP_TIMEOUT_SECS};
 
 use super::{
     clean_title, norm_path, open_regular_nofollow, real_dir, ChatItem,
@@ -42,117 +42,9 @@ pub(super) fn scan_ssh_chats(
             return Err("folder_not_absolute");
         }
     }
-    let accts_json = serde_json::to_string(
-        &remote_accounts
-            .iter()
-            .map(|(id, prov, lbl)| json!([id, prov, lbl]))
-            .collect::<Vec<_>>(),
-    )
-    .unwrap_or_else(|_| "[]".into());
-    let cwd_arg = raw_cwd.unwrap_or("");
-    let py = concat!(
-        "import json, os, stat, sys\n",
-        "raw_cwd, accts = sys.argv[1], json.loads(sys.argv[2])\n",
-        "home = os.path.expanduser('~')\n",
-        "state_root = os.path.realpath(os.path.join(home, '.local', 'state', 'lico'))\n",
-        "ws_root = os.path.join(state_root, 'workspaces')\n",
-        "canon_cwd = None\n",
-        "if raw_cwd:\n",
-        "    exp = os.path.expanduser(raw_cwd) if (raw_cwd == '~' or raw_cwd.startswith('~/')) else raw_cwd\n",
-        "    if not os.path.lexists(exp) and not os.path.exists(exp):\n",
-        "        print('LICO_ERR=folder_missing'); sys.exit(0)\n",
-        "    canon_cwd = os.path.realpath(exp)\n",
-        "    if not os.path.exists(canon_cwd): print('LICO_ERR=folder_missing'); sys.exit(0)\n",
-        "    if not os.path.isdir(canon_cwd): print('LICO_ERR=folder_not_directory'); sys.exit(0)\n",
-        "    if canon_cwd == state_root or canon_cwd.startswith(state_root + '/'):\n",
-        "        print('LICO_ERR=folder_protected'); sys.exit(0)\n",
-        "    try: os.listdir(canon_cwd)\n",
-        "    except OSError: print('LICO_ERR=folder_unreadable'); sys.exit(0)\n",
-        "def match_dir(c):\n",
-        "    if not c or not c.startswith('/'): return False\n",
-        "    nc = c.rstrip('/') or '/'\n",
-        "    if canon_cwd is not None: return nc == (canon_cwd.rstrip('/') or '/')\n",
-        "    return nc == ws_root or nc.startswith(ws_root + '/')\n",
-        "flags = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0)\n",
-        "def open_reg(p):\n",
-        "    try:\n",
-        "        st = os.lstat(p)\n",
-        "        if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode): return None\n",
-        "        fd = os.open(p, flags)\n",
-        "        fst = os.fstat(fd)\n",
-        "        if not stat.S_ISREG(fst.st_mode): os.close(fd); return None\n",
-        "        buf = os.read(fd, 65536); os.close(fd)\n",
-        "        return buf.decode('utf-8', 'replace'), int(fst.st_mtime)\n",
-        "    except OSError: return None\n",
-        "items = []\n",
-        "for aid, prov, lbl in accts:\n",
-        "    base = os.path.join(state_root, 'accounts', aid, prov)\n",
-        "    if prov == 'claude':\n",
-        "        proj = os.path.join(base, 'projects')\n",
-        "        if not os.path.isdir(proj) or os.path.islink(proj): continue\n",
-        "        for d in os.listdir(proj)[:500]:\n",
-        "            dp = os.path.join(proj, d)\n",
-        "            if not os.path.isdir(dp) or os.path.islink(dp): continue\n",
-        "            for fn in os.listdir(dp)[:500]:\n",
-        "                if not fn.endswith('.jsonl'): continue\n",
-        "                sid = fn[:-6]\n",
-        "                got = open_reg(os.path.join(dp, fn))\n",
-        "                if not got: continue\n",
-        "                txt, mt = got; fc, fp = None, ''\n",
-        "                for ln in txt.splitlines()[:50]:\n",
-        "                    try: v = json.loads(ln)\n",
-        "                    except Exception: continue\n",
-        "                    if fc is None and isinstance(v.get('cwd'), str):\n",
-        "                        if not match_dir(v['cwd']): fc = ''; break\n",
-        "                        fc = v['cwd']\n",
-        "                    if not fp and v.get('type') == 'user' and not v.get('isSidechain') and not v.get('isMeta'):\n",
-        "                        mc = (v.get('message') or {}).get('content')\n",
-        "                        if isinstance(mc, str) and mc.strip(): fp = mc\n",
-        "                        elif isinstance(mc, list):\n",
-        "                            ts = [b.get('text','') for b in mc if isinstance(b,dict) and b.get('type')=='text' and b.get('text','').strip()]\n",
-        "                            if ts: fp = '\\n'.join(ts)\n",
-        "                if fc: items.append({'p': 'claude', 's': sid, 'a': aid, 'l': lbl, 'c': fc, 't': fp[:200], 'u': mt})\n",
-        "    elif prov == 'codex':\n",
-        "        sess = os.path.join(base, 'sessions')\n",
-        "        if not os.path.isdir(sess) or os.path.islink(sess): continue\n",
-        "        stack = [(sess, 0)]\n",
-        "        while stack:\n",
-        "            cur, dep = stack.pop()\n",
-        "            if dep > 5: continue\n",
-        "            try: names = os.listdir(cur)\n",
-        "            except OSError: continue\n",
-        "            for fn in names[:500]:\n",
-        "                p = os.path.join(cur, fn)\n",
-        "                try: st = os.lstat(p)\n",
-        "                except OSError: continue\n",
-        "                if stat.S_ISLNK(st.st_mode): continue\n",
-        "                if stat.S_ISDIR(st.st_mode): stack.append((p, dep + 1)); continue\n",
-        "                if not fn.endswith('.jsonl') or not stat.S_ISREG(st.st_mode): continue\n",
-        "                got = open_reg(p)\n",
-        "                if not got: continue\n",
-        "                txt, mt = got; mid, fc, fp = None, None, ''\n",
-        "                for ln in txt.splitlines()[:50]:\n",
-        "                    try: v = json.loads(ln)\n",
-        "                    except Exception: continue\n",
-        "                    vt = v.get('type')\n",
-        "                    if vt == 'session_meta':\n",
-        "                        pl = v.get('payload') or {}\n",
-        "                        if isinstance(pl.get('id'), str): mid = pl['id']\n",
-        "                        if isinstance(pl.get('cwd'), str):\n",
-        "                            if not match_dir(pl['cwd']): fc = ''; break\n",
-        "                            fc = pl['cwd']\n",
-        "                    elif not fp and vt == 'response_item':\n",
-        "                        pl = v.get('payload') or {}\n",
-        "                        if pl.get('type') == 'message' and pl.get('role') == 'user':\n",
-        "                            for b in (pl.get('content') or []):\n",
-        "                                if isinstance(b, dict) and isinstance(b.get('text'), str) and not b['text'].lstrip().startswith(('<environment_context>', '<permissions instructions>', '<user_instructions>', '<INSTRUCTIONS>', '# AGENTS.md instructions')):\n",
-        "                                    if b['text'].strip(): fp = b['text']; break\n",
-        "                sid = mid or (fn[:-6][-36:] if fn.startswith('rollout-') and len(fn[:-6]) > 36 else fn[:-6])\n",
-        "                if fc and sid: items.append({'p': 'codex', 's': sid, 'a': aid, 'l': lbl, 'c': fc, 't': fp[:200], 'u': mt})\n",
-        "print('LICO_JSON=' + json.dumps({'cwd': canon_cwd, 'items': items}))\n",
-    );
-    let inner = format!("python3 -c {} {} {}", shell_quote(py), shell_quote(cwd_arg), shell_quote(&accts_json));
-    let (ok, stdout) = run_ssh_bounded(shared, host, &inner, 512 * 1024, REMOTE_OP_TIMEOUT_SECS)?;
+    // the label of an account stays here: that computer needs its name and its program only, and they go on standard input, not on a command line others can read
+    let asked: Vec<[&str; 2]> = remote_accounts.iter().map(|(id, prov, _)| [id.as_str(), prov.as_str()]).collect();
+    let (ok, stdout) = lico_ssh::far::ask(shared, host, &["chats", raw_cwd.unwrap_or("")], Some(json!(asked).to_string().into_bytes()), 512 * 1024, REMOTE_OP_TIMEOUT_SECS)?;
     if !ok {
         return Err("ssh_unreachable");
     }
@@ -173,7 +65,7 @@ pub(super) fn scan_ssh_chats(
                 let Some(prov) = entry["p"].as_str().filter(|p| matches!(*p, "claude" | "codex")) else { continue };
                 let Some(sid) = entry["s"].as_str().filter(|s| valid_provider_session(s)) else { continue };
                 let aid = entry["a"].as_str().map(str::to_string);
-                let lbl = entry["l"].as_str().map(str::to_string);
+                let lbl = remote_accounts.iter().find(|(id, p, _)| Some(id) == aid.as_ref() && p == prov).map(|(_, _, label)| label.clone());
                 let c = entry["c"].as_str().filter(|s| valid_path_shape(s)).map(|s| norm_path(s).to_string());
                 let raw_t = entry["t"].as_str().unwrap_or("");
                 let u = entry["u"].as_u64().unwrap_or(0);
@@ -273,47 +165,7 @@ fn read_turns_from_jsonl(provider: &str, reader: impl Read) -> Vec<Turn> {
 }
 
 fn read_ssh_turns(shared: &Shared, host: &str, account_id: &str, provider: &str, resume_id: &str) -> Vec<Turn> {
-    let py = concat!(
-        "import os, stat, sys\n",
-        "aid, prov, rid = sys.argv[1], sys.argv[2], sys.argv[3]\n",
-        "base = os.path.realpath(os.path.join(os.path.expanduser('~'), '.local', 'state', 'lico', 'accounts', aid, prov))\n",
-        "flags = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0)\n",
-        "target = None\n",
-        "if prov == 'claude':\n",
-        "    proj = os.path.join(base, 'projects')\n",
-        "    if os.path.isdir(proj) and not os.path.islink(proj):\n",
-        "        for d in os.listdir(proj)[:500]:\n",
-        "            cand = os.path.join(proj, d, rid + '.jsonl')\n",
-        "            if os.path.isfile(cand) and not os.path.islink(cand): target = cand; break\n",
-        "else:\n",
-        "    sess = os.path.join(base, 'sessions')\n",
-        "    stack = [(sess, 0)] if (os.path.isdir(sess) and not os.path.islink(sess)) else []\n",
-        "    while stack and not target:\n",
-        "        cur, dep = stack.pop()\n",
-        "        if dep > 5: continue\n",
-        "        for fn in os.listdir(cur)[:500]:\n",
-        "            p = os.path.join(cur, fn)\n",
-        "            try: st = os.lstat(p)\n",
-        "            except OSError: continue\n",
-        "            if stat.S_ISLNK(st.st_mode): continue\n",
-        "            if stat.S_ISDIR(st.st_mode): stack.append((p, dep + 1))\n",
-        "            elif fn == rid + '.jsonl' or fn.endswith('-' + rid + '.jsonl'): target = p; break\n",
-        "if target:\n",
-        "    fd = os.open(target, flags)\n",
-        "    st = os.fstat(fd)\n",
-        "    if stat.S_ISREG(st.st_mode):\n",
-        "        if st.st_size > 262144: os.lseek(fd, st.st_size - 262144, os.SEEK_SET)\n",
-        "        sys.stdout.buffer.write(os.read(fd, 262144))\n",
-        "    os.close(fd)\n",
-    );
-    let inner = format!(
-        "python3 -c {} {} {} {}",
-        shell_quote(py),
-        shell_quote(account_id),
-        shell_quote(provider),
-        shell_quote(resume_id)
-    );
-    let Ok((true, stdout)) = run_ssh_bounded(shared, host, &inner, MAX_SEED_BYTES as usize, REMOTE_OP_TIMEOUT_SECS) else {
+    let Ok((true, stdout)) = lico_ssh::far::ask(shared, host, &["turns", account_id, provider, resume_id], None, MAX_SEED_BYTES as usize, REMOTE_OP_TIMEOUT_SECS) else {
         return Vec::new();
     };
     read_turns_from_jsonl(provider, stdout.as_bytes())

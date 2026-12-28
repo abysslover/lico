@@ -313,7 +313,7 @@ impl App {
             f.scan = Scan::Failed(match reply["error"].as_str().unwrap_or("unknown") {
                 "option_unavailable" => "That is not available for this machine.".to_string(),
                 "ssh_unreachable" => "That host could not be reached over ssh without a question (is it in the ssh configuration, and does key login work?).".to_string(),
-                "remote_python_missing" => "That host has no python3, which the look needs.".to_string(),
+                "remote_unsupported" => "That host cannot run the small program the look needs: it runs on Linux with an Intel, AMD or ARM processor.".to_string(),
                 "remote_timeout" => "That host did not answer in time.".to_string(),
                 "remote_output_too_large" => "That host sent more text than the host reads; nothing was read.".to_string(),
                 "remote_failed" => "That host's answer could not be used.".to_string(),
@@ -525,7 +525,7 @@ impl App {
         let kept_n = all.iter().filter(|i| !i.folded).count();
         let folded = all.len() - kept_n;
         let status = match &f.scan {
-            Scan::Idle => format!("Press Enter to look for Local LLM servers on the listening ports of {place}. Read-only; nothing is stored on disk."),
+            Scan::Idle => format!("Press Enter to look for Local LLM servers on the listening ports of {place}. Read-only; {}", if ssh { "nothing found is stored. A small helper program of Lico stays there, in ~/.local/state/lico." } else { "nothing is stored on disk." }),
             Scan::Running => format!("Looking... ({waits})"),
             Scan::Done(reply) => format!("{} Found {}{}", summary(reply), rows::age_words(at.map_or(0, |a| now.saturating_sub(a))), if cached { " (kept from the earlier look; Refresh looks again)." } else { "." }),
             Scan::Failed(why) => why.clone(),

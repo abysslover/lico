@@ -6,6 +6,7 @@ use lico_util::heap::trim_heap;
 use lico_util::hex::{hex, unhex};
 use lico_util::knob::{millis_from, shortened};
 use lico_util::random::random_hex;
+use lico_util::sha256::{hex_of, Sha256};
 use lico_util::shape::{dropped, refused_char, valid_path_shape, valid_provider_session, MAX_PATH};
 use lico_util::size::size_text;
 use lico_util::synthetic::{payload, realistic_line, text_line};
@@ -225,5 +226,17 @@ fn the_offset_the_system_has_is_a_number_of_seconds_within_a_day_of_utc_and_the_
         let offset = utc_offset(secs);
         assert!(offset.abs() < 86_400, "{secs}: {offset}");
         assert_eq!(utc_offset(secs), offset, "{secs}: a second ask gives the same offset");
+    }
+}
+
+#[test]
+fn the_sha256_is_the_published_vectors_and_the_same_in_any_pieces() {
+    assert_eq!(hex_of(b""), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+    assert_eq!(hex_of(b"abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    let whole = vec![b'a'; 1_000_000];
+    for cut in [1, 63, 64, 65, 4096, 999_999] {
+        let mut hash = Sha256::new();
+        whole.chunks(cut).for_each(|piece| hash.update(piece));
+        assert_eq!(hash.finish_hex(), "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0", "pieces of {cut}");
     }
 }

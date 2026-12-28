@@ -88,7 +88,7 @@ pub(crate) fn refusal(code: &str) -> String {
         "record_not_found" => "That page is gone; ask again.".into(),
         "host_unreachable" | "host_timeout" => "The host did not answer in time.".into(),
         "ssh_unreachable" => "That computer cannot be reached now.".into(),
-        "remote_python_missing" => "That computer has no python3, which the search there needs.".into(),
+        "remote_unsupported" => "That computer cannot run the small program the search there needs: it runs on Linux with an Intel, AMD or ARM processor.".into(),
         "record_refused" => "The folder of the chats on that computer is open to other people, so it is not read.".into(),
         "remote_failed" => "That computer could not search its chats.".into(),
         other => format!("Not searched: {}.", lico_gui_primitives::words::clause(other)),

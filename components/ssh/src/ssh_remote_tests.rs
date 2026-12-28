@@ -170,7 +170,7 @@ fn folder_list_and_read_apply_host_port_classification() {
          cmd=\"\"\n\
          while [ $# -gt 0 ]; do cmd=\"$1\"; shift; done\n\
          case \"$cmd\" in\n\
-           *scandir*)\n\
+           *list*)\n\
              printf 'LICO_JSON={\"cwd\":\"/work\",\"parent\":\"/\",\"items\":[[\"notes.html\",\"file\",12],[\"doc.pdf\",\"file\",99,1700000000],[\"sub\",\"dir\",0]]}\\n' ;;\n\
            *)\n\
              printf 'LICO_JSON={\"path\":\"/work/a.txt\",\"cwd\":\"/work\",\"size\":5,\"hex\":\"68656c6c6f\"}\\n' ;;\n\
@@ -191,4 +191,11 @@ fn folder_list_and_read_apply_host_port_classification() {
     assert_eq!(read["text"], "hello");
     assert_eq!(read["binary"], false);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn an_answer_that_arrives_after_its_command_ended_is_not_dropped() {
+    let mut cmd = Command::new("sh");
+    cmd.args(["-c", "(sleep 0.6; echo said) & exit 0"]).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+    assert_eq!(run_made(cmd, None, 100, 5), Ok((true, "said\n".to_string())), "a busy computer may read it late");
 }

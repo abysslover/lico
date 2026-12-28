@@ -142,7 +142,7 @@ fn the_words_go_on_the_standard_input_and_never_on_the_command_line() {
     record(&far, A, &[("user", "the word is pomegranate-7731")], 1_700_000_300);
     assert_eq!(names(&asked(&far, &["pomegranate-7731"], 5, None).unwrap()), vec![A]);
     let started = std::fs::read_to_string(far.dir.join("started")).unwrap();
-    assert!(started.contains("python3 -I -c") && started.contains("LICO_KEPT"), "the command line of the far end was kept: {} bytes", started.len());
+    assert!(started.contains("lico/far") && started.contains("find"), "the command line of the far end was kept: {} bytes", started.len());
     assert!(!started.contains("pomegranate"), "others on that computer can read a command line");
 }
 
