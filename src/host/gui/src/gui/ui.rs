@@ -91,7 +91,7 @@ pub struct UiState {
     pub rows: Vec<Row>,
     pub labels: HashMap<String, String>, pub ssh_hosts: HashMap<String, String>, pub account_kinds: Option<Vec<String>>, // the providers of the accounts the host listed (none until it has answered)
     pub quotas: HashMap<String, (Option<u8>, Option<u8>)>,
-    pub signin: super::signin_ui::State, // which accounts are signed out and for which sessions the sign-in opened by itself (`M25-P23b`)
+    pub signin: super::signin_ui::State, pub provider_install: super::provider_install_ui::State, // which accounts are signed out and for which sessions the sign-in opened by itself (`M25-P23b`); on-demand provider auto-installer (`M34-P09`)
     pub quota_resets: HashMap<String, (Option<u64>, Option<u64>)>,
     pub list_sig: String,
     pub list_swash: Option<SwashCache>,
@@ -200,6 +200,7 @@ impl App {
         self.limits_said(&value); self.look_follow(); self.drafts_keep();
         self.ui.mem.read(&value);
         self.sync_settings(&value["settings"]);
+        self.sync_providers_installed(&value);
         self.sync_calls_from_status(&value); self.sync_pane_cues(&value);
         let real_next: Vec<super::realbar::RealEntry> = value["real_screen"].as_array().into_iter().flatten().filter_map(super::realbar::RealEntry::of_json).collect();
         if real_next != self.ui.real_screen {
@@ -260,7 +261,7 @@ impl App {
 
     pub(crate) fn ui_tick(&mut self) {
         self.ui.ticks += 1;
-        self.panel_tick(); self.words_tick(); self.host_notice_tick(); self.host_silence_tick();
+        self.panel_tick(); self.provider_install_tick(); self.words_tick(); self.host_notice_tick(); self.host_silence_tick();
         self.card_tick(); self.times_tick(); self.theme_tick(); self.sidebar_heal();
         self.send("{\"op\":\"status\"}");
         if self.ui.ticks % 5 == 1 {

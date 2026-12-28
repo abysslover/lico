@@ -45,6 +45,10 @@ pub(crate) enum AsyncJob {
     Words { req_id: u64 },
     /// The host's answer to the `decision.list` of the Dashboard that waits for the board to change (`M27-P04c`).
     Dashboard { req_id: u64 },
+    /// On-demand provider auto-installer IPC replies (`M34-P09`).
+    ProviderInstallStart { provider: String },
+    ProviderInstallStatus { req_id: u64, provider: String },
+    ProviderInstallCancel { provider: String },
 }
 
 pub(crate) struct AsyncDone {

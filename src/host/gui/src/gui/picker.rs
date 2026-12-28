@@ -81,6 +81,7 @@ impl App {
         self.picker_paint(buf, width, height, list_w, s);
         self.cards_paint(buf, width, height, list_w, s);
         self.account_paint(buf, width, height, list_w, s);
+        self.provider_install_paint(buf, width, height, list_w, s);
         self.choices_paint(buf, width, height, list_w, s);
         self.board_paint(buf, width, height, list_w, s);
         self.files_paint(buf, width, height, (list_w, prompt_fallback), s);

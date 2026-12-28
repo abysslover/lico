@@ -114,10 +114,14 @@ fn page_of(field: Field) -> usize {
     }
 }
 
-impl Panel {
-    /// An icon is for a provider with an account, or for Local LLM (which needs none), or for `agy` when the program was found (it has no account of Lico's).
-    fn tile_enabled(&self, kind: &str) -> bool {
-        kind == "local" || (kind == "agy" && self.agy) || self.accounts.iter().any(|a| a.1 == kind)
+impl App {
+    /// An icon is enabled when Local LLM (needs no install/account), `agy` when installed, or `claude`/`codex` when an account exists (locally installed or SSH remote).
+    fn wizard_tile_enabled(&self, p: &Panel, kind: &str) -> bool {
+        match kind {
+            "local" => true,
+            "agy" => self.provider_is_installed_with_panel(p, "agy"),
+            _ => p.accounts.iter().any(|a| a.1 == kind && (self.provider_is_installed_with_panel(p, kind) || self.ui.ssh_hosts.contains_key(&a.0))),
+        }
     }
 }
 
@@ -188,15 +192,23 @@ impl App {
 
     /// The form that is open becomes the wizard, on its first step with the focus on the icon of the provider it opened on, or else on the first one that can be chosen.
     pub(super) fn wizard_begin(&mut self, home: bool) {
+        self.clear_provider_install_offer();
         self.agy_look(); // is there an `agy` on this machine: looked for each time the wizard opens
-        self.with_form(|p, f| {
+        let first_pick = self.ui.panel.as_ref().map(|p| {
+            let kind = if PROVIDERS.contains(&p.provider.as_str()) && self.wizard_tile_enabled(p, &p.provider) {
+                p.provider.as_str()
+            } else {
+                PROVIDERS.iter().copied().find(|k| self.wizard_tile_enabled(p, k)).unwrap_or("local")
+            };
+            PICKS.iter().position(|k| *k == kind).unwrap_or(0)
+        }).unwrap_or(0);
+        self.with_form(|_, f| {
             f.wiz = Some(Wiz { page: 0, home });
             if home {
                 f.folder.clear();
                 f.checked_folder = "\x00".to_string();
             }
-            let kind = if PROVIDERS.contains(&p.provider.as_str()) && p.tile_enabled(&p.provider) { p.provider.as_str() } else { PROVIDERS.iter().copied().find(|k| p.tile_enabled(k)).unwrap_or("local") };
-            f.focus = Field::Pick(PICKS.iter().position(|k| *k == kind).unwrap_or(0)); // (agy and the terminal are never the first focus of a form that opened on a provider)
+            f.focus = Field::Pick(first_pick); // (agy and the terminal are never the first focus of a form that opened on a provider)
         });
         self.form_check_git();
         self.form_resume();
@@ -280,7 +292,7 @@ impl App {
 
     fn tiles_of(&self, p: &Panel, f: &Form) -> Vec<Tile> {
         let hover = self.ui.toolbar_geom.tile_hover;
-        PICKS.iter().enumerate().map(|(i, k)| Tile { provider: k, word: word(k), enabled: p.tile_enabled(k), focused: f.focus == Field::Pick(i), hovered: hover == Some(i) }).collect()
+        PICKS.iter().enumerate().map(|(i, k)| Tile { provider: k, word: word(k), enabled: self.wizard_tile_enabled(p, k), focused: f.focus == Field::Pick(i), hovered: hover == Some(i) }).collect()
     }
 
     /// How many lines at the top of the body the window paints the icons over; none when the first step is not shown.
@@ -292,9 +304,21 @@ impl App {
     /// icon of a provider with no account is not taken: it has the focus and says why.
     fn pick(&mut self, i: usize, touch: bool) {
         let Some(kind) = PICKS.get(i).copied().filter(|_| self.wizard_page() == Some(0)) else { return };
-        let usable = self.ui.panel.as_ref().is_some_and(|p| p.tile_enabled(kind));
+        let usable = self.ui.panel.as_ref().is_some_and(|p| self.wizard_tile_enabled(p, kind));
         if !usable {
-            let why = if kind == "agy" { "agy is not installed on this machine.".to_string() } else { format!("{} needs an account first: the person icon in the toolbar adds one.", word(kind)) };
+            let not_installed = kind != "local" && self.ui.panel.as_ref().is_some_and(|p| !self.provider_is_installed_with_panel(p, kind));
+            if not_installed {
+                let already_offered = self.ui.panel.as_ref().and_then(|p| self.offered_install_for_panel(p)) == Some(kind);
+                if already_offered {
+                    let (wizard_home, bot_dir) = self.ui.panel.as_ref().and_then(|p| p.form.as_ref()).map_or((false, None), |f| (f.wiz.is_some_and(|w| w.home), f.bot_dir.clone()));
+                    self.open_provider_install(kind, super::super::super::provider_install_ui::ReturnTo::NewSession { wizard_home, bot_dir, one_page: false });
+                    return;
+                }
+                self.offer_provider_install(kind);
+            } else {
+                self.clear_provider_install_offer();
+            }
+            let why = if not_installed { format!("{} is not installed on this machine.", word(kind)) } else { format!("{} needs an account first: the person icon in the toolbar adds one.", word(kind)) };
             self.with_form(|p, f| {
                 f.focus = Field::Pick(i);
                 p.notice = why;
@@ -302,6 +326,7 @@ impl App {
             self.dirty = true;
             return;
         }
+        self.clear_provider_install_offer();
         if self.bot_dir().is_some() && kind == "local" {
             self.with_form(|p, f| {
                 f.focus = Field::Pick(i);
@@ -338,7 +363,7 @@ impl App {
     /// The `agy` picture was chosen (`M25-P05`): a session of Lico's at once, in the folder the left lists (the rule of the Terminal picture and of `agy` since `M23-P04d`, the Home scope included;
     /// when the left lists none the host gives it a workspace of its own, and a Bot session has none: `M25-P38`), in `auto` as every program starts (`M25-P09`: the host answers each request of the program with the one-shot yes and says so;
     /// the program's own skip flag is never passed; the Session menu switches to asking). It has no account and no other step. A start the host refuses leaves the person on the pictures with the reason in the notice.
-    fn agy_session_start(&mut self) {
+    pub(crate) fn agy_session_start(&mut self) {
         let cwd = agy_start_folder(self.bot_session_wizard(), self.terminal_start_dir());
         let mut request = json!({"op": "session.create", "kind": "agy", "mode": "auto"});
         if let Some(dir) = &cwd {
@@ -349,7 +374,7 @@ impl App {
     }
 
     /// Goes to a step: the input line gives its text back to its row first, and takes the text of the row that has the focus on the new step.
-    fn wizard_go(&mut self, page: usize) {
+    pub(crate) fn wizard_go(&mut self, page: usize) {
         self.form_store();
         self.with_form(|p, f| {
             p.notice.clear();
@@ -486,23 +511,25 @@ impl App {
             let tiles = self.tiles_of(p, f);
             let mut lines = vec![" ".to_string(); TILE_LINES]; // (a space: an empty line would have no height)
             if let Some(t) = tiles.iter().find(|t| t.hovered).or_else(|| tiles.iter().find(|t| t.focused)) {
-                lines.push(match (t.enabled, t.provider) {
+                let uninstalled = t.provider != "local" && !self.provider_is_installed_with_panel(p, t.provider);
+                lines.push(match (t.enabled, uninstalled) {
                     (true, _) => t.word.to_string(),
-                    (false, "agy") => format!("{}: not installed", t.word),
-                    (false, _) => format!("{}: no account yet", t.word),
+                    (false, true) => format!("{}: not installed", t.word),
+                    (false, false) => format!("{}: no account yet", t.word),
                 });
             }
-            let grey: Vec<&str> = tiles.iter().filter(|t| !t.enabled && t.provider != "agy").map(|t| t.word).collect();
-            let no_agy = tiles.iter().any(|t| t.provider == "agy" && !t.enabled);
-            if !grey.is_empty() || no_agy {
+            let not_installed: Vec<&str> = tiles.iter().filter(|t| !t.enabled && t.provider != "local" && !self.provider_is_installed_with_panel(p, t.provider)).map(|t| t.word).collect();
+            let grey: Vec<&str> = tiles.iter().filter(|t| !t.enabled && t.provider != "agy" && t.provider != "local" && self.provider_is_installed_with_panel(p, t.provider)).map(|t| t.word).collect();
+            if !grey.is_empty() || !not_installed.is_empty() {
                 lines.push(String::new());
             }
             if !grey.is_empty() {
                 lines.push(format!("{} {} an account first: the person icon in the toolbar adds one.", grey.join(" and "), if grey.len() == 1 { "needs" } else { "need" }));
             }
-            if no_agy {
-                lines.push("agy is not installed on this machine.".into());
+            for missing in not_installed {
+                lines.push(format!("{missing} is not installed on this machine."));
             }
+            lines.extend(self.provider_install_offer_lines(p));
             return lines;
         }
         let mut lines: Vec<String> = f.fields().into_iter().map(|field| self.row_line(p, f, field)).collect();

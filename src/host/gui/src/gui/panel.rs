@@ -36,6 +36,7 @@ pub enum Step {
     Continue,      // the two pictures of `Continue in...` (continue_ui.rs, `M25-P19b`)
     Words,         // the word search of the whole machine, the words on the input line (words_ui.rs, `M25-P28e`)
     Dashboard,     // the decision cards of the work directory's project, the note on the input line (dashboard_ui.rs, `M27-P04`)
+    ProviderInstall, // on-demand official provider auto-installer (provider_install_ui.rs, `M34-P09`)
 }
 
 pub(crate) use super::jobs::{AsyncDone, AsyncJob};
@@ -138,6 +139,7 @@ impl App {
             AsyncJob::ServiceUsers { account, service } => self.on_service_users(&account, &service, &done.reply),
             AsyncJob::KeyKept { account } => self.on_key_kept(&account, &done.reply),
             AsyncJob::Dashboard { req_id } => self.on_dashboard_async(req_id, done.reply),
+            AsyncJob::ProviderInstallStart { .. } | AsyncJob::ProviderInstallStatus { .. } | AsyncJob::ProviderInstallCancel { .. } => self.on_provider_install_async(done.job, done.reply),
             AsyncJob::CallGet { .. } | AsyncJob::CallSay { .. } | AsyncJob::CallAction | AsyncJob::CallStart { .. } => self.on_call_async(done.job, done.reply),
         }
     }
@@ -188,6 +190,7 @@ impl App {
             self.ed.restore(p.stash);
             self.preedit.clear();
         }
+        self.provider_install_on_panel_close();
         if closed {
             lico_util::heap::trim_heap();
         }
@@ -245,6 +248,7 @@ impl App {
                 }
                 body.push(String::new());
                 body.push("Type a label for the account and press Enter.".into());
+                body.extend(self.provider_install_offer_lines(p));
                 match &p.new_ssh_host {
                     Some(h) => format!("New {} account [ssh: {h}]", p.provider),
                     None => format!("New {} account", p.provider),
@@ -293,6 +297,7 @@ impl App {
             Step::Services => { let (heading, lines) = self.services_view(p); body.extend(lines); heading }
             Step::Words => { let (heading, lines) = self.words_view(p); body.extend(lines); heading }
             Step::Dashboard => { let (heading, lines) = self.dashboard_view(p); body.extend(lines); heading }
+            Step::ProviderInstall => { let (heading, lines) = self.provider_install_view(); body.extend(lines); heading }
             Step::Keys => {
                 body.extend([
                     "Ctrl+N new session   Ctrl+A accounts   Ctrl+E working directory files (F5 refresh)   Ctrl+Q quit", "F10 or Alt+F, Alt+S, Alt+V, Alt+H  the menus (arrows, Enter, Esc)", "Ctrl+Tab, Ctrl+Shift+Tab  next, previous session   Alt+1 to Alt+9  session by number   Drag a tab with the mouse to move it",
@@ -338,7 +343,7 @@ impl App {
 
     pub(crate) fn panel_json(&self) -> Value {
         match (self.panel_view(), self.ui.panel.as_ref()) {
-            (Some((title, body)), Some(p)) => json!({"open": true, "back": self.back_json(), "acct": self.acct_json(), "title": title, "body": body, "text_entry": self.text_mode(), "step": p.step as u8, "input": self.shown_input(), "input_len": self.ed.text().chars().count(), "error": p.last_error, "form": self.form_json(), "files": self.files_json(), "choices": self.choices_json(), "words": self.words_json(), "dashboard": self.dashboard_json(), "over_chat": self.over_chat_json()}),
+            (Some((title, body)), Some(p)) => json!({"open": true, "back": self.back_json(), "acct": self.acct_json(), "title": title, "body": body, "text_entry": self.text_mode(), "step": p.step as u8, "input": self.shown_input(), "input_len": self.ed.text().chars().count(), "error": p.last_error, "form": self.form_json(), "files": self.files_json(), "choices": self.choices_json(), "words": self.words_json(), "dashboard": self.dashboard_json(), "over_chat": self.over_chat_json(), "provider_install": self.provider_install_json()}),
             _ => Value::Null,
         }
     }
@@ -378,6 +383,7 @@ impl App {
 
     pub(crate) fn start_login(&mut self, method: &str) {
         let account = self.ui.panel.as_ref().map(|p| p.account.clone()).unwrap_or_default();
+        if self.provider_install_guard_login(&account, method) { return; }
         self.host_call(json!({"op": "account.login.cancel", "account": account}));
         for _ in 0..20 {
             if !matches!(self.host_call(json!({"op": "account.login.status", "account": account}))["state"].as_str(), Some("waiting" | "browser" | "code")) {
@@ -499,7 +505,7 @@ impl App {
         if self.nav_key(event) {
             return true;
         }
-        if self.form_key(event) || self.files_key(event) || self.choices_key(event) || self.continue_key(event) || self.words_key(event) || self.services_key(event) || self.dashboard_key(event) {
+        if self.provider_install_key(event) || self.form_key(event) || self.files_key(event) || self.choices_key(event) || self.continue_key(event) || self.words_key(event) || self.services_key(event) || self.dashboard_key(event) {
             return true;
         }
         let text_mode = self.text_mode();
@@ -565,7 +571,7 @@ impl App {
 
     /// A click on a line of a panel: the Y or N of a question, a choice of the send panel; false when the line is neither.
     pub(crate) fn panel_click(&mut self, line: usize) -> bool {
-        self.confirm_click(line) || self.send_click(line) || self.files_click(line) || self.words_click(line) || self.services_click(line) || self.dashboard_click(line) || self.accounts_or_label_click(line)
+        self.provider_install_click(line) || self.confirm_click(line) || self.send_click(line) || self.files_click(line) || self.words_click(line) || self.services_click(line) || self.dashboard_click(line) || self.accounts_or_label_click(line)
     }
 
     pub(crate) fn submit_text(&mut self, step: Step, text: &str) {
@@ -584,6 +590,7 @@ impl App {
                     .as_ref()
                     .map(|p| (p.provider.clone(), p.new_ssh_host.clone(), p.form.is_some()))
                     .unwrap_or_default();
+                if self.provider_install_guard_label(&provider, ssh_host.as_deref(), text) { return; }
                 let mut req = json!({"op": "account.create", "provider": provider, "label": text});
                 if let Some(h) = &ssh_host {
                     req["ssh_host"] = json!(h);

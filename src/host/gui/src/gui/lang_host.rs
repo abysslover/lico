@@ -59,7 +59,7 @@ impl App {
         let own = own_lines(p, body.len());
         let card = p.dashboard.as_ref().filter(|d| d.expanded.is_some()).map(|_| self.dashboard_rows());
         let of_card = |i: usize| card.as_ref().is_some_and(|rows| rows.get(i).is_some_and(|(text, row)| *row == Row::Nothing && !self.card_says(text)));
-        body.iter().enumerate().map(|(i, l)| if own.contains(&i) || (p.step == Step::Card && i == 0) || of_card(i) { l.clone() } else { lang::say(l).into_owned() }).collect()
+        body.iter().enumerate().map(|(i, l)| if own.contains(&i) || (p.step == Step::Card && i == 0) || of_card(i) || self.provider_install_verbatim_line(i) { l.clone() } else { lang::say(l).into_owned() }).collect()
     }
 
     /// Whether a line of an open card that nobody can press is the window's and not the asker's: what the last action did, and that the card is gone.

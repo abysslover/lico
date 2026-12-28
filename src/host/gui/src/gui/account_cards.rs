@@ -135,17 +135,27 @@ impl App {
     /// form is on). Empty on any other screen.
     pub(crate) fn provider_buttons(&self) -> Vec<ProviderButton> {
         let Some(p) = self.ui.panel.as_ref().filter(|p| p.step == Step::Label && p.form.is_none()) else { return Vec::new() };
-        PROVIDERS.iter().map(|&(provider, icon, word)| ProviderButton { provider, icon, word, chosen: p.provider == provider, enabled: provider != "agy" || p.agy }).collect()
+        PROVIDERS.iter().map(|&(provider, icon, word)| ProviderButton { provider, icon, word, chosen: p.provider == provider, enabled: self.provider_enabled_for_account(p, provider) }).collect()
     }
 
-    /// Chooses the provider of picture `i`: a grey one is not taken and says why. The program of agy runs on this machine only, so the host chosen for another provider is dropped with it.
+    /// Chooses the provider of picture `i`: a grey one is not taken and says why (offering on-demand install). The program of agy runs on this machine only, so the host chosen for another provider is dropped with it.
     pub(crate) fn provider_pick(&mut self, i: usize) {
         let Some(b) = self.provider_buttons().into_iter().nth(i) else { return };
-        let Some(p) = self.ui.panel.as_mut() else { return };
         if !b.enabled {
-            p.notice = format!("{} is not installed on this machine.", b.word);
+            let already_offered = self.ui.panel.as_ref().and_then(|p| self.offered_install_for_panel(p)) == Some(b.provider);
+            if already_offered {
+                let label = self.ed.text().trim().to_string();
+                self.open_provider_install(b.provider, super::super::super::provider_install_ui::ReturnTo::AddAccount { from_form: false, label });
+                return;
+            }
+            if let Some(p) = self.ui.panel.as_mut() {
+                p.notice = format!("{} is not installed on this machine.", b.word);
+            }
+            self.offer_provider_install(b.provider);
             return;
         }
+        self.clear_provider_install_offer();
+        let Some(p) = self.ui.panel.as_mut() else { return };
         p.provider = b.provider.into();
         if b.provider == "agy" {
             p.new_ssh_host = None;

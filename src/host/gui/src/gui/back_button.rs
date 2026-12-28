@@ -35,6 +35,7 @@ impl App {
         self.dirty = true;
         match step {
             Step::Label | Step::Login if form => self.form_back(),
+            Step::ProviderInstall => self.provider_install_back(),
             Step::NewSession if form && self.wizard_escape() => {}
             Step::Files if loading => self.cancel_files_loading(),
             Step::Files => {
