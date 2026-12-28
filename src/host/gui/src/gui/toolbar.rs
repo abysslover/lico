@@ -410,8 +410,6 @@ impl App {
         let side = (by1 - by0).max(1.0);
         let text_h = text_button_h(s, line_h);
         let hover = self.ui.toolbar_geom.hover;
-        let mut tip: Option<String> = None;
-        let mut tip_x: Option<f32> = None;
         let texts = tool_entries.iter().filter(|b| b.icon.is_none()).count();
         let edge = width as f32 - 4.0 * s;
         let groups = tool_entries.iter().filter(|b| b.gap_before).count() as f32;
@@ -489,10 +487,6 @@ impl App {
                     controls::fill(buf, width, height, r, fill);
                     icons::draw(buf, width, height, icon, r, if btn.reason.is_some() { 0xFF70_7880 } else { 0xFFE0_E0E0 }, fill);
                     controls.target(r, Action::Toolbar(btn.id));
-                    if hover == Some(btn.id) {
-                        tip_x = centred.map(|at| at + wide);
-                        tip = Some(btn.label.clone());
-                    }
                 }
                 None => controls.button(fs, swash, buf, width, height, r, &btn.label, fill, col, Action::Toolbar(btn.id)),
             }
@@ -503,15 +497,6 @@ impl App {
                 tx += bw + gap * s;
             }
         }
-        // the word of the icon the pointer is over, after the last button, or after the Dashboard when it is its own or would run into it
-        if let Some(label) = tip {
-            let long = controls.width(fs, &label);
-            let lx = tip_x.unwrap_or_else(|| middle.map_or(tx, |at| around(tx, long + 6.0 * s, at, wide, gap * s))) + 6.0 * s;
-            if lx + long < stop {
-                controls.text(fs, swash, buf, width, height, lx, by0 + (side - lh) * 0.5, width as i32, &label, dim);
-            }
-        }
-
         // the number of the questions that wait, over the corner of the Dashboard icon (`M31-P07m`)
         self.ui.questions.badge = badge.zip(self.ui.toolbar_geom.rect_of("dashboard")).map(|(number, r)| {
             let pill = super::super::question::paint_badge(controls, (&mut *fs, &mut *swash), (&mut *buf, width, height), r, s, &number);

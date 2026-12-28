@@ -1,0 +1,241 @@
+//! The box that says what the pointer is on (M33-P37, the owner's words of 2026-12-28): the marks of a session say its memory and its context, and a picture or a sign without a word says what it is and
+//! what a click on it does. It stands beside what it is about, takes no click, and is not there where another box lies over the thing. What a button means is said in `word_of`; a picture that is no button
+//! leaves a note where it is drawn (`Controls::note`).
+
+use cosmic_text::{Color, SwashCache};
+use serde_json::{json, Value};
+
+use super::chatcard::{self, State};
+use super::controls::{self, Action, FileSpot, Rect};
+use super::marktip::{self, Mark};
+use super::ui::ctxrow;
+use super::App;
+use lico_gui_primitives::lang;
+
+const GROUND: u32 = 0xFF16_202D;
+
+/// Which side of the thing the box stands on: beside a card of the list, so that the cards under it stay in sight; under (or over) anything else.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Side {
+    Right,
+    Under,
+}
+
+/// What is said, and of what.
+#[derive(Clone, Debug, PartialEq)]
+struct Said {
+    at: Rect,
+    side: Side,
+    lines: Vec<(Mark, String)>,
+}
+
+#[derive(Default)]
+pub(crate) struct Tip {
+    now: Option<Said>,
+    rect: Option<Rect>,
+    lines: Vec<String>,
+}
+
+fn inside(r: Rect, x: f32, y: f32) -> bool {
+    x >= r[0] && x < r[2] && y >= r[1] && y < r[3]
+}
+
+fn words(lines: &[&str]) -> Vec<(Mark, String)> {
+    lines.iter().filter(|l| !l.is_empty()).map(|l| (Mark::None, l.to_string())).collect()
+}
+
+/// What a picture of the toolbar is for, under its name.
+fn use_of(id: &str) -> &'static str {
+    match id {
+        "accounts" => "Sign in, and choose the account a session runs on",
+        "new_bot" => "A Bot stays with its folder and keeps a note of it",
+        "new_session" => "Start Claude, Codex, agy or a local model in a folder",
+        "words" => "Find what was said in any conversation",
+        "new_browser" => "A web page in a tab",
+        "new_terminal" => "A shell in a tab",
+        "dashboard" => "The questions that wait for your decision",
+        "call_tab" => "What sessions say to each other; a click shows or hides it",
+        "fold_answers" => "A click folds or opens the answers",
+        "chat_verbosity" => "A click shows or hides what the tools did",
+        "theme" => "A click changes the look of the window",
+        _ => "",
+    }
+}
+
+/// The name of the program of a session.
+fn program(provider: &str) -> &'static str {
+    match provider {
+        "claude" => "Claude",
+        "codex" => "Codex",
+        "agy" => "agy",
+        "local" => "Local LLM",
+        "browser" => "Web page",
+        _ => "",
+    }
+}
+
+/// What a button that has only a sign on it is, and what a click does; empty for one that has its word.
+fn word_of(action: &Action, maximized: bool) -> [&'static str; 2] {
+    match action {
+        Action::CloseTab(_) => ["Close this tab", "The conversation stays in Chats"],
+        Action::CloseBrowserTab(_) | Action::CloseTerminalTab(_) => ["Close this tab", ""],
+        Action::BotSwitch(_) => ["Pinned to its folder or not", "A click changes it"],
+        Action::TabScroll(d) => [if *d < 0 { "The tabs before" } else { "The tabs after" }, ""],
+        Action::SidebarNavBack => ["The folder you were in before", ""],
+        Action::SidebarNavForward => ["The folder you went back from", ""],
+        Action::SidebarBookmarkToggle => ["Keep this folder in Marks", "A click on a lit star takes it out"],
+        Action::SidebarBookmarkRemove(_) => ["Take this folder out of Marks", ""],
+        Action::SidebarDotfiles => ["Names that begin with a dot", "A click shows or hides them"],
+        Action::SidebarRefresh => ["Read the list again", ""],
+        Action::SidebarNewHere => ["New session in this folder", ""],
+        Action::SidebarFilterClear => ["Clear the filter", ""],
+        Action::SidebarPage(d) => [if *d < 0 { "The page before" } else { "The next page" }, ""],
+        Action::WindowMax => [if maximized { "Make the window smaller" } else { "Fill the screen" }, ""],
+        Action::SignIn(_) => ["The login of this account is lost", "A click signs in again"],
+        Action::Files(FileSpot::Back) => ["Back", ""],
+        Action::Files(FileSpot::Forward) => ["Forward", ""],
+        Action::Files(FileSpot::Up) => ["Up one folder", ""],
+        _ => ["", ""],
+    }
+}
+
+/// Where the box of `size` stands for a thing at `at`, whole inside the window and never over the thing.
+fn place(at: Rect, side: Side, size: (f32, f32), gap: f32, (width, height): (f32, f32)) -> Rect {
+    let (x, y) = if side == Side::Right && at[2] + gap + size.0 <= width {
+        (at[2] + gap, at[1].min(height - gap - size.1))
+    } else {
+        (at[0].min(width - gap - size.0), if at[3] + gap + size.1 <= height { at[3] + gap } else { at[1] - gap - size.1 })
+    };
+    let (x, y) = (x.max(0.0).floor(), y.max(0.0).floor());
+    [x, y, x + size.0, y + size.1]
+}
+
+impl App {
+    fn marks_of(&self, session: &str) -> Vec<(Mark, String)> {
+        self.ui.rows.iter().find(|r| r.session == session).map_or_else(Vec::new, |r| marktip::lines(r, self.clock_now()))
+    }
+
+    /// The parts of a card of the Chats tab: its picture at the left, and the marks at its right end (as wide as the click on the square is).
+    fn said_of_card(&self, idx: usize, x: f32, y: f32) -> Option<Said> {
+        let s = self.ui.scale.max(1.0);
+        let g = self.ui.sidebar.chats.entries_geom.iter().find(|g| g.index == idx)?;
+        let lay = &g.card.layout;
+        let marks = if lay.context[2] > 0.0 { lay.context[0] } else { lay.glyph[0] } - 3.0 * s;
+        let lines = if inside(lay.icon, x, y) {
+            words(&[program(&g.provider), g.account_label.as_deref().unwrap_or("")])
+        } else if lay.count[2] > 0.0 && inside(lay.count, x, y) {
+            words(&[&format!("{} sub-agent{}", g.card.count, if g.card.count == "1" { "" } else { "s" })])
+        } else if x >= marks {
+            match (g.open_session.as_deref().map(|id| self.marks_of(id)).unwrap_or_default(), g.card.state) {
+                (lines, _) if !lines.is_empty() => lines,
+                (_, "closed") => vec![(Mark::Memory(State::Closed), "The tab is closed; a click opens it again".to_string())],
+                (_, "ended") => vec![(Mark::Memory(State::Ended), "The session ended".to_string())],
+                _ => Vec::new(),
+            }
+        } else {
+            Vec::new()
+        };
+        Some(Said { at: g.rect, side: Side::Right, lines })
+    }
+
+    /// The picture at the left of a tab.
+    fn said_of_picture(&self, action: &Action, x: f32, y: f32) -> Option<Said> {
+        let tabs = &self.ui.tabs_geom;
+        let (at, lines) = match action {
+            Action::Tab(id) => {
+                let picture = tabs.items.iter().find(|t| t.session == *id)?.picture_rect;
+                let row = self.ui.rows.iter().find(|r| r.session == *id)?;
+                (picture, words(&[program(&row.provider)]).into_iter().chain(self.marks_of(id)).collect())
+            }
+            Action::BrowserTab(id) => (tabs.browser_items.iter().find(|t| t.0 == *id)?.3, words(&["Web page"])),
+            Action::TerminalTab(id) => (self.ui.terminal.tab_geom.iter().find(|t| t.0 == *id)?.3?, words(&["Terminal"])),
+            _ => return None,
+        };
+        inside(at, x, y).then_some(Said { at, side: Side::Under, lines })
+    }
+
+    /// What is under the pointer and has something to say.
+    fn said_under_pointer(&self) -> Option<Said> {
+        let (x, y) = (self.ui.mouse.0 as f32, self.ui.mouse.1 as f32);
+        if let Some((at, note)) = self.ui.controls.note_at(x, y) {
+            return Some(Said { at, side: Side::Under, lines: words(&[note]) });
+        }
+        let hit = self.ui.controls.hit_box_at(x, y)?;
+        let under = |lines| Some(Said { at: hit.rect, side: Side::Under, lines });
+        let said = match &hit.action {
+            Action::Toolbar(id) => {
+                let button = self.toolbar_entries().into_iter().find(|b| b.id == *id && b.icon.is_some())?;
+                under(words(&[&button.label, use_of(id), button.reason.unwrap_or("")]))
+            }
+            Action::SidebarChatEntry(idx) => self.said_of_card(*idx, x, y),
+            Action::Context(id) => match self.ui.sidebar.chats.entries_geom.iter().find(|g| inside(g.rect, x, y)) {
+                Some(card) => self.said_of_card(card.index, x, y),
+                None => under(self.marks_of(id)), // the `Ctx` of the line at the bottom
+            },
+            Action::Tab(_) | Action::BrowserTab(_) | Action::TerminalTab(_) => self.said_of_picture(&hit.action, x, y),
+            action => under(words(&word_of(action, self.window_is_maximized()))),
+        };
+        said.filter(|s| !s.lines.is_empty())
+    }
+
+    /// The pointer moved: true when it came to something else that is said, or left it.
+    pub(crate) fn hover_tip_moved(&mut self) -> bool {
+        let now = self.said_under_pointer();
+        let changed = now != self.ui.tip.now;
+        self.ui.tip.now = now;
+        changed
+    }
+
+    /// The pointer left the window: true when a box has to go.
+    pub(crate) fn hover_tip_gone(&mut self) -> bool {
+        self.ui.tip.now.take().is_some()
+    }
+
+    /// Whether this frame has the box, or the last one had it: it may lie over the conversation, whose lines are then drawn whole.
+    pub(crate) fn hover_tip_shown(&self) -> bool {
+        self.ui.tip.now.is_some() || self.ui.tip.rect.is_some()
+    }
+
+    /// Draws the box of what the pointer came to, with the figures of this moment. A thing that came under a pointer that rests is said when the pointer moves.
+    pub(crate) fn draw_hover_tip(&mut self, buf: &mut [u32], width: usize, height: usize) {
+        (self.ui.tip.rect, self.ui.tip.lines) = (None, Vec::new());
+        if self.ui.tip.now.is_none() {
+            return;
+        }
+        self.ui.tip.now = self.said_under_pointer();
+        let s = self.ui.scale.max(1.0);
+        let lh = self.line_h() * s;
+        let (Some(said), Some(fs)) = (self.ui.tip.now.as_ref(), self.font_system.as_mut()) else { return };
+        let swash = self.ui.list_swash.get_or_insert_with(SwashCache::new);
+        let controls = &mut self.ui.controls;
+        let texts: Vec<String> = said.lines.iter().map(|(_, text)| lang::say(text).into_owned()).collect();
+        let _own = lang::as_is(); // said already
+        let pad = 7.0 * s;
+        let side = if said.lines.iter().any(|(m, _)| *m != Mark::None) { (lh * 0.6).round() + pad } else { 0.0 }; // the pictures stand in a column of their own
+        let widest = texts.iter().map(|l| controls.width(fs, l)).fold(0.0f32, f32::max);
+        let rect = place(said.at, said.side, ((widest + side + 2.0 * pad).ceil(), (texts.len() as f32 * lh + pad).ceil()), 3.0 * s, (width as f32, height as f32));
+        controls::fill(buf, width, height, [rect[0] - 1.0, rect[1] - 1.0, rect[2] + 1.0, rect[3] + 1.0], 0xFF3E_5268);
+        controls::fill(buf, width, height, rect, GROUND);
+        for (i, ((mark, _), text)) in said.lines.iter().zip(&texts).enumerate() {
+            let y = rect[1] + pad * 0.5 + i as f32 * lh;
+            let wide = side - pad;
+            let picture = [rect[0] + pad, y + (lh - wide) * 0.5, rect[0] + pad + wide, y + (lh + wide) * 0.5];
+            match mark {
+                Mark::Memory(state) => chatcard::draw_glyph(buf, width, height, *state, picture, GROUND),
+                Mark::Context(level) => ctxrow::draw(buf, width, height, picture, *level),
+                Mark::None => {}
+            }
+            let ink = if i == 0 || side > 0.0 { Color::rgb(0xEC, 0xF2, 0xF8) } else { Color::rgb(0x9A, 0xA4, 0xB0) };
+            controls.text(fs, swash, buf, width, height, rect[0] + pad + side, y, rect[2] as i32, text, ink);
+        }
+        (self.ui.tip.rect, self.ui.tip.lines) = (Some(rect), texts);
+    }
+
+    pub(crate) fn hover_tip_json(&self) -> Value {
+        json!({"rect": self.ui.tip.rect, "lines": self.ui.tip.lines})
+    }
+}
+
+#[cfg(test)]
+#[path = "hovertip_tests.rs"]
+mod tests;

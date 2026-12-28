@@ -155,7 +155,8 @@ impl App {
         let inner = [l.field[0] + b, l.field[1] + b, l.field[2] - b, l.field[3] - b];
         controls::fill(buf, width, height, inner, FIELD_BG);
         self.browser_paint_field(buf, width, height, inner, focused);
-        for (r, icon) in [(l.back, Icon::Back), (l.forward, Icon::Forward), (l.reload, Icon::Reload)] {
+        for (r, icon, word) in [(l.back, Icon::Back, "Back"), (l.forward, Icon::Forward, "Forward"), (l.reload, Icon::Reload, "Load the page again")] {
+            self.ui.controls.note(r, word);
             controls::fill(buf, width, height, r, BTN_BG);
             icons::draw(buf, width, height, icon, r, if enabled { INK } else { DIM }, BTN_BG);
         }

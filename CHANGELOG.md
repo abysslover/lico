@@ -9,6 +9,11 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.99, on main after its release — 2026-12-28 (`M33-P37`)
+
+- **The memory and the context of a session are said where the pointer is.** On the disc or on the square of a card in Chats, on the picture of a tab and on `Ctx` in the line at the bottom, a small box beside it says both: how much memory the session takes and in how many processes, the largest process when that is what makes the disc orange or red, and how much the conversation holds. Until now only the line at the bottom of the window said it.
+- **A picture says what it is.** The pointer on an icon of the toolbar, a cross, an arrow, the star, the pin, the key or another sign without a word shows what it is and what a click does.
+
 ## 0.10.99, on main after its release — 2026-12-28 (`M33-P36`)
 
 - **A decision card reaches you only with its form filled in.** A card without options, or with an option that does not say both what speaks for it and what speaks against it, is not sent. The session that asked is told which fields are empty and asks again. Until now one of the two was enough, and a card without options passed.

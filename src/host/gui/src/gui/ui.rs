@@ -114,7 +114,7 @@ pub struct UiState {
     pub list_items: Vec<ListItem>,
     pub menu: bool, // the bar is shown (the product window; the measurement client only with --menu)
     pub menu_open: Option<usize>,
-    pub(crate) questions: super::question::State, pub(crate) over: super::overchat::State, pub(crate) chat_bar: super::chatbar::State, pub(crate) peek: super::imagepeek::State, pub chatmenu: Option<super::chatmenu::ChatMenu>, pub continued: Vec<super::continue_ui::Made>, // the right-click menu of the chat (`M25-P14c`); the continuations this window asked for (`M25-P19b`)
+    pub(crate) questions: super::question::State, pub(crate) over: super::overchat::State, pub(crate) chat_bar: super::chatbar::State, pub(crate) peek: super::imagepeek::State, pub(crate) tip: super::hovertip::Tip, pub chatmenu: Option<super::chatmenu::ChatMenu>, pub continued: Vec<super::continue_ui::Made>, // the right-click menu of the chat (`M25-P14c`); the continuations this window asked for (`M25-P19b`)
     pub menu_sel: usize,
     pub menu_geom: MenuGeom,
     pub toolbar_geom: toolbar::ToolbarGeom,
@@ -390,6 +390,7 @@ impl App {
                 self.dirty = true;
                 false // the window's own handling still runs
             }
+            WindowEvent::CursorLeft { .. } => { self.dirty |= self.hover_tip_gone(); false }
             WindowEvent::Focused(false) => { self.dirty |= self.ui.tab_drag.take().is_some_and(|d| d.moving); false } // the release of a held tab may go to the window that took the focus: the drag ends here
             WindowEvent::ModifiersChanged(m) => {
                 self.ui.mods = m.state();
@@ -400,7 +401,7 @@ impl App {
                 self.browser_move(); self.terminal_drag();
                 self.dirty |= self.tab_drag_move();
                 self.browser_pointer();
-                self.dirty |= self.hover_moved() | self.back_hover_moved() | self.path_hover_moved() | self.window_btn_hover_moved() | self.toolbar_hover_moved() | self.file_link_moved() | self.numbers_hover_moved();
+                self.dirty |= self.hover_moved() | self.hover_tip_moved() | self.back_hover_moved() | self.path_hover_moved() | self.window_btn_hover_moved() | self.toolbar_hover_moved() | self.file_link_moved() | self.numbers_hover_moved();
                 if self.card_bar_drag(position.y as f32) || self.chat_bar_drag(position.y as f32) || self.ed_mouse_drag(position.x as f32, position.y as f32) {
                     return true;
                 }
@@ -642,7 +643,7 @@ impl App {
             "start_screen": if self.ui.panel.is_none() && self.session.is_empty() && !self.active_call_open() { self.start_lines().join("\n") } else { String::new() },
             "layout": layout,
         });
-        dump["drag"] = self.ui.drag.json(); dump["look"] = self.look_json(); dump["state_line"] = self.ui.said.json();
+        dump["drag"] = self.ui.drag.json(); dump["look"] = self.look_json(); dump["state_line"] = self.ui.said.json(); dump["tip"] = self.hover_tip_json();
         dump["screen"] = json!(self.screen_dump()); dump["turn_stop"] = self.turn_stop_json(); dump["fill"] = json!([self.ui.fill.0, self.ui.fill.1]); dump["unfilled"] = json!(self.ui.unfilled); dump["chat_bar"] = self.chat_bar_json(); dump["newest"] = self.newest_json(); dump["helpers"] = self.helpers_json(); dump["tasks"] = self.tasks_json(); dump["limits"] = self.limits_json(); dump["goal"] = self.goal_json(); dump["history_pending"] = json!(self.ui.history_pending); dump["chatmenu"] = self.chatmenu_json(); dump["continue"] = self.continue_json(); dump["signin"] = self.signin_json(); dump["browser"] = self.browser_json(); dump["terminal"] = self.terminal_json(); dump["sandbox"] = self.sandbox_json(); dump["times"] = self.ui.times.json(); dump["blocks"] = self.ui.block_fold.json(&self.session, self.ui.sel); dump["theme"] = self.ui.theme.json(); dump["links"] = self.file_link_json();
         println!("{dump}");
         let _ = std::io::stdout().flush();

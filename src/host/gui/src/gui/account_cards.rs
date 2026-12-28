@@ -226,13 +226,15 @@ impl App {
             let x = x + h + pad;
             let x = x + controls.text(fs, swash, buf, width, height, x, r[1] + (h - label_h) * 0.5, (r[2] - 2.0 * pad) as i32, &card.text, Color(INK));
             if card.default {
-                icons::draw(buf, width, height, Icon::Star, [x + pad * 0.5, r[1], x + pad * 0.5 + h, r[3]], LOW, FILL);
+                let star = [x + pad * 0.5, r[1], x + pad * 0.5 + h, r[3]];
+                icons::draw(buf, width, height, Icon::Star, star, LOW, FILL);
+                controls.note(star, "The account new sessions run on");
             }
             if card.tone != Tone::None {
-                let colour = match card.tone {
-                    Tone::Critical => CRITICAL,
-                    Tone::Low => LOW,
-                    _ => OK,
+                let (colour, says) = match card.tone {
+                    Tone::Critical => (CRITICAL, "Less than 5% of the quota is left"),
+                    Tone::Low => (LOW, "Less than 20% of the quota is left"),
+                    _ => (OK, "20% of the quota or more is left"),
                 };
                 let (cx, cy, radius) = (r[2] - pad - h * 0.25, (r[1] + r[3]) * 0.5, h * 0.2);
                 let rows = (2.0 * radius).ceil() as i32;
@@ -241,12 +243,15 @@ impl App {
                     let half = (radius * radius - dy * dy).max(0.0).sqrt();
                     controls::fill(buf, width, height, [cx - half, cy - radius + k as f32, cx + half, cy - radius + k as f32 + 1.0], colour);
                 }
+                controls.note([r[2] - pad - h * 0.5, r[1], r[2] - pad, r[3]], says);
             }
             if card.lost || card.signed_in {
                 let key = key_rect(r, s, card.tone != Tone::None);
                 icons::draw(buf, width, height, Icon::Key, key_ink(key), if card.lost { CRITICAL } else { OK }, FILL);
                 if card.lost {
                     controls.target(key, Action::SignIn(card.account.clone())); // on top of the card's line: the red key opens the sign-in of this account; the green one is only a picture
+                } else {
+                    controls.note(key, "The account is signed in");
                 }
             }
             rects.push(r);

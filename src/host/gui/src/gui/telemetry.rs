@@ -423,6 +423,9 @@ impl App {
             if mark == Mark::Lost {
                 controls.target(target, Action::SignIn(account.clone())); // the red key opens the sign-in of the account, and Esc or a success comes back
             }
+            if mark != Mark::Lost {
+                controls.note(target, "The account is signed in");
+            }
             key_rect = Some(target);
             x += key_w;
         }

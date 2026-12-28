@@ -146,6 +146,8 @@ pub struct Hit {
 #[derive(Default)]
 pub struct Controls {
     pub hits: Vec<Hit>,
+    /// What a picture that is no button is, where it was drawn, and how many boxes there were then: one drawn later lies over it.
+    notes: Vec<(usize, Rect, &'static str)>,
     labels: HashMap<String, (Buffer, f32)>,
     dressed: HashMap<(String, Dress), (Buffer, f32)>,
     pub scale: f32,
@@ -160,6 +162,7 @@ impl Controls {
     /// Start a frame: the boxes of the last one are forgotten, and shaped labels are dropped when the scale or text size changed or too many piled up.
     pub fn begin(&mut self, scale: f32, font_px: f32) {
         self.hits.clear();
+        self.notes.clear();
         self.dimmed = false;
         let fp = if font_px <= 0.0 { FONT_PX } else { font_px };
         if (self.scale - scale).abs() > f32::EPSILON || (self.font_px - fp).abs() > f32::EPSILON || self.labels.len() > 600 {
@@ -270,7 +273,24 @@ impl Controls {
 
     /// What a click at (x, y) means: the box drawn last (on top) wins.
     pub fn hit_at(&self, x: f32, y: f32) -> Option<Action> {
-        self.hits.iter().rev().find(|h| x >= h.rect[0] && x < h.rect[2] && y >= h.rect[1] && y < h.rect[3]).map(|h| h.action.clone())
+        self.hit_box_at(x, y).map(|h| h.action.clone())
+    }
+
+    /// The box itself, the one drawn last where boxes lie over each other.
+    pub fn hit_box_at(&self, x: f32, y: f32) -> Option<&Hit> {
+        self.hits.iter().rev().find(|h| x >= h.rect[0] && x < h.rect[2] && y >= h.rect[1] && y < h.rect[3])
+    }
+
+    /// Says what the picture in `r` is, for the pointer that comes to it (after the box it stands in, if any).
+    pub fn note(&mut self, r: Rect, text: &'static str) {
+        self.notes.push((self.hits.len(), r, text));
+    }
+
+    /// The note under the point, unless a box that was drawn later lies there.
+    pub fn note_at(&self, x: f32, y: f32) -> Option<(Rect, &'static str)> {
+        let over = |r: &Rect| x >= r[0] && x < r[2] && y >= r[1] && y < r[3];
+        let (boxes, r, text) = self.notes.iter().rev().find(|(_, r, _)| over(r))?;
+        (!self.hits[(*boxes).min(self.hits.len())..].iter().any(|h| over(&h.rect))).then_some((*r, *text))
     }
 }
 

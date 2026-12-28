@@ -117,6 +117,24 @@ def test_the_disc_turns_red_from_the_limit_and_the_card_follows_the_tab_list_not
         assert "memory over the limit" in hint, hint
         assert tab, "the tab of the same session is in the tab list"
         shot(w, "3_red_disc.png")
+        # the disc and the square both say the memory and the context, in a box beside the card (M33-P37, the owner's words of 2026-12-28)
+        for part in ("glyph_rect", "context_rect"):
+            if not card[part][2]:
+                continue                                                                 # the square is drawn once the program said how much it holds
+            w.move(*_centre(card[part]))
+            tip = wait_for(lambda: (t := w.ui()["tip"]) and t["rect"] and t)
+            assert re.fullmatch(r"Memory \d+ MiB, \d+ processes", tip["lines"][0]) and re.search(r"Largest process \d+ MiB, over your limit of 60 MiB", tip["lines"][1]) and tip["lines"][-1].startswith("Context "), tip
+            assert tip["rect"][0] >= card["rect"][2], (tip, card["rect"])
+            shot(w, f"4_box_{part}.png")
+        w.move(*_centre(next(b for b in w.ui()["toolbar"]["buttons"] if b["id"] == "words")["rect"]))
+        tip = wait_for(lambda: (t := w.ui()["tip"]) and t["lines"][:1] == ["Search words"] and t)
+        assert tip["lines"][1] == "Find what was said in any conversation", tip
+        shot(w, "5_box_of_an_icon.png")
+        assert Conn(w.socket).call(op="settings.set", language="ko")["ok"] == 1
+        w.move(*_centre(card["glyph_rect"]))
+        tip = wait_for(lambda: (t := w.ui()["tip"]) and t["lines"][:1] and "메모리" in t["lines"][0] and t)
+        assert "컨텍스트" in tip["lines"][-1], tip
+        shot(w, "6_box_in_korean.png")
     run(45, check)
 
 
