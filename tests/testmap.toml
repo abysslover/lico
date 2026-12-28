@@ -63,6 +63,7 @@
 "tests/test_agy_place_note.py" = ["agy"]
 "tests/test_agy_bot_tool.py" = ["agy", "bots"]
 "tests/test_bot_switch_window.py" = ["bots"]
+"tests/test_one_conversation.py" = ["records", "chats", "host_providers", "agy"]   # the owner's rule: every program and every way a conversation goes on
 "tests/test_continue_records.py" = ["records"]
 "tests/test_continue_window.py" = ["records"]
 "tests/test_pane_switch_window.py" = ["terminal", "gui_window"]

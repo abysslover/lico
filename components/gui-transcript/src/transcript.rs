@@ -37,9 +37,12 @@ pub const CMD_BADGE_INK: Color = Color::rgb(0x5E, 0xEA, 0xD4);
 pub const CMD_TEXT_INK: Color = Color::rgb(0xCA, 0xD4, 0xF5);
 pub const CMD_OUT_INK: Color = Color::rgb(0xB0, 0xB9, 0xDC);
 pub const EXIT_ERR_INK: Color = Color::rgb(0xFF, 0x94, 0x66);
-/// Dark on a light green band, in both themes: where the conversation was shortened, or began again with an empty context (the owner's words of 2026-12-27).
-pub const COMPACTED_BG: u32 = ALIKE[0];
-pub const COMPACTED_INK: Color = Color::rgb((ALIKE[1] >> 16) as u8, (ALIKE[1] >> 8) as u8, ALIKE[1] as u8);
+/// Dark on a light green band, in both themes: where Lico let the conversation go on with an empty context (the owner's words of 2026-12-27).
+pub const WENT_ON_BG: u32 = ALIKE[0];
+pub const WENT_ON_INK: Color = Color::rgb((ALIKE[1] >> 16) as u8, (ALIKE[1] >> 8) as u8, ALIKE[1] as u8);
+/// Dark on a sky blue band, in both themes: where the program itself shortened the conversation (the owner's question of 2026-12-28: the two were one colour).
+pub const COMPACTED_BG: u32 = ALIKE[2];
+pub const COMPACTED_INK: Color = Color::rgb((ALIKE[3] >> 16) as u8, (ALIKE[3] >> 8) as u8, ALIKE[3] as u8);
 pub const ERROR_INK: Color = Color::rgb(0xF4, 0x8C, 0x6C);
 pub const TOOL_FOLD_BG: u32 = 0xFF16_1426;
 pub const TOOL_HEAD_BG: u32 = 0xFF1D_1934;
@@ -63,6 +66,7 @@ pub const STYLE_ERROR: u16 = 6;
 pub const STYLE_TOOL_FOLD: u16 = 7;
 pub const STYLE_TOOL_HEAD: u16 = 8;
 pub const STYLE_COMPACTED: u16 = 9;
+pub const STYLE_WENT_ON: u16 = 10;
 
 pub const ROLE_USER_BG: u16 = 1 << 4;
 pub const ROLE_PEER_BG: u16 = 1 << 5;
@@ -83,6 +87,7 @@ pub enum LineKind {
     ErrorNote,
     /// The conversation was shortened, or goes on with an empty context.
     Compacted,
+    WentOn,
     User,
     Sent,
     Tool,
@@ -122,8 +127,10 @@ pub fn classify(text: &str) -> LineKind {
             ) {
                 return LineKind::ControlEvent;
             }
-            if matches!(note, "compacted" | "new context") {
-                return LineKind::Compacted;
+            match note {
+                "compacted" => return LineKind::Compacted,
+                "new context" => return LineKind::WentOn,
+                _ => {}
             }
             if matches!(note, "error" | "tool error" | "input refused" | "account issue" | "turn interrupted" | "turn stopped")
                 || note.starts_with("turn failed")
@@ -237,6 +244,7 @@ pub fn default_role(text: &str) -> u16 {
             LineKind::ControlEvent => STYLE_TOOL,
             LineKind::ErrorNote => STYLE_ERROR,
             LineKind::Compacted => STYLE_COMPACTED,
+            LineKind::WentOn => STYLE_WENT_ON,
             LineKind::Agent => STYLE_AGENT,
         }
     }
@@ -294,7 +302,7 @@ pub fn compute_visible_transcript_with(
         if i < skip_to {
             continue;
         }
-        if matches!(classify(text), LineKind::Sent | LineKind::Compacted) {
+        if matches!(classify(text), LineKind::Sent | LineKind::Compacted | LineKind::WentOn) {
             // also in the turn of a peer, whose own lines are hidden: to whom the session wrote, and that it was shortened, is always seen
             (in_cmd, in_peer_card, in_peer_echo, in_host_notice) = (false, false, false, false);
             in_peer_turn &= !persons_turn;
@@ -559,6 +567,7 @@ pub fn tint_role(list: AttrsList, text: &str, role: u16) -> AttrsList {
         STYLE_EXIT_ERR => EXIT_ERR_INK,
         STYLE_ERROR => ERROR_INK,
         STYLE_COMPACTED => COMPACTED_INK,
+        STYLE_WENT_ON => WENT_ON_INK,
         STYLE_TOOL_FOLD => TOOL_FOLD_INK,
         STYLE_TOOL_HEAD => TOOL_HEAD_INK,
         _ => AGENT_INK,
@@ -615,8 +624,12 @@ pub fn paint_transcript_decorations(
     let bx1 = edge.saturating_sub(pad_r).max(bx0);
     for &(y0, y1, _raw_idx, role) in hit_lines {
         let reply = look.response && kind_of(role) == Kind::Response;
-        let compacted = role & (STYLE_MASK | ROLE_BLOCK_FOLDED) == STYLE_COMPACTED;
-        if role & (ROLE_USER_BG | ROLE_PEER_BG | ROLE_SENT_BG | ROLE_BOX) == 0 && !reply && !compacted {
+        let shorter = match role & (STYLE_MASK | ROLE_BLOCK_FOLDED) {
+            STYLE_COMPACTED => Some(COMPACTED_BG),
+            STYLE_WENT_ON => Some(WENT_ON_BG),
+            _ => None,
+        };
+        if role & (ROLE_USER_BG | ROLE_PEER_BG | ROLE_SENT_BG | ROLE_BOX) == 0 && !reply && shorter.is_none() {
             continue;
         }
         let raw_r0 = y0.floor() as i32;
@@ -632,8 +645,8 @@ pub fn paint_transcript_decorations(
             let row_start = py as usize * width;
             if role & ROLE_USER_BG != 0 {
                 buf[row_start + x0..row_start + edge].fill(tone(USER_BG));
-            } else if compacted {
-                buf[row_start + x0..row_start + edge].fill(tone(COMPACTED_BG));
+            } else if let Some(ground) = shorter {
+                buf[row_start + x0..row_start + edge].fill(tone(ground));
             } else if reply {
                 buf[row_start + x0..row_start + edge].fill(tone(RESPONSE_BG));
             } else if role & (ROLE_PEER_BG | ROLE_SENT_BG) != 0 {

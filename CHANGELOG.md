@@ -9,6 +9,11 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.99, on main after its release — 2026-12-28 (`M33-P35`)
+
+- **Two colours for two things.** The line where a program itself shortened the conversation (`[compacted]`, by itself or by `/compact`) is on sky blue now. The line where Lico let the conversation go on with an empty context (`[new context]`) stays light green. Lines that are already in a conversation are shown in the new colours too.
+- **The rule that a conversation stays one is held by a test of its own**, over every way it can go on and over a restart of Lico (`tests/test_one_conversation.py`).
+
 ## 0.10.99, on main after its release — 2026-12-28 (`M33-P34`)
 
 - **A conversation that goes on in an empty context stays one conversation.** `Reset session`, going on by itself near the limit and a change of the program left the conversation before it as a card of its own in Chats, and a click on it opened a second session. It is now the same session: what was said before is above the green line that says where it went on, the old card is gone, and a search that finds the old words opens the session that went on. Lico looks once for the ones that were parted before; no record is changed or removed.

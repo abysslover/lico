@@ -258,7 +258,7 @@ changes = 9
 
 [[solid]]
 file = "components/gui-primitives/src/theme.rs"
-source = "16594ff20c11ba90bb0d16b17274e989fb738ea250d9f30a21ba0f8f4a832743"
+source = "67c11e51dcfb71f106487a92899f6a8e6243bccf1d614c4bf9157f35500483e3"
 tests = "487e60bfb650ed027cda953ea65506cc663fdfc67a626e91edd54a015a675613"
 changes = 9
 
@@ -277,13 +277,13 @@ changes = 6
 [[solid]]
 file = "components/gui-transcript/src/block_fold.rs"
 source = "3baf1550ce7080276812ec3cf0dbafec50aeff311a71fdd756fbb3c13af61e78"
-tests = "272d548dce7eff5a6c004ec472362fc7ec1a0b07874d64bb8c66dcdcacf7ec9e"
+tests = "1b880605d3ad8e81931bce4d876909359e0546649cd2437af816c92979ae393c"
 changes = 20
 
 [[solid]]
 file = "components/gui-transcript/src/blocks.rs"
 source = "0d84727fd6ef3a759778bad84f15664e9a9bf816b6b241a3f01950eff2f284a6"
-tests = "272d548dce7eff5a6c004ec472362fc7ec1a0b07874d64bb8c66dcdcacf7ec9e"
+tests = "1b880605d3ad8e81931bce4d876909359e0546649cd2437af816c92979ae393c"
 changes = 29
 
 [[solid]]

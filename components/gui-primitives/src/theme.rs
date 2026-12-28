@@ -119,8 +119,9 @@ impl Drop for Scope {
     }
 }
 
-/// The two colours that are the same in both looks, a ground and the ink on it: the light green of the line that says the conversation was shortened, which is to stay light green.
-pub const ALIKE: [u32; 2] = [0xFFB8_F06E, 0xFF1B_2A08];
+/// The colours that are the same in both looks, a ground and the ink on it: the light green of the line where a conversation goes on with an empty context, and the sky blue of the one where its
+/// program shortened it.
+pub const ALIKE: [u32; 4] = [0xFFB8_F06E, 0xFF1B_2A08, 0xFF93_D0FF, 0xFF08_263C];
 
 /// A colour as it is painted now.
 #[inline]

@@ -1,4 +1,4 @@
-# lico-gui-primitives 0.0.25: the specification
+# lico-gui-primitives 0.0.26: the specification
 
 **Purpose.** Provide the Layer-0 rendering primitives for the Lico window: software pixel blitting and clipping, dark/light/system theme colour mapping, scroll-step shift planning, cached `cosmic-text` labels/buttons/hitboxes, and drawn pixel icons, with no dependency on the window state (`App`, `UiState`), host, or OS windowing crates.
 
@@ -19,7 +19,7 @@
 ## Invariants
 
 - **Layer-0 purity.** Zero dependencies on `lico-gui`, `lico-host`, `winit`, `softbuffer`, or any other `lico-*` component; only `cosmic-text` (`=0.19.0`) and `std`.
-- **Theme thread isolation and involution.** `theme::mode()` is stored in a `thread_local!`; `theme::scoped` restores the prior mode on drop. `theme::tone_with(Mode::Light, color)` preserves alpha and mirrors lightness while preserving hue and chroma, so applying it twice returns the original colour. `tone` and `tone_ink` leave the two colours of `ALIKE` as they are in both looks.
+- **Theme thread isolation and involution.** `theme::mode()` is stored in a `thread_local!`; `theme::scoped` restores the prior mode on drop. `theme::tone_with(Mode::Light, color)` preserves alpha and mirrors lightness while preserving hue and chroma, so applying it twice returns the original colour. `tone` and `tone_ink` leave the four colours of `ALIKE` as they are in both looks.
 - **Default-deny scroll step.** `scroll::decide` returns `Ok(Shift)` only when every pixel-affecting condition (`allowed`, buffer `age == 1`, scale, fonts, geometry, overlays, line alignment, `row_height`, and glyph overhangs) is verified harmless; otherwise it returns `Err(Cause)`.
 - **Clipped pixel drawing.** `pixels::rect`, `pixels::blit_with`, and `icons::draw` clip every write strictly within the frame and target bounds.
 
@@ -37,6 +37,8 @@
 - 0.0.6 (M31-P07r): `Action::StopTurn`.
 
 ## Changes
+
+0.0.26: `theme::ALIKE` has a second pair, the sky blue and its ink (M33-P35).
 
 0.0.25: `Action::StepBack`, and the Korean of the button `Back` in place of the lines that named the key Esc (M33-P31).
 

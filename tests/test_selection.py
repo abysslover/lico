@@ -688,8 +688,8 @@ def test_domain_narrowing_keeps_component_and_gui_submodule_fanout_small():
     assert testmap.select([GUI + "login_cards_tests.rs"], tmap=REAL, files=REAL_FILES, _index=REAL_INDEX).cargo == {"gui::ui::toolbar::login_cards::tests::"}
     assert testmap.select([HOSTD + "ipc/bots_spec_tests.rs"], tmap=REAL, files=REAL_FILES, _index=REAL_INDEX).cargo == {"ipc::bots_read::spec_tests::"}
     assert testmap.select([HOSTD + "ipc/bots_chats_plan_tests.rs"], tmap=REAL, files=REAL_FILES, _index=REAL_INDEX).cargo == {"ipc::bots_chats::tests::plan::"}
-    ratchets = [
-        ("components/ssh/src/ssh.rs", 45), ("components/ssh/src/ssh_remote.rs", 45), (HOSTD + "folders.rs", 105), (GUI + "pathbar.rs", 11), (GUI + "toolbar.rs", 56),
+    ratchets = [                 # (46 of ssh since M33-P35: the adapter of Claude stands on ssh, and the rule of one conversation runs for every change of an adapter)
+        ("components/ssh/src/ssh.rs", 46), ("components/ssh/src/ssh_remote.rs", 46), (HOSTD + "folders.rs", 105), (GUI + "pathbar.rs", 11), (GUI + "toolbar.rs", 56),
         ("components/local/src/model.rs", 13), ("components/terminal/src/ops.rs", 8), ("components/core/src/session.rs", 158),
         ("components/host-fs/src/host_settings/mod.rs", 61), ("components/host-fs/src/host_settings/theme_tests.rs", 4),
         (GUI + "scroll_oracle.rs", 4), ("tests/test_first_view.py", 5), ("tests/test_codex_adapter.py", 5),

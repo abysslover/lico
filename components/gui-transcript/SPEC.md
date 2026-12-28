@@ -1,4 +1,4 @@
-# lico-gui-transcript 0.0.11: the specification
+# lico-gui-transcript 0.0.12: the specification
 
 **Purpose.** Provide the pure transcript model (`transcript`, `header`), conversation block boundaries and timestamp formatting (`blocks`), collapsible tool/command card folding (`tool_fold`), conversation block folding state (`block_fold`), and timestamp query cache and gutter painting (`times`), with zero dependency on `lico-gui`, `lico-host`, or window/event-loop state.
 
@@ -76,6 +76,8 @@ All pure computations are total or return `Option`/`bool`; malformed `stamps` re
 Unit tests (`blocks_tests.rs`, `transcript_tests.rs`, `transcript_look_tests.rs`, `tool_fold.rs`, `block_fold_tests.rs`, `times_tests.rs`) plus public contract tests (`tests/contract.rs`).
 
 ## Changes
+
+0.0.12: Where the program itself shortened the conversation (`[compacted]`) is said on sky blue, and where Lico let it go on with an empty context (`[new context]`) on light green as before: `LineKind::WentOn`, `STYLE_WENT_ON`, `WENT_ON_BG`, `WENT_ON_INK` (M33-P35).
 
 0.0.11: Where a conversation was shortened, or goes on with an empty context, is said on a band of light green, the same in both themes, and is seen in every view. The words of the person after the note `[person]` are never hidden, and a message of another session does not hide the answer to the person (M33-P15).
 

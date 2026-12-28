@@ -31,7 +31,11 @@ One single answer that grows past the point of the program is still compacted by
 
 If the new program does not start, the earlier conversation is taken up again, and Lico does not try again for this session until it is started anew. To switch it off: More > Settings > "Long conversations go on by themselves", or `lico settings --go-on off`. A session of a local model, and one on another computer that cannot be read, is as before.
 
+**The rule (the owner, 2026-12-28).** A conversation that goes on stays one conversation, whichever way it goes on: no second window or session, everything that was said stands above the light green line, Chats has one card for it, and the conversation before it leads to the same session. Records are never deleted or moved. `tests/test_one_conversation.py` holds every way to this rule; a new way is added there, and the test is not loosened without the owner's word.
+
 ## Where the program compacts by itself
+
+Such a place is marked with a **sky blue** line `[compacted]`, in contrast to the light green `[new context]` of Lico.
 
 Claude Code can shorten a conversation by itself (`autoCompactEnabled` and `autoCompactWindow` in its `settings.json`). When you set that, Lico asks nothing: the square follows that point, and the line says `Ctx: 23% (230k/1.00M), compacts itself at 267k`. A window of 300,000 compacts at 267,000. A session of an account of Lico gets your own two values, unless the account has its own.
 
