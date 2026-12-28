@@ -21,9 +21,35 @@ use lico_util::flags::{O_NOFOLLOW, O_NONBLOCK};
 use lico_util::shape::valid_provider_session;
 use lico_util::size::size_text;
 
-/// The program versions whose record layout this reader knows: each one's record was compared with the reader's keys (`version.cli` of `capabilities.json`, the one the adapter was measured on, is among them).
-/// A message of any other version refuses the whole read.
+/// The baseline program versions whose record layout this reader was measured on (`version.cli` of `capabilities.json`, the one the adapter was measured on, is among them).
+/// Newer 2.x versions (`>= 2.1.310`) are also accepted when each message matches the known layout shape; pre-baseline versions, other major versions, or malformed shapes refuse the whole read.
 pub const READ_VERSIONS: [&str; 2] = ["2.1.310", "2.1.311"];
+
+/// Whether `version` is a plain `2.m.p` version at or above the measured baseline (`2.1.310`).
+fn version_ok(version: &str) -> bool {
+    if version.len() > 40 || !version.is_ascii() {
+        return false;
+    }
+    let mut parts = version.split('.');
+    let parse_num = |s: &str| (!s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())).then(|| s.parse::<u32>().ok()).flatten();
+    let Some((maj, min, pat)) = (|| Some((parse_num(parts.next()?)?, parse_num(parts.next()?)?, parse_num(parts.next()?)?)))() else {
+        return false;
+    };
+    parts.next().is_none() && maj == 2 && (min > 1 || (min == 1 && pat >= 310))
+}
+
+/// Whether a `user` or `assistant` line matches the known Claude Code message shape.
+fn message_shape_ok(value: &Value, kind: &str) -> bool {
+    let Some(msg) = value.get("message").and_then(Value::as_object) else { return false };
+    if msg.get("role").and_then(Value::as_str) != Some(kind) {
+        return false;
+    }
+    match msg.get("content") {
+        None | Some(Value::Null | Value::String(_)) => true,
+        Some(Value::Array(blocks)) => blocks.iter().all(|b| b.as_object().and_then(|o| o.get("type")).and_then(Value::as_str).is_some_and(|t| !t.is_empty())),
+        _ => false,
+    }
+}
 
 /// `a`, `a and b`, `a, b and c`.
 fn and_words<S: AsRef<str>>(list: &[S]) -> String {
@@ -339,7 +365,7 @@ fn record(value: &Value, out: &mut Out, tally: &mut Tally) -> Result<(), Fault> 
     let kind = value.get("type").and_then(Value::as_str).unwrap_or("");
     if matches!(kind, "user" | "assistant") {
         match value.get("version").and_then(Value::as_str) {
-            Some(version) if READ_VERSIONS.contains(&version) => tally.saw(version),
+            Some(version) if version_ok(version) && message_shape_ok(value, kind) => tally.saw(version),
             _ => return Err(Fault::Format),
         }
     }

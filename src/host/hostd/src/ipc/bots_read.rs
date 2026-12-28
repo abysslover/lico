@@ -150,7 +150,7 @@ pub(super) struct Chats {
     pub(super) matched: usize,
     pub(super) looked: usize,
     read: usize,
-    passed: usize,
+    pub(super) passed: usize,
     /// Conversations the index ruled out (they were not read), ones whose record the index knows to be longer than a search opens (they were not tried), and ones that only their title was looked at (the index
     /// told nothing of them and the newest `CHATS_READ` had been read).
     ruled_out: usize,
@@ -180,18 +180,31 @@ fn search_chats(items: &[ChatItem], terms: &Terms, limit: usize, deadline: Insta
     search_chats_in(items, terms, limit, deadline, ways, read, false)
 }
 
+/// Optional dynamic piece-reading source for `search_chats_in_with`: reads FM-index-named pieces newest-first against `budget`, stopping as soon as one piece yields a matching saying (`M33-P32`).
+struct PieceSource<'a> {
+    masks: &'a [u64],
+    budget: u64,
+    read_piece: &'a dyn Fn(&ChatItem, u64) -> Result<Found, Refusal>,
+}
+
+/// Search `items` (newest first) as `search_chats_in_with` without dynamic piece reading (used by unit tests with explicit `ways` and by hosts without a state folder).
+fn search_chats_in(items: &[ChatItem], terms: &Terms, limit: usize, deadline: Instant, ways: &[Way], read: &dyn Fn(&ChatItem, Way) -> Result<Found, Refusal>, whole: bool) -> Chats {
+    search_chats_in_with(items, terms, limit, deadline, ways, read, whole, None)
+}
+
 /// The conversations of `items` (newest first) whose title, or one saying, holds every word. `ways` says how each is read (a shorter list leaves the rest `Plain`): the ones the index rules out are not read, the
 /// ones it knows to be too long to open are not tried (counted apart, and they take none of the newest `CHATS_READ`), the ones it names are read in depth (`read` is told, and reads as far as the index's text
-/// goes), and of the others the newest `CHATS_READ` are read, each as the plain search always read it. A record that cannot be read is counted and passed over; the time ends it.
+/// goes), and of the others the newest `CHATS_READ` readable ones are read, each as the plain search always read it. A record that cannot be read is counted and passed over without consuming `CHATS_READ`; the time ends it.
 ///
 /// With `whole` the search is the one of the whole machine (`M25-P28e`), which has two rules a Bot's search does not. The folder of a conversation is part of what the title is judged on (it finds a conversation
 /// by a word of its path; the title and the folder are one line, so a word of each may be typed together), where a Bot's search does not ask for it: every conversation it looks at is in the Bot's folder, and its path
-/// would hold any word of the Bot's address. And it is read in pages: the page ends before the first long record that the budget of the call could not pay for in full (`cut` says `budget`), so that the page
-/// that follows starts at that record with a budget of its own and no record is passed over for good (a Bot's search has no page to go on from: it leaves such a record, counted, and goes on).
-fn search_chats_in(items: &[ChatItem], terms: &Terms, limit: usize, deadline: Instant, ways: &[Way], read: &dyn Fn(&ChatItem, Way) -> Result<Found, Refusal>, whole: bool) -> Chats {
+/// would hold any word of the Bot's address. And it is read in pages: the page ends before the first long record that the budget of the call could not pay for in full (`cut` says `budget`, once something has been
+/// found or read from the budget on this page), so that the page that follows starts at that record with a budget of its own and no record is passed over for good (a Bot's search has no page to go on from: it leaves
+/// such a record, counted, and goes on).
+fn search_chats_in_with(items: &[ChatItem], terms: &Terms, limit: usize, deadline: Instant, ways: &[Way], read: &dyn Fn(&ChatItem, Way) -> Result<Found, Refusal>, whole: bool, mut pieces: Option<PieceSource<'_>>) -> Chats {
     let mut out = Chats::default();
     let mut plain = 0usize;
-    for (k, item) in items.iter().enumerate() {
+    'items: for (k, item) in items.iter().enumerate() {
         if Instant::now() >= deadline {
             out.cut = Some("time");
             break;
@@ -204,14 +217,71 @@ fn search_chats_in(items: &[ChatItem], terms: &Terms, limit: usize, deadline: In
             Some(f) => Cow::Owned(format!("{title}\n{f}")),
             None => title.clone(),
         };
-        // the page ends here, with something before it on the page, when the budget could not pay in full for a long record that its title does not find: the page that follows starts at it
-        if whole && out.looked > 1 && !terms.in_all(&head) && matches!(way, Way::Spent | Way::Huge { left: 1.., .. }) {
+        let dynamic_mask = pieces.as_ref().and_then(|ps| ps.masks.get(k).copied()).unwrap_or(0);
+        // the page ends here, once this page already has hits or spent huge budget, when the budget could not pay in full for a long record that its title does not find: the page that follows starts at it
+        if dynamic_mask == 0 && whole && out.looked > 1 && (out.huge > 0 || !out.hits.is_empty()) && !terms.in_all(&head) && matches!(way, Way::Spent | Way::Huge { left: 1.., .. }) {
             out.looked -= 1;
             out.cut = Some("budget");
             break;
         }
         let said = if terms.in_all(&head) {
             Some(None)
+        } else if dynamic_mask != 0 {
+            if whole && out.hits.len() >= limit && out.matched > out.hits.len() {
+                out.looked -= 1;
+                break;
+            }
+            let ps = pieces.as_mut().unwrap();
+            let handle = handle_of(item);
+            let (mut read_any, mut failed, mut left_pieces, mut found_said) = (false, false, 0usize, None);
+            for p in (0..lico_search::hist_pieces::MAX_PIECES as u64).rev().filter(|p| dynamic_mask >> p & 1 == 1) {
+                let cost = bots_pieces::piece_cost(&handle, p);
+                if cost > ps.budget {
+                    if !read_any && whole && (out.huge > 0 || !out.hits.is_empty()) {
+                        out.looked -= 1;
+                        out.cut = Some("budget");
+                        break 'items;
+                    }
+                    left_pieces += 1;
+                    continue;
+                }
+                ps.budget -= cost;
+                let res = {
+                    let _until = lico_records::until(deadline);
+                    (ps.read_piece)(item, p)
+                };
+                match res {
+                    Err(_) if Instant::now() >= deadline => {
+                        out.spent += 1;
+                        out.cut = Some("time");
+                        break 'items;
+                    }
+                    Ok(found) => {
+                        read_any = true;
+                        if let Some(line) = said_with(&found, terms) {
+                            found_said = Some(line);
+                            break;
+                        }
+                    }
+                    Err(Refusal::Empty) => read_any = true,
+                    Err(_) => {
+                        read_any = true;
+                        failed = true;
+                        break;
+                    }
+                }
+            }
+            if read_any {
+                out.read += 1;
+                out.huge += 1;
+                out.pieces_left += left_pieces;
+                if failed {
+                    out.passed += 1;
+                }
+            } else {
+                out.spent += 1;
+            }
+            found_said.map(Some)
         } else if way == Way::Skip {
             out.ruled_out += 1;
             None
@@ -225,7 +295,10 @@ fn search_chats_in(items: &[ChatItem], terms: &Terms, limit: usize, deadline: In
             out.titles_only += 1;
             None
         } else {
-            plain += usize::from(way == Way::Plain);
+            if whole && out.hits.len() >= limit && out.matched > out.hits.len() {
+                out.looked -= 1;
+                break;
+            }
             // a record is read as a stream, and the call does not wait for the end of it: whatever the way, the read stops at the deadline of the call
             let result = {
                 let _until = lico_records::until(deadline);
@@ -250,7 +323,10 @@ fn search_chats_in(items: &[ChatItem], terms: &Terms, limit: usize, deadline: In
                         out.pieces_left += usize::from(left);
                     }
                     match result {
-                        Ok(found) => said_with(&found, terms).map(Some),
+                        Ok(found) => {
+                            plain += usize::from(way == Way::Plain);
+                            said_with(&found, terms).map(Some)
+                        }
                         Err(_) => {
                             out.passed += 1;
                             None
@@ -309,7 +385,9 @@ pub(super) fn search_in_folder(shared: &Arc<Shared>, items: &[ChatItem], ask: &A
     };
     let plan = bots_chats::plan(state, &stamps, &mine, terms, narrowing_time(Instant::now(), deadline), tune, now_ms);
     let mine_items: Vec<ChatItem> = mine.iter().map(|&k| items[k].clone()).collect();
-    let mut out = search_chats_in(&mine_items, terms, limit, deadline, &plan.ways, &read, whole);
+    let read_piece = |item: &ChatItem, k: u64| bots_pieces::read_piece(shared, item, k);
+    let pieces = PieceSource { masks: &plan.piece_masks, budget: tune.huge_bytes, read_piece: &read_piece };
+    let mut out = search_chats_in_with(&mine_items, terms, limit, deadline, &plan.ways, &read, whole, Some(pieces));
     let (build_started, _) = bots_chats::follow(shared, state, tune, now_ms, &plan, || bots_chats::candidates(items, &stamps));
     let mut note = plan.note;
     if build_started {
@@ -428,7 +506,7 @@ fn render(bot: &Bot, terms: &Terms, files: Option<(&Files, Option<&Note>)>, comm
 
 /// How the index of the conversations stood, as the reply says it in numbers (null when the conversations were not searched, or the host keeps no index).
 pub(super) fn history_json(note: Option<&HistNote>) -> Value {
-    note.map_or(Value::Null, |n| json!({"state": n.state, "covered": n.covered, "uncovered": n.uncovered, "unread": n.unread, "unusable": n.unusable, "late": n.late, "failed": n.failed}))
+    note.map_or(Value::Null, |n| json!({"state": n.state, "ready": n.ready, "covered": n.covered, "uncovered": n.uncovered, "unread": n.unread, "unusable": n.unusable, "late": n.late, "failed": n.failed}))
 }
 
 /// The files of the Bot's folder that hold every word, read through the index of the Bot (`bot_index`: it spares the reading of the files that cannot hold them, and is made in the background); a host with no

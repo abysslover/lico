@@ -56,7 +56,8 @@ pub const MAX_UNITS: usize = 1024;
 pub const MAX_DOCS: usize = 2_000_000;
 /// The side file of the open unit holds its texts, so at most this.
 pub const OPEN_TEXT_BYTES: u64 = 2 * UNIT_BYTES as u64;
-const MAGIC: &str = "lico-hist-index 3";
+const MAGIC: &str = "lico-hist-index 4";
+const PREV_MAGIC: &str = "lico-hist-index 3";
 const TEXT_MAGIC: &str = "lico-hist-text 1";
 /// The end of the side file: `sum `, sixteen hexadecimal digits and a newline.
 const TRAILER: usize = 21;
@@ -159,8 +160,17 @@ impl Manifest {
     /// The manifest a text is, or none when it is not whole and exactly as `render` makes it: the lines in their order, every count as it says, a name of the shape this file makes told once, at most one open
     /// unit and that the last, the pieces of a record in whole runs. What a person edited by hand is refused the same.
     pub fn parse(text: &str) -> Option<Manifest> {
+        Self::parse_magic(text, MAGIC)
+    }
+
+    /// Parse a manifest of the previous format (`lico-hist-index 3`) so an upgrade can reuse valid sealed text/piece units while invalidating and re-reading old `b`/`l` entries (`M33-P32`).
+    pub fn parse_legacy(text: &str) -> Option<Manifest> {
+        Self::parse_magic(text, PREV_MAGIC)
+    }
+
+    fn parse_magic(text: &str, magic: &str) -> Option<Manifest> {
         let mut lines = text.strip_suffix('\n')?.split('\n');
-        if lines.next()? != MAGIC {
+        if lines.next()? != magic {
             return None;
         }
         let built = lines.next()?.strip_prefix("built ")?.parse().ok()?;
@@ -227,11 +237,26 @@ pub fn load(state: &Path) -> Option<Manifest> {
     load_within(state, MANIFEST_BYTES)
 }
 
+/// The manifest of the index, accepting both the current format (`legacy = false`) and the previous format (`legacy = true`) for zero-downtime migration of old `b`/`l` entries (`M33-P32`).
+pub fn load_any(state: &Path) -> Option<(Manifest, bool)> {
+    load_any_within(state, MANIFEST_BYTES)
+}
+
 /// `load` with the bound of the size as an argument (the tests put it where a small manifest is over it).
 fn load_within(state: &Path, bound: u64) -> Option<Manifest> {
     let path = dir(state).join(MANIFEST);
     std::fs::symlink_metadata(&path).ok().filter(|m| m.file_type().is_file() && m.len() <= bound)?;
     Manifest::parse(&std::fs::read_to_string(&path).ok()?)
+}
+
+fn load_any_within(state: &Path, bound: u64) -> Option<(Manifest, bool)> {
+    let path = dir(state).join(MANIFEST);
+    std::fs::symlink_metadata(&path).ok().filter(|m| m.file_type().is_file() && m.len() <= bound)?;
+    let text = std::fs::read_to_string(&path).ok()?;
+    if let Some(m) = Manifest::parse(&text) {
+        return Some((m, false));
+    }
+    Manifest::parse_legacy(&text).map(|m| (m, true))
 }
 
 /// The manifest, written (it is what makes the units of a build count: they are written before it).
@@ -270,9 +295,17 @@ pub fn sweep(dir: &Path, manifest: Option<&Manifest>) {
 /// For each conversation of the list now, the (unit, document) that holds its text as it is now: the same handle with the same size and the same time of change (the first piece, for a record that is cut). None
 /// for one that is new, or whose record was written since (an entry of an older record stays in its unit and is never found).
 pub fn cover(manifest: &Manifest, wanted: &[Stamp]) -> Vec<Option<(usize, usize)>> {
+    cover_usable(manifest, wanted, false)
+}
+
+/// `cover`, optionally excluding legacy `Big`/`Long` entries (`skip_unindexed = true`) so an upgrade from a previous manifest format re-reads them automatically under the new reader rules (`M33-P32`).
+pub fn cover_usable(manifest: &Manifest, wanted: &[Stamp], skip_unindexed: bool) -> Vec<Option<(usize, usize)>> {
     let mut place: HashMap<(&str, u64, i64), (usize, usize)> = HashMap::new();
     for (u, unit) in manifest.units.iter().enumerate() {
         for (d, doc) in unit.docs.iter().enumerate().filter(|(_, doc)| !hist_pieces::is_later(doc)) {
+            if skip_unindexed && matches!(doc.kind, Kind::Big | Kind::Long) {
+                continue;
+            }
             place.insert((&doc.stamp.handle, doc.stamp.size, doc.stamp.mtime_ns), (u, d));
         }
     }

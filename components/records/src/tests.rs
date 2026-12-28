@@ -60,8 +60,13 @@ fn claude_a_custom_title_beats_the_made_one_and_the_sidechain_and_the_meta_lines
 }
 
 #[test]
-fn claude_a_version_that_was_not_measured_is_refused_by_name_whichever_line_names_it() {
-    for (kind, version) in [("user", "2.1.999"), ("assistant", "2.1.333"), ("user", "")] {
+fn claude_newer_versions_with_known_shape_are_accepted_and_invalid_versions_or_unknown_shapes_are_refused() {
+    let newer = [claude("user", "2.1.333", "2026-11-01T10:00:00Z", json!("hello")), claude("assistant", "2.1.358", "2026-11-01T10:00:01Z", json!([{"type": "text", "text": "world"}]))];
+    let found = claude::parse(lines(&newer), ID, 1 << 20).unwrap();
+    assert_eq!(said(&found), [(true, "hello"), (false, "world")]);
+    assert_eq!(found.versions, ["2.1.333", "2.1.358"]);
+
+    for (kind, version) in [("user", "2.0.9"), ("assistant", "3.0.0"), ("user", "")] {
         let record = [claude("user", "2.1.330", "2026-11-01T10:00:00Z", json!("fine")), claude(kind, version, "2026-11-01T10:00:01Z", json!("x"))];
         let refused = claude::parse(lines(&record), ID, 1 << 20).unwrap_err();
         assert_eq!(refused, Refusal::UnknownVersion { program: "Claude", version: version.to_string() });
@@ -72,13 +77,24 @@ fn claude_a_version_that_was_not_measured_is_refused_by_name_whichever_line_name
     no_version["version"] = json!("2.1.330\u{1b}[31m evil\nline");
     let Err(Refusal::UnknownVersion { version, .. }) = claude::parse(lines(&[no_version.to_string()]), ID, 1 << 20) else { panic!("a hostile version string must be refused") };
     assert!(version.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '+' | '?')) && version.len() <= 40, "{version}");
+
+    for bad_shape in [
+        json!({"type": "user", "version": "2.1.358", "body": "changed schema"}),
+        json!({"type": "assistant", "version": "2.1.358", "message": {"role": "user", "content": "wrong role"}}),
+        json!({"type": "assistant", "version": "2.1.358", "message": {"role": "assistant", "content": 42}}),
+        json!({"type": "assistant", "version": "2.1.358", "message": {"role": "assistant", "content": [{"text": "missing type"}]}}),
+    ] {
+        let refused = claude::parse(lines(&[bad_shape.to_string()]), ID, 1 << 20).unwrap_err();
+        assert_eq!(refused, Refusal::Layout { program: "Claude", what: "message" });
+        assert_eq!(refused.code(), "unknown_record_version");
+    }
 }
 
 #[test]
 fn claude_a_file_of_two_versions_needs_both_known_and_names_both_when_they_are() {
-    let two = [claude("user", "2.1.296", "2026-11-01T10:00:00Z", json!("a")), claude("assistant", "2.1.330", "2026-11-01T10:00:01Z", json!("b"))];
-    assert_eq!(claude::parse(lines(&two), ID, 1 << 20).unwrap().versions, ["2.1.296", "2.1.330"]);
-    let one_unknown = [two[0].clone(), claude("assistant", "2.1.400", "2026-11-01T10:00:01Z", json!("b"))];
+    let two = [claude("user", "2.1.296", "2026-11-01T10:00:00Z", json!("a")), claude("assistant", "2.1.358", "2026-11-01T10:00:01Z", json!("b"))];
+    assert_eq!(claude::parse(lines(&two), ID, 1 << 20).unwrap().versions, ["2.1.296", "2.1.358"]);
+    let one_unknown = [two[0].clone(), claude("assistant", "3.0.0", "2026-11-01T10:00:01Z", json!("b"))];
     assert!(matches!(claude::parse(lines(&one_unknown), ID, 1 << 20), Err(Refusal::UnknownVersion { .. })));
 }
 
@@ -157,14 +173,20 @@ fn codex_a_record_with_no_message_of_its_own_is_read_from_its_events() {
 }
 
 #[test]
-fn codex_a_version_that_was_not_measured_or_not_named_is_refused_by_name_and_a_resumed_record_needs_both() {
-    assert_eq!(codex::parse(lines(&[meta("0.173.0"), message("user", "input_text", "x", "2026-11-01T10:00:00Z")]), ID, 1 << 20).unwrap_err(), Refusal::UnknownVersion { program: "Codex", version: "0.173.0".into() });
+fn codex_newer_versions_with_known_shape_are_accepted_and_invalid_versions_or_unknown_shapes_are_refused() {
+    let newer = [meta("0.180.0"), message("user", "input_text", "hi", "2026-11-01T10:00:00Z"), message("assistant", "output_text", "yo", "2026-11-01T10:00:01Z")];
+    let found = codex::parse(lines(&newer), ID, 1 << 20).unwrap();
+    assert_eq!((found.versions.as_slice(), said(&found)), (["0.180.0".to_string()].as_slice(), vec![(true, "hi"), (false, "yo")]));
+    assert_eq!(codex::parse(lines(&[meta("0.150.0"), message("user", "input_text", "x", "2026-11-01T10:00:00Z")]), ID, 1 << 20).unwrap_err(), Refusal::UnknownVersion { program: "Codex", version: "0.150.0".into() });
+    assert_eq!(codex::parse(lines(&[meta("2.0.0"), message("user", "input_text", "x", "2026-11-01T10:00:00Z")]), ID, 1 << 20).unwrap_err(), Refusal::UnknownVersion { program: "Codex", version: "2.0.0".into() });
     assert_eq!(codex::parse(lines(&[message("user", "input_text", "x", "2026-11-01T10:00:00Z")]), ID, 1 << 20).unwrap_err(), Refusal::UnknownVersion { program: "Codex", version: String::new() });
-    let resumed = [meta("0.159.0"), message("user", "input_text", "x", "2026-11-01T10:00:00Z"), meta("0.172.0"), message("assistant", "output_text", "y", "2026-11-01T10:00:01Z")];
-    assert_eq!(codex::parse(lines(&resumed), ID, 1 << 20).unwrap().versions, ["0.159.0", "0.172.0"]);
-    let half = [meta("0.159.0"), meta("0.159.1")];
+    let resumed = [meta("0.159.0"), message("user", "input_text", "x", "2026-11-01T10:00:00Z"), meta("0.180.0"), message("assistant", "output_text", "y", "2026-11-01T10:00:01Z")];
+    assert_eq!(codex::parse(lines(&resumed), ID, 1 << 20).unwrap().versions, ["0.159.0", "0.180.0"]);
+    let half = [meta("0.159.0"), meta("0.150.0")];
     assert!(matches!(codex::parse(lines(&half), ID, 1 << 20), Err(Refusal::UnknownVersion { .. })));
-    assert!(versions::known("codex", "0.151.0-alpha.7.2") && !versions::known("codex", "0.151.0-alpha"));
+    let bad_shape = [meta("0.180.0"), json!({"type": "response_item", "payload": {"type": "message", "role": "user", "content": 123}}).to_string()];
+    assert_eq!(codex::parse(lines(&bad_shape), ID, 1 << 20).unwrap_err(), Refusal::Layout { program: "Codex", what: "message" });
+    assert!(versions::known("codex", "0.151.0-alpha.7.2") && versions::known("codex", "0.180.0") && !versions::known("codex", "0.150.0") && !versions::known("codex", "0.151.0-"));
 }
 
 #[test]

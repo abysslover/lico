@@ -135,7 +135,8 @@ impl Refusal {
             Refusal::Busy => "the record is being written; try again".into(),
             Refusal::UnknownVersion { program, version } if version.is_empty() => format!("a {program} record that names no version of its program"),
             Refusal::UnknownVersion { program, version } => format!("{program} {version} was not measured"),
-            Refusal::Layout { program, what } => format!("a store of {program} whose {what} is not the measured one"),
+            Refusal::Layout { program: "agy", what } => format!("a store of agy whose {what} is not the measured one"),
+            Refusal::Layout { program, what } => format!("a record of {program} whose {what} does not match the known layout"),
             Refusal::Compressed => "a compressed record that Lico does not decode".into(),
             Refusal::Empty => "nothing was said in it".into(),
         }

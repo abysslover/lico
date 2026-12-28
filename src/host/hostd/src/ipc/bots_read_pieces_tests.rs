@@ -107,3 +107,22 @@ fn the_first_record_of_a_page_is_read_as_far_as_the_budget_goes_and_a_page_never
     let by_title = walk(&[Way::Plain, Way::Plain, Way::Plain, Way::Spent]);
     assert_eq!((by_title.looked, by_title.cut, by_title.matched, by_title.spent), (4, None, 4, 0), "the title holds the words: a hit with no read, whatever the budget");
 }
+
+#[test]
+fn dynamic_piece_reading_exits_early_on_newest_matching_piece_and_fills_page_one() {
+    // Five large records preceded by two skipped ones; each has 10 matching pieces (320 MiB total if all read), but reading newest-first finds a hit on piece 9 (32 MiB each) so all five fit in 256 MiB!
+    let mut items: Vec<ChatItem> = (0..7).map(|n| item("claude", &format!("c{n}"), Some("/w"), "chat", T0 - n as u64)).collect();
+    items[0].title = "irrelevant".into();
+    let ways = [Way::Skip, Way::Skip, Way::Spent, Way::Spent, Way::Spent, Way::Spent, Way::Spent];
+    let masks = [0u64, 0, 0x3ff, 0x3ff, 0x3ff, 0x3ff, 0x3ff];
+    let piece_reads = std::cell::Cell::new(0usize);
+    let read_piece = |it: &ChatItem, k: u64| -> Result<Found, Refusal> {
+        piece_reads.set(piece_reads.get() + 1);
+        assert_eq!(k, 9, "stops at the newest matching piece without reading pieces 8..0");
+        Ok(found(&it.provider_session, vec![said(false, "a needle in newest piece")]))
+    };
+    let never = |_: &ChatItem, _: Way| -> Result<Found, Refusal> { panic!("should use dynamic piece reader") };
+    let ps = PieceSource { masks: &masks, budget: bots_chats::HUGE_BYTES, read_piece: &read_piece };
+    let out = search_chats_in_with(&items, &terms("needle"), 10, Instant::now() + Duration::from_secs(3600), &ways, &never, true, Some(ps));
+    assert_eq!((out.hits.len(), out.matched, out.cut, out.spent, out.pieces_left, piece_reads.get()), (5, 5, None, 0, 0, 5));
+}

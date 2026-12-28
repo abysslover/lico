@@ -169,7 +169,7 @@ fn only_the_newest_conversations_are_read_and_the_rest_are_looked_at_by_title() 
 }
 
 #[test]
-fn a_record_that_cannot_be_read_is_counted_and_passed_over_and_the_search_goes_on() {
+fn a_record_that_cannot_be_read_is_counted_and_passed_over_and_does_not_consume_the_plain_read_cap() {
     let items = [item("claude", "a", Some("/w"), "chat", T0), item("claude", "b", Some("/w"), "chat", T0 - 1), item("codex", "c", Some("/w"), "chat", T0 - 2)];
     let read = |it: &ChatItem, _: Way| match it.provider_session.as_str() {
         "a" => Err(Refusal::TooLarge),
@@ -178,6 +178,21 @@ fn a_record_that_cannot_be_read_is_counted_and_passed_over_and_the_search_goes_o
     };
     let out = search_chats(&items, &terms("cache"), 10, later(), &[], &read);
     assert_eq!((out.looked, out.read, out.passed, out.matched), (3, 3, 2, 1));
+
+    // Even when more than CHATS_READ newest records are unreadable, readable records after them are still read up to CHATS_READ.
+    let many: Vec<ChatItem> = (0..CHATS_READ + 50).map(|n| item("claude", &format!("c{n}"), Some("/w"), "chat", T0 - n as u64)).collect();
+    let read_many = |it: &ChatItem, _: Way| {
+        let n: usize = it.provider_session[1..].parse().unwrap();
+        if n < CHATS_READ + 5 {
+            Err(Refusal::Unreadable)
+        } else if n == CHATS_READ + 10 {
+            Ok(found(&it.provider_session, vec![said(false, "needle found past unreadable prefix")]))
+        } else {
+            Ok(found(&it.provider_session, vec![said(false, "other")]))
+        }
+    };
+    let out = search_chats(&many, &terms("needle"), 10, later(), &[], &read_many);
+    assert_eq!((out.passed, out.matched, out.titles_only), (CHATS_READ + 5, 1, 5), "unreadable records do not spend CHATS_READ");
 }
 
 #[test]
@@ -473,7 +488,7 @@ fn the_text_of_a_search_says_how_the_index_stood_in_one_line_under_the_files() {
 #[test]
 fn the_text_of_a_search_says_how_many_conversations_the_index_ruled_out_and_how_it_stood() {
     let b = bot("/work/proj");
-    let note = |state, covered, uncovered, unread, unusable, late, failed| HistNote { state, covered, uncovered, unread, unusable, late, failed };
+    let note = |state, covered, uncovered, unread, unusable, late, failed| HistNote { state, ready: state != "none" && covered > 0, covered, uncovered, unread, unusable, late, failed };
     let chats = |ruled_out, history| Chats { looked: 50, read: 8, ruled_out, history, ..Chats::default() };
     let plain = "chats: 0 of 0 that hold every word (50 looked at, 8 read, 0 could not be read)";
     let ruled = "chats: 0 of 0 that hold every word (50 looked at, 8 read, 0 could not be read, 42 ruled out by the index)";
@@ -504,10 +519,10 @@ fn the_text_of_a_search_says_how_many_conversations_the_index_ruled_out_and_how_
 #[test]
 fn the_reply_says_how_the_index_of_the_conversations_stood_in_numbers_or_null() {
     assert!(history_json(None).is_null(), "no index of the conversations was asked");
-    let partial = HistNote { state: "partial", covered: 40, uncovered: 10, unread: 3, unusable: 2, late: 1, failed: Some("cancelled") };
-    assert_eq!(history_json(Some(&partial)), json!({"state": "partial", "covered": 40, "uncovered": 10, "unread": 3, "unusable": 2, "late": 1, "failed": "cancelled"}));
-    let none = HistNote { state: "none", covered: 0, uncovered: 7, unread: 0, unusable: 0, late: 0, failed: None };
-    assert_eq!(history_json(Some(&none)), json!({"state": "none", "covered": 0, "uncovered": 7, "unread": 0, "unusable": 0, "late": 0, "failed": null}));
+    let partial = HistNote { state: "partial", ready: true, covered: 40, uncovered: 10, unread: 3, unusable: 2, late: 1, failed: Some("cancelled") };
+    assert_eq!(history_json(Some(&partial)), json!({"state": "partial", "ready": true, "covered": 40, "uncovered": 10, "unread": 3, "unusable": 2, "late": 1, "failed": "cancelled"}));
+    let none = HistNote { state: "none", ready: false, covered: 0, uncovered: 7, unread: 0, unusable: 0, late: 0, failed: None };
+    assert_eq!(history_json(Some(&none)), json!({"state": "none", "ready": false, "covered": 0, "uncovered": 7, "unread": 0, "unusable": 0, "late": 0, "failed": null}));
 }
 
 #[test]

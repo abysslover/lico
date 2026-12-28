@@ -95,6 +95,8 @@ pub(super) enum Way {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Note {
     pub(super) state: &'static str,
+    /// Whether a manifest already exists on disk (`false`: genuinely unindexed; `true` with `state == "building"`: index exists and is updating).
+    pub(super) ready: bool,
     /// Conversations of the folder that the index holds, ones it does not hold, and held ones that were not read because they cannot hold every word.
     pub(super) covered: usize,
     pub(super) uncovered: usize,
@@ -281,6 +283,8 @@ pub(super) fn building(state: &Path) -> bool {
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct Plan {
     pub(super) ways: Vec<Way>,
+    /// Full FM-index piece masks per conversation (non-zero when `Pieces::Named(mask)` was returned by `narrow`), for dynamic early-exit piece reading in `search_in_folder`.
+    pub(super) piece_masks: Vec<u64>,
     pub(super) note: Note,
     pub(super) build: bool,
     pub(super) warm: bool,
@@ -297,19 +301,22 @@ pub(super) fn wants_build(manifest: Option<&Manifest>, total: usize, uncovered: 
 /// Plan a search of the conversations at `mine` (positions in `all`, the stamps of every conversation of the list, none for one that cannot be in the index): the units that hold them are asked for the words of
 /// the query, and each conversation is left out, named, or read as before. Nothing is read of a record here.
 pub(super) fn plan(state: &Path, all: &[Option<Stamp>], mine: &[usize], terms: &Terms, deadline: Instant, tune: &Tuning, now_ms: u64) -> Plan {
-    let manifest = hist_corpus::load(state);
+    let (manifest, legacy) = match hist_corpus::load_any(state) {
+        Some((m, l)) => (Some(m), l),
+        None => (None, false),
+    };
     let dense: Vec<(usize, Stamp)> = all.iter().enumerate().filter_map(|(i, s)| s.clone().map(|s| (i, s))).collect();
     let mut cover: Vec<Option<(usize, usize)>> = vec![None; all.len()];
     if let Some(manifest) = &manifest {
         let stamps: Vec<Stamp> = dense.iter().map(|(_, s)| s.clone()).collect();
-        for ((i, _), at) in dense.iter().zip(hist_corpus::cover(manifest, &stamps)) {
+        for ((i, _), at) in dense.iter().zip(hist_corpus::cover_usable(manifest, &stamps, legacy)) {
             cover[*i] = at;
         }
     }
     let uncovered_all = dense.iter().filter(|(i, _)| cover[*i].is_none()).count();
     let cover_mine: Vec<Option<(usize, usize)>> = mine.iter().map(|&i| cover[i]).collect();
     let covered = cover_mine.iter().flatten().count();
-    let (mut ways, mut unread, mut unusable, mut late) = (vec![Way::Plain; mine.len()], 0, 0, 0);
+    let (mut ways, mut piece_masks, mut unread, mut unusable, mut late) = (vec![Way::Plain; mine.len()], vec![0u64; mine.len()], 0, 0, 0);
     if let Some(manifest) = &manifest {
         let narrowed = hist_corpus::narrow(state, manifest, &cover_mine, terms, deadline);
         let mut budget = tune.huge_bytes;
@@ -319,6 +326,7 @@ pub(super) fn plan(state: &Path, all: &[Option<Stamp>], mine: &[usize], terms: &
             } else if narrowed.long[k] || narrowed.pieces[k] == Pieces::Unknown {
                 Way::Long // a record over the bound of a search whose pieces the index cannot tell apart is not opened by a search
             } else if let Pieces::Named(mask) = narrowed.pieces[k] {
+                piece_masks[k] = mask;
                 let handle = all[mine[k]].as_ref().map_or("", |s| s.handle.as_str());
                 let (paid, left) = bots_pieces::afford(handle, mask, &mut budget); // newest first: the newest records have the budget first
                 if paid != 0 {
@@ -344,8 +352,9 @@ pub(super) fn plan(state: &Path, all: &[Option<Stamp>], mine: &[usize], terms: &
     let failed = locked(&LAST_FAILED).get(&key_of(state)).copied();
     Plan {
         ways,
-        note: Note { state: state_word, covered, uncovered, unread, unusable, late, failed },
-        build: wants_build(manifest.as_ref(), dense.len(), uncovered_all, unusable, now_ms / 1000, tune),
+        piece_masks,
+        note: Note { state: state_word, ready: manifest.is_some(), covered, uncovered, unread, unusable, late, failed },
+        build: legacy || wants_build(manifest.as_ref(), dense.len(), uncovered_all, unusable, now_ms / 1000, tune),
         warm: late > 0,
     }
 }
@@ -367,7 +376,8 @@ enum Put {
 type Known = Option<Vec<(Kind, Vec<u8>)>>;
 
 /// What a conversation that a build carries over from the open unit is put in the new unit as: none for a run that is not one document, or one run of pieces whole (the manifest does not hold others).
-fn put_of(mut group: Vec<(Kind, Vec<u8>)>) -> Option<Put> {
+/// When migrating from a legacy manifest (`legacy == true`), `Big` and `Long` entries are dropped so they are re-read under the new rules (`M33-P32`).
+fn put_of(mut group: Vec<(Kind, Vec<u8>)>, legacy: bool) -> Option<Put> {
     if let Kind::Piece { of, .. } = group.first()?.0 {
         let whole = group.len() == usize::from(of) && group.iter().enumerate().all(|(k, (kind, _))| matches!(kind, Kind::Piece { k: at, of: n, .. } if usize::from(*at) == k && *n == of));
         return whole.then(|| Put::Pieces(group.into_iter().map(|(kind, text)| kind.has_text().then_some(text)).collect()));
@@ -377,8 +387,8 @@ fn put_of(mut group: Vec<(Kind, Vec<u8>)>) -> Option<Put> {
     }
     match group.remove(0) {
         (Kind::Text, text) => Some(Put::Text(Some(text))),
-        (Kind::Big, _) => Some(Put::Text(None)),
-        (Kind::Long, _) => Some(Put::Long),
+        (Kind::Big, _) if !legacy => Some(Put::Text(None)),
+        (Kind::Long, _) if !legacy => Some(Put::Long),
         _ => None,
     }
 }
@@ -387,9 +397,9 @@ fn put_of(mut group: Vec<(Kind, Vec<u8>)>) -> Option<Put> {
 /// stamp now (a conversation that was written while it was read is left for the next build); `cancelled` is asked before each conversation and before the manifest is written (`cancelled` as the error: nothing was
 /// written that a search could see).
 ///
-/// What is kept of the manifest before: the sealed units that are whole (never changed), and the texts of the open unit for the conversations whose record is still the one it was read from. The rest of the
-/// list (conversations that are new, written since, or held by a unit that could not be used) is read, and everything is put in units oldest first. When nothing is new and nothing was lost, the units stay as
-/// they are and only the time of the index moves.
+/// What is kept of the manifest before: the sealed units that are whole (never changed; on a legacy upgrade, sealed units containing `Big`/`Long` are rebuilt so old `b`/`l` entries are re-read), and the texts
+/// of the open unit for the conversations whose record is still the one it was read from. The rest of the list (conversations that are new, written since, or held by a unit that could not be used) is read,
+/// and everything is put in units oldest first. When nothing is new and nothing was lost, the units stay as they are and only the time of the index moves.
 pub(super) fn build_now<T>(
     state: &Path,
     tune: &Tuning,
@@ -400,11 +410,14 @@ pub(super) fn build_now<T>(
     cancelled: &dyn Fn() -> bool,
 ) -> Result<Manifest, &'static str> {
     let dir = hist_corpus::make_dir(state)?;
-    let old = hist_corpus::load(state);
+    let (old, legacy) = match hist_corpus::load_any(state) {
+        Some((m, l)) => (Some(m), l),
+        None => (None, false),
+    };
     hist_corpus::sweep(&dir, old.as_ref());
     let (stamp_ns, built) = (now_ns.max(0) as u64, (now_ns.max(0) / 1_000_000_000) as u64);
     let current: HashSet<(&str, u64, i64)> = list.iter().map(|c| same_key(&c.stamp)).collect();
-    let (mut sealed, mut open, mut intact) = (Vec::new(), None::<Unit>, true);
+    let (mut sealed, mut open, mut intact) = (Vec::new(), None::<Unit>, !legacy);
     let mut carried: HashMap<(String, u64, i64), Vec<(Kind, Vec<u8>)>> = HashMap::new();
     for unit in old.iter().flat_map(|m| m.units.iter()) {
         if cancelled() {
@@ -413,7 +426,11 @@ pub(super) fn build_now<T>(
         if !hist_corpus::warm(state, unit) {
             intact = false;
         } else if unit.sealed {
-            sealed.push(unit.clone());
+            if !legacy || !unit.docs.iter().any(|d| matches!(d.kind, Kind::Big | Kind::Long)) {
+                sealed.push(unit.clone());
+            } else {
+                intact = false;
+            }
         } else if let Some(texts) = hist_corpus::read_open_text(&dir, unit) {
             let mut kept = 0usize;
             for (doc, text) in unit.docs.iter().zip(texts).filter(|(doc, _)| current.contains(&same_key(&doc.stamp))) {
@@ -442,7 +459,7 @@ pub(super) fn build_now<T>(
         if cancelled() {
             return Err("cancelled");
         }
-        let put = match text.and_then(put_of) {
+        let put = match text.and_then(|g| put_of(g, legacy)) {
             Some(put) => put,
             None if cand.stamp.mtime_ns > now_ns - tune.young_ns => {
                 left += 1; // written a moment ago: it could be written again in the same tick of the clock and keep its time

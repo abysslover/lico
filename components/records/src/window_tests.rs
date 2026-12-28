@@ -150,16 +150,19 @@ fn the_version_of_a_codex_record_is_asked_of_its_first_piece_and_that_of_a_claud
     let mut lines = record(Form::CodexPlain);
     let home = written(Form::CodexPlain, &lines);
     assert!(piece("codex", &home.0, ID, 2, CAP, LIMIT, 130).is_ok(), "a later piece holds no session line and needs none");
-    lines[0] = meta("0.173.0");
+    lines[0] = meta("0.180.0");
     let home = written(Form::CodexPlain, &lines);
-    assert_eq!(piece("codex", &home.0, ID, 0, CAP, LIMIT, 130).unwrap_err(), Refusal::UnknownVersion { program: "Codex", version: "0.173.0".into() });
+    assert!(piece("codex", &home.0, ID, 0, CAP, LIMIT, 130).is_ok(), "a newer compatible codex version is accepted");
+    lines[0] = meta("0.150.0");
+    let home = written(Form::CodexPlain, &lines);
+    assert_eq!(piece("codex", &home.0, ID, 0, CAP, LIMIT, 130).unwrap_err(), Refusal::UnknownVersion { program: "Codex", version: "0.150.0".into() });
     assert!(piece("codex", &home.0, ID, 2, CAP, LIMIT, 130).is_ok(), "the first piece is the one that is refused");
     let mut lines = record(Form::Claude);
     let last = lines.len() - 1;
-    lines[last].json = lines[last].json.replace("2.1.332", "2.1.999");
+    lines[last].json = lines[last].json.replace("2.1.332", "3.0.0");
     let home = written(Form::Claude, &lines);
     let refused = pieces("claude", &home.0, ID, CAP, LIMIT, 130, &mut |_, _| {}).unwrap_err();
-    assert_eq!(refused, Refusal::UnknownVersion { program: "Claude", version: "2.1.999".into() }, "a record that names a version that was not measured is refused whole by the pass");
+    assert_eq!(refused, Refusal::UnknownVersion { program: "Claude", version: "3.0.0".into() }, "a record that names an incompatible version is refused whole by the pass");
     assert!(piece("claude", &home.0, ID, 0, CAP, LIMIT, 130).is_ok(), "and a piece that does not hold that line is still read alone");
 }
 

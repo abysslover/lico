@@ -46,11 +46,17 @@ fn the_three_programs_are_read_into_the_same_shape_and_nothing_but_what_was_said
 #[test]
 fn what_was_not_measured_or_cannot_be_trusted_is_refused_by_name_and_nothing_is_guessed() {
     let scratch = Scratch::new("contract-refused");
-    claude_home(&scratch, &[claude("user", "2.1.999", AT, json!("x"))]);
-    assert_eq!(read("claude", &scratch.0, ID, CAP).unwrap_err(), Refusal::UnknownVersion { program: "Claude", version: "2.1.999".into() });
+    claude_home(&scratch, &[claude("user", "3.0.0", AT, json!("x"))]);
+    assert_eq!(read("claude", &scratch.0, ID, CAP).unwrap_err(), Refusal::UnknownVersion { program: "Claude", version: "3.0.0".into() });
+    let bad_claude = Scratch::new("contract-refused-claude-shape");
+    claude_home(&bad_claude, &[json!({"type": "user", "version": "2.1.358", "message": "not-an-object"}).to_string()]);
+    assert_eq!(read("claude", &bad_claude.0, ID, CAP).unwrap_err(), Refusal::Layout { program: "Claude", what: "message" });
     let codex = Scratch::new("contract-refused-codex");
-    codex_home(&codex, &[meta("0.173.0"), message("user", "input_text", "x", AT)], false);
-    assert_eq!(read("codex", &codex.0, ID, CAP).unwrap_err(), Refusal::UnknownVersion { program: "Codex", version: "0.173.0".into() });
+    codex_home(&codex, &[meta("0.150.0"), message("user", "input_text", "x", AT)], false);
+    assert_eq!(read("codex", &codex.0, ID, CAP).unwrap_err(), Refusal::UnknownVersion { program: "Codex", version: "0.150.0".into() });
+    let bad_codex = Scratch::new("contract-refused-codex-shape");
+    codex_home(&bad_codex, &[meta("0.180.0"), json!({"type": "response_item", "payload": {"type": "message", "role": "user", "content": 42}}).to_string()], false);
+    assert_eq!(read("codex", &bad_codex.0, ID, CAP).unwrap_err(), Refusal::Layout { program: "Codex", what: "message" });
     let agy = Scratch::new("contract-refused-agy");
     put(&agy.0, &format!(".gemini/antigravity-cli/conversations/{ID}.db"), LAYOUT);
     assert_eq!(read("agy", &agy.0, ID, CAP).unwrap_err(), Refusal::Layout { program: "agy", what: "table of steps" });
@@ -189,8 +195,8 @@ fn a_read_that_has_passed_its_deadline_is_unreadable_and_the_deadline_is_the_thr
 
 #[test]
 fn only_the_versions_that_were_measured_are_known_and_agy_is_known_by_its_layout() {
-    assert!(versions::known("claude", "2.1.231") && versions::known("claude", "2.1.332") && !versions::known("claude", "2.1.333") && !versions::known("claude", "2.1"));
-    assert!(versions::known("codex", "0.151.0-alpha.7.2") && versions::known("codex", "0.172.0") && !versions::known("codex", "0.151.0-alpha") && !versions::known("codex", "0.173.0"));
+    assert!(versions::known("claude", "2.1.231") && versions::known("claude", "2.1.332") && versions::known("claude", "2.1.358") && versions::known("claude", "2.2.0") && !versions::known("claude", "2.1.230") && !versions::known("claude", "3.0.0") && !versions::known("claude", "2.1"));
+    assert!(versions::known("codex", "0.151.0-alpha.7.2") && versions::known("codex", "0.172.0") && versions::known("codex", "0.180.0") && !versions::known("codex", "0.150.0") && !versions::known("codex", "0.151.0-") && !versions::known("codex", "2.0.0"));
     assert!(!versions::known("agy", "1") && !versions::known("gemini", "0.172.0"), "agy has no version string, and an unknown program has none that is known");
     assert_eq!((versions::CLAUDE.len(), versions::CODEX.len(), versions::AGY_USER_VERSION), (24, 28, 1));
     assert!(versions::AGY_STEPS.starts_with("CREATE TABLE `steps`"));

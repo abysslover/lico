@@ -146,9 +146,14 @@ fn a_compaction_is_said_where_it_happened_and_in_the_head_so_a_shortened_record_
 
 #[test]
 fn a_message_from_another_version_of_the_program_is_refused_because_its_layout_is_not_known() {
+    let mut newer = assistant(json!([{"type": "text", "text": "ok"}]), T2);
+    newer["version"] = json!("2.1.358");
+    let doc = run(&[user("x", T1), newer]);
+    assert_eq!(head(&doc)[0], "Conversation record, read by Lico from the program's own record of the session (Claude Code 2.1.310 and 2.1.358).");
+
     let old = json!({"type": "user", "version": "2.0.9", "timestamp": T1, "message": {"role": "user", "content": "a"}});
     assert_eq!(render(Cursor::new(bytes(&[user("x", T1), old.clone()])), LIMIT), Err(Fault::Format), "any message, not only the first");
-    for other in ["2.1.309", "2.1.312", "2.1.3", "2.1.31", "2.1.3100", "2.1.310 ", " 2.1.311", "2.1", "3.1.310", "v2.1.310"] {
+    for other in ["2.1.309", "2.1.3", "2.1.31", "2.1.310 ", " 2.1.311", "2.1", "3.1.310", "v2.1.310"] {
         let mut odd = assistant(json!([{"type": "text", "text": "x"}]), T1);
         odd["version"] = json!(other);
         assert_eq!(render(Cursor::new(bytes(&[user("x", T1), odd])), LIMIT), Err(Fault::Format), "{other:?} is not a version whose record was read");
@@ -162,6 +167,8 @@ fn a_message_from_another_version_of_the_program_is_refused_because_its_layout_i
     let mut odd = user("x", T1);
     odd["version"] = json!(READ_VERSIONS[1].to_string() + "-beta");
     assert_eq!(render(Cursor::new(bytes(&[odd])), LIMIT), Err(Fault::Format));
+    let bad_shape = json!({"type": "user", "version": "2.1.358", "timestamp": T1, "message": "changed"});
+    assert_eq!(render(Cursor::new(bytes(&[user("x", T1), bad_shape])), LIMIT), Err(Fault::Format), "a newer version with an unknown message shape is refused");
     assert!(render(Cursor::new(bytes(&[json!({"type": "attachment", "version": "1.0.0"})])), LIMIT).is_ok(), "only the messages whose layout matters are held to the version");
     assert_eq!(Fault::Format.code(), "record_format");
 }
@@ -373,7 +380,7 @@ fn the_version_of_the_record_is_what_the_head_says_not_a_word_kept_for_all_of_th
 #[test]
 fn a_record_with_one_known_version_and_a_message_of_another_is_refused_whole_even_with_a_known_one_after_it() {
     let mut odd = user("x", T1);
-    odd["version"] = json!("2.1.312");
+    odd["version"] = json!("3.0.0");
     assert_eq!(render(Cursor::new(bytes(&[user("a", T1), odd, user("b", T2)])), LIMIT), Err(Fault::Format));
 }
 

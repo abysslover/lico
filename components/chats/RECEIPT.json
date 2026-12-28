@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 5.0,
-    "peak_mib": 84.7,
-    "wall_s": 1.55
+    "compile_s": 14.1,
+    "peak_mib": 87.9,
+    "wall_s": 3.47
   },
   "date": "2026-12-28",
-  "hash": "f518fcdee5856ac18d8415ad52c6b220e66a6d57ce419a502df8b9439f8ffae0",
+  "hash": "3ee46032521c1860349bf1305b38d6ccca83080f23bdb6fd894c7c8290645afd",
   "inputs": {
     "dependencies": [
       {
@@ -18,7 +18,7 @@
         "name": "lico-agy-store"
       },
       {
-        "hash": "40a44c7503ae66097a8c7600d1b98fa61b4eb0b8e4d34c0e3e9dbc69a0670208",
+        "hash": "aa526da59b62f5197d7d1d42786af2b6088447fe7713ca7fa7f940856fe22f50",
         "name": "lico-claude-record"
       },
       {
@@ -38,7 +38,7 @@
         "name": "lico-pages"
       },
       {
-        "hash": "027022356bbb7ec05928e8e9f04f5e6635ce37dec7c3974c753b8b03e5641828",
+        "hash": "c4c65773a77b39bc848c19d714a605209b54fcf8bce105a701240e8cb3215d4a",
         "name": "lico-records"
       },
       {
@@ -194,7 +194,7 @@
       ],
       [
         "src/records/tests.rs",
-        "e83a327161fa2486cabd938c16b01eeea7b5edaa59641ba9d2d54461d1e7f634"
+        "3b8423318055b2f4ddf16fc12970138e5c468c788f29924a73342eeb4c2c7901"
       ],
       [
         "tests/contract.rs",
@@ -210,7 +210,7 @@
     "ignored": 0,
     "passed": 88
   },
-  "surface_hash": "639648a588eaedc84c31987a9bba6154049887b69b72fa3c41597b97de496f35",
+  "surface_hash": "3ee46032521c1860349bf1305b38d6ccca83080f23bdb6fd894c7c8290645afd",
   "tool": "lico-xtask 0.1.0",
   "version": "0.0.20"
 }

@@ -155,6 +155,8 @@ pub(super) fn parse_window(reader: &mut impl BufRead, id: &str, cap: usize, at: 
             if folder.is_none() {
                 folder = value.pointer("/payload/cwd").and_then(Value::as_str).and_then(folder_of);
             }
+        } else if !versions::codex_shape(&value) {
+            return Err(Refusal::Layout { program: "Codex", what: "message" });
         }
         said.feed(&value);
     }

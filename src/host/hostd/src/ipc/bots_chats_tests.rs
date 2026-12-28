@@ -237,8 +237,8 @@ fn the_environment_can_make_the_rules_of_a_build_shorter_and_never_longer() {
 
 #[test]
 fn a_note_says_in_one_line_how_the_index_stood() {
-    let note = |covered, uncovered, unread| Note { state: "fresh", covered, uncovered, unread, unusable: 0, late: 0, failed: None };
-    assert_eq!(Note { state: "none", ..note(0, 3, 0) }.words(), "none (no conversation of this folder is in it)");
+    let note = |covered, uncovered, unread| Note { state: "fresh", ready: true, covered, uncovered, unread, unusable: 0, late: 0, failed: None };
+    assert_eq!(Note { state: "none", ready: false, ..note(0, 3, 0) }.words(), "none (no conversation of this folder is in it)");
     assert_eq!(note(120, 0, 117).words(), "fresh (120 conversations in it, 117 of them not read, 0 not in it)");
     assert_eq!(Note { state: "partial", ..note(5, 2, 1) }.words(), "partial (5 conversations in it, 1 of them not read, 2 not in it)");
     let worst = Note { unusable: 2, late: 1, failed: Some("settings_failed"), ..note(5, 0, 0) };
@@ -635,6 +635,40 @@ fn the_candidates_of_a_build_are_the_conversations_that_have_a_stamp_in_the_orde
     let got = candidates(&items, &stamps);
     let seen: Vec<(&str, u64, &str)> = got.iter().map(|c| (c.stamp.handle.as_str(), c.at, c.item.provider_session.as_str())).collect();
     assert_eq!(seen, [("claude:a", 30, "a"), ("codex:c@acc", 10, "c")]);
+}
+
+#[test]
+fn a_legacy_v3_index_reuses_clean_sealed_units_and_rereads_cached_big_and_long_entries() {
+    let state = State::new();
+    let mut convs = vec![
+        conv(0, &["word0 common", "tail0"]),
+        conv(1, &["word1 common", "tail1"]),
+        conv(2, &["word2 common", "tail2"]),
+        conv(3, &["word3 common", "tail3"]),
+        conv(4, &["word4 common", "tail4"]),
+    ];
+    convs[3].how = How::Big;
+    convs[4].how = How::Long;
+    let (first, _) = build(state.path(), NOW_NS, &convs);
+    assert_eq!(first.units.len(), 2, "one sealed unit (0..=2) and one open unit (3..=4)");
+    assert!(first.units[0].sealed && !first.units[1].sealed);
+    // Downgrade the manifest header on disk to legacy v3 to simulate an upgrade from the old allow-list build.
+    let mpath = lico_search::hist_corpus::dir(state.path()).join("manifest");
+    let v3 = std::fs::read_to_string(&mpath).unwrap().replace("lico-hist-index 4", "lico-hist-index 3");
+    std::fs::write(&mpath, v3).unwrap();
+    // Under the new rules, convs[3] and convs[4] are now readable!
+    convs[3].how = How::Fine;
+    convs[4].how = How::Cut;
+    let all: Vec<Option<Stamp>> = convs.iter().map(|c| Some(stamp_of_conv(c))).collect();
+    let p = plan(state.path(), &all, &[0, 1, 2, 3, 4], &terms("word0"), far(), &tune(), NOW_NS as u64 / 1_000_000);
+    assert!(p.build && p.note.ready && p.note.covered == 3 && p.note.uncovered == 2, "v3 t entries stay usable while b/l are uncovered and trigger rebuild: {:?}", p.note);
+
+    let (upgraded, read) = build(state.path(), NOW_NS + 1_000_000_000, &convs);
+    assert_eq!(read, [3, 4], "clean sealed unit 0..=2 was reused without re-reading; only old b/l entries were re-read");
+    assert_eq!(upgraded.units[0], first.units[0]);
+    let kinds: Vec<Kind> = upgraded.units[1].docs.iter().map(|d| d.kind).collect();
+    assert!(kinds.iter().all(|k| !matches!(k, Kind::Big | Kind::Long)), "b/l entries are now indexed: {kinds:?}");
+    assert_eq!(lico_search::hist_corpus::load(state.path()), Some(upgraded), "upgraded manifest is written in v4 format");
 }
 
 #[path = "bots_chats_plan_tests.rs"]

@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from .v1_base import BOOL, COMMON_REPLY_OPTIONAL, INT, MAX_PATH, STR, _COMMON_REQ, _OK, _V, _obj
 
-HISTORY = {"type": ["object", "null"], "required": {"state": {"type": STR, "enum": ["none", "building", "fresh", "partial"]}, "covered": {"type": INT, "minimum": 0}, "uncovered": {"type": INT, "minimum": 0}, "unread": {"type": INT, "minimum": 0}, "unusable": {"type": INT, "minimum": 0}, "late": {"type": INT, "minimum": 0}, "failed": {"type": [STR, "null"], "max_length": 32}}, "optional": {}}  # how the index of the conversations stood: `bot.find` and `find.words` say it the same way
+HISTORY = {"type": ["object", "null"], "required": {"state": {"type": STR, "enum": ["none", "building", "fresh", "partial"]}, "covered": {"type": INT, "minimum": 0}, "uncovered": {"type": INT, "minimum": 0}, "unread": {"type": INT, "minimum": 0}, "unusable": {"type": INT, "minimum": 0}, "late": {"type": INT, "minimum": 0}, "failed": {"type": [STR, "null"], "max_length": 32}}, "optional": {"ready": {"type": BOOL}}}  # how the index of the conversations stood: `bot.find` and `find.words` say it the same way
 # another computer of the person, by the name of the person's ssh configuration (`find.words` there, M30-P03)
 _SSH_HOST = {"type": STR, "min_length": 1, "max_length": 128, "charset": "model"}
 
@@ -58,7 +58,7 @@ BOT_REPLIES = {
     "find.words": _obj({"v": _V, "ok": _OK, "words": {"type": "array", "max_items": 8, "items": {"type": STR, "min_length": 1, "max_length": 64}}, "cut": {"type": "array", "items": {"type": STR}}, "text": {"type": STR},
                         "hits": {"type": "array", "items": {"type": "object", "required": {"handle": {"type": STR, "max_length": 160}, "program": {"type": STR, "enum": ["claude", "codex", "agy", "local"]}, "at": {"type": INT, "minimum": 0}, "title": {"type": STR, "max_length": 200},
                                                                                         "folder": {"type": [STR, "null"], "max_length": MAX_PATH}, "account": {"type": [STR, "null"], "max_length": 64}, "session": {"type": [STR, "null"], "max_length": 64}, "said": {"type": [STR, "null"], "max_length": 400}}, "optional": {"ssh_host": _SSH_HOST}}},
-                        "matched": {"type": INT, "minimum": 0}, "looked": {"type": INT, "minimum": 0}, "next": {"type": [STR, "null"], "max_length": 160}, "history": HISTORY}, {**COMMON_REPLY_OPTIONAL, "ssh_host": _SSH_HOST}),
+                        "matched": {"type": INT, "minimum": 0}, "looked": {"type": INT, "minimum": 0}, "next": {"type": [STR, "null"], "max_length": 160}, "history": HISTORY}, {**COMMON_REPLY_OPTIONAL, "ssh_host": _SSH_HOST, "unreadable": COUNT}),
     # what the Dashboard says in numbers (M33-P21). `days`, the newest first (null: not counted yet): for each program `[read for the first time, read again from the cache, written]` in tokens; `counting`: the bytes read and to read of the count that runs;
     # `sessions` and `index` only in an answer to a request without `after_rev`: the conversations that are open (of them at work), ended and put away; and how many of the conversations of this machine the search index holds as they are now
     "numbers.read": _obj({"v": _V, "ok": _OK, "rev": COUNT}, {**COMMON_REPLY_OPTIONAL, "unchanged": {"type": BOOL}, "today": _DAY,

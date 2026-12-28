@@ -68,8 +68,8 @@ def zstd_frames(data, cut):
 def put_records(directory, folder):
     """The three programs' own records, as each leaves them in the private home of the test host."""
     home = Path(directory) / "home"
-    write(home / ".claude" / "projects" / "-work-old" / f"{CLAUDE_ID}.jsonl", claude_record(folder))
-    write(home / ".claude" / "projects" / "-work-old" / "aaaa-version.jsonl", claude_record(folder, version="2.1.999"))
+    write(home / ".claude" / "projects" / "-work-old" / f"{CLAUDE_ID}.jsonl", claude_record(folder, version="2.1.358"))
+    write(home / ".claude" / "projects" / "-work-old" / "aaaa-version.jsonl", claude_record(folder, version="3.0.0"))
     write(home / ".claude" / "projects" / "-work-old" / "aaaa-silent.jsonl", jsonl({"type": "ai-title", "aiTitle": "nothing said"}))
     write(home / ".codex" / "sessions" / "2026" / "11" / "01" / f"rollout-2026-11-01T10-00-00-{CODEX_ID}.jsonl", codex_record(folder))
     write(home / ".codex" / "sessions" / "2026" / "11" / "01" / "rollout-2026-11-01T10-00-00-7a4e0a5d-0000-4000-8000-00000000zst0.jsonl.zst", NEEDS_DICTIONARY)

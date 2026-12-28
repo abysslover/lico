@@ -23,7 +23,7 @@ fn a_plan_leaves_out_names_or_leaves_alone_each_conversation_as_the_index_knows_
     let mine = [0, 1, 2, 3, 4, 6]; // the conversation 5 is held in another folder; the 6th is not in the index
     let made = plan(state.path(), &all, &mine, &terms("alpha beta"), far(), &tune(), (manifest.built + 10) * 1000);
     assert_eq!(made.ways, [Way::Deep, Way::Skip, Way::Skip, Way::Deep, Way::Plain, Way::Plain], "the words of a conversation may be in two sayings: it is named, the read says");
-    assert_eq!(made.note, Note { state: "partial", covered: 5, uncovered: 1, unread: 2, unusable: 0, late: 0, failed: None });
+    assert_eq!(made.note, Note { state: "partial", ready: true, covered: 5, uncovered: 1, unread: 2, unusable: 0, late: 0, failed: None });
     assert!(!made.build, "one new conversation is not enough, and the index is not old");
     assert!(!made.warm);
     assert!(plan(state.path(), &all, &mine, &terms("alpha beta"), far(), &tune(), (manifest.built + 101) * 1000).build, "one new conversation and an index of 101 seconds");
@@ -63,15 +63,15 @@ fn the_state_of_the_index_is_none_fresh_partial_or_building() {
     let all: Vec<Option<Stamp>> = convs.iter().map(|c| Some(stamp_of_conv(c))).collect();
     let mine: Vec<usize> = (0..7).collect();
     let none = plan(state.path(), &all, &mine, &terms("common"), far(), &tune(), 0);
-    assert_eq!((none.note.state, none.build, none.ways.as_slice()), ("none", true, &[Way::Plain; 7][..]), "no index: everything is read as before and a build is wanted");
+    assert_eq!((none.note.state, none.note.ready, none.build, none.ways.as_slice()), ("none", false, true, &[Way::Plain; 7][..]), "no index: everything is read as before and a build is wanted");
     let nothing = plan(state.path(), &[], &[], &terms("common"), far(), &tune(), 0);
-    assert_eq!((nothing.note.state, nothing.build), ("none", false), "no conversation, nothing to build");
+    assert_eq!((nothing.note.state, nothing.note.ready, nothing.build), ("none", false, false), "no conversation, nothing to build");
     let unstamped = plan(state.path(), &[None, None], &[0, 1], &terms("common"), far(), &tune(), 0);
-    assert_eq!((unstamped.note.state, unstamped.build), ("none", false), "conversations that cannot be in an index (held in no folder) are no reason to make one");
+    assert_eq!((unstamped.note.state, unstamped.note.ready, unstamped.build), ("none", false, false), "conversations that cannot be in an index (held in no folder) are no reason to make one");
 
     build(state.path(), NOW_NS, &convs);
     let fresh = plan(state.path(), &all, &mine, &terms("common"), far(), &tune(), NOW_NS as u64 / 1_000_000);
-    assert_eq!((fresh.note.state, fresh.build, fresh.note.covered, fresh.note.uncovered), ("fresh", false, 7, 0));
+    assert_eq!((fresh.note.state, fresh.note.ready, fresh.build, fresh.note.covered, fresh.note.uncovered), ("fresh", true, false, 7, 0));
     let more: Vec<Option<Stamp>> = all.iter().cloned().chain([Some(stamp_of_conv(&conv(7, &[])))]).collect();
     let partial = plan(state.path(), &more, &mine, &terms("common"), far(), &tune(), NOW_NS as u64 / 1_000_000);
     assert_eq!(partial.note.state, "fresh", "a conversation of another folder does not change what the folder's index is");
@@ -86,7 +86,8 @@ fn the_state_of_the_index_is_none_fresh_partial_or_building() {
     let key = key_of(state.path());
     locked(&RUNNING).insert(key.clone());
     let _working = Working(&RUNNING, key);
-    assert_eq!(plan(state.path(), &all, &mine, &terms("common"), far(), &tune(), 0).note.state, "building");
+    let updating = plan(state.path(), &all, &mine, &terms("common"), far(), &tune(), 0);
+    assert_eq!((updating.note.state, updating.note.ready), ("building", true), "an existing index being rebuilt reports ready=true");
 }
 
 #[test]
@@ -303,7 +304,7 @@ fn a_search_has_a_build_and_a_warm_up_started_only_when_its_plan_wants_them() {
     let state = State::new();
     build(state.path(), NOW_NS, &seven());
     let (dir, key) = (lico_search::hist_corpus::dir(state.path()), key_of(state.path()));
-    let plan_of = |build, warm| Plan { ways: Vec::new(), note: Note { state: "none", covered: 0, uncovered: 0, unread: 0, unusable: 0, late: 0, failed: None }, build, warm };
+    let plan_of = |build, warm| Plan { ways: Vec::new(), piece_masks: Vec::new(), note: Note { state: "none", ready: false, covered: 0, uncovered: 0, unread: 0, unusable: 0, late: 0, failed: None }, build, warm };
     let asked = Cell::new(0usize);
     let list = || {
         asked.set(asked.get() + 1);
