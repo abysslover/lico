@@ -8,6 +8,7 @@ import json
 import os
 import socket
 import socketserver
+import sys
 import threading
 import time
 from pathlib import Path
@@ -157,3 +158,60 @@ def normalised(reply: dict) -> dict:
     out = {k: v for k, v in reply.items() if k not in ("elapsed_ms", "v", "id")}
     out["endpoints"] = [{k: v for k, v in e.items() if k != "probe_ms"} for e in reply.get("endpoints", [])]
     return out
+
+
+def _rig(root: Path) -> tuple[Path, Path]:
+    """An ssh config and a fake `ssh` that behaves per host alias."""
+    cfg = root / "ssh_config"
+    cfg.write_text("".join(f"Host {h}\n  HostName 10.20.0.{i}\n  User u{i}\n\n" for i, h in enumerate(["gpu-box", "offline-box", "hang-box", "nopy-box", "slow-box", "flood-box", "bsd-box", "empty-box", "huge-box"], 11)))
+    cfg.chmod(0o600)
+    (root / 'nopy_bin').mkdir(exist_ok=True)  # a host that has a shell and no python3
+    if not (root / 'nopy_bin' / 'sh').exists():
+        os.symlink('/bin/sh', root / 'nopy_bin' / 'sh')
+    for h in ["gpu-box", "nopy-box", "slow-box", "flood-box", "bsd-box", "empty-box", "huge-box"]:
+        (root / "remote_hosts" / h / "user_home").mkdir(parents=True, exist_ok=True)
+    mock = root / "mock_ssh.py"
+    mock.write_text(
+        f"#!{sys.executable}\n"
+        "import os, sys, time\n"
+        "from pathlib import Path\n"
+        "args = sys.argv[1:]\n"
+        "assert '-o' in args and 'BatchMode=yes' in args, args\n"
+        "sep = args.index('--')\n"
+        "host, remote_cmd = args[sep + 1], args[sep + 2]\n"
+        f"root = Path({str(root)!r})\n"
+        "with open(root / 'ssh_calls.log', 'a') as fh:\n"
+        "    fh.write(host + '\\n')\n"
+        "if host == 'hang-box':\n"
+        "    time.sleep(1.5)\n"
+        "    sys.stderr.write('ssh: connect to host 10.20.0.13 port 22: Operation timed out\\n')\n"
+        "    sys.exit(255)\n"
+        "uhome = root / 'remote_hosts' / host / 'user_home'\n"
+        "if not uhome.is_dir():\n"
+        "    sys.stderr.write(f'ssh: Could not resolve hostname {host}\\n')\n"
+        "    sys.exit(255)\n"
+        "if host == 'slow-box':\n"
+        "    time.sleep(60)\n"
+        "if host == 'flood-box':\n"
+        "    sys.stdout.write('x' * 300000)\n"
+        "    sys.exit(0)\n"
+        "if host == 'bsd-box':\n"
+        "    print('LICO_JSON={\"host\":null,\"os\":\"freebsd\",\"scope\":\"same_user\",\"supported\":false,\"source\":\"remote_script\",\"listening\":0,\"probed\":0,\"skipped\":0,\"elapsed_ms\":1,\"endpoints\":[],\"reason\":\"os_unknown\"}')\n"
+        "    sys.exit(0)\n"
+        "os.chdir(str(uhome))\n"
+        "env = {'HOME': str(uhome), 'PATH': str(root / 'nopy_bin') if host == 'nopy-box' else '/usr/bin:/bin', 'LANG': 'C.UTF-8'}\n"
+        "os.execve('/bin/sh', ['/bin/sh', '-c', remote_cmd], env)\n"
+    )
+    mock.chmod(0o700)
+    return cfg, mock
+
+
+def _calls(root: Path) -> list[str]:
+    path = root / "ssh_calls.log"
+    return path.read_text().split() if path.exists() else []
+
+
+def _tables(root: Path, alias: str | None, servers: list[FakeServer], binds: list[str] | None = None) -> None:
+    base = root / "fake_proc" / alias if alias else root / "fake_proc"
+    sockets = [{"port": s.port, "address": (binds or ["127.0.0.1"] * len(servers))[i], "inode": 10 + i} for i, s in enumerate(servers)]
+    write_proc(base, sockets, {7: ("serve", [10 + i for i in range(len(servers))])})

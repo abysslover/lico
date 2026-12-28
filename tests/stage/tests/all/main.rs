@@ -2,5 +2,8 @@
 
 mod folders;
 mod host_core;
+mod login;
+mod models;
+mod other_build;
 mod protocol;
 mod window;

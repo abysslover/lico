@@ -86,7 +86,7 @@ def test_a_no_probes_nothing_and_a_second_call_while_one_waits_is_the_same_card(
 
 
 def test_the_tool_can_name_an_ssh_host_and_the_card_and_the_message_say_so():
-    from tests.test_llm_discover_ssh import _rig, _tables
+    from tests.llm_fixtures import _rig, _tables
 
     with private_dir() as directory:
         root = Path(directory)

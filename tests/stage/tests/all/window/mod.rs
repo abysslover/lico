@@ -2,5 +2,6 @@
 
 mod composition;
 mod lifecycle;
+mod maximized;
 mod own_output;
 mod typing;

@@ -106,7 +106,6 @@
 "tests/test_host_replacement.py" = ["gui_window"]
 "tests/test_host_resources.py" = ["host_control", "synth"]
 "tests/test_identity.py" = ["smoke", "cli"]
-"tests/test_login.py" = ["account"]
 "tests/test_signin_state.py" = ["account"]
 "tests/test_login_real_shape.py" = ["account"]
 "tests/test_login_window.py" = ["account"]
@@ -189,11 +188,7 @@
 "tests/test_left_directory_sidebar.py" = ["gui_sidebar"]
 "tests/test_chats_pagination_and_resume.py" = ["chats"]
 "tests/test_chats_only_what_was_said.py" = ["chats"]
-"tests/test_chats_rename.py" = ["chats"]
 "tests/test_chats_end_to_end.py" = ["chats"]
-"tests/test_llm_discover.py" = ["llm"]
-"tests/test_llm_discover_ssh.py" = ["llm", "ssh"]
-"tests/test_llm_discover_speed.py" = ["llm"]
 "tests/test_llm_dialog_follow_up.py" = ["llm"]
 "tests/test_llm_tool.py" = ["llm"]
 "tests/test_llm_window.py" = ["llm"]
@@ -211,7 +206,6 @@
 "tests/test_icon_toolbar_wizard.py" = ["gui_wizard"]
 "tests/test_chat_card_state.py" = ["chats"]
 "tests/test_path_status_bar.py" = ["gui_chrome"]
-"tests/test_maximized_start.py" = ["gui_window"]
 "tests/test_native_end_to_end.py" = ["chats"]
 "tests/test_chats_resume_latest.py" = ["chats"]
 "tests/test_chats_of_all_sessions.py" = ["chats"]
@@ -748,7 +742,7 @@ tests = [
     "tests/test_input_echo.py", "tests/test_left_directory_sidebar.py", "tests/test_llm_dialog_follow_up.py",
     "tests/test_llm_end_to_end.py", "tests/test_llm_end_to_end_m13.py", "tests/test_llm_window.py",
     "tests/test_local_ssh_window.py", "tests/test_lost_login_window.py", "tests/test_m02_milestone_review.py",
-    "tests/test_maximized_start.py", "tests/test_memory_guard_window.py", "tests/test_menu_bar.py",
+    "tests/test_memory_guard_window.py", "tests/test_menu_bar.py",
     "tests/test_menu_tree.py", "tests/test_model_effort_window.py", "tests/test_native_account.py",
     "tests/test_native_end_to_end.py", "tests/test_native_first_run.py", "tests/test_navigation.py",
     "tests/test_new_session_screen.py", "tests/test_pane_tool.py", "tests/test_path_status_bar.py",
@@ -790,23 +784,27 @@ glob = ".github/workflows/release.yml"
 reason = "the release workflow: it runs on GitHub when a tag is pushed, and no test reads it (the guards of [everywhere] still do)"
 
 [[inert]]
-glob = "tests/test_korean_ime.py"
+glob = "tests/test_login.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "tests/test_client_integration.py"
+glob = "tests/test_maximized_start.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "tests/test_window_stdout.py"
+glob = "tests/test_llm_discover.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "tests/test_window_keys.py"
+glob = "tests/test_llm_discover_speed.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "tests/test_view_lifecycle.py"
+glob = "tests/test_llm_discover_ssh.py"
+reason = "gone in this commit: its tests are in `tests/stage`"
+
+[[inert]]
+glob = "tests/test_chats_rename.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]

@@ -108,6 +108,14 @@ impl Display {
         self.text(window, self.atom("_NET_WM_NAME")).filter(|t| !t.is_empty()).or_else(|| self.text(window, AtomEnum::WM_NAME.into())).unwrap_or_default()
     }
 
+    /// The atoms a property of a window holds, by their names.
+    pub fn atoms_of(&self, window: Id, property: &str) -> Vec<String> {
+        let got = self.conn.get_property(false, window, self.atom(property), AtomEnum::ATOM, 0, 64).ok().and_then(|asked| asked.reply().ok());
+        let atoms: Vec<u32> = got.iter().filter_map(|r| r.value32()).flatten().collect();
+        let named = |atom| self.conn.get_atom_name(atom).ok()?.reply().ok().map(|r| String::from_utf8_lossy(&r.name).into_owned());
+        atoms.into_iter().filter_map(named).collect()
+    }
+
     /// The windows whose title `fits`, the one made last at the end, whether they are shown yet or not.
     pub fn windows(&self, fits: impl Fn(&str) -> bool) -> Vec<Id> {
         let (mut all, mut at) = (vec![self.root], 0);

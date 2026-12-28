@@ -64,7 +64,7 @@ def test_the_dialog_scans_only_on_enter_lists_the_servers_and_closes():
 
 
 def test_the_dialog_chooses_an_ssh_host_scans_it_and_says_why_an_unreachable_one_fails():
-    from tests.test_llm_discover_ssh import _rig, _tables
+    from tests.llm_fixtures import _rig, _tables
 
     with usual_umask(), private_dir() as directory:
         root = Path(directory)

@@ -15,7 +15,7 @@ from lico_measure.rig import private_dir
 from tests.llm_fixtures import FakeServer, keyed_server, ollama_tags, openai_models, write_proc
 from tests.adapter_helpers import usual_umask, wait_for
 from tests.test_llm_dialog_follow_up import _done, _find, _key, _open, _start
-from tests.test_llm_discover_ssh import _calls, _rig, _tables
+from tests.llm_fixtures import _calls, _rig, _tables
 from tests.adapter_helpers import claude_args
 
 ALLOWED = {"/v1/models", "/api/tags"}

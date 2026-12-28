@@ -1,0 +1,83 @@
+//! Accounts of a host, the command that keeps their keys (`lico-cred`), and the stand-ins of the sign-ins.
+
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+use std::ffi::OsString;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+
+use crate::{build, programs, Conn, Folder, Keyring};
+
+/// Runs `lico-cred` with the keyring; `given` is what is typed into it.
+#[track_caller]
+pub fn cred(keyring: &Keyring, data: &Path, args: &[&str], given: Option<&str>) -> Output {
+    let mut command = Command::new(build().join("lico-cred"));
+    command.arg("--data-dir").arg(data).args(args).env_clear().envs(keyring.env());
+    command.stdin(if given.is_some() { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut child = command.spawn().unwrap();
+    if let (Some(mut stdin), Some(text)) = (child.stdin.take(), given) {
+        let _ = stdin.write_all(text.as_bytes()); // one that refuses early does not read it
+    }
+    child.wait_with_output().unwrap()
+}
+
+/// A new account of a provider: its id.
+#[track_caller]
+pub fn account(conn: &mut Conn, provider: &str, label: &str) -> String {
+    let made = conn.ok(json!({"op": "account.create", "provider": provider, "label": label}));
+    let id = made["account"].as_str().unwrap().to_string();
+    assert!(id.len() == 13 && id.starts_with('a') && id[1..].bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')), "{id}");
+    id
+}
+
+/// Keeps `secret` as the key of an account of Claude in the keyring and gives it to the account: its reference.
+#[track_caller]
+pub fn give_key(conn: &mut Conn, keyring: &Keyring, folder: &Folder, account: &str, secret: &str) -> String {
+    let label = format!("key ending {}", &secret[secret.len() - 4..]);
+    let args = ["add", "--provider", "claude", "--account", account, "--kind", "api_key", "--label", &label];
+    let done = cred(keyring, &folder.join("credentials"), &args, Some(&format!("{secret}\n")));
+    assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stderr));
+    let reference = serde_json::from_slice::<Value>(&done.stdout).unwrap()["ref"].as_str().unwrap().to_string();
+    conn.ok(json!({"op": "account.credential", "account": account, "credential_ref": reference}));
+    reference
+}
+
+/// Every account the host lists, by its id.
+#[track_caller]
+pub fn accounts(conn: &mut Conn) -> BTreeMap<String, Value> {
+    let said = conn.ok(json!({"op": "account.list"}));
+    said["accounts"].as_array().unwrap().iter().map(|a| (a["account"].as_str().unwrap().to_string(), a.clone())).collect()
+}
+
+/// The arguments that make a sign-in run a stand-in: `login`, `login-agy` or `login-claude`, and for the first two `code` or `hang`.
+pub fn login_args(words: &[&str]) -> Vec<OsString> {
+    let mut args: Vec<OsString> = vec!["--login-bin".into(), programs::stand_in().into()];
+    words.iter().for_each(|word| args.extend(["--login-arg".into(), word.into()]));
+    args
+}
+
+/// The folder of an account of a host that keeps its state in `folder`.
+pub fn home_of(folder: &Folder, account: &str) -> PathBuf {
+    folder.join("accounts").join(account)
+}
+
+/// Every file under `at` with what it holds; one that goes away meanwhile is left out.
+pub fn files_under(at: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    let mut out = Vec::new();
+    for entry in std::fs::read_dir(at).into_iter().flatten().flatten() {
+        let path = entry.path();
+        match entry.file_type() {
+            Ok(kind) if kind.is_dir() => out.extend(files_under(&path)),
+            Ok(kind) if kind.is_file() => out.extend(std::fs::read(&path).ok().map(|data| (path, data))),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// The files under these folders that hold `secret`.
+pub fn that_hold(secret: &str, folders: &[&Path]) -> Vec<PathBuf> {
+    let holds = |data: &[u8]| data.windows(secret.len()).any(|part| part == secret.as_bytes());
+    folders.iter().flat_map(|at| files_under(at)).filter(|(_, data)| holds(data)).map(|(path, _)| path).collect()
+}

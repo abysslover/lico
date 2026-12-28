@@ -125,7 +125,7 @@ def test_servers_that_list_no_model_are_folded_behind_one_line_and_a_row_owned_b
 
 
 def test_long_rows_of_an_ssh_host_are_read_in_two_lines_and_a_detail_area_and_the_host_name_is_wrapped_not_cut():
-    from tests.test_llm_discover_ssh import _rig, _tables
+    from tests.llm_fixtures import _rig, _tables
 
     alias = "gpu-workstation-" + "very-long-host-alias-" * 3 + "end"  # 80 characters
     assert len(alias) >= 70

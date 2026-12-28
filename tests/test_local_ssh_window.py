@@ -22,7 +22,7 @@ from tests.test_workspace_restore import _GuiInstance
 from tests.llm_fixtures import FakeServer, openai_models
 from tests.adapter_helpers import usual_umask, wait_for
 from tests.test_icon_toolbar_wizard import _boxes, _button, _ready, _step, centre, step_title
-from tests.test_llm_discover_ssh import _tables
+from tests.llm_fixtures import _tables
 from tests.adapter_helpers import claude_args
 from tests.test_clipboard_read import make_png
 from tests.test_picture_paste import SCREENS, drag_onto, editor, picture_sent

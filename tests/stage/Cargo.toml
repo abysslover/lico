@@ -24,4 +24,5 @@ lico-text = { path = "../../components/text" }
 lico-util = { path = "../../components/util" }
 libc = "0.2"
 x11rb = { version = "=0.13.2", default-features = false, features = ["xtest"] }
+rusqlite = { version = "=0.32.1", default-features = false, features = ["bundled"] }
 serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }

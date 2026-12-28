@@ -2,19 +2,27 @@
 //!
 //! What a test starts is stopped when its value is dropped, also when the test fails. Nothing here looks at the person's own home, settings, sign-ins or memory.
 
+pub mod accounts;
+pub mod agy_store;
+mod computers;
 mod conn;
 mod display;
 mod host;
+pub mod http;
 pub mod menus;
+pub mod model_server;
 mod place;
 pub mod proc;
 mod programs;
 pub mod protocol;
 mod record;
+pub mod seeds;
 mod session_bus;
 mod silent_mount;
 mod window;
+mod window_manager;
 
+pub use computers::Computers;
 pub use conn::{Conn, Ends};
 pub use display::{Display, Shot, LIGHT};
 pub use host::{host, Host, Start};
@@ -25,6 +33,7 @@ pub use record::{echoes, lines, records, registered};
 pub use session_bus::{InputMethod, Keyring, Keys};
 pub use silent_mount::SilentMount;
 pub use window::{centre, Desk, Ground, Window, TEXT_X};
+pub use window_manager::{Manages, WindowManager};
 
 use std::time::{Duration, Instant};
 

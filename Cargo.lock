@@ -1232,6 +1232,7 @@ dependencies = [
  "lico-png",
  "lico-text",
  "lico-util",
+ "rusqlite",
  "serde_json",
  "x11rb",
 ]
