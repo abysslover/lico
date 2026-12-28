@@ -114,6 +114,30 @@ fn a_gate_is_given_plain_names_up_to_its_most_and_the_socket_of_a_client() {
 }
 
 #[test]
+fn a_key_of_a_service_comes_in_on_standard_input_and_is_made_or_refused_before_anything_is_read() {
+    let dir = folder("p");
+    let words = ["--data-dir", "d", "put", "--service", "a-service", "--user", "me"];
+    let (bus, seen) = service_at(&dir, b"");
+    let done = command(&bus, &words, b"made-up-value\n");
+    assert_eq!(done.code, 0, "{}", done.err);
+    let seen = seen();
+    let last = seen.calls.last().unwrap();
+    assert_eq!((last.member.as_str(), done.out.as_slice()), ("SetSecret", &b"{\"new\":false}\n"[..]));
+    assert!(holds(&last.body, b"made-up-value") && !holds(&last.body, b"made-up-value\n"));
+    for (words, why) in [
+        (&words[..5], "--user is required"),
+        (&["--data-dir", "d", "put", "--user", "me"][..], "--service is required"),
+        (&["--data-dir", "d", "entries"][..], "--service is required"),
+        (&["--data-dir", "d", "put", "--service", "a-service", "--user", "a\nb"][..], "unknown or incomplete option"),
+        (&["--data-dir", "d", "entries", "--service", "a", "--service", "b"][..], "unknown or incomplete option"),
+    ] {
+        let done = command(&dir.join("none"), words, b"made-up-value");
+        assert!(done.code == 2 && done.err.starts_with(&format!("lico-cred: {why}\n")), "{words:?}: {}", done.err);
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
 fn the_list_is_the_metadata_and_asks_nothing_of_the_keyring() {
     let dir = folder("l");
     let data = dir.join("credentials");

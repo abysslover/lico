@@ -150,7 +150,7 @@ changes = 9
 
 [[solid]]
 file = "components/core/src/core.rs"
-source = "6e63bf32b5c8a57df1cd160f1257d53ba53fbd323288026c712c858a1d48a86d"
+source = "644285ae130ea6294a5e379594bab4bae84daa8fd406e04303bd287fd56ebfea"
 tests = "b368b066e9d27dd0109433df56f1899b7b6bf022d705a706b1fdf319c7fc940f"
 changes = 94
 
@@ -228,27 +228,33 @@ changes = 33
 
 [[solid]]
 file = "components/creds/src/credcmd.rs"
-source = "0235828e37a3def77269d36cc9bb4c87b45f033b2445700700bf5aa5d191f3be"
-tests = "4e0827e0d9d4d7c660762a9945b92587634195eb6a7497f5b0f8c2479b3d2ebd"
-changes = 22
+source = "b56a0b2e3b4e19e84623ec2bb6f9866710b47fb67313c53d7ea098b5f0167ff5"
+tests = "4479ae3bd46ea4e63cb3337d46b3e38efa0a9469ddc8f06bce0146231b75f11a"
+changes = 21
 
 [[solid]]
 file = "components/creds/src/creds.rs"
 source = "4d8a125ca39e76e0bc1ddabe5fbac67df5a1faddbcd4c35c184b2913d717a82e"
-tests = "4e0827e0d9d4d7c660762a9945b92587634195eb6a7497f5b0f8c2479b3d2ebd"
+tests = "4479ae3bd46ea4e63cb3337d46b3e38efa0a9469ddc8f06bce0146231b75f11a"
 changes = 9
 
 [[solid]]
 file = "components/creds/src/dbus.rs"
 source = "370bc8079e1975430cfdb3df8924d8357e5bf6fc044bce350f9d82c0e6b9f65b"
-tests = "4e0827e0d9d4d7c660762a9945b92587634195eb6a7497f5b0f8c2479b3d2ebd"
+tests = "4479ae3bd46ea4e63cb3337d46b3e38efa0a9469ddc8f06bce0146231b75f11a"
 changes = 55
 
 [[solid]]
+file = "components/creds/src/gate.rs"
+source = "9f7c7e16f578506df8a8167e55065b18736cbfead671a2b6c9ec3061e094f378"
+tests = "4479ae3bd46ea4e63cb3337d46b3e38efa0a9469ddc8f06bce0146231b75f11a"
+changes = 51
+
+[[solid]]
 file = "components/creds/src/keyring.rs"
-source = "37f74056f10123802a2f2cde2d48e58dd21f383e73f6c20004afc1ccd04a41bf"
-tests = "4e0827e0d9d4d7c660762a9945b92587634195eb6a7497f5b0f8c2479b3d2ebd"
-changes = 7
+source = "9ea87dd2bf903dcbad69febec1d9db2a8ae5ae308a3890b2320a7ae4a28d7b9c"
+tests = "4479ae3bd46ea4e63cb3337d46b3e38efa0a9469ddc8f06bce0146231b75f11a"
+changes = 9
 
 [[solid]]
 file = "components/gui-primitives/src/theme.rs"

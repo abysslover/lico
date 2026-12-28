@@ -133,6 +133,22 @@ fn nothing_is_written_and_nothing_else_of_the_bus_is_reached() {
 }
 
 #[test]
+fn what_is_asked_at_a_place_or_in_a_form_it_does_not_belong_to_is_refused() {
+    let (_, seen) = behind(&["atlassian-api"], |client| {
+        let (session, of) = (Value::Path(OPENED.into()), |of: &str, name: &str| [Value::Str(of.into()), Value::Str(name.into())]);
+        assert_eq!(error(client.call(SECRETS, ROOT, SERVICE, "GetSecrets", &[list(&[OTHER]), session.clone()])), NOTHING);
+        assert_eq!(error(client.call(SECRETS, ROOT, SERVICE, "GetSecrets", &[list(&[MINE])])), NOTHING, "without a session");
+        assert_ne!(error(client.call(SECRETS, ROOT, SERVICE, "GetSecrets", &[list(&[MINE]), session])), NOTHING, "an allowed one is passed on (the stand-in has no such call)");
+        assert_eq!(error(client.call(SECRETS, LOGIN, SERVICE, "Unlock", &[list(&[MINE])])), DENIED);
+        assert_eq!(error(client.call(SECRETS, ROOT, SERVICE, "Unlock", &[Value::Str(MINE.into())])), DENIED);
+        for (path, interface) in [(LOGIN, SERVICE), (ROOT, COLLECTION), (MINE, COLLECTION), (LOGIN, "org.example.Other"), ("/org/freedesktop/secrets/collection/", COLLECTION)] {
+            assert_eq!(error(client.call(SECRETS, path, PROPERTIES, "Get", &of(interface, "Label"))), DENIED, "{interface} at {path}");
+        }
+    });
+    assert_eq!(asked(&seen, "GetSecrets"), [ROOT], "once, for the allowed one");
+}
+
+#[test]
 fn a_library_that_asks_to_unlock_first_is_told_what_is_open_and_nothing_is_unlocked() {
     let (got, seen) = behind(&["atlassian-api"], |client| client.call(SECRETS, ROOT, SERVICE, "Unlock", &[list(&[MINE, OTHER, LOGIN])]).unwrap());
     assert_eq!(got, [list(&[MINE, LOGIN]), Value::Path("/".into())]);
@@ -163,6 +179,32 @@ fn the_bus_behind_the_gate_has_one_service() {
         assert_eq!(error(ask("StartServiceByName", "org.freedesktop.systemd1")), NO_NAME);
         assert_eq!(ask("AddMatch", "type='signal'").unwrap(), []);
     });
+}
+
+/// The names that an answer to the call `to` is sent under, as they stand in its bytes.
+fn sender(to: &str, path: &str, interface: &str, member: &str, body: &[Value]) -> [bool; 2] {
+    let (stream, serving) = bus(keyring);
+    let (mut ours, theirs) = UnixStream::pair().unwrap();
+    let gate = std::thread::spawn(move || serve(theirs, Conn::over(stream).unwrap(), &["atlassian-api".into()]));
+    ours.write_all(b"\0AUTH EXTERNAL 31303030\r\nBEGIN\r\n").unwrap();
+    dbus::answer_line(&mut ours).unwrap();
+    let (sig, payload) = written(body);
+    let fields = vec![dbus::field(1, Value::Path(path.into())), dbus::field(2, Value::Str(interface.into())), dbus::field(3, Value::Str(member.into())), dbus::field(6, Value::Str(to.into())), dbus::field(8, Value::Sig(sig))];
+    ours.write_all(&dbus::message(1, 7, fields, &payload)).unwrap();
+    ours.shutdown(std::net::Shutdown::Write).unwrap();
+    let mut answer = Vec::new();
+    ours.read_to_end(&mut answer).unwrap();
+    assert!(gate.join().unwrap().is_err());
+    serving.join().unwrap();
+    [OWNER, BUS].map(|name| answer.windows(name.len() + 1).any(|part| part[..name.len()] == *name.as_bytes() && part[name.len()] == 0))
+}
+
+#[test]
+fn an_answer_comes_from_the_one_that_was_asked() {
+    assert_eq!(sender(SECRETS, LOGIN, PROPERTIES, "Get", &[Value::Str(COLLECTION.into()), Value::Str("Items".into())]), [true, false]);
+    assert_eq!(sender(BUS, BUS_PATH, BUS, "NameHasOwner", &[Value::Str(SECRETS.into())]), [false, true]);
+    let codes = |sig: &str| head(7, OWNER, sig.into()).iter().map(|f| f.items().unwrap()[0].clone()).collect::<Vec<_>>();
+    assert_eq!((codes("").len(), codes("s").last()), (3, Some(&Value::Byte(8))), "an answer without a body has no signature");
 }
 
 #[test]

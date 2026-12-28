@@ -9,6 +9,12 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.99, on main after its release — 2026-12-28 (`M33-P29`)
+
+- **A key is added or renewed in the window.** Accounts, the account, `Keyring`, `Add or renew a key...` (Tab): choose the service or type a new one, choose whose key it is (each with the day it was changed last), copy the key where it was made and press Enter. The key goes from the clipboard straight to the keyring of the system and the clipboard is emptied; it is never typed, never shown, and never given to the host or written to a file by Lico. A new service is not allowed to any account by itself. What is told is whose entries there are and when they changed, not whether the server still takes the key.
+- **A picture that a decision card names without its folder is shown too.** A card that said `I made three in /a/folder/` and then only the names of the files showed none of them. Such a name is now looked for in the project and then in the folders the card names.
+- `lico account keys ID entries NAME` says whose entries a service has and when each was changed.
+
 ## 0.10.99, on main after its release — 2026-12-28 (`M33-P28`)
 
 - **The sessions of an account can use keys of your keyring that you choose.** Accounts, the account, `Keyring` (the key `K`) lists the services your keyring has entries of; a click allows one or takes it away. A script that reads the keyring in the usual way (`secret-tool`, Python's `keyring`) then works in that account's sessions unchanged. Only the chosen entries are there, only for reading: another entry is not even named, and nothing can be stored, changed, deleted or unlocked.

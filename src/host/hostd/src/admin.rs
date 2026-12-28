@@ -28,6 +28,7 @@ pub const SOCKET_ONLY_OPS: &[&str] = &[
     "files.place", // it reads files of the person and copies them to another computer (M29-P15)
     "account.keys", // it reads the names of the entries of the keyring (M33-P28)
     "account.keys.set",
+    "account.keys.entries",
     "address.open", // it brings a page up on the person's screen (M33-P27)
     // a terminal is a shell that runs as the person: the socket (owner-only) opens one, `POST /v1` does not (M23-P02)
     "terminal.open",

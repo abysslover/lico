@@ -807,7 +807,7 @@ dependencies = [
 
 [[package]]
 name = "lico-cli"
-version = "0.0.27"
+version = "0.0.28"
 dependencies = [
  "lico-archive",
  "lico-bots",
@@ -829,7 +829,7 @@ dependencies = [
 
 [[package]]
 name = "lico-core"
-version = "0.0.41"
+version = "0.0.42"
 dependencies = [
  "lico-agy-store",
  "lico-bots",
@@ -845,7 +845,7 @@ dependencies = [
 
 [[package]]
 name = "lico-creds"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "serde_json",
 ]
@@ -906,6 +906,7 @@ dependencies = [
  "lico-reach",
  "lico-screen",
  "lico-search",
+ "lico-testkit",
  "lico-text",
  "lico-usage",
  "lico-util",
@@ -945,7 +946,7 @@ dependencies = [
 
 [[package]]
 name = "lico-gui-primitives"
-version = "0.0.23"
+version = "0.0.24"
 dependencies = [
  "cosmic-text",
 ]

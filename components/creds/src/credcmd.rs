@@ -7,6 +7,8 @@
 //!   lico-cred --data-dir DIR remove --ref R
 //!   lico-cred --data-dir DIR helper --ref R                                           (secret on stdout)
 //!   lico-cred --data-dir DIR services                                                 (the names of the entries of the keyring, no secret)
+//!   lico-cred --data-dir DIR entries --service NAME                                    (whose entries the service has and when each was changed, no secret)
+//!   lico-cred --data-dir DIR put --service NAME --user USER                           (secret on stdin: the entry is renewed, or made)
 //!   lico-cred --data-dir DIR gate --service NAME...                                   (standard input is the socket of one client: see `gate`)
 //!
 //! Exit codes: 0 done, 2 usage, 3 the keyring is missing or locked (nothing was stored anywhere
@@ -19,7 +21,7 @@ use std::io::{IsTerminal, Read, Write};
 use std::path::PathBuf;
 
 fn usage(why: &str) -> ! {
-    eprintln!("lico-cred: {why}\nusage: lico-cred --data-dir DIR (status | list | add --provider P --account A --kind K --label MASKED | remove --ref R | helper --ref R)");
+    eprintln!("lico-cred: {why}\nusage: lico-cred --data-dir DIR (status | list | add --provider P --account A --kind K --label MASKED | remove --ref R | helper --ref R | services | entries --service NAME | put --service NAME --user USER)");
     std::process::exit(2);
 }
 
@@ -30,6 +32,26 @@ fn plain(text: &str) -> bool {
 fn fail(error: &keyring::Error) -> ! {
     eprintln!("lico-cred: {}", error.action());
     std::process::exit(error.exit_code());
+}
+
+/// The secret on standard input, without the end of its line: 1 to 8192 bytes, or the command ends.
+fn secret_from_input() -> Vec<u8> {
+    if std::io::stdin().is_terminal() {
+        usage("the secret is read from standard input: pipe it in");
+    }
+    let mut secret = Vec::new();
+    let _ = std::io::stdin().lock().take(8193).read_to_end(&mut secret);
+    if secret.len() > 8192 {
+        keyring::wipe_secret(&mut secret);
+        usage("the secret is longer than 8192 bytes");
+    }
+    if secret.last() == Some(&b'\n') {
+        secret.pop();
+    }
+    if secret.is_empty() {
+        usage("no secret on standard input");
+    }
+    secret
 }
 
 extern "C" {
@@ -46,10 +68,18 @@ pub fn run(args: Vec<String>) {
     let command = args[2].as_str();
     let mut options = std::collections::HashMap::new();
     let mut services = Vec::new();
+    let most = match command {
+        "gate" => crate::gate::MAX_NAMES,
+        "entries" | "put" => 1,
+        _ => 0,
+    };
     let mut rest = args[3..].iter();
     while let Some(flag) = rest.next() {
         match (flag.as_str(), rest.next()) {
-            ("--service", Some(name)) if command == "gate" && crate::gate::valid_name(name) && services.len() < crate::gate::MAX_NAMES => services.push(name.clone()),
+            ("--service", Some(name)) if crate::gate::valid_name(name) && services.len() < most => services.push(name.clone()),
+            ("--user", Some(name)) if crate::gate::valid_name(name) => {
+                options.insert(flag.clone(), name.clone());
+            }
             ("--provider" | "--account" | "--kind" | "--label" | "--ref" | "--name", Some(value)) => {
                 options.insert(flag.clone(), value.clone());
             }
@@ -58,7 +88,8 @@ pub fn run(args: Vec<String>) {
     }
     let option = |name: &str| options.get(name).map(String::as_str).unwrap_or_else(|| usage(&format!("{name} is required")));
     let allowed: &[&str] = match command {
-        "status" | "list" | "services" | "gate" => &[],
+        "status" | "list" | "services" | "gate" | "entries" => &[],
+        "put" => &["--user"],
         "add" => &["--provider", "--account", "--kind", "--label"],
         "remove" | "helper" => &["--ref"],
         "broker" => &["--name"],
@@ -67,7 +98,26 @@ pub fn run(args: Vec<String>) {
     if options.keys().any(|k| !allowed.contains(&k.as_str())) {
         usage("an option does not belong to this command");
     }
+    let service = || services.first().map(String::as_str).unwrap_or_else(|| usage("--service is required"));
     match command {
+        "entries" => {
+            let service = service();
+            match keyring::Store::open().and_then(|mut store| store.entries(service)) {
+                Ok(found) => println!("{}", json!(found.iter().map(|entry| json!({"user": entry.user, "changed": entry.changed})).collect::<Vec<_>>())),
+                Err(error) => fail(&error),
+            }
+        }
+        "put" => {
+            let (service, user) = (service(), option("--user"));
+            let mut store = keyring::Store::open().unwrap_or_else(|e| fail(&e)); // fail closed before anything is read
+            let mut secret = secret_from_input();
+            let kept = store.put(service, user, &secret);
+            keyring::wipe_secret(&mut secret);
+            match kept {
+                Ok(new) => println!("{}", json!({"new": new})),
+                Err(error) => fail(&error),
+            }
+        }
         "status" => match keyring::Store::open() {
             Ok(_) => println!("{}", json!({"keyring": "ready"})),
             Err(error) => {
@@ -108,21 +158,7 @@ pub fn run(args: Vec<String>) {
                 usage("provider, account and kind are 1 to 64 letters, digits or . _ : -; the masked label is 1 to 40 printable characters");
             }
             let mut store = keyring::Store::open().unwrap_or_else(|e| fail(&e)); // fail closed before anything is read
-            if std::io::stdin().is_terminal() {
-                usage("the secret is read from standard input: pipe it in");
-            }
-            let mut secret = Vec::new();
-            let _ = std::io::stdin().lock().take(8193).read_to_end(&mut secret);
-            if secret.len() > 8192 {
-                keyring::wipe_secret(&mut secret);
-                usage("the secret is longer than 8192 bytes");
-            }
-            if secret.last() == Some(&b'\n') {
-                secret.pop();
-            }
-            if secret.is_empty() {
-                usage("no secret on standard input");
-            }
+            let mut secret = secret_from_input();
             if String::from_utf8_lossy(label.as_bytes()).contains(&*String::from_utf8_lossy(&secret)) {
                 keyring::wipe_secret(&mut secret);
                 usage("the masked label must not contain the secret");

@@ -14,6 +14,8 @@ pub(crate) enum AsyncJob {
     AccountCheck { req_id: u64, account: String },
     /// The host's answer to `account.keys` for the screen of an account's keyring (`M33-P28`).
     Services { account: String },
+    /// The entries of one service (`account.keys.entries`), and the end of a key that was given to the keyring (`M33-P29`).
+    ServiceUsers { account: String, service: String }, KeyKept { account: String },
     SessionStart { req_id: u64, created_cwd: Option<String> },
     SidebarDir { req_id: u64, ssh_host: Option<String>, dir: String, keep_page: bool, fallback_root: bool },
     SidebarNavSave,

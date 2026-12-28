@@ -66,6 +66,25 @@ fn attributes(pairs: &[(&str, &str)]) -> Value {
     )
 }
 
+/// What the entries that Python's `keyring` makes carry besides the service and the user name: an entry made here is found by the same tools.
+const MADE_AS: (&str, &str) = ("application", "Python keyring library");
+
+/// The value of an attribute among the pairs of an entry.
+fn attribute(pairs: &Value, wanted: &str) -> Option<String> {
+    let Value::Array(_, pairs) = pairs else { return None };
+    pairs.iter().find_map(|pair| match pair {
+        Value::DictEntry(key, value) if key.string() == Some(wanted) => value.string().map(str::to_string),
+        _ => None,
+    })
+}
+
+/// An entry of a service as it is told: whose it is, and when it was changed last (seconds, 0 when the keyring does not say).
+#[derive(Debug, PartialEq)]
+pub struct Entry {
+    pub user: String,
+    pub changed: u64,
+}
+
 impl Store {
     /// Open a session with the default keyring; every way of not being able to is a distinct error.
     pub fn open() -> Result<Store, Error> {
@@ -93,8 +112,7 @@ impl Store {
     }
 
     fn find(&mut self, pairs: &[(&str, &str)]) -> Result<Option<String>, Error> {
-        let found = self.conn.call(SERVICE, &self.collection, COLLECTION_IFACE, "SearchItems", &[attributes(pairs)]).map_err(remote)?;
-        Ok(found.first().and_then(Value::items).and_then(|items| items.first()).and_then(Value::string).map(str::to_string))
+        Ok(self.found(pairs)?.into_iter().next())
     }
 
     /// Store a secret under the attributes (replacing one with the same attributes). The label is
@@ -128,26 +146,58 @@ impl Store {
 
     /// The names of the services that entries of the default keyring carry (the attribute `service`), each with the number of its entries, by the name. No secret is read.
     pub fn services(&mut self) -> Result<std::collections::BTreeMap<String, usize>, Error> {
-        let of = |conn: &mut Conn, path: &str, interface: &str, name: &str| {
-            let got = conn.call(SERVICE, path, "org.freedesktop.DBus.Properties", "Get", &[Value::Str(interface.into()), Value::Str(name.into())]).map_err(remote)?;
-            match got.into_iter().next() {
-                Some(Value::Variant(inner)) => Ok(*inner),
-                _ => Err(Error::Failed("no reply".into())),
-            }
-        };
-        let items = of(&mut self.conn, &self.collection, COLLECTION_IFACE, "Items")?;
+        let items = self.property(&self.collection.clone(), COLLECTION_IFACE, "Items")?;
         let mut found = std::collections::BTreeMap::new();
         for path in items.items().unwrap_or_default().iter().filter_map(Value::string) {
-            let Ok(Value::Array(_, pairs)) = of(&mut self.conn, path, ITEM_IFACE, "Attributes") else { continue }; // one that went meanwhile
-            let name = pairs.iter().find_map(|pair| match pair {
-                Value::DictEntry(key, value) if key.string() == Some("service") => value.string().map(str::to_string),
-                _ => None,
-            });
-            if let Some(name) = name.filter(|n| crate::gate::valid_name(n)) {
+            let Ok(pairs) = self.property(path, ITEM_IFACE, "Attributes") else { continue }; // one that went meanwhile
+            if let Some(name) = attribute(&pairs, "service").filter(|n| crate::gate::valid_name(n)) {
                 *found.entry(name).or_insert(0) += 1;
             }
         }
         Ok(found)
+    }
+
+    fn property(&mut self, path: &str, interface: &str, name: &str) -> Result<Value, Error> {
+        let got = self.conn.call(SERVICE, path, "org.freedesktop.DBus.Properties", "Get", &[Value::Str(interface.into()), Value::Str(name.into())]).map_err(remote)?;
+        match got.into_iter().next() {
+            Some(Value::Variant(inner)) => Ok(*inner),
+            _ => Err(Error::Failed("no reply".into())),
+        }
+    }
+
+    fn found(&mut self, pairs: &[(&str, &str)]) -> Result<Vec<String>, Error> {
+        let found = self.conn.call(SERVICE, &self.collection, COLLECTION_IFACE, "SearchItems", &[attributes(pairs)]).map_err(remote)?;
+        Ok(found.first().and_then(Value::items).unwrap_or_default().iter().filter_map(Value::string).map(str::to_string).collect())
+    }
+
+    /// The entries of a service that have a user name, by that name. No secret is read.
+    pub fn entries(&mut self, service: &str) -> Result<Vec<Entry>, Error> {
+        let mut entries = Vec::new();
+        for path in self.found(&[("service", service)])? {
+            let Some(user) = self.property(&path, ITEM_IFACE, "Attributes").ok().and_then(|pairs| attribute(&pairs, "username")) else { continue };
+            let changed = match self.property(&path, ITEM_IFACE, "Modified") {
+                Ok(Value::U64(at)) => at,
+                _ => 0,
+            };
+            entries.push(Entry { user, changed });
+        }
+        entries.sort_by(|a, b| a.user.cmp(&b.user));
+        Ok(entries)
+    }
+
+    /// Keeps `secret` as the entry of `user` at `service`: the entry that is there gets it and stays what it was otherwise, or a new one is made. True when it is new. Of two entries with the
+    /// same names it is not known which one a tool reads, so neither is touched.
+    pub fn put(&mut self, service: &str, user: &str, secret: &[u8]) -> Result<bool, Error> {
+        let names = [("service", service), ("username", user)];
+        match self.found(&names)?.as_slice() {
+            [] => self.set(&[MADE_AS, names[0], names[1]], &format!("Password for '{user}' on '{service}'"), secret).map(|()| true),
+            [item] => {
+                let value = Value::Struct(vec![Value::Path(self.session.clone()), byte_array(&[]), byte_array(secret), Value::Str("text/plain".into())]);
+                self.conn.call(SERVICE, item, ITEM_IFACE, "SetSecret", &[value]).map_err(remote)?;
+                Ok(false)
+            }
+            _ => Err(Error::Failed("two entries have these names".into())),
+        }
     }
 
     pub fn delete(&mut self, pairs: &[(&str, &str)]) -> Result<(), Error> {

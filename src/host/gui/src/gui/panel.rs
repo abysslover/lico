@@ -136,6 +136,8 @@ impl App {
             AsyncJob::Choices { req_id } => self.on_choices_async(req_id, done.reply),
             AsyncJob::Words { req_id } => self.on_words_async(req_id, done.reply),
             AsyncJob::Services { account } => self.on_services_async(&account, &done.reply),
+            AsyncJob::ServiceUsers { account, service } => self.on_service_users(&account, &service, &done.reply),
+            AsyncJob::KeyKept { account } => self.on_key_kept(&account, &done.reply),
             AsyncJob::Dashboard { req_id } => self.on_dashboard_async(req_id, done.reply),
             AsyncJob::CallGet { .. } | AsyncJob::CallSay { .. } | AsyncJob::CallAction | AsyncJob::CallStart { .. } => self.on_call_async(done.job, done.reply),
         }
@@ -192,7 +194,7 @@ impl App {
     }
 
     pub(crate) fn text_mode(&self) -> bool {
-        self.ui.panel.as_ref().map_or(false, |p| matches!(p.step, Step::Label | Step::Rename | Step::AccountRename | Step::Services | Step::Words) || p.dashboard.as_ref().is_some_and(super::dashboard_ui::Dashboard::takes_a_note) || p.text_field() || (p.step == Step::Login && p.login["needs_code"] == json!(true)))
+        self.ui.panel.as_ref().map_or(false, |p| matches!(p.step, Step::Label | Step::Rename | Step::AccountRename | Step::Words) || p.services.as_ref().is_some_and(|s| p.step == Step::Services && s.types()) || p.dashboard.as_ref().is_some_and(super::dashboard_ui::Dashboard::takes_a_note) || p.text_field() || (p.step == Step::Login && p.login["needs_code"] == json!(true)))
     }
 
     /// The sign-in code is being typed: it is drawn as stars and never put in the window's model.
@@ -519,7 +521,7 @@ impl App {
         let step = self.ui.panel.as_ref().map(|p| p.step).unwrap_or(Step::NewSession);
         match &event.logical_key {
             Key::Named(NamedKey::Escape) => {
-                if self.signin_escape() { return true; }
+                if self.signin_escape() || self.services_back() { return true; }
                 match step {
                     Step::Actions | Step::Label => self.panel_open(Step::Accounts),
                     Step::AccountRename | Step::Services => {

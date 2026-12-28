@@ -219,6 +219,7 @@ pub(crate) fn service(call: &Call, secret: &[u8]) -> Vec<u8> {
         "ReadAlias" => returned(call.serial, "o", Bytes::new().text(COLLECTION)),
         "Get" => returned(call.serial, "v", Bytes::new().sig("b").u32(0)),
         "SearchItems" => returned(call.serial, "ao", Bytes::new().u32(4 + ITEM.len() as u32 + 1).text(ITEM)),
+        "SetSecret" => returned(call.serial, "", Bytes::new()),
         "CreateItem" => returned(call.serial, "oo", Bytes::new().text(&format!("{COLLECTION}/i4")).text("/")),
         "GetSecret" => returned(
             call.serial,

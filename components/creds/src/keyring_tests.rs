@@ -78,6 +78,47 @@ fn what_is_not_in_the_keyring_is_not_found_and_a_deletion_that_asks_first_is_not
     assert_eq!(stored(asks, |store| store.unwrap().delete(&[("ref", "r1")])).0, Err(Error::Locked));
 }
 
+/// A keyring whose search finds `count` entries of the user `me`, changed at 1700000000.
+fn with_entries(count: usize) -> impl FnMut(&Call) -> Vec<u8> + Send + 'static {
+    move |call| {
+        let says = |text: &str| call.body.windows(text.len()).any(|part| part == text.as_bytes());
+        let paths = (0..count).fold(Bytes::new(), |bytes, _| bytes.to(4).text(ITEM)).0;
+        match call.member.as_str() {
+            "SearchItems" => returned(call.serial, "ao", Bytes::new().u32(paths.len() as u32).raw(&paths)),
+            "Get" if says("Attributes") => returned(call.serial, "v", Bytes::new().sig("a{ss}").to(4).u32(20).to(8).text("username").to(4).text("me")),
+            "Get" if says("Modified") => returned(call.serial, "v", Bytes::new().sig("t").to(8).u32(1_700_000_000).u32(0)),
+            "SetSecret" => returned(call.serial, "", Bytes::new()),
+            _ => service(call, b""),
+        }
+    }
+}
+
+#[test]
+fn the_entries_of_a_service_are_told_with_their_user_and_the_time_of_their_last_change() {
+    let (got, seen) = stored(with_entries(1), |store| store.unwrap().entries("a-service"));
+    assert_eq!(got, Ok(vec![Entry { user: "me".into(), changed: 1_700_000_000 }]));
+    assert!(seen.calls.iter().all(|call| call.member != "GetSecret"));
+    assert_eq!(stored(with_entries(0), |store| store.unwrap().entries("a-service")).0, Ok(vec![]));
+}
+
+#[test]
+fn a_renewed_entry_keeps_its_names_and_one_that_is_not_there_is_made_as_the_library_of_python_makes_it() {
+    let put = |count| stored(with_entries(count), |store| store.unwrap().put("a-service", "me", b"made-up-value"));
+    let (got, seen) = put(1);
+    let last = seen.calls.last().unwrap();
+    assert_eq!((got, last.member.as_str(), last.path.as_str(), last.sig.as_deref()), (Ok(false), "SetSecret", ITEM, Some("(oayays)")));
+    assert_eq!(last.body, Bytes::new().text(SESSION).u32(0).u32(13).raw(b"made-up-value").text("text/plain").0);
+    let (got, seen) = put(0);
+    let last = seen.calls.last().unwrap();
+    assert_eq!((got, last.member.as_str()), (Ok(true), "CreateItem"));
+    for text in ["application", "Python keyring library", "service", "a-service", "username", "me", "Password for 'me' on 'a-service'"] {
+        assert!(last.body.windows(text.len()).any(|part| part == text.as_bytes()), "{text}");
+    }
+    let (got, seen) = put(2);
+    assert_eq!(got, Err(Error::Failed("two entries have these names".into())));
+    assert_eq!(seen.calls.last().unwrap().member, "SearchItems", "neither is touched");
+}
+
 #[test]
 fn the_names_of_the_services_are_counted_and_no_secret_is_asked_for() {
     let answer = |call: &Call| {

@@ -29,6 +29,8 @@ pub(crate) struct Spot {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Card {
     ctx: Ctx,
+    /// The folders the card names, where a file that is named alone is looked for after `ctx` (M33-P29: `I made three in /a/b/: 1. x.jpg, 2. y.jpg`).
+    folders: Vec<String>,
     spots: Vec<Spot>,
 }
 
@@ -55,6 +57,20 @@ fn targets(texts: &[String]) -> Vec<(String, Target)> {
         }
     }
     found.sort_by_key(|(letters, _)| std::cmp::Reverse(letters.len())); // (a name that another begins with does not take its place)
+    found
+}
+
+/// The folders that the whole paths of a card name: the path itself, or the folder of the file it is.
+fn folders(targets: &[(String, Target)]) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    for (_, target) in targets {
+        let Target::Name(name) = target else { continue };
+        let Some((parent, last)) = name.path.rsplit_once('/').filter(|_| name.path.starts_with(['/', '~'])) else { continue };
+        let folder = if super::extension(last) { parent } else { &name.path };
+        if !folder.is_empty() && !found.iter().any(|f| f == folder) {
+            found.push(folder.to_string());
+        }
+    }
     found
 }
 
@@ -89,14 +105,13 @@ fn places(rows: &[&str], targets: &[(String, Target)]) -> Vec<(usize, Vec<(usize
     out
 }
 
-fn spots(texts: &[String], rows: &[Drawn], controls: &mut Controls, fs: &mut FontSystem) -> Vec<Spot> {
-    let targets = targets(texts);
+fn spots(targets: &[(String, Target)], rows: &[Drawn], controls: &mut Controls, fs: &mut FontSystem) -> Vec<Spot> {
     if targets.is_empty() {
         return Vec::new();
     }
     let words: Vec<&str> = rows.iter().map(|r| r.words.as_str()).collect();
     let mut found = Vec::new();
-    for (i, pieces) in places(&words, &targets) {
+    for (i, pieces) in places(&words, targets) {
         let mut rects = Vec::new();
         for &(row, a, b) in &pieces {
             let r = &rows[row];
@@ -117,8 +132,19 @@ impl State {
         let hover = |name, path, kind, line| Hover { line_i: usize::MAX, start: i, end: i, name, path, kind, line };
         match &card.spots[i].target {
             Target::Web(url) => Some(hover(url.clone(), std::path::PathBuf::new(), Kind::Web, None)),
-            Target::Name(name) => self.there(name, &card.ctx).map(|(written, path, kind)| hover(written, path, kind, name.line)),
+            Target::Name(name) => self.there_on_card(name, card).map(|(written, path, kind)| hover(written, path, kind, name.line)),
         }
+    }
+
+    /// A name where the card is from; one without a folder also in the folders the card names, in their order.
+    fn there_on_card(&mut self, name: &Name, card: &Card) -> Option<(String, std::path::PathBuf, Kind)> {
+        self.there(name, &card.ctx).or_else(|| {
+            let alone = !name.path.contains('/');
+            card.folders.iter().filter(|_| alone).find_map(|folder| {
+                let cwd = super::resolve(folder, "", &card.ctx.home)?.to_string_lossy().into_owned();
+                self.there(name, &Ctx { cwd, ..card.ctx.clone() })
+            })
+        })
     }
 
     /// The names of the card that was just drawn, and the line under the one the pointer is on.
@@ -164,10 +190,11 @@ impl App {
     pub(crate) fn card_names(&mut self, buf: &mut [u32], (width, height): (usize, usize), (dir, texts): (String, &[String]), rows: &[Drawn]) {
         let s = self.ui.scale.max(1.0);
         let Some(fs) = self.font_system.as_mut() else { return };
-        let spots = spots(texts, rows, &mut self.ui.controls, fs);
+        let targets = targets(texts);
+        let spots = spots(&targets, rows, &mut self.ui.controls, fs);
         let ctx = Ctx { cwd: dir, home: std::env::var("HOME").unwrap_or_default(), elsewhere: false };
         let mouse = (self.ui.mouse.0 as f32, self.ui.mouse.1 as f32);
-        self.ui.links.card_paint(Card { ctx, spots }, mouse, (buf, width, height), s);
+        self.ui.links.card_paint(Card { ctx, folders: folders(&targets), spots }, mouse, (buf, width, height), s);
         self.file_link_pointer();
     }
 

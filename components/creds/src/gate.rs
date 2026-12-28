@@ -182,7 +182,7 @@ impl Gate<'_> {
         let got = dbus::values(&sig, &body).map_err(remote)?;
         match got.first() {
             Some(Value::Variant(list)) if member == "Get" => said(&[Value::Variant(Box::new(only(list, &allowed)))]),
-            Some(Value::Array(kind, all)) if member == "GetAll" && kind == "{sv}" => {
+            Some(Value::Array(kind, all)) if kind == "{sv}" => {
                 let kept = all.iter().map(|entry| match entry {
                     Value::DictEntry(key, value) if key.string() == Some("Items") => {
                         let list = if let Value::Variant(list) = &**value { only(list, &allowed) } else { only(value, &allowed) };
@@ -232,6 +232,15 @@ fn greet(client: &mut UnixStream) -> Result<(), Error> {
     Err(Error::Protocol("no end of the greeting"))
 }
 
+/// The fields of an answer to the call `serial` that comes from `from`; one without a body names no signature.
+fn head(serial: u32, from: &str, sig: String) -> Vec<Value> {
+    let mut fields = vec![dbus::field(5, Value::U32(serial)), dbus::field(6, Value::Str(CLIENT.into())), dbus::field(7, Value::Str(from.into()))];
+    if !sig.is_empty() {
+        fields.push(dbus::field(8, Value::Sig(sig)));
+    }
+    fields
+}
+
 /// Serves one client until it goes: `keyring` is a connection to the bus of the person, `names` what the account may read.
 pub(crate) fn serve(mut client: UnixStream, mut keyring: Conn, names: &[String]) -> Result<(), Error> {
     let _ = keyring.call(BUS, "/org/freedesktop/DBus", BUS, "StartServiceByName", &[Value::Str(SECRETS.into()), Value::U32(0)]); // one that is not there is said by the next line
@@ -250,18 +259,14 @@ pub(crate) fn serve(mut client: UnixStream, mut keyring: Conn, names: &[String])
             continue;
         }
         serial += 1;
-        let mut fields = vec![dbus::field(5, Value::U32(call.serial)), dbus::field(6, Value::Str(CLIENT.into())), dbus::field(7, Value::Str(if call.to[0] == SECRETS { gate.owner.clone() } else { call.to[0].clone() }))];
-        let (kind, mut body) = match answer {
-            Ok((sig, body)) => {
-                if !sig.is_empty() {
-                    fields.push(dbus::field(8, Value::Sig(sig)));
-                }
-                (2, body)
-            }
+        let from = if call.to[0] == SECRETS { &gate.owner } else { &call.to[0] };
+        let (kind, fields, mut body) = match answer {
+            Ok((sig, body)) => (2, head(call.serial, from, sig), body),
             Err(name) => {
                 let (sig, body) = written(&[Value::Str("Lico lets this session read only the entries you allowed for its account.".into())]);
-                fields.extend([dbus::field(4, Value::Str(name)), dbus::field(8, Value::Sig(sig))]);
-                (3, body)
+                let mut fields = head(call.serial, from, sig);
+                fields.push(dbus::field(4, Value::Str(name)));
+                (3, fields, body)
             }
         };
         let mut message = dbus::message(kind, serial, fields, &body);

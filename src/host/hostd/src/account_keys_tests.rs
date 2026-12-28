@@ -10,7 +10,7 @@ fn host(tag: &str) -> (Scratch, Arc<Shared>, String) {
     let dir = Scratch::new(tag);
     let mut cfg = config(&dir.0);
     let script = dir.0.join("cred.sh");
-    std::fs::write(&script, "case \"$*\" in *services) echo '[{\"name\":\"atlassian-api\",\"entries\":2},{\"name\":\"bank\",\"entries\":1}]';; *) echo \"$*\" >&0; cat >/dev/null;; esac\n").unwrap();
+    std::fs::write(&script, "case \"$*\" in *\"entries --service bank\") echo '[{\"user\":\"me\",\"changed\":1700000000}]';; *services) echo '[{\"name\":\"atlassian-api\",\"entries\":2},{\"name\":\"bank\",\"entries\":1}]';; *) echo \"$*\" >&0; cat >/dev/null;; esac\n").unwrap();
     (cfg.cred_bin, cfg.cred_args) = ("/bin/sh".into(), vec![script.to_string_lossy().into_owned()]);
     let shared = Arc::new(shared_with(cfg));
     let account = crate::accounts::of(&shared).lock().unwrap().create("claude", "Work").unwrap().id;
@@ -73,6 +73,16 @@ fn the_names_are_kept_with_the_account_and_end_with_it() {
 }
 
 #[test]
+fn the_entries_of_a_service_are_told_with_their_user_and_time_and_need_no_leave_of_the_account() {
+    let (_dir, shared, account) = host("ke");
+    let told = ask(&shared, json!({"op": "account.keys.entries", "account": account, "name": "bank"})).unwrap();
+    assert_eq!((told["keyring"].as_str(), &told["entries"]), (Some("ready"), &json!([{"user": "me", "changed": 1_700_000_000}])));
+    for bad in [json!({"op": "account.keys.entries", "account": account}), json!({"op": "account.keys.entries", "account": account, "name": "bank", "on": true})] {
+        assert_eq!(ask(&shared, bad.clone()), Err("bad_request"), "{bad}");
+    }
+}
+
+#[test]
 fn a_record_that_was_written_by_hand_brings_no_name_that_is_none() {
     let (_dir, shared, account) = host("keys_hand");
     let file = shared.cfg.accounts_dir.join("accounts.json");
@@ -80,6 +90,14 @@ fn a_record_that_was_written_by_hand_brings_no_name_that_is_none() {
     record["accounts"][0]["services"] = json!(["ok", "", "a\nb", 5, " x"]);
     std::fs::write(&file, record.to_string()).unwrap();
     assert_eq!(crate::accounts::Accounts::load(&shared.cfg.accounts_dir).unwrap().get(&account).unwrap().services, ["ok"]);
+}
+
+#[test]
+fn each_operation_is_one_the_host_takes_and_of_the_socket_alone() {
+    for op in NAMES {
+        assert!(crate::core::OPS.contains(&op), "{op} is in the host's list of operations");
+        assert!(crate::admin::SOCKET_ONLY_OPS.contains(&op), "{op} is refused over POST /v1");
+    }
 }
 
 #[test]

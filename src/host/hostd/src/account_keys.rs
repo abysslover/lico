@@ -2,7 +2,8 @@
 //! names the services it may read (`account.keys.set`); the session is then given the address of a door (`key_door`) behind which only those entries are, for reading. Lico keeps the names, in
 //! the record of the account, and no value.
 //!
-//! - `account.keys` says which services the keyring has entries of and which of them the account may read. Both operations are of the socket alone.
+//! - `account.keys` says which services the keyring has entries of and which of them the account may read; `account.keys.entries` whose entries one service has and when each was changed
+//!   (`M33-P29`). All of them are of the socket alone. A value is not among them: the window gives one to the credential command itself.
 //! - A session is given the address when it starts, and only if its account may read something. From then on a change of the names acts at once, without a new start.
 
 use serde_json::{json, Map, Value};
@@ -16,7 +17,7 @@ use lico_driver::{Opaque, Ops};
 use crate::core::Shared;
 use crate::key_door::{Credential, Door};
 
-const NAMES: [&str; 2] = ["account.keys", "account.keys.set"];
+const NAMES: [&str; 3] = ["account.keys", "account.keys.set", "account.keys.entries"];
 
 /// The doors that are open, by the folder of their account.
 fn doors() -> &'static Mutex<HashMap<PathBuf, Door>> {
@@ -67,11 +68,11 @@ pub(crate) fn changed(shared: &Shared, account: &str) {
     }
 }
 
-/// The names the keyring has, each with the number of its entries, and in what state it is: `ready`, `closed` (locked, or none there), or `unknown`.
-fn in_the_keyring(shared: &Shared) -> (Vec<(String, u64)>, &'static str) {
-    let Ok(output) = credential(shared).command(&["services"]).stdout(Stdio::piped()).output() else { return (Vec::new(), "unknown") };
+/// What the credential command answers to `words`, each thing as a name and a number, and in what state the keyring is: `ready`, `closed` (locked, or none there), or `unknown`.
+fn in_the_keyring(shared: &Shared, words: &[&str], name: &str, number: &str) -> (Vec<(String, u64)>, &'static str) {
+    let Ok(output) = credential(shared).command(words).stdout(Stdio::piped()).output() else { return (Vec::new(), "unknown") };
     match (output.status.code(), serde_json::from_slice::<Value>(&output.stdout)) {
-        (Some(0), Ok(Value::Array(list))) => (list.iter().filter_map(|e| Some((e["name"].as_str()?.to_string(), e["entries"].as_u64()?))).collect(), "ready"),
+        (Some(0), Ok(Value::Array(list))) => (list.iter().filter_map(|e| Some((e[name].as_str()?.to_string(), e[number].as_u64()?))).collect(), "ready"),
         (Some(3), _) => (Vec::new(), "closed"),
         _ => (Vec::new(), "unknown"),
     }
@@ -92,11 +93,16 @@ impl Ops for Keys {
     }
 
     fn valid(&self, op: &str, request: &Map<String, Value>) -> bool {
-        let own: &[&str] = if op == "account.keys" { &["account"] } else { &["account", "name", "on"] };
+        let own: &[&str] = match op {
+            "account.keys" => &["account"],
+            "account.keys.entries" => &["account", "name"],
+            _ => &["account", "name", "on"],
+        };
         let text = |key: &str| request.get(key).and_then(Value::as_str);
         request.keys().all(|key| ["op", "v", "id"].contains(&key.as_str()) || own.contains(&key.as_str()))
             && text("account").is_some_and(|id| !id.is_empty() && id.len() <= 64)
-            && (op == "account.keys" || (text("name").is_some_and(lico_creds::gate::valid_name) && request.get("on").is_some_and(Value::is_boolean)))
+            && (own.len() < 2 || text("name").is_some_and(lico_creds::gate::valid_name))
+            && (own.len() < 3 || request.get("on").is_some_and(Value::is_boolean))
     }
 
     fn call(&self, shared: &Opaque, op: &str, request: &Map<String, Value>) -> Result<Map<String, Value>, &'static str> {
@@ -114,7 +120,13 @@ impl Ops for Keys {
             eprintln!("lico-host: audit account.keys.set account={account} {}", if on { "allowed" } else { "refused" });
             return Ok(json!({"account": account, "name": name, "on": on}).as_object().cloned().unwrap_or_default());
         }
-        let (found, state) = in_the_keyring(&shared);
+        if op == "account.keys.entries" {
+            let name = text("name")?;
+            let (found, state) = in_the_keyring(&shared, &["entries", "--service", name], "user", "changed");
+            let entries: Vec<Value> = found.iter().map(|(user, changed)| json!({"user": user, "changed": changed})).collect();
+            return Ok(json!({"account": account, "name": name, "keyring": state, "entries": entries}).as_object().cloned().unwrap_or_default());
+        }
+        let (found, state) = in_the_keyring(&shared, &["services"], "name", "entries");
         let names = together(found, &allowed(&shared, account).0);
         Ok(json!({"account": account, "keyring": state, "names": names}).as_object().cloned().unwrap_or_default())
     }

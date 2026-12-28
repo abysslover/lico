@@ -97,6 +97,40 @@ fn in_the_box_of_a_choice_the_left_button_chooses_and_the_right_one_opens_the_me
 }
 
 #[test]
+fn a_file_that_is_named_alone_is_found_in_a_folder_the_card_names() {
+    let dir = std::env::temp_dir().join(format!("lico_cardfolder_{}", lico_util::random::random_hex(6)));
+    let (project, other) = (dir.join("project"), dir.join("other"));
+    for folder in [&project, &other] {
+        std::fs::create_dir_all(folder).expect("a folder");
+        std::fs::write(folder.join("both.png"), "x").expect("a file");
+    }
+    std::fs::write(other.join("made.png"), "x").expect("a file");
+    let texts = [format!("Three are in {}/ now.\n1. made.png (688KB)\n2. both.png\n3. gone.png\n4. sub/made.png", other.display())];
+    let targets = targets(&texts);
+    let ctx = Ctx { cwd: project.to_string_lossy().into_owned(), home: dir.to_string_lossy().into_owned(), elsewhere: false };
+    let mut card = Card { ctx, folders: folders(&targets), spots: Vec::new() };
+    let mut state = State::default();
+    let mut at = |card: &Card, name: &str| {
+        let name = names(name).remove(0);
+        state.there_on_card(&name, card).map(|(_, path, _)| path)
+    };
+    assert_eq!(at(&card, "made.png"), Some(other.join("made.png")));
+    assert_eq!(at(&card, "both.png"), Some(project.join("both.png")), "the project goes first");
+    assert_eq!((at(&card, "gone.png"), at(&card, "sub/made.png")), (None, None), "a name with a folder of its own stays where it says");
+    card.folders = vec!["~/other".into()];
+    assert_eq!(at(&card, "made.png"), Some(other.join("made.png")), "from the home folder");
+    std::fs::remove_dir_all(&dir).expect("removed");
+}
+
+#[test]
+fn the_folders_of_a_card_are_those_of_its_whole_paths() {
+    let texts = ["In /a/b/ and /a/b/, see /c/d/x.png, ~/e/y.jpg, /f/g and src/z.rs; also w.md and http://h.org/p/q.png and /top.png".to_string()];
+    let mut found = folders(&targets(&texts));
+    found.sort();
+    assert_eq!(found, ["/a/b/", "/c/d", "/f/g", "~/e"]);
+}
+
+#[test]
 fn a_card_that_is_gone_leaves_no_name_behind() {
     let (mut a, mut buf, _) = scene(true);
     a.panel_close();

@@ -1,4 +1,4 @@
-# lico-creds 0.0.4: the specification
+# lico-creds 0.0.5: the specification
 
 **Purpose.** Manage Lico credentials fail-closed via the desktop Secret Service (`org.freedesktop.secrets`) and an owner-only metadata index. Secrets never appear on command lines, in metadata files, or in logs; they enter `lico-cred` on standard input and leave only on standard output to callers (`helper`, `broker`).
 
@@ -43,5 +43,7 @@ No test reaches a bus or a keyring of the machine, and no real secret is used.
 - The four source files are held by these tests (`tests/solid.toml`, M30-P18): a small fault inside any of them is noticed here.
 
 ## Changes
+
+0.0.5: `Store::entries` and `Store::put` with the commands `entries` and `put`: whose entries a service has, and one that is renewed or made (M33-P29).
 
 0.0.4: `gate`: a client reads the entries of the allowed services and nothing else; `Store::services` (M33-P28).

@@ -42,3 +42,4 @@ lico-gui-transcript = { path = "../../../components/gui-transcript" }
 [dev-dependencies]
 lico-host = { path = "../hostd", features = ["testing"] }
 lico-screen = { path = "../../../components/screen", features = ["testing"] }
+lico-testkit = { path = "../../../components/testkit" }

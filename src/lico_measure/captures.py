@@ -338,6 +338,18 @@ class ProductWindow:
 
         return not (marker(0) or marker(16))
 
+    def _wait_hosts_end(self, host_pid: int | None) -> None:
+        """A host that is ending still writes into its state: its folder is removed only when it is gone, else the removal meets a new file now and then."""
+        if self.old_host:
+            try:
+                self.old_host.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                self.old_host.kill()
+                self.old_host.wait()
+        end = time.monotonic() + 5
+        while host_pid and Path(f"/proc/{host_pid}").exists() and time.monotonic() < end:
+            time.sleep(0.01)
+
     def __exit__(self, *exc) -> None:
         host_pid = None
         if self.socket:
@@ -361,6 +373,7 @@ class ProductWindow:
                 pass
         if self.old_host and self.old_host.poll() is None:
             self.old_host.terminate()          # the one this window started, by its handle
+        self._wait_hosts_end(host_pid)
         if self._pixel_reader:
             self._pixel_reader.close()
             self._pixel_reader = None
