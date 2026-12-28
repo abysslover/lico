@@ -163,6 +163,7 @@ fn deliver(shared: &Shared, from: Option<&str>, to: &str, kind: &str, text: &str
     if text.len() > INLINE_MAX || whole {
         lico_util::heap::trim_heap();
     }
+    let held = res.as_ref().is_ok_and(|taken| taken.contains_key("held"));
     if let Err(code) = res {
         if let Some(path) = &file_path {
             project_file::take_back(path);
@@ -174,7 +175,11 @@ fn deliver(shared: &Shared, from: Option<&str>, to: &str, kind: &str, text: &str
     }
     let delivery = if file_path.is_some() { "file" } else { "inline" };
     eprintln!("{}", log_line(from, to, kind, text.len(), delivery, hops));
-    Ok(obj(json!({"to": to, "request_id": request_id, "kind": kind, "delivery": delivery, "size": text.len(), "receiver": receiver, "hops": hops})))
+    let mut reply = obj(json!({"to": to, "request_id": request_id, "kind": kind, "delivery": delivery, "size": text.len(), "receiver": receiver, "hops": hops}));
+    if held {
+        reply.insert("held".into(), json!(crate::transfer_words::HELD));
+    }
+    Ok(reply)
 }
 
 /// Writes into the history of `from` that a text of it was delivered to another session, by the agent (its tool, a line `@NAME`, `lico session send`) or by the person's Send to: what was said to

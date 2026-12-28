@@ -32,12 +32,14 @@ pub fn try_defer_peer_reply(
     true
 }
 
-/// Flush any queued deferred peer replies once `s` is no longer busy.
+/// A turn of `s` is over: hand its program the peer replies that were held back. The program of a driver keeps inputs in line by itself, so it gets them also when another input is there
+/// already: that one was there at every end of a turn when a third session kept asking, and thirteen messages stood for hours (2026-12-28). The others get one when they rest.
 pub fn flush_deferred(s: &mut Session) {
-    while !s.busy {
-        let Some(item) = s.peer_turn.deferred_replies.pop_front() else { break };
-        if s.waiting.is_empty() { s.peer_turn.at_rest(); }
-        s.peer_turn.next_reply_slot = item.reply_slot;
+    while !s.busy || s.driver.is_some() {
+        let Some(mut item) = s.peer_turn.deferred_replies.pop_front() else { break };
+        let behind = s.busy;
+        if !behind && s.waiting.is_empty() { s.peer_turn.at_rest(); }
+        s.peer_turn.next_reply_slot = item.reply_slot.take();
         let sent = if let Some(link) = s.driver.as_mut() {
             link.send_input(&item.request_id, &item.send_text).map(|()| s.set_busy(true))
         } else if let Some(program) = lico_core::program::of_link(s) {
@@ -57,7 +59,18 @@ pub fn flush_deferred(s: &mut Session) {
             Err("session_exited")
         };
         match sent {
-            Ok(()) => s.record_flushed_peer(&item.shown_text, now_secs()),
+            Ok(()) => {
+                s.record_flushed_peer(&item.shown_text, now_secs());
+                if behind {
+                    s.peer_turn.last_waits();
+                    s.wait(&item.request_id, item.send_text);
+                }
+            }
+            Err("busy") if behind => {
+                item.reply_slot = s.peer_turn.next_reply_slot.take();
+                s.peer_turn.deferred_replies.push_front(item); // its line is full: at the next end of a turn
+                break;
+            }
             Err(_) => {
                 s.peer_turn.next_reply_slot = None;
                 s.advance_input(&item.request_id, InputState::Failed);

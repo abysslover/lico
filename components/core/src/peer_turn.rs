@@ -49,6 +49,8 @@ pub struct Turn {
     pub ask: Option<Ask>,
     /// The person wrote it.
     pub person: bool,
+    /// The program has it behind the running turn, as a turn of its own: later words that join the running turn go past it.
+    pub own: bool,
 }
 
 #[derive(Default)]
@@ -117,14 +119,14 @@ impl PeerTurn {
         let carried = if person { None } else { self.next_reply_slot.take().map(|(p, c, r)| (p, c, r, false)) };
         self.told_of_dashboard &= !person;
         self.person_since_hang_up |= person;
-        self.push_turn(Turn { carried, ask: None, person });
+        self.push_turn(Turn { carried, person, ..Turn::default() });
     }
 
     /// The same for the question of another session (`begin_call` came before it): the turn it opens is the one that answers that session, and no other turn is.
     pub fn on_record_question(&mut self) {
         let carried = self.next_reply_slot.take().map(|(p, c, r)| (p, c, r, false));
         let ask = if std::mem::take(&mut self.fresh) { None } else { self.queue.pop_front() };
-        self.push_turn(Turn { carried, ask, person: false });
+        self.push_turn(Turn { carried, ask, ..Turn::default() });
     }
 
     fn push_turn(&mut self, turn: Turn) {
@@ -134,6 +136,7 @@ impl PeerTurn {
 
     /// The first turn is the running one: its question is the one that is answered now. (While a session is answered the first turn holds no question: it was taken out here.)
     fn enter_turn(&mut self) {
+        if let Some(first) = self.turns.front_mut() { first.own = false; }
         if let Some((caller, call_id, round)) = self.turns.front_mut().and_then(|turn| turn.ask.take()) {
             self.active = Some((caller, call_id, round, false));
             self.reply_buf.clear();
@@ -150,9 +153,15 @@ impl PeerTurn {
     /// No session is owed an answer, and no reply of another one waits for its turn.
     pub fn owes_nothing(&self) -> bool { self.queue.is_empty() && self.deferred_replies.is_empty() && !self.answers_a_session() }
 
+    /// The input that was recorded last was given to the program as a turn of its own, behind the one that runs. (With no other turn it is the running one, and waits for nothing.)
+    pub fn last_waits(&mut self) {
+        if self.turns.len() > 1 { self.turns.back_mut().unwrap().own = true; }
+    }
+
     /// The words of the next input went into the running turn: there is one turn less, and what the next one was for is this one's now.
     pub fn merge_steered_turn(&mut self) {
-        let Some(joined) = self.turns.remove(1) else { return }; // the next after the running one: inputs that still wait keep their turns (M31-P07u)
+        let at = self.turns.iter().skip(1).position(|turn| !turn.own).map_or(1, |n| n + 1); // the next after the running one that joins it: inputs that still wait keep their turns (M31-P07u)
+        let Some(joined) = self.turns.remove(at) else { return };
         if let (Some(steered), Some(front)) = (joined.carried, self.turns.front_mut()) {
             match &front.carried {
                 None => front.carried = Some(steered),
@@ -181,8 +190,8 @@ impl PeerTurn {
     /// The work goes on after the person was answered: what is said from here on is for the session that asked.
     pub fn work_goes_on(&mut self) { self.aside = false; }
 
-    /// Whether a turn that runs or waits answers another session already (the one that is just being asked about is not counted).
-    pub fn answers_a_session(&self) -> bool { (self.active.is_some() && !self.fresh) || self.turns.iter().any(|turn| turn.carried.is_some() || turn.ask.is_some()) }
+    /// Whether a turn that runs or waits answers another session already (the one that is just being asked about is not counted), or an input waits that no question may go past.
+    pub fn answers_a_session(&self) -> bool { (self.active.is_some() && !self.fresh) || self.turns.iter().any(|turn| turn.carried.is_some() || turn.ask.is_some() || turn.own) }
 
     pub fn mark_burst_continued(&mut self, round: u32) {
         if let Some((_, _, r, cont)) = self.turns.front_mut().and_then(|turn| turn.carried.as_mut()) { (*r, *cont) = (round, true); }

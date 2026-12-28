@@ -1,4 +1,4 @@
-# lico-calls 0.0.26: the specification
+# lico-calls 0.0.27: the specification
 
 **Purpose.** Implement session transfers, handoff formatting, agent `send` and `history` tools, pending human approvals, session input and mention routing, persistent Call Rooms, and continuation file builders, decoupled from `lico-host` via `CallsHost`.
 
@@ -48,6 +48,8 @@ The code was extracted from `src/host/hostd/src/` (`transfer_words.rs`, `peer_re
 Unit tests across `transfer`, `continuation`, `call_room::ops`, `calls`, `pending`, `mention`, and `history`, plus public contract tests in `tests/contract.rs`.
 
 ## Changes
+
+0.0.27: `peer_reply::flush_deferred` gives the program of a driver what was held back at every end of a turn, also when another input is there already, and loses nothing when its line is full. The answer of `transfer.send` and of the tool `send` has `held` when the text waits for the end of a turn (`transfer_words::HELD`) (M33-P43).
 
 0.0.26: long texts and histories are kept in the project they came from, their heads name both folders, and the notice says that such a file is not removed by itself (`project_of`, `folder_of`) (M33-P30).
 

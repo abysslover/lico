@@ -422,6 +422,7 @@ impl Session {
             self.state_at = now;
             self.last_active_at = now.max(self.last_active_at);
             if state != State::Running {
+                if state == State::Disconnected { self.keep_deferred(now); }
                 if state == State::Exited { self.choice = Default::default(); } else { self.settle_choice(); }
                 self.peer_turn.reset_process();
                 self.background = 0; // they ended with the process
@@ -571,6 +572,14 @@ impl Session {
         self.count_hops(origin, now);
         self.last_active_at = now.max(self.last_active_at);
         self.track_input(request_id);
+    }
+
+    /// The program is gone and never had the replies that were held back: they are in the record and wait for the next one, as every input it did not take up.
+    fn keep_deferred(&mut self, now: u64) {
+        for held in std::mem::take(&mut self.peer_turn.deferred_replies) {
+            self.record_flushed_peer(&held.shown_text, now);
+            self.wait(&held.request_id, held.send_text);
+        }
     }
 
     pub fn record_flushed_peer(&mut self, text: &str, now: u64) {

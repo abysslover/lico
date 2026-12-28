@@ -457,3 +457,19 @@ fn explicit_peer_send_while_caller_is_busy_defers_transcript_card_below_active_t
     let reply_pos = after_lines.iter().position(|l| l == ">> 받았음").unwrap();
     assert!(turn1_pos < reply_pos, "Turn L1 must appear ABOVE `>> 받았음`: {after_lines:?}");
 }
+
+#[test]
+fn the_one_who_sends_is_told_when_the_reply_waits_for_the_end_of_a_turn() {
+    let w = world(&[ONE, TWO]);
+    for id in [ONE, TWO] {
+        w.with(id, |s| s.provider = "claude");
+    }
+    let sent = |from: &str, to: &str, text: &str| -> Value { serde_json::from_str(&call_counted(&w, from, &ask(to, text), &Arc::default()).unwrap()).unwrap() };
+    w.with(ONE, |s| s.pending.keeps.push(("send", TWO.to_string())));
+    assert!(sent(ONE, TWO, "a question").get("held").is_none(), "given at once");
+    w.with(ONE, |s| s.set_busy(true));
+    w.with(TWO, |s| s.set_busy(true));
+    let told = sent(TWO, ONE, "the answer");
+    assert!(told["sent"] == true && told["receiver"] == "busy", "{told}");
+    assert_eq!(told["held"], crate::transfer_words::HELD, "{told}");
+}

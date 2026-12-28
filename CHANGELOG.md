@@ -9,6 +9,12 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.99, on main after its release — 2026-12-28 (`M33-P43`)
+
+- **An answer to an agent that is never idle reaches it.** What one session answers another waits for the end of the running turn. For an agy session it was handed over only when nothing else was in line at that moment; a third session that kept asking held thirteen messages back for three and a half hours. They now go into the line at every end of a turn, in the order they came.
+- **They are not lost with the program.** When the program of the session ends before that, they are in its record and wait for the next program.
+- **The one who sends is told.** The answer of `send` says `held` when the text waits, and that it need not be sent again.
+
 ## 0.10.99, on main after its release — 2026-12-28 (`M33-P39`)
 
 - **A card in Chats is one line.** The picture of the agent, smaller than before, the title, the key of a lost login, the number of sub-agents, the square of the context, the disc of the memory and the time. The second line, with a folder that was cut or the rest of a title, is gone; the folder of a session is in the line at the bottom. About twice as many conversations fit into the window.

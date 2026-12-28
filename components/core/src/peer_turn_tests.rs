@@ -397,3 +397,27 @@ fn nothing_is_owed_only_when_no_question_no_reply_and_no_answer_is_left() {
     let answering = PeerTurn { active: open("a", None, 1, false), ..PeerTurn::default() };
     assert!(!answering.owes_nothing(), "the running turn answers a session");
 }
+
+#[test]
+fn an_input_that_waits_for_a_turn_of_its_own_keeps_it_when_a_later_one_joins_the_running_turn() {
+    let mut turn = PeerTurn::default();
+    turn.on_record_input(true);
+    turn.on_record_input(false);
+    turn.last_waits();
+    assert!(turn.answers_a_session(), "so the question of a session that comes now waits behind it and does not overtake it");
+    turn.next_reply_slot = Some(slot("c1", 1));
+    turn.on_record_input(false);
+    turn.last_waits();
+    turn.on_record_input(true);
+    assert_eq!(waiting(&turn), ["P", "-", "c1", "P"]);
+    turn.merge_steered_turn();
+    assert_eq!(waiting(&turn), ["P", "-", "c1"], "the person's words went into the running turn, not the replies before them");
+    finish(&mut turn);
+    assert_eq!(waiting(&turn), ["-", "c1"]);
+    assert_eq!(finish(&mut turn), "nothing");
+    assert!(finish(&mut turn).ends_with(r#"settled ["c1"]"#), "the call is over with the turn of its own reply");
+    turn.last_waits();
+    turn.on_record_input(false);
+    turn.last_waits();
+    assert!(!turn.answers_a_session(), "the running turn waits for nothing: a question goes into it");
+}

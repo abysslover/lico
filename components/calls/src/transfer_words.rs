@@ -72,6 +72,9 @@ pub fn header(who: Option<(&str, &str)>, hhmm: &str, kind: &str, size: &str) -> 
     }
 }
 
+/// What the agent that sent is told when its answer waits for the end of a turn: told only "busy", one sent the same thirteen times (2026-12-28).
+pub const HELD: &str = "that session is at work: it gets this when its running turn ends. Do not send it again.";
+
 /// What the program of a session is told under a text that is the answer to something it sent, or one more message in such an exchange (M33-P14): what is said in that turn goes to nobody but the
 /// person. Agents took it for an answer that is sent on, and spoke to the other session in the person's conversation, where that session never heard it.
 pub const ONLY_THE_PERSON: &str = "[from lico: what you write in this turn is read by the person only; that session does not get it. Write it to the person. If that session must hear something, use the tool `send` (or a line `@NAME text`).]";

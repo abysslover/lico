@@ -74,7 +74,13 @@ pub fn send_with(shared: &Shared, caller: &str, arguments: &Map<String, Value>, 
         BURST_ROUND.with(|c| c.set(0));
         CALL_DONE_FLAG.with(|c| c.set(false));
         return match sent_res {
-            Ok(done) => Ok(json!({"sent": true, "to": to, "delivery": done["delivery"], "size": done["size"], "receiver": done["receiver"]}).to_string()),
+            Ok(done) => {
+                let mut told = json!({"sent": true, "to": to, "delivery": done["delivery"], "size": done["size"], "receiver": done["receiver"]});
+                if let Some(held) = done.get("held") {
+                    told["held"] = held.clone();
+                }
+                Ok(told.to_string())
+            }
             Err(code) => Err(refusal(code)),
         };
     }

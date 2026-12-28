@@ -386,3 +386,21 @@ fn a_session_remembers_each_conversation_it_went_on_from_once_and_never_the_one_
     assert_eq!(Session::recovered(&entry, &dir, 1000, 4).0.earlier, s.earlier, "a restart keeps them");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn replies_held_back_wait_for_the_next_program_when_the_connection_is_lost_and_go_with_a_session_that_ended() {
+    let dir = scratch("held_back");
+    for (n, (state, waits)) in [(State::Disconnected, vec!["r1", "r2"]), (State::Exited, vec![])].into_iter().enumerate() {
+        let mut s = session(&dir, n + 1);
+        s.set_state(State::Running);
+        for id in ["r1", "r2"] {
+            s.peer_turn.deferred_replies.push_back(crate::peer_turn::DeferredReply { request_id: id.into(), send_text: format!("sent {id}"), shown_text: format!("shown {id}"), reply_slot: None });
+        }
+        s.set_state(state);
+        let wanted: Vec<(String, String)> = waits.iter().map(|id| (id.to_string(), format!("sent {id}"))).collect();
+        assert_eq!(s.waiting, wanted, "in the order they came");
+        assert_eq!(lines(&s).iter().filter(|line| line.contains("shown r")).count(), waits.len(), "and each is in the record");
+        assert!(s.peer_turn.deferred_replies.is_empty());
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

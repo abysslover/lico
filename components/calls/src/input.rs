@@ -53,7 +53,7 @@ pub fn send_with_attachments(shared: &Shared, session: &str, generation: Option<
         if attachments.is_empty() {
             if crate::peer_reply::try_defer_peer_reply(&mut s, request_id, send_text, text, origin) {
                 let state = s.input_state(request_id).unwrap_or(InputState::Accepted);
-                return Ok(obj(json!({"session": s.id, "request_id": request_id, "state": state.name(), "duplicate": false})));
+                return Ok(obj(json!({"session": s.id, "request_id": request_id, "state": state.name(), "duplicate": false, "held": true})));
             }
             // the person's words reach a turn that runs; those of another session do too, unless that turn already answers a session: each is owed an answer of its own (M31-P07u)
             let joins = !compacts(text) && (origin == Origin::Person || !s.peer_turn.answers_a_session());
@@ -61,6 +61,7 @@ pub fn send_with_attachments(shared: &Shared, session: &str, generation: Option<
             if joins { link.join_input(request_id, send_text)?; } else { link.send_input(request_id, send_text)?; }
             s.set_busy(true);
             s.record_input(request_id, text, origin, lico_core::session::now_secs());
+            if !joins { s.peer_turn.last_waits(); }
         } else {
             if !s.driver.as_ref().is_some_and(|l| l.takes_images()) {
                 return Err("attachment_unsupported");
@@ -91,7 +92,7 @@ pub fn send_with_attachments(shared: &Shared, session: &str, generation: Option<
         let shown = shown_buf.as_deref().unwrap_or(text);
         if pictures.is_empty() && crate::peer_reply::try_defer_peer_reply(&mut s, request_id, send_text, shown, origin) {
             let state = s.input_state(request_id).unwrap_or(InputState::Accepted);
-            return Ok(obj(json!({"session": s.id, "request_id": request_id, "state": state.name(), "duplicate": false})));
+            return Ok(obj(json!({"session": s.id, "request_id": request_id, "state": state.name(), "duplicate": false, "held": true})));
         }
         program.send_input(&mut s, request_id, send_text, pictures)?; // `shown` is `text` unless pictures went with it (only Claude takes one)
         if ran && origin == Origin::Person && !compacts(text) { program.make_way(&mut s); }
@@ -102,7 +103,7 @@ pub fn send_with_attachments(shared: &Shared, session: &str, generation: Option<
         }
         if crate::peer_reply::try_defer_peer_reply(&mut s, request_id, send_text, text, origin) {
             let state = s.input_state(request_id).unwrap_or(InputState::Accepted);
-            return Ok(obj(json!({"session": s.id, "request_id": request_id, "state": state.name(), "duplicate": false})));
+            return Ok(obj(json!({"session": s.id, "request_id": request_id, "state": state.name(), "duplicate": false, "held": true})));
         }
         if s.input_tx.is_none() { return Err("session_exited"); }
         let line = format!("I {request_id} {}", lico_util::hex::hex(text.as_bytes()));

@@ -404,3 +404,70 @@ fn a_session_runs_a_turn_through_the_component_and_the_driver_port_and_the_host_
     found.lock().unwrap().driver.as_mut().unwrap().stop();
     wait("the end of the program", &|| lines(&found).last().is_some_and(|l| l == "[provider disconnected]"));
 }
+
+/// A program that writes down what it is given; it refuses what comes while `full`.
+#[derive(Clone, Default)]
+struct Given {
+    texts: Arc<Mutex<Vec<String>>>,
+    full: Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl lico_driver::Link for Given {
+    fn send_input(&mut self, request_id: &str, text: &str) -> Result<(), &'static str> {
+        if self.full.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err("busy");
+        }
+        self.texts.lock().unwrap().push(format!("{request_id} {}", text.lines().next().unwrap_or("")));
+        Ok(())
+    }
+    fn stop(&mut self) {}
+    fn purge(&mut self) {}
+}
+
+/// 2026-12-28: thirteen messages stood for three hours and a half, because at every end of a turn the next question of a third session was already with the program.
+#[test]
+fn a_reply_that_was_held_back_goes_to_the_program_at_the_end_of_the_turn_also_when_another_input_is_already_there() {
+    let shared = world("held");
+    let session = session_of(&shared, "shhhhhhh", 100);
+    let host = surface(&shared, &session);
+    let wire = loose(3);
+    let program = Given::default();
+    let given = || program.texts.lock().unwrap().clone();
+    {
+        let mut s = session.lock().unwrap();
+        s.driver = Some(Box::new(program.clone()));
+        s.set_busy(true);
+        for (id, text) in [("p1", "the first"), ("p2", "the second")] {
+            assert!(crate::calls::try_defer_peer_reply(&mut s, id, text, text, Origin::PeerReply));
+        }
+    }
+    assert!(given().is_empty(), "nothing is given while the turn runs");
+    program.full.store(true, std::sync::atomic::Ordering::SeqCst);
+    host.apply(&wire.wire, 100, false, vec![Effect::Turn { ok: true, more: true }]);
+    assert_eq!(session.lock().unwrap().peer_turn.deferred_replies.len(), 2, "a program that takes no more loses nothing: the replies wait for the next end of a turn");
+    program.full.store(false, std::sync::atomic::Ordering::SeqCst);
+    host.apply(&wire.wire, 100, false, vec![Effect::Turn { ok: true, more: true }]);
+    assert_eq!(given(), ["p1 the first", "p2 the second"], "in the order they came");
+    let said = lines(&session);
+    assert_eq!(said.iter().filter(|l| *l == "[peer reply]").count(), 2, "{said:?}");
+    let mut s = session.lock().unwrap();
+    assert!(s.busy && s.peer_turn.deferred_replies.is_empty());
+    assert_eq!(s.waiting.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["p1", "p2"], "kept until the program takes them up, as every input that waits");
+    s.set_state(State::Disconnected);
+}
+
+#[test]
+fn a_reply_that_was_held_back_is_not_lost_with_the_program() {
+    let shared = world("kept");
+    let session = session_of(&shared, "skkkkkkk", 100);
+    {
+        let mut s = session.lock().unwrap();
+        s.driver = Some(Box::new(Given::default()));
+        s.set_busy(true);
+        assert!(crate::calls::try_defer_peer_reply(&mut s, "p1", "what the program is given", "what is shown", Origin::PeerReply));
+    }
+    surface(&shared, &session).ended(100);
+    assert_eq!(session.lock().unwrap().waiting, [("p1".to_string(), "what the program is given".to_string())], "it waits for the next program");
+    let said = lines(&session);
+    assert!(said.contains(&"[peer reply]".to_string()) && said.contains(&">> what is shown".to_string()), "and the record shows it: {said:?}");
+}
