@@ -173,9 +173,6 @@
 "tests/test_quota_display.py" = ["gui_cards"]
 "tests/test_workspace_files.py" = ["gui_sidebar"]
 "tests/test_workspace_restore.py" = ["gui_sidebar"]
-"tests/test_hidden_and_ssh.py" = ["ssh"]
-"tests/test_ssh_accounts.py" = ["ssh"]
-"tests/test_ssh_sessions_and_files.py" = ["ssh"]
 "tests/test_session_tabs_and_telemetry.py" = ["gui_window"]
 "tests/test_left_directory_sidebar.py" = ["gui_sidebar"]
 "tests/test_chats_pagination_and_resume.py" = ["chats"]
@@ -184,7 +181,7 @@
 "tests/test_llm_dialog_follow_up.py" = ["llm"]
 "tests/test_llm_tool.py" = ["llm"]
 "tests/test_llm_window.py" = ["llm"]
-"tests/test_local_ssh_window.py" = ["llm", "ssh", "screen", "ssh_files", "search_there"]
+"tests/test_local_ssh_window.py" = ["ssh", "screen", "ssh_files"]
 "tests/test_llm_end_to_end.py" = ["llm"]
 "tests/test_llm_end_to_end_m13.py" = ["llm"]
 "tests/test_native_account.py" = ["chats"]
@@ -617,7 +614,7 @@ reason = "records of the real program, scrubbed: the unit tests and the contract
 [[sources]]
 glob = "components/ssh/src/ssh_kept_find*.rs"
 tests = ["tests/test_local_ssh_window.py"]
-reason = "the word search of the conversations kept on another computer (M30-P03, M30-P09): its test with a real window is in the file of the ssh window, which a change of any part of the component runs, so the tests of the search of this computer are not run for it (M30-P12). The part that is no public module of the component is named here"
+reason = "the word search of the conversations kept on another computer (M30-P03, M30-P09): its test with a real window is in `tests/stage/tests/all/far/words.rs`, which every commit runs, so the tests of the search of this computer are not run for it (M30-P12). The part that is no public module of the component is named here"
 
 [[sources]]
 glob = "components/text/src/marks/table.rs"
@@ -654,7 +651,7 @@ tests = [
     "tests/test_pin_codex_agy.py", "tests/test_pin_session.py", "tests/test_pinned_bot.py",
     "tests/test_provider_isolation.py", "tests/test_quota_display.py", "tests/test_reconnect_window.py",
     "tests/test_recovery.py", "tests/test_session_choices.py", "tests/test_session_comms_and_ux_fixes.py",
-    "tests/test_session_tabs_and_telemetry.py", "tests/test_ssh_sessions_and_files.py", "tests/test_stamps.py",
+    "tests/test_session_tabs_and_telemetry.py", "tests/test_stamps.py",
     "tests/test_text_rules.py", "tests/test_tool_create.py", "tests/test_transfer.py",
     "tests/test_unicode_clients.py", "tests/test_words_window.py",
 ]
@@ -741,7 +738,7 @@ tests = [
     "tests/test_sandbox_window.py", "tests/test_seeded_times_window.py", "tests/test_send_to_session_window.py",
     "tests/test_session_actions_window.py", "tests/test_session_choices.py", "tests/test_session_comms_and_ux_fixes.py",
     "tests/test_session_lifecycle.py", "tests/test_session_memory.py", "tests/test_session_tabs_and_telemetry.py",
-    "tests/test_signed_in_key_window.py", "tests/test_signin_state.py", "tests/test_ssh_sessions_and_files.py",
+    "tests/test_signed_in_key_window.py", "tests/test_signin_state.py",
     "tests/test_stamps_window.py", "tests/test_status_at_bottom_window.py",
     "tests/test_tool_connection.py", "tests/test_tool_send.py",
     "tests/test_toolbar_and_nav.py", "tests/test_toolbar_icons_and_bottom_rows.py", "tests/test_top_rows_window.py",
@@ -770,19 +767,15 @@ glob = ".github/workflows/release.yml"
 reason = "the release workflow: it runs on GitHub when a tag is pushed, and no test reads it (the guards in `tests/stage/tests/all/tree` still do)"
 
 [[inert]]
-glob = "tests/test_no_hidden_characters.py"
+glob = "tests/test_hidden_and_ssh.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "tests/test_size_ratchet.py"
+glob = "tests/test_ssh_accounts.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]
-glob = "tests/test_version_rules.py"
-reason = "gone in this commit: its tests are in `tests/stage`"
-
-[[inert]]
-glob = "tests/test_install_seam_absent.py"
+glob = "tests/test_ssh_sessions_and_files.py"
 reason = "gone in this commit: its tests are in `tests/stage`"
 
 [[inert]]

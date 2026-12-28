@@ -1,6 +1,6 @@
 {
   "hello": {
-    "protocol": {"type": "integer", "enum": [1]}, "host": {"type": "string"}, "max_request": {"type": "integer"}, "retain": {"type": "integer", "minimum": 1},
+    "protocol": {"type": "integer", "enum": [1]}, "host": {"type": "string"}, "max_request": {"type": "integer"}, "retain": {"type": "integer", "minimum": 0},
     "ops": {"type": "array", "items": {"type": "string"}}
   },
   "capabilities": {
@@ -10,7 +10,7 @@
     "limits": {
       "fields": {
         "max_request": {"type": "integer", "minimum": 1}, "max_input_text": {"type": "integer", "minimum": 1}, "max_sessions": {"type": "integer", "minimum": 1},
-        "retain": {"type": "integer", "minimum": 1}, "font_px_min": {"type": "integer", "minimum": 1}, "font_px_max": {"type": "integer", "minimum": 1}
+        "retain": {"type": "integer", "minimum": 0}, "font_px_min": {"type": "integer", "minimum": 1}, "font_px_max": {"type": "integer", "minimum": 1}
       }
     }
   },

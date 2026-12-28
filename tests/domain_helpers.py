@@ -40,10 +40,6 @@ def _records(log_dir: Path, sid: str) -> list[str]:
     return [p.decode("utf-8", errors="replace") for _, p in read_log(log_dir, sid)]
 
 
-def _status_of(conn: Conn, sid: str) -> dict:
-    return [s for s in conn.call(op="status")["sessions"] if s["session"] == sid][0]
-
-
 def _seed_claude_jsonl(
     provider_home: Path,
     proj_slug: str,

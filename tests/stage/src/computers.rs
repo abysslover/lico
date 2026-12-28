@@ -42,6 +42,11 @@ impl Computers {
         computers
     }
 
+    /// The arguments of a host that reaches them.
+    pub fn args(&self) -> Vec<std::ffi::OsString> {
+        vec!["--ssh".into(), self.ssh.clone().into(), "--ssh-config".into(), self.config.clone().into()]
+    }
+
     /// The home of the person on a computer.
     pub fn home(&self, name: &str) -> PathBuf {
         self.root.join("remote_hosts").join(name).join("user_home")
@@ -67,6 +72,14 @@ impl Computers {
         crate::seeds::private_folder(&place);
         let fixture = repo().join("tests/fixtures").join(if kind == "codex" { "codex_app_server/turn_with_approval.json" } else { "claude_stream/turn_with_permission.json" });
         script(&place.join(kind), &format!("{} remote-program {} {kind} {}", quoted(&programs::stand_in()), quoted(&home), quoted(&fixture)));
+    }
+
+    /// Puts a program into `~/.local/bin` of a computer that only signs in: `stand_in/login.rs`, with a code.
+    #[track_caller]
+    pub fn install_sign_in(&self, name: &str, kind: &str) {
+        let place = self.home(name).join(".local/bin");
+        crate::seeds::private_folder(&place);
+        script(&place.join(kind), &format!("{} login code", quoted(&programs::stand_in())));
     }
 
     /// How a program was started on a computer, each time: `argv`, `cwd`, `home`, `cfg` (the folder of its account), `env_keys`.

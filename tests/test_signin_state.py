@@ -89,7 +89,7 @@ def test_a_failed_login_says_signed_out_a_good_turn_signed_in_and_a_sign_in_clea
 
 
 def test_an_account_on_another_machine_is_never_asked_in_the_background_only_when_it_is_checked():
-    # the window opens a host's list with no ssh call at all until the person chooses that host (tests/test_ssh_sessions_and_files.py): the asking of the state keeps to that
+    # the window opens a host's list with no ssh call at all until the person chooses that host (tests/stage/tests/all/far/files.rs): the asking of the state keeps to that
     with private_dir() as directory:
         calls = Path(directory) / "ssh_calls.log"
         mock = Path(directory) / "mock_ssh.py"

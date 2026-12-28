@@ -2,7 +2,7 @@
 machine), and the conversations that hold every word are listed: the title, the folder, and the saying when only a saying holds the words. The arrows and Enter, or a click, open a hit as a click on a card of
 Chats does; Esc closes. The conversations are synthetic Claude records in a private HOME and the programs are the doubles of `src/host/adapters/*/simulator.py` (never the real ones). Whether the screen is
 pleasant is the owner's gate G3. With `LICO_M25_SCREENS` set the test also saves the screens as pictures there, for the owner's look.
-The search of the chats kept on another computer (M30-P03, M30-P09) is tried with a real window in `tests/test_local_ssh_window.py`, with the other tests of what is kept there."""
+The search of the chats kept on another computer (M30-P03, M30-P09) is tried with a real window in `tests/stage/tests/all/far/words.rs`, with the other tests of what is kept there."""
 
 from __future__ import annotations
 

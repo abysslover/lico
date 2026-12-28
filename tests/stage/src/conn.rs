@@ -1,5 +1,6 @@
 //! A client of the host's socket, protocol v1: one JSON object a line.
 
+use crate::protocol;
 use serde_json::Value;
 use std::io::{ErrorKind, Read, Write};
 use std::os::unix::net::UnixStream;
@@ -64,13 +65,21 @@ impl Conn {
         self.try_read().unwrap_or_else(|why| panic!("no message from the host: {why:?}"))
     }
 
-    /// Sends a request and returns its reply; the events before it are passed over.
+    /// Sends a request and returns its reply; the events before it are passed over. A reply that does not keep to the protocol is a fault of the host, whatever the test is about, and so is a
+    /// request that the host took and the protocol does not know.
     #[track_caller]
     pub fn call(&mut self, request: Value) -> Value {
         self.send(&request);
         loop {
             let message = self.try_read().unwrap_or_else(|why| panic!("no reply ({why:?}) to {request}"));
             if message.get("ok").is_some() {
+                let op = request["op"].as_str().unwrap_or("");
+                if message["ok"] == 1 && protocol::operations(true).contains(&op) {
+                    let faults = [protocol::reply(op, &message), protocol::request(&request)].concat();
+                    assert!(faults.is_empty(), "{op} does not keep to the protocol: {faults:?}\n{request}\n{message}");
+                } else if message["ok"] == 0 {
+                    assert_eq!(protocol::refusal(&message), [""; 0], "{request}\n{message}");
+                }
                 return message;
             }
         }

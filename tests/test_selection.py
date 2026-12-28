@@ -692,7 +692,7 @@ def test_domain_narrowing_keeps_component_and_gui_submodule_fanout_small():
         (GUI + "scroll_oracle.rs", 4), ("tests/test_first_view.py", 5), ("tests/test_codex_adapter.py", 5),
     ]
     failures = [(p, len(real(p)[1]), cap) for p, cap in ratchets if len(real(p)[1]) > cap]
-    assert not failures and all({"tests/test_hidden_and_ssh.py", "tests/test_ssh_accounts.py", "tests/test_ssh_sessions_and_files.py"} <= set(real("components/ssh/src/" + name)[1]) for name in ("ssh.rs", "ssh_remote.rs", "policy.rs")), f"fan-out exceeds downward ratchet, or a change of the ssh component does not select the ssh tests (M29-P16): {failures}"
+    assert not failures, f"fan-out exceeds downward ratchet: {failures}"
 
 
 def test_suite_skips_clean_components_caches_xtask_verify_and_separates_build_peak(tmp_path, monkeypatch, capsys):

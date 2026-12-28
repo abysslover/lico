@@ -33,7 +33,7 @@ pub fn run(args: &[String]) {
     let asks_nothing = args[..at].windows(2).any(|two| two[0] == "-o" && two[1] == "BatchMode=yes");
     let command = match args.get(at + 2) {
         Some(command) => {
-            assert!(asks_nothing, "ssh would ask the person: {args:?}");
+            assert!(asks_nothing || args[..at].iter().any(|a| a == "-t" || a == "-tt"), "ssh would ask a person who does not see it: {args:?}");
             command.as_str()
         }
         None => "/bin/sh -i",
