@@ -288,11 +288,19 @@ fn claude_and_codex_receive_isolated_tmpdir_and_purge_cleans_only_session_dir() 
     let csession = Arc::new(Mutex::new(Session::new(cid.clone(), false, &shared.cfg.log_dir, 100, 20)));
     shared.sessions.write().unwrap().push(csession.clone());
     crate::claude::start_with_resume(&shared, &csession, None).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while !claude_out.exists() && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    let got_claude = PathBuf::from(std::fs::read_to_string(&claude_out).unwrap());
+    let wait_non_empty = |path: &Path| -> PathBuf {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline {
+            if let Ok(s) = std::fs::read_to_string(path) {
+                if !s.is_empty() {
+                    return PathBuf::from(s);
+                }
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        PathBuf::from(std::fs::read_to_string(path).unwrap_or_default())
+    };
+    let got_claude = wait_non_empty(&claude_out);
     assert!(got_claude.is_dir(), "claude TMPDIR exists: {got_claude:?}");
     assert_eq!(got_claude.file_name().and_then(|n| n.to_str()), Some(cshort.as_str()));
     assert!(got_claude.join(MARKER).is_file());
@@ -306,7 +314,7 @@ fn claude_and_codex_receive_isolated_tmpdir_and_purge_cleans_only_session_dir() 
     let xsession = Arc::new(Mutex::new(Session::new(xid.clone(), false, &shared.cfg.log_dir, 100, 20)));
     shared.sessions.write().unwrap().push(xsession.clone());
     crate::codex::start_with_resume(&shared, &xsession, None).unwrap();
-    let got_codex = PathBuf::from(std::fs::read_to_string(&codex_out).unwrap());
+    let got_codex = wait_non_empty(&codex_out);
     assert!(got_codex.is_dir(), "codex TMPDIR exists: {got_codex:?}");
     assert_eq!(got_codex.file_name().and_then(|n| n.to_str()), Some(xshort.as_str()));
     assert!(got_codex.join(MARKER).is_file());
@@ -334,12 +342,77 @@ fn claude_and_codex_receive_isolated_tmpdir_and_purge_cleans_only_session_dir() 
     let opaque: lico_driver::Opaque = shared.clone();
     lico_driver::Ops::call(&port, &opaque, "terminal.list", &serde_json::Map::new()).unwrap();
     with_override(Some(local_tmp.clone()), || lico_driver::Ops::call(&port, &opaque, "terminal.open", &open)).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while !term_out.exists() && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    let got_term = wait_non_empty(&term_out);
     lico_driver::Ops::stop(&port);
-    assert_eq!(PathBuf::from(std::fs::read_to_string(&term_out).unwrap()), local_tmp);
+    assert_eq!(got_term, local_tmp);
     remove_session(&shared, &lid);
     assert!(!local_tmp.exists(), "remove_session cleaned up local session dir");
+}
+
+#[test]
+fn sweep_pre_filters_names_and_handles_primary_and_fallback_long_ids() {
+    assert!(sweep_name_ok("s3080197f", true));
+    assert!(sweep_name_ok("s1234", true));
+    assert!(!sweep_name_ok("s3080197f1", true), "primary rejects names longer than SHORT_LEN");
+    assert!(sweep_name_ok("s3080197f1a2b3c4d", false), "fallback accepts full collision session IDs");
+    assert!(!sweep_name_ok("file.log", true));
+    assert!(!sweep_name_ok("file.log", false));
+    assert!(!sweep_name_ok(".hidden", true));
+    assert!(!sweep_name_ok("bad/name", false));
+
+    let root = scratch("prefilter");
+    let _clean = Cleanup(root.clone());
+    let base = root.join("tmp");
+    let state = root.join("state");
+    let fb = state.join("tmp");
+    std::fs::create_dir_all(&base).unwrap();
+    std::fs::create_dir_all(&state).unwrap();
+    let uid = current_uid();
+
+    let primary_orphan = prepare_with_uid(&base, &fb, "codex", "saaaa111100001111", &state, uid).unwrap();
+    // Force a full-ID collision leaf in fallback (same 9-char prefix, different full session ID).
+    let holder = prepare_with_uid(&base, &fb, "claude", "sbbbb222200001111", &state, uid).unwrap();
+    let fb_short = prepare_with_uid(&base, &fb, "claude", "sbbbb222200002222", &state, uid).unwrap();
+    let fb_full = prepare_with_uid(&base, &fb, "claude", "sbbbb222200003333", &state, uid).unwrap();
+    assert_eq!(fb_full.file_name().and_then(|n| n.to_str()), Some("sbbbb222200003333"));
+
+    // Populate unrelated noise entries in /tmp/codex (long names, dotted files, regular files).
+    for i in 0..50 {
+        std::fs::write(base.join("codex").join(format!("noise_{i}.log")), b"x").unwrap();
+    }
+    let long_dir = base.join("codex").join("long_unrelated_dir_name");
+    std::fs::create_dir_all(&long_dir).unwrap();
+    write_marker(&long_dir, "scccc333300001111", &state_tag(&state)).unwrap();
+
+    let keep: HashSet<String> = ["sbbbb222200001111".into(), "sbbbb222200002222".into()].into_iter().collect();
+    assert_eq!(sweep_orphans_in(&base, &fb, &state, &keep, uid), 2);
+    assert!(!primary_orphan.exists(), "primary orphan swept");
+    assert!(!fb_full.exists(), "fallback full-ID collision orphan swept");
+    assert!(holder.is_dir() && fb_short.is_dir(), "kept sessions preserved");
+    assert!(long_dir.is_dir(), "primary pre-filter skipped long directory name untouched");
+    assert!(base.join("codex").join("noise_0.log").is_file(), "unrelated files preserved");
+}
+
+#[test]
+fn sweep_orphans_in_with_checks_live_predicate_dynamically_for_race_safety() {
+    let root = scratch("race_safe");
+    let _clean = Cleanup(root.clone());
+    let base = root.join("tmp");
+    let state = root.join("state");
+    let fb = state.join("tmp");
+    std::fs::create_dir_all(&base).unwrap();
+    std::fs::create_dir_all(&state).unwrap();
+    let uid = current_uid();
+
+    let orphan_id = "sdddd444400001111";
+    let newborn_id = "seeee555500002222";
+    let orphan_dir = prepare_with_uid(&base, &fb, "agy", orphan_id, &state, uid).unwrap();
+    let newborn_dir = prepare_with_uid(&base, &fb, "agy", newborn_id, &state, uid).unwrap();
+
+    // Simulate a session created after startup before sweep reaches its directory.
+    let live_now = std::sync::Mutex::new(HashSet::from([newborn_id.to_string()]));
+    let removed = sweep_orphans_in_with(&base, &fb, &state, |id| live_now.lock().unwrap().contains(id), uid);
+    assert_eq!(removed, 1);
+    assert!(!orphan_dir.exists(), "orphan removed");
+    assert!(newborn_dir.is_dir(), "post-startup live session preserved by dynamic predicate");
 }

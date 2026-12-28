@@ -445,7 +445,7 @@ fn remove_if_owned_marker(
     leaf: &Path,
     expected_session: Option<&str>,
     expected_tag: &str,
-    keep: Option<&HashSet<String>>,
+    is_live: Option<&dyn Fn(&str) -> bool>,
     my_uid: u32,
 ) -> bool {
     if !leaf_is_owned_dir(leaf, my_uid) {
@@ -462,8 +462,8 @@ fn remove_if_owned_marker(
             return false;
         }
     }
-    if let Some(keep_ids) = keep {
-        if keep_ids.contains(&rec_id) {
+    if let Some(live) = is_live {
+        if live(&rec_id) {
             return false;
         }
     }
@@ -512,7 +512,14 @@ pub fn remove_session(shared: &Shared, session_id: &str) {
     remove_session_in(&primary_base(), &fallback, &state, session_id, current_uid());
 }
 
-fn sweep_root(root: &Path, expected_tag: &str, keep: &HashSet<String>, my_uid: u32) -> usize {
+/// Pre-filters a directory entry name before calling `stat()` or opening `.lico-session`:
+/// primary roots only ever hold `short_session_name` (`<= SHORT_LEN` valid session chars, no dots);
+/// fallback roots may also hold full collision session IDs (`<= 64` valid session chars).
+pub(crate) fn sweep_name_ok(name: &str, primary: bool) -> bool {
+    valid_session_id(name) && (!primary || name.len() <= SHORT_LEN)
+}
+
+fn sweep_root(root: &Path, expected_tag: &str, is_live: &dyn Fn(&str) -> bool, my_uid: u32, primary: bool) -> usize {
     if !check_existing_root(root, my_uid) {
         return 0;
     }
@@ -521,13 +528,41 @@ fn sweep_root(root: &Path, expected_tag: &str, keep: &HashSet<String>, my_uid: u
     };
     let mut removed = 0;
     for entry in entries.flatten() {
-        if remove_if_owned_marker(&entry.path(), None, expected_tag, Some(keep), my_uid) {
+        let name = entry.file_name();
+        let Some(name_str) = name.to_str() else {
+            continue;
+        };
+        if !sweep_name_ok(name_str, primary) {
+            continue;
+        }
+        // Uses dirent d_type on Linux to skip regular files and symlinks without an extra stat().
+        if !entry.file_type().is_ok_and(|t| t.is_dir()) {
+            continue;
+        }
+        if remove_if_owned_marker(&entry.path(), None, expected_tag, Some(is_live), my_uid) {
             removed += 1;
         }
     }
     removed
 }
 
+pub(crate) fn sweep_orphans_in_with<F: Fn(&str) -> bool>(
+    base_tmp: &Path,
+    fallback_root: &Path,
+    state_dir: &Path,
+    is_live: F,
+    my_uid: u32,
+) -> usize {
+    let tag = state_tag(state_dir);
+    let mut removed = 0;
+    for provider in PROVIDERS {
+        removed += sweep_root(&base_tmp.join(provider), &tag, &is_live, my_uid, true);
+        removed += sweep_root(&fallback_root.join(provider), &tag, &is_live, my_uid, false);
+    }
+    removed
+}
+
+#[cfg(test)]
 pub(crate) fn sweep_orphans_in(
     base_tmp: &Path,
     fallback_root: &Path,
@@ -535,21 +570,21 @@ pub(crate) fn sweep_orphans_in(
     keep: &HashSet<String>,
     my_uid: u32,
 ) -> usize {
-    let tag = state_tag(state_dir);
-    let mut removed = 0;
-    for provider in PROVIDERS {
-        removed += sweep_root(&base_tmp.join(provider), &tag, keep, my_uid);
-        removed += sweep_root(&fallback_root.join(provider), &tag, keep, my_uid);
-    }
-    removed
+    sweep_orphans_in_with(base_tmp, fallback_root, state_dir, |id| keep.contains(id), my_uid)
 }
 
 /// On host startup, removes orphaned Lico-marked session temp directories belonging to `state_dir`
-/// whose session ID is no longer in the registry `keep`. Pre-existing files, non-Lico directories,
-/// registered sessions, and other hosts' session directories are preserved untouched.
-pub fn sweep_orphans(state_dir: &Path, keep: &HashSet<String>) {
+/// for which `is_live(session_id)` returns false. Intended to run asynchronously after `host.sock`
+/// binds so large `/tmp/<provider>` directories never delay startup, while `is_live` re-checks live
+/// sessions right before removal so sessions created after startup are never deleted.
+pub fn sweep_orphans_with<F: Fn(&str) -> bool>(state_dir: &Path, is_live: F) {
     let fallback = state_dir.join("tmp");
-    sweep_orphans_in(&primary_base(), &fallback, state_dir, keep, current_uid());
+    sweep_orphans_in_with(&primary_base(), &fallback, state_dir, is_live, current_uid());
+}
+
+/// Convenience wrapper for callers with a static set of session IDs to keep.
+pub fn sweep_orphans(state_dir: &Path, keep: &HashSet<String>) {
+    sweep_orphans_with(state_dir, |id| keep.contains(id));
 }
 
 #[cfg(test)]

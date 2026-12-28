@@ -108,7 +108,7 @@ fn serve(args: Vec<String>) {
         text: args.iter().any(|a| a == "--text" || a == "--realistic-text"),
         realistic_text: args.iter().any(|a| a == "--realistic-text"),
     };
-    let lock = {
+    let (lock, startup_keep) = {
         use lico_os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
         // the socket lives in a directory only its owner can enter
         match std::fs::metadata(&socket_dir) {
@@ -161,10 +161,9 @@ fn serve(args: Vec<String>) {
             crate::pasted::prepare(&cfg.handoff_dir).expect("pasted dir"); // 0700, and every file a window left in it is removed
             crate::capture_files::prepare(&cfg.handoff_dir).expect("captures dir"); // 0700 and empty: what an earlier host left of a capture goes
             crate::tools::reset(base.join("tools")).expect("tools dir");
-            crate::session_tmp::sweep_orphans(cfg.registry_dir.parent().unwrap_or(&base), &keep);
         }
         let _ = std::fs::set_permissions(&log_dir, std::fs::Permissions::from_mode(0o700));
-        lock
+        (lock, keep)
     };
     // the loopback port is taken here, before any session starts and before the ready line: `auto` asks the system for a free one, and a port that is taken
     // ends the host with a word instead of leaving one that said `ready` and has no listener
@@ -262,6 +261,21 @@ fn serve(args: Vec<String>) {
     if !ready_again {
         println!("{ready}");
         let _ = std::io::stdout().flush();
+        let (shared, state) = (
+            shared.clone(),
+            shared.cfg.registry_dir.parent().map(PathBuf::from).unwrap_or_else(|| base.clone()),
+        );
+        thread::spawn(move || {
+            crate::session_tmp::sweep_orphans_with(&state, |id| {
+                startup_keep.contains(id)
+                    || shared
+                        .sessions
+                        .read()
+                        .unwrap_or_else(|p| p.into_inner())
+                        .iter()
+                        .any(|s| s.lock().unwrap_or_else(|p| p.into_inner()).id == id)
+            });
+        });
     }
     let active = Arc::new(AtomicUsize::new(0));
     loop {
