@@ -262,6 +262,7 @@ fn a_session_of_a_project_asks_for_the_real_screen_with_a_card_of_the_dashboard(
     w.ok(json!({"op": "real_screen.stop"}));
     w.ok(json!({"op": "decision.change", "dir": dir_s, "card": &aid, "option": "Y", "note": "as I said"}));
     assert!(active().is_empty());
+    w.ok(json!({"op": "display.stop", "session": &s.id})); // one that dies with a killed host leaves its socket
 }
 
 #[test]

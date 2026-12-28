@@ -9,6 +9,12 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`cargo xtask accept`).
 
+## 0.10.99, on main after its release — 2026-12-29 (`M33-P46`, `M33-P47`)
+
+- **A message for an agy session arrives while it waits for its own work.** Antigravity's program keeps a turn open as long as something of it runs beside it, with a clock of its own (`schedule`) for days. When that turn answered another session, messages of sessions and answers from the Dashboard waited for its end, which did not come: 23 of them stood in one session. Such a turn now counts as answered as soon as the agent has said its words: whoever asked gets the answer, and what waited goes in at once, in its order (`M33-P47`).
+- **An answered card shows what else there was to choose.** Under your answer the Dashboard lists the options you did not choose, each with what speaks for and against it, and what the asker recommended. They are there to be read; `Change answer` makes them a choice again (`M33-P46`).
+- **A question that an agent asks with a tool of its program belongs on the Dashboard too.** Antigravity's `ask_question` (which `/grill-me` uses) has no window in Lico: its questions stood in the text, and the next message, whatever it was, was taken for the answer. The agent is now told to make cards of them, Lico notices such a list of choices at the end of an answer, and its reminder says that nobody has answered (`M33-P46`).
+
 ## 0.10.99, on main after its release — 2026-12-29 (`M33-P41`)
 
 - **Long work is not made shorter in the middle.** Claude shortens a conversation by itself as soon as it is full, also in the middle of a long turn, where Lico's change at the end of the turn came too late. Near the limit Lico now asks the program to write down how the work stands, stops it after its next step, and lets it go on with the work in an empty context. The person does nothing for it and sees one line, `[new context]`. Work in the background goes on, and work for another session still answers the one that asked. Codex and agy go on at the end of a turn, as before.

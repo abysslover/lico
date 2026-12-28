@@ -5,7 +5,7 @@ use std::sync::mpsc::TrySendError;
 use lico_core::peer_turn::{DeferredReply, MAX_DEFERRED_REPLIES};
 use lico_core::session::{now_secs, InputState, Origin, Session};
 
-/// Queue a peer reply while `s` is busy so it flushes when the active turn completes.
+/// Queue a peer reply while `s` is busy so it flushes when the active turn completes. An agent that only waits for its own work takes it at once: such a turn may stay open for days (M33-P47).
 pub fn try_defer_peer_reply(
     s: &mut Session,
     request_id: &str,
@@ -15,6 +15,7 @@ pub fn try_defer_peer_reply(
 ) -> bool {
     let has_sink = s.claude.is_some() || s.codex.is_some() || s.input_tx.is_some() || s.driver.is_some(); // (`driver`, M25-P06: an `agy` session takes a deferred reply like the others)
     if !s.busy
+        || s.resting
         || !has_sink
         || !matches!(origin, Origin::PeerReply | Origin::PeerReplySession(_))
         || s.peer_turn.deferred_replies.len() >= MAX_DEFERRED_REPLIES
@@ -37,11 +38,11 @@ pub fn try_defer_peer_reply(
 pub fn flush_deferred(s: &mut Session) {
     while !s.busy || s.driver.is_some() {
         let Some(mut item) = s.peer_turn.deferred_replies.pop_front() else { break };
-        let behind = s.busy;
+        let (behind, joins) = (s.busy, s.busy && s.resting); // (an agent that only waits for its own work takes it into the turn that is open, M33-P47)
         if !behind && s.waiting.is_empty() { s.peer_turn.at_rest(); }
         s.peer_turn.next_reply_slot = item.reply_slot.take();
         let sent = if let Some(link) = s.driver.as_mut() {
-            link.send_input(&item.request_id, &item.send_text).map(|()| s.set_busy(true))
+            if joins { link.join_input(&item.request_id, &item.send_text) } else { link.send_input(&item.request_id, &item.send_text) }.map(|()| s.set_busy(true))
         } else if let Some(program) = lico_core::program::of_link(s) {
             let busy = s.codex.is_some(); // a Codex turn is marked busy here; a Claude turn marks itself
             program.send_input(s, &item.request_id, &item.send_text, Vec::new()).map(|()| if busy { s.set_busy(true) })
@@ -62,7 +63,7 @@ pub fn flush_deferred(s: &mut Session) {
             Ok(()) => {
                 s.record_flushed_peer(&item.shown_text, now_secs());
                 if behind {
-                    s.peer_turn.last_waits();
+                    if !joins { s.peer_turn.last_waits(); }
                     s.wait(&item.request_id, item.send_text);
                 }
             }

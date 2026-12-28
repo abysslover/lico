@@ -53,14 +53,17 @@ fn an_open_card_stands_alone_with_what_speaks_for_and_against_each_option_and_on
 }
 
 #[test]
-fn an_answered_card_shows_the_answer_alone_and_a_change_brings_the_options_back_with_the_tick_box() {
+fn an_answered_card_shows_the_answer_and_the_other_options_to_read_and_a_change_brings_the_options_back_with_the_tick_box() {
     let mut c = card(8, "answered", "told");
     c.revision = 3;
     let mut d = Dashboard { cards: vec![c], expanded: Some(8), earlier: Some("a".into()), earlier_note: "but slowly".into(), tell: true, ..Dashboard::default() };
     let lines = page(&d);
     let shown = texts(&lines);
     assert!(shown.contains(&"  Claude, 16m ago, answer changed 2 times"), "{shown:?}");
-    assert!(shown.iter().any(|t| t.contains("(*) A  Do it   Your answer")) && shown.iter().any(|t| t.trim() == "but slowly") && !shown.iter().any(|t| t.contains("Wait")), "{shown:?}");
+    assert!(shown.iter().any(|t| t.contains("(*) A  Do it   Your answer")) && shown.iter().any(|t| t.trim() == "but slowly"), "{shown:?}");
+    let at = |words: &str| shown.iter().position(|t| t.trim() == words).unwrap_or_else(|| panic!("{words}: {shown:?}"));
+    assert!(at("+ fast") < at("Not chosen") && at("Not chosen") < at("B  Wait") && at("B  Wait") < at("Recommended: a. because"), "{shown:?}");
+    assert!(lines[at("Not chosen")..=at("B  Wait")].iter().all(|l| l.row == Row::Nothing), "the others are only to be read");
     assert!(lines.iter().any(|l| l.row == Row::Change) && !lines.iter().any(|l| matches!(l.row, Row::Option(_)) || l.look == Look::Note) && !d.takes_a_note());
     d.changing = true;
     let lines = page(&d);
@@ -74,7 +77,7 @@ fn an_answered_card_shows_the_answer_alone_and_a_change_brings_the_options_back_
 fn an_answer_in_the_persons_own_words_is_shown_as_those_words() {
     let d = Dashboard { cards: vec![card(8, "answered", "waiting")], expanded: Some(8), earlier: Some("other".into()), earlier_note: "Both, one after the other".into(), ..Dashboard::default() };
     let lines = page(&d);
-    assert!(texts(&lines).iter().any(|t| t.contains("(*) Both, one after the other   Your answer")) && texts(&lines).contains(&"  Claude, 16m ago, not delivered yet"), "{lines:?}");
+    assert!(texts(&lines).iter().any(|t| t.contains("(*) Both, one after the other   Your answer")) && ["A  Do it", "B  Wait"].iter().all(|o| texts(&lines).iter().any(|t| t.trim() == *o)) && texts(&lines).contains(&"  Claude, 16m ago, not delivered yet"), "{lines:?}");
     let withdrawn = page(&Dashboard { cards: vec![card(9, "withdrawn", "")], expanded: Some(9), ..Dashboard::default() });
     assert!(withdrawn.iter().all(|l| matches!(l.row, Row::Nothing | Row::Back)) && texts(&withdrawn).contains(&"  Claude, 16m ago, withdrawn"), "{withdrawn:?}");
 }

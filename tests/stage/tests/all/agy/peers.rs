@@ -60,6 +60,31 @@ fn a_reply_that_comes_while_agy_works_waits_for_the_end_of_its_turn() {
 }
 
 #[test]
+fn an_agy_that_only_waits_for_its_own_work_answers_who_asked_and_hears_the_next_one_at_once() {
+    let folder = Folder::new();
+    let host = agy_host(&folder);
+    let mut conn = host.conn();
+    let [(ann, _), (bee, _)] = two(&mut conn, &folder);
+    // the turn that answers Ann stays open for the work it began, as one with a clock of its own does for days
+    conn.ok(json!({"op": "call.start", "from": ann, "to": bee, "text": "background"}));
+    wait_until(|| said(&host, &ann).contains("I wait for it."));
+    assert!(conn.session(&bee)["waiting"] == true && !said(&host, &bee).contains("[turn completed]"));
+    conn.ok(json!({"op": "transfer.send", "from": ann, "to": bee, "kind": "text", "text": "a second word"}));
+    wait_until(|| prompts(&folder).iter().any(|p| p.contains("a second word")));
+    assert!(!said(&host, &bee).contains("[turn completed]"), "it did not have to end for that");
+}
+
+#[test]
+fn choices_that_a_question_tool_of_agy_left_in_the_text_are_answered_by_a_reminder_that_nobody_chose() {
+    let folder = Folder::new();
+    let host = agy_host(&folder);
+    let mut conn = host.conn();
+    let [(ann, generation), _] = two(&mut conn, &folder);
+    say(&mut conn, &ann, generation, "r1", &format!("say:{}", json!(["Which model stays?\n- [1] the light one\n- [2] the slim one"])));
+    wait_until(|| prompts(&folder).iter().any(|p| p.contains("Nobody has answered it")));
+}
+
+#[test]
 fn a_name_in_the_words_of_the_person_tells_agy_to_begin_a_paragraph_with_it_and_that_paragraph_is_sent() {
     let folder = Folder::new();
     let host = agy_host(&folder);

@@ -162,7 +162,7 @@ impl Surface for HostSurface {
     fn apply(&self, wire: &Wire, pid: u32, heard: bool, effects: Vec<Effect>) -> Applied {
         let mut done = Applied::default();
         let mut asked_of = None;
-        let mut peer_done = None;
+        let mut peer_done = Vec::new();
         let mut used = Vec::new(); // what the turns that ended used: no record of the program says it, so it is added to the sums of the day (M33-P21)
         let mut limits_of = None; // the conversation is open or a turn is over: the program is asked what is left (M31-P16)
         let mut turn_ended: Option<(String, Option<String>, Option<String>)> = None;
@@ -226,10 +226,10 @@ impl Surface for HostSurface {
                         if ok {
                             let label = crate::transfer::session_label(&s);
                             let sid = s.id.clone();
-                            peer_done = s.peer_turn.finish(&sid, label);
+                            peer_done.push(s.peer_turn.finish(&sid, label));
                         } else {
                             let sid = s.id.clone();
-                            peer_done = s.peer_turn.drop_active(&sid);
+                            peer_done.push(s.peer_turn.drop_active(&sid));
                         }
                         s.mark_finished();
                         crate::calls::flush_deferred(&mut s);
@@ -251,6 +251,11 @@ impl Surface for HostSurface {
                         (s.resting, s.background) = (!calls.is_empty(), calls.len() as u32);
                         let one = |(id, what)| crate::session::tasks::Task { id, what, kind: "tool", since: 0 };
                         s.tasks.run_now(calls.into_iter().map(one).collect(), crate::session::now_secs());
+                        if s.resting {
+                            let (sid, label) = (s.id.clone(), crate::transfer::session_label(&s));
+                            peer_done.push(s.peer_turn.rests(&sid, label)); // the turn may never end: who asked is answered now (M33-P47)
+                            crate::calls::flush_deferred(&mut s);
+                        }
                     }
                     Effect::Fatal => done.fatal = true,
                 }
@@ -261,7 +266,9 @@ impl Surface for HostSurface {
                 lico_usage::turn_used(state, "agy", lico_usage::Used { fresh, again, out });
             }
         }
-        crate::calls::deliver_peer_reply(&self.shared, peer_done);
+        for done in peer_done {
+            crate::calls::deliver_peer_reply(&self.shared, done);
+        }
         if let Some(account) = limits_of {
             let home = account.as_deref().and_then(|id| crate::accounts::of(&self.shared).lock().unwrap().homes(id)).map(|homes| homes.home);
             if account.is_none() || home.is_some() {

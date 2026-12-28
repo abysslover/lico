@@ -9,7 +9,7 @@ use super::board_ui::Look;
 use super::cardscroll::Sheet;
 use super::chatcard::age_label;
 use super::controls::{wrap_cols, Controls};
-use super::dashboard_ui::{part, CardView, Dashboard, Line, Row};
+use super::dashboard_ui::{part, CardView, Dashboard, Line, Opt, Row};
 use super::panel::Step;
 use super::ui::filelink::cardlink::Drawn;
 use super::ui::toolbar::board_cards::{disc, CARD_CELLS};
@@ -133,7 +133,8 @@ impl Dashboard {
         lines
     }
 
-    /// The answer that stands, alone: the option (or the person's own words) and the note that went with it.
+    /// The answer that stands: the option (or the person's own words), the note that went with it and what speaks for and against it. Under it, only to be read, the options that were not chosen, and
+    /// what the asker recommended.
     fn standing(&self, lines: &mut Vec<Line>, card: &CardView, cols: usize) {
         let Some(id) = self.earlier.as_deref() else { return };
         let option = card.options.iter().find(|o| o.id == id);
@@ -142,9 +143,21 @@ impl Dashboard {
         let first = words.next().unwrap_or_default();
         lines.push(Line { text: format!("      (*) {first}   Your answer"), row: Row::Nothing, look: Look::Radio { on: true, label: first, tag: "Your answer".into(), focused: false } });
         for row in words.flat_map(|w| rows_of("", &w, cols)).chain(rows_of("", note, cols)) {
-            lines.push(Line { text: row.clone(), row: Row::Nothing, look: Look::More(row) });
+            lines.push(read(row));
         }
+        lines.extend(option.into_iter().flat_map(|o| for_and_against(o, cols)).map(read));
         lines.push(plain(" ".into()));
+        let others: Vec<&Opt> = card.options.iter().filter(|o| o.id != id).collect();
+        if !others.is_empty() {
+            lines.push(dim("Not chosen".into()));
+        }
+        for o in others {
+            let mut words = wrap_cols(&super::clean_line(&labelled(&o.id, &o.text)), cols.saturating_sub(16)).into_iter();
+            lines.push(plain(format!("          {}", words.next().unwrap_or_default())));
+            lines.extend(words.flat_map(|w| rows_of("", &w, cols)).chain(for_and_against(o, cols)).map(read));
+            lines.push(plain(" ".into()));
+        }
+        remarks(lines, [("Recommended", &card.recommendation), ("Not approved", &card.not_approved)], cols);
     }
 
     /// The choices of a card with what speaks for and against each, what the asker recommends, and the person's own words.
@@ -163,7 +176,7 @@ impl Dashboard {
                 _ => "",
             };
             lines.push(Line { text: format!("      ({}) {label}   {tag}", if on { "*" } else { " " }), row: Row::Option(o.id.clone()), look: Look::Radio { on, label, tag: tag.into(), focused: false } });
-            let more = words.flat_map(|w| rows_of("", &w, cols)).chain(rows_of("+ ", &o.pro, cols)).chain(rows_of("\u{2212} ", &o.con, cols));
+            let more = words.flat_map(|w| rows_of("", &w, cols)).chain(for_and_against(o, cols));
             let why = if best { rows_of("", card.reason(), cols) } else { Vec::new() };
             lines.extend(more.chain(why).map(|row| part(o, true, row)));
         }
@@ -171,13 +184,26 @@ impl Dashboard {
         let label = "Other (your own words)".to_string();
         lines.push(Line { text: format!("      ({}) {label}", if on { "*" } else { " " }), row: Row::Option(super::dashboard_ui::OTHER.into()), look: Look::Radio { on, label, tag: String::new(), focused: false } });
         lines.push(plain(" ".into()));
-        for (word, text) in [("Recommended", if named { "" } else { &card.recommendation }), ("If nobody decides", &card.if_undecided), ("Not approved", &card.not_approved)] {
-            if !text.is_empty() {
-                lines.extend(wrapped("", &format!("{word}: {text}"), cols.saturating_sub(4)).into_iter().map(dim));
-                lines.push(plain(" ".into()));
-            }
-        }
+        remarks(lines, [("Recommended", if named { "" } else { &card.recommendation }), ("If nobody decides", &card.if_undecided), ("Not approved", &card.not_approved)], cols);
     }
+}
+
+/// What is said of the whole question under its options, each with its word; one that is empty is left out.
+fn remarks<const N: usize>(lines: &mut Vec<Line>, said: [(&str, &str); N], cols: usize) {
+    for (word, text) in said.into_iter().filter(|s| !s.1.is_empty()) {
+        lines.extend(wrapped("", &format!("{word}: {text}"), cols.saturating_sub(4)).into_iter().map(dim));
+        lines.push(plain(" ".into()));
+    }
+}
+
+/// What speaks for an option and what against it.
+fn for_and_against(o: &Opt, cols: usize) -> Vec<String> {
+    [rows_of("+ ", &o.pro, cols), rows_of("\u{2212} ", &o.con, cols)].concat()
+}
+
+/// A further line of an option that is only to be read.
+fn read(row: String) -> Line {
+    Line { text: row.clone(), row: Row::Nothing, look: Look::More(row) }
 }
 
 fn plain(text: String) -> Line {

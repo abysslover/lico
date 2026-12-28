@@ -126,6 +126,30 @@ fn each_question_is_answered_by_its_own_turn_and_what_the_person_asks_between_th
 }
 
 #[test]
+fn a_turn_that_only_waits_for_its_own_work_answers_who_asked_and_what_waited_goes_into_it() {
+    let mut turn = PeerTurn::default();
+    question(&mut turn, "a", "c1");
+    turn.push_line("for a");
+    question(&mut turn, "b", "c2");
+    turn.last_waits();
+    assert!(turn.answers_a_session());
+    let done = turn.rests("me", "Me".into()).map(|done| matches!(done, PeerDone::Reply { ref caller_id, ref reply_text, .. } if caller_id == "a" && reply_text == "for a"));
+    assert_eq!((done, turn.active.is_none(), turn.turns.len()), (Some(true), true, 2), "a has its answer, and the turn and the input that waited are still to end");
+    turn.push_line("a word between");
+    turn.merge_steered_turn();
+    assert_eq!((turn.active.clone(), turn.reply_buf.as_str(), turn.turns.len()), (open("b", Some("c2"), 1, false), "", 1), "taken into the turn that is open");
+    turn.push_line("for b");
+    assert!(turn.rests("me", "Me".into()).is_some() && turn.rests("me", "Me".into()).is_none() && !turn.answers_a_session(), "each is answered once");
+    assert_eq!((finish(&mut turn).as_str(), turn.turns.len()), ("nothing", 0), "the end of the turn is no second answer");
+    turn.on_record_input(true);
+    assert!(turn.rests("me", "Me".into()).is_none() && turn.turns.len() == 1, "a turn of the person owes no session anything");
+    let mut turn = PeerTurn::default();
+    turn.begin_call("c", Some("c3".into()), 1);
+    turn.on_record_input(true);
+    assert!(turn.rests("me", "Me".into()).is_none() && turn.active == open("c", Some("c3"), 1, false) && turn.turns.len() == 1, "a question that the program was not given yet has no answer");
+}
+
+#[test]
 fn a_question_that_comes_while_a_turn_of_the_person_runs_waits_for_its_own_turn_or_for_its_words_to_be_taken_into_that_one() {
     let mut turn = PeerTurn::default();
     turn.on_record_input(true);

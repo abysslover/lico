@@ -144,3 +144,25 @@ fn an_agy_that_takes_no_picture_is_told_that_one_came() {
     let words = prompts(&conn.join("r1", "look", vec![picture("QQ==")])).remove(0);
     assert!(words.starts_with("look\n[1 picture(s) came with this"), "{words}");
 }
+
+#[test]
+fn what_waited_for_the_end_of_the_turn_goes_in_when_the_agent_only_waits_for_its_own_work_and_a_shortening_still_waits() {
+    let now = Instant::now();
+    let (mut conn, first) = running(now);
+    for (id, text) in [("p0", "/compact"), ("p1", "of a session"), ("p2", "of another")] {
+        assert!(prompts(&conn.input(id, text)).is_empty(), "the agent works");
+    }
+    let begin = json!({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "sess-1", "update": {"sessionUpdate": "tool_call", "toolCallId": "b", "kind": "other", "title": "schedule", "status": "in_progress"}}});
+    let usage = json!({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "sess-1", "update": {"sessionUpdate": "usage_update", "used": 13, "size": 100}}});
+    assert!(prompts(&conn.agent(now, &begin, false)).is_empty() && prompts(&conn.agent(now, &say("Later."), false)).is_empty());
+    let rests = conn.agent(now, &usage, false);
+    let at = |wanted: fn(&Effect) -> bool| rests.iter().position(wanted).unwrap();
+    assert_eq!(prompts(&rests), ["of a session"]);
+    assert!(at(|e| matches!(e, Effect::Rests(calls) if !calls.is_empty())) < at(|e| matches!(e, Effect::Submitted(_))), "that it rests is said first");
+    let second = sent(&rests)[0]["id"].clone();
+    let closed = conn.agent(now, &reply(&first, json!({"stopReason": "end_turn"})), false);
+    assert_eq!(prompts(&closed), ["of another"], "one after the other, in their order");
+    let third = sent(&closed)[0]["id"].clone();
+    conn.agent(now, &reply(&second, json!({"stopReason": "end_turn"})), false);
+    assert_eq!(prompts(&conn.agent(now, &reply(&third, json!({"stopReason": "end_turn"})), false)), ["/compact"], "a turn of its own");
+}

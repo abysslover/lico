@@ -94,6 +94,13 @@ struct Waiting {
     pictures: Vec<InputImage>,
 }
 
+impl Waiting {
+    /// It shortens the conversation: that is a turn of its own, never words into another one.
+    fn compacts(&self) -> bool {
+        self.text.split_whitespace().next() == Some("/compact")
+    }
+}
+
 /// A prompt that was sent and not yet answered.
 struct Flight {
     /// The id of the request, and the words, kept until the program took them (it refuses a prompt while a permission waits, and the words are then sent again).
@@ -278,7 +285,10 @@ impl Conn {
         let at = match self.flights.as_slice() {
             _ if self.phase != Phase::Ready => None,
             [] => Some(0),
-            [running] if running.observed && self.held.is_empty() && !self.refused => self.queue.iter().position(|waiting| waiting.joins),
+            [running] if running.observed && self.held.is_empty() && !self.refused => {
+                let rests = self.mapper.rests() > 0;
+                self.queue.iter().position(|waiting| waiting.joins || rests && !waiting.compacts())
+            }
             _ => None,
         };
         let Some(Waiting { request_id, text, pictures, .. }) = at.and_then(|at| self.queue.remove(at)) else { return };
@@ -539,10 +549,16 @@ impl Conn {
         self.pump(out);
     }
 
+    /// Says when the agent begins to wait for its own work and when it stops. Its turn may stay open for days then, so what waited for the end of it goes in now, in its order (M33-P47).
     fn say_rest(&mut self, out: &mut Vec<Effect>) {
         let rests = self.mapper.rests();
         if std::mem::replace(&mut self.rests, rests) != rests {
             out.push(Effect::Rests(self.mapper.running()));
+            if rests > 0 {
+                self.queue.iter_mut().filter(|waiting| !waiting.compacts()).for_each(|waiting| waiting.joins = true);
+                self.pump(out);
+                self.say_rest(out);
+            }
         }
     }
 

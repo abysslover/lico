@@ -487,6 +487,7 @@ Send => 보내기
 Change answer => 답 바꾸기
 Later => 나중에
 Your answer => 고르신 답
+Not chosen => 고르지 않은 것
 Recommended, your answer now => 추천, 지금 고르신 답
 Your answer now => 지금 고르신 답
 Other (your own words) => 기타 (직접 쓰기)

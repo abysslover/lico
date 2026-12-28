@@ -323,6 +323,16 @@ impl PeerTurn {
         done
     }
 
+    /// The agent said its answer and waits only for work of its own that runs beside it (M33-P47): the program keeps such a turn open, for days when a clock of its own runs. Whoever asked gets what was
+    /// said now, and what waited for the end of the turn goes into it. The turn itself is still to end; it answers nobody any more.
+    pub fn rests(&mut self, self_id: &str, self_label: String) -> Option<PeerDone> {
+        for turn in &mut self.turns { turn.own &= turn.person; } // (a shortening of the person's is a turn of its own in any case)
+        let owes = self.active.is_some() && !self.fresh || self.turns.front().is_some_and(|turn| turn.carried.is_some());
+        if !owes || self.turns.is_empty() { return None; }
+        self.turns.insert(1, Turn::default()); // the running one from here on: `finish` takes the one before it away
+        self.finish(self_id, self_label)
+    }
+
     /// The turn ended with no answer (it was stopped, or it failed): what is left to tell are the calls it was for, which are over.
     pub fn drop_active(&mut self, self_id: &str) -> Option<PeerDone> {
         let mut settled = self.end_turn();

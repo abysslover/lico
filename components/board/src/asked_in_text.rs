@@ -53,6 +53,13 @@ fn sentence_asks(sentence: &str, question: bool) -> bool {
     (has(&bare, KO_REQUEST) && has(&bare, KO_PLEASE)) || (has(&bare, KO_WAITS) && has(&bare, KO_THEN)) || has(&lower, EN_REQUEST)
 }
 
+/// Whether the text ends as a question tool leaves it (`ask_question` of agy, which has no window here and ends its turn): a question, and under it choices with numbers, `- [1] ...`. Its question may be of any words.
+fn ends_with_choices(said: &[&str]) -> bool {
+    let choices = said.iter().rev().take_while(|line| line.starts_with("- [")).count();
+    let (above, list) = said.split_at(said.len() - choices);
+    choices > 1 && list.iter().zip(1..).all(|(line, n)| line.starts_with(&format!("- [{n}] "))) && above.last().is_some_and(|line| line.ends_with(['?', '\u{ff1f}']))
+}
+
 /// Whether the end of an answer asks the person to decide something. Quoted lines and blocks of code are no words of the agent.
 pub fn asks(answer: &str) -> bool {
     let mut fenced = false;
@@ -64,7 +71,7 @@ pub fn asks(answer: &str) -> bool {
             said.push(line);
         }
     }
-    said.iter().rev().take(LAST_LINES).any(|line| {
+    ends_with_choices(&said) || said.iter().rev().take(LAST_LINES).any(|line| {
         line.split_inclusive(['?', '\u{ff1f}', '!', '\u{3002}']).flat_map(|part| part.split_inclusive(". ")).any(|part| {
             let words = part.trim_end();
             let question = words.ends_with(['?', '\u{ff1f}']);
@@ -75,12 +82,12 @@ pub fn asks(answer: &str) -> bool {
 
 /// What an agent is told when its program starts; `tool` is the name the program shows the tool under. One line.
 pub fn start_words(tool: &str) -> String {
-    format!("Lico has a Dashboard (in Korean: 대시보드): the one place where the person decides. When your work needs their choice (a direction, a yes, one of several ways), put it there with {tool} (action `ask`), one card for each question, before you end your turn, and never leave it only in the text of your answer: they do not read the end of every conversation. `If you like, I will start on X` is such a question too, and so is one that another session of the project may know of: ask your own. The answer comes to you as a message. When the person says Dashboard or 대시보드, they mean this.")
+    format!("Lico has a Dashboard (in Korean: 대시보드): the one place where the person decides. When your work needs their choice (a direction, a yes, one of several ways), put it there with {tool} (action `ask`), one card for each question, before you end your turn, and never leave it only in the text of your answer: they do not read the end of every conversation. `If you like, I will start on X` is such a question too, and so is one that another session of the project may know of: ask your own. A command or a skill (`/grill-me`) that tells you to use a question tool of your program (`ask_question`, `AskUserQuestion`, `request_user_input`) means this too: Lico shows no such window, so put each of its questions there as a card. The answer comes to you as a message. When the person says Dashboard or 대시보드, they mean this.")
 }
 
 /// What an agent is told after a turn that ended with such a question.
 pub fn reminder() -> &'static str {
-    "Your last answer asks the person something in its text, and you have no open card. The person decides on the Dashboard (대시보드) and may not see that text for hours. If your work waits for this answer, put it on the Dashboard now with the tool `decision` of `lico` (action `ask`), one card for each question, with the options and your recommendation. If nothing waits for it, say so in one short sentence and end your turn. Do not ask the question again in the text."
+    "Your last answer asks the person something in its text, and you have no open card. Nobody has answered it: also when you asked with a question tool of your program, these words are no choice of the person. The person decides on the Dashboard (대시보드) and may not see that text for hours. If your work waits for this answer, put it on the Dashboard now with the tool `decision` of `lico` (action `ask`), one card for each question, with the options and your recommendation. If nothing waits for it, say so in one short sentence and end your turn. Do not ask the question again in the text."
 }
 
 #[cfg(test)]
@@ -147,9 +154,23 @@ mod tests {
     }
 
     #[test]
+    fn a_question_that_a_question_tool_left_in_the_text_is_found_whatever_its_words() {
+        let left = "Two things are open.\nWhich database?\n- [1] (Recommended) SQLite\n- [2] Postgres";
+        assert!(asks(left));
+        assert!(asks("Name of the branch?\n- [1] a\n- [2] b\n\nColour of the button?\n- [1] red\n- [2] blue\n- [3] green\n"), "several questions, one under the other");
+        for text in [left.replace("database?", "databases there are:"), left.replace("- [2]", "- [3]"), left.replace("\n- [2] Postgres", ""), format!("{left}\nI took SQLite and went on."), format!("```\n{left}\n```"), "- [1] a\n- [2] b".into()] {
+            assert!(!asks(&text), "{text}");
+        }
+    }
+
+    #[test]
     fn the_words_name_the_dashboard_and_the_tool_in_one_line() {
         let said = start_words("mcp__lico__decision");
-        assert!(said.contains("Dashboard") && said.contains("대시보드") && said.contains("mcp__lico__decision") && !said.contains('\n') && said.len() < 700, "{said}");
+        assert!(said.contains("Dashboard") && said.contains("대시보드") && said.contains("mcp__lico__decision") && !said.contains('\n') && said.len() < 950, "{said}");
+        for tool in ["`ask_question`", "`AskUserQuestion`", "`request_user_input`"] {
+            assert!(said.contains(tool), "a skill may name the question tool of any of the programs: {said}");
+        }
         assert!(reminder().contains("`decision`") && !asks(reminder()), "the reminder is no question of its own");
+        assert!(reminder().contains("Nobody has answered it") && reminder().contains("no choice of the person"), "agy takes the next message for the answer to its question tool");
     }
 }

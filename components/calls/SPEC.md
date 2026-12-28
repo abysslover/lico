@@ -1,4 +1,4 @@
-# lico-calls 0.0.27: the specification
+# lico-calls 0.0.30: the specification
 
 **Purpose.** Implement session transfers, handoff formatting, agent `send` and `history` tools, pending human approvals, session input and mention routing, persistent Call Rooms, and continuation file builders, decoupled from `lico-host` via `CallsHost`.
 
@@ -78,3 +78,5 @@ Unit tests across `transfer`, `continuation`, `call_room::ops`, `calls`, `pendin
 0.0.15: `input::again` sends once more what waited for a program that was started again; `pending::unasked`: every request of a session goes through without a question unless the person wants to be asked (M31-P07x).
 
 0.0.14: `continuation::handoff`: the words that a new context of the same session begins with; `/compact` waits for the end of the turn (M31-P07v).
+
+0.0.30: a reply of another session reaches an agent that only waits for its own work at once, where it waited for the end of the turn (M33-P47).

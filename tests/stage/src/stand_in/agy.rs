@@ -307,7 +307,9 @@ impl Agy {
             said += text;
         };
         let mut stop = "end_turn";
-        match text.as_str() {
+        // a session's words come with lines of the host around them
+        let asked = if text.starts_with('[') && text.lines().any(|line| line.trim() == "background") { "background" } else { text.as_str() };
+        match asked {
             "fixture" => said = self.replay(session),
             "model?" => {
                 let (model, level) = self.on(session);

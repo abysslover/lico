@@ -1,4 +1,4 @@
-# lico-agy 0.0.18: the specification
+# lico-agy 0.0.21: the specification
 
 **Purpose.** Run `agy acp` (Antigravity's program) as a session: start it as the person with a minimal environment and never the flag that skips its permissions, speak the Agent Client Protocol to it in the order the protocol needs (nothing before `initialize` is answered, the conversation opened before the first prompt, the person's words sent into the turn that runs and other inputs queued behind it, a deadline for what must be answered), map what it says to plain transcript lines and approvals with a cap on every size, keep a queue of 1024, answer an approval once and never wider than that one request, switch the model and the effort, and end the process group with the conversation. It owns no session, account, registry, notice or tool: whatever has to reach the host goes through the port `Surface`, which the host implements for one session.
 
@@ -77,3 +77,5 @@ Unit tests (`src/tests.rs` and `src/tests/`, 49): the mapping (bounds, records, 
 0.0.10: `Effect::Commands`: the commands the program names (M31-P07y).
 
 0.0.9: `Effect::Compacted`: a `/compact` has ended (M31-P07v).
+
+0.0.21: an input that waits for the end of the turn goes into it when the agent only waits for its own work (`Effect::Rests`), in its order; `/compact` still waits for the end (M33-P47).
