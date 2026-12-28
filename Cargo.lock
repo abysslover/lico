@@ -670,7 +670,7 @@ dependencies = [
 
 [[package]]
 name = "lico-agy"
-version = "0.0.17"
+version = "0.0.18"
 dependencies = [
  "lico-agy-store",
  "lico-driver",
@@ -744,7 +744,7 @@ dependencies = [
 
 [[package]]
 name = "lico-calls"
-version = "0.0.27"
+version = "0.0.28"
 dependencies = [
  "lico-calls",
  "lico-chats",
@@ -776,7 +776,7 @@ dependencies = [
 
 [[package]]
 name = "lico-chats"
-version = "0.0.23"
+version = "0.0.24"
 dependencies = [
  "lico-agy-store",
  "lico-archive",
@@ -829,7 +829,7 @@ dependencies = [
 
 [[package]]
 name = "lico-core"
-version = "0.0.45"
+version = "0.0.46"
 dependencies = [
  "lico-agy-store",
  "lico-bots",
@@ -1106,7 +1106,7 @@ version = "0.1.2"
 
 [[package]]
 name = "lico-offered"
-version = "0.0.5"
+version = "0.0.6"
 dependencies = [
  "lico-offered",
  "serde_json",

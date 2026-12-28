@@ -1,5 +1,5 @@
 //! The owner's rule: **a conversation that goes on in an empty context stays one conversation.** Whichever way it goes on, by `Reset session`, by itself near its limit, by itself with work
-//! in the background, or in another program:
+//! in the background, by itself between two steps of its work, or in another program:
 //!
 //! 1. no window and no session is added: what was open is open, once;
 //! 2. what was said before stands above one line `[new context]`, and nothing of it is lost;
@@ -125,6 +125,15 @@ fn a_session_that_goes_on_by_itself_with_work_in_the_background_stays_one_conver
         by_itself(conn, session)
     };
     stays_one_conversation("claude", way, true);
+}
+
+#[test]
+fn a_session_that_goes_on_by_itself_between_two_steps_of_its_work_stays_one_conversation() {
+    let way: Way = |conn, session| {
+        tells(conn, session, "steps:9:301000");
+        session.to_string()
+    };
+    stays_one_conversation("claude", way, false);
 }
 
 #[test]

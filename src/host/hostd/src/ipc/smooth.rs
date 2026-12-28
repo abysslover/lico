@@ -1,6 +1,8 @@
 //! A conversation near its limit goes on by itself in an empty context (M33-P17, the owner's card 7: no compaction). When an answer ends and the session rests, its program is changed for a new one, and the
 //! end of the conversation is kept in a file of the host; it goes with the next message, whoever writes it, so that no turn is spent on it and nothing is asked. The rules are `continuation::smooth` (pure).
 //!
+//! Claude Code also asks between two steps of a turn (`claude::between`, M33-P41): a long piece of work is stopped there before the program would make its conversation shorter, and goes on in the empty one.
+//!
 //! Nothing is lost by it: the record and the program's own file of the earlier conversation stay; a session with a question or a goal waits for its end, and one with
 //! background work goes on in the program that runs, where that work and the news of its end stay (Claude and Codex, M33-P24; agy waits); the login is the same.
 
@@ -77,21 +79,53 @@ pub(crate) fn turn_over(shared: &Shared, session: &str) {
         return;
     }
     let Some(host) = crate::notify::host() else { return };
-    std::thread::spawn(move || go_on(&host, &found, &place)); // the thread that says the end of a turn reads the program that is to be ended
+    std::thread::spawn(move || go_on(&host, &found, &place, false)); // the thread that says the end of a turn reads the program that is to be ended
+}
+
+/// From how many tokens on the session goes on, when it holds as many with `more`, and the person lets it.
+fn full(shared: &Shared, session: &str, more: u64) -> Option<u64> {
+    let state = state_dir(shared).ok()?;
+    let (used, window) = crate::tokens::fill(session)?;
+    let point = smooth::begins_at(crate::tokens::compacts_at(session), window, crate::guard::context_limits(state).limit);
+    let goes_on = used + more >= point && super::goes_on_by_itself(shared) && !REFUSED.lock().unwrap().as_ref().is_some_and(|r| r.contains(session));
+    goes_on.then_some(point)
+}
+
+/// What one more step may add before the program itself would make the conversation shorter.
+const ONE_STEP: u64 = 15_000;
+
+/// Between two steps of a turn (M33-P41): whether it is to end here. `Some(false)`: near the limit, with room for one more step.
+pub(crate) fn between_steps(shared: &Shared, s: &Session, more: u64) -> Option<bool> {
+    full(shared, &s.id, more).filter(|point| *point >= smooth::LEAST && smooth::may_be_cut(s) && crate::hooks::refuse_input(s).is_ok())?;
+    let (used, _) = crate::tokens::fill(&s.id)?;
+    Some(crate::tokens::compacts_at(&s.id).is_some_and(|at| used + more + ONE_STEP >= at))
+}
+
+/// The turn was ended between two steps: its work goes on in an empty context, and when that cannot be, in the conversation it was in. The session waits for one of the two (`going_on`).
+pub(crate) fn turn_cut(shared: &Shared, session: &str) {
+    let (Some(place), Some(found)) = (place(shared, session), core::find(shared, session)) else { return };
+    let pid = found.lock().unwrap().agent_pid;
+    if has(&place, pid) {
+        remove(&place);
+        found.lock().unwrap().begins_anew = false;
+    }
+    match crate::notify::host() {
+        Some(host) => drop(std::thread::spawn(move || go_on(&host, &found, &place, true))),
+        None => super::renewed::goes_on_as_it_was(&found),
+    }
 }
 
 fn due(shared: &Shared, session: &str, found: &Arc<Mutex<Session>>) -> bool {
-    let Ok(state) = state_dir(shared) else { return false };
-    let Some((used, window)) = crate::tokens::fill(session) else { return false };
-    let point = smooth::begins_at(crate::tokens::compacts_at(session), window, crate::guard::context_limits(state).limit);
-    used >= point
-        && super::goes_on_by_itself(shared)
-        && !REFUSED.lock().unwrap().as_ref().is_some_and(|r| r.contains(session))
+    full(shared, session, 0).is_some()
+        && crate::chats::helpers::at_work(session) == 0 // (the workers of a swarm and the sub-agents of agy end with the program)
         && { let s = found.lock().unwrap(); smooth::rests(&s) && crate::hooks::refuse_input(&s).is_ok() }
 }
 
-fn go_on(shared: &Arc<Shared>, found: &Arc<Mutex<Session>>, place: &std::path::Path) {
-    let done = super::renewed::by_itself(shared, found, &|text| keep(place, text), &|| remove(place));
+fn go_on(shared: &Arc<Shared>, found: &Arc<Mutex<Session>>, place: &std::path::Path, cut: bool) {
+    let done = super::renewed::by_itself(shared, found, cut, &|text| keep(place, text), &|| remove(place));
+    if cut && !matches!(done, Ok(Some(_))) {
+        super::renewed::goes_on_as_it_was(found);
+    }
     if let Err(code) = done {
         let session = found.lock().unwrap().id.clone();
         eprintln!("lico-host: did not go on by itself session={session} cause={code}");

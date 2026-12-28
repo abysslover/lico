@@ -18,6 +18,7 @@ mod model;
 pub use model::Last;
 mod others;
 mod seed;
+mod swarm;
 mod turns;
 mod went_on;
 
@@ -26,6 +27,7 @@ type Scanned = (String, String, String, u64, PathBuf, kin::Kin);
 
 pub use index::{count_of, list_size, prewarm};
 pub use latest::latest_chat;
+pub use swarm::{swarm_of, Swarm, Worker};
 pub use went_on::{begun_by_lico, went_on_in, Begun, WentOn};
 pub use others::{others, sentence};
 pub use seed::{seed_resumed_transcript, show_turns, show_whole};

@@ -50,6 +50,8 @@ Unit tests (175: the operations of `core` with sessions that hold their lock (th
 
 ## Changes
 
+0.0.46: `program::Program::carry_goal` sets the goal of the conversation before in the one that runs; a goal is handed to another build of the host with its whole objective (`Goal::handed`) (M33-P40). `hooks::ends_between_steps` asks whether a turn is to end between two of its steps, and `PeerTurn::only_this_turn` says that nothing else is open between this session and others (M33-P41).
+
 0.0.45: `peer_turn::Turn::own` and `PeerTurn::last_waits`: an input that the program has behind the running turn keeps its place when later words join that turn. A session whose program ends keeps the replies that were held back (`Session::set_state`): they are in the record and wait for the next program (M33-P43).
 
 0.0.44: `wire::derive_auto_title` makes no title of a text that Lico itself wrote (`[from lico | `) (M33-P39).

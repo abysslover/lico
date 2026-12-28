@@ -23,10 +23,8 @@ mod served;
 use after_turn::go_on;
 
 use crate::core::{self, Shared};
-use lico_text::lines;
-use crate::session::MAX_APPROVALS;
-use crate::session::{InputState, Session, State};
-use lico_text::{clip, sanitize};
+use crate::session::{InputState, Session, State, MAX_APPROVALS};
+use lico_text::{clip, lines, sanitize};
 
 const MAX_PROVIDER_LINE: usize = 256 * 1024;
 const MAX_RECORD: usize = 4096;
@@ -762,6 +760,9 @@ impl crate::program::Program for Codex {
     }
     fn begin_anew(&self, s: &mut Session, _opening: &str, then: crate::program::Then) -> Result<mpsc::Receiver<crate::program::Emptied>, &'static str> {
         anew::begin(s, then)
+    }
+    fn carry_goal(&self, s: &mut Session, goal: &lico_offered::Goal) {
+        goal::carry(s, goal);
     }
     fn start(&self, shared: &lico_driver::Opaque, session: &Arc<Mutex<Session>>, resume: Option<String>) -> Result<(), &'static str> {
         start_with_resume(&host(shared)?, session, resume)

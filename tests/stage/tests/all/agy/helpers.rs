@@ -68,9 +68,9 @@ fn the_helpers_at_work_are_counted_under_the_conversation_and_a_click_lists_them
     let u = window.until(|u| u["helpers"]["button"].is_array());
     assert!(u["activity_line"] == "2 helpers at work, 1 waits" && u["helpers"]["rows"] == json!([]), "{} {}", u["activity_line"], u["helpers"]);
     window.click(centre(&u["helpers"]["button"]));
-    let list = window.until(|u| u["helpers"]["open"] == true && u["helpers"]["rect"].is_array())["helpers"].take();
+    let list = window.until(|u| u["helpers"]["open"] == true && u["helpers"]["rows"].as_array().is_some_and(|rows| rows.len() == 4))["helpers"].take(); // (the first look of the host can fall between two of the files)
     let rows: Vec<&str> = list["rows"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
-    assert!(rows.len() == 4 && rows[..2].iter().all(|row| row.contains("at work")), "those at work come first: {rows:?}");
+    assert!(rows[..2].iter().all(|row| row.contains("at work")), "those at work come first: {rows:?}");
     window.key("Escape");
     assert_eq!(window.until(|u| u["helpers"]["open"] == false)["selected"], sid.as_str(), "it closes the list and nothing else");
 

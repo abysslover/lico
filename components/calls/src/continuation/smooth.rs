@@ -20,8 +20,21 @@ pub fn begins_at(compacts_at: Option<u64>, window: Option<u64>, limit: u64) -> u
 /// Whether the session rests, so that another program can take its place unnoticed: no turn, no question, nothing that waits for the program and no session that waits for an answer. A goal
 /// of Codex is of its conversation and would be lost with it. What a program runs in the background ends with it: only Claude and Codex empty their conversation without an end of the program (M33-P24).
 pub fn rests(s: &Session) -> bool {
-    let quiet = s.state == State::Running && !s.purged && !s.busy && !s.going_on && (s.background == 0 || matches!(s.provider, "claude" | "codex")) && s.approvals.is_empty();
-    let nothing_waits = s.waiting.is_empty() && !s.compacting && s.choice.is_empty() && !s.choosing && s.peer_turn.owes_nothing();
+    !s.busy && s.peer_turn.owes_nothing() && undisturbed(s)
+}
+
+/// Whether the turn that runs can be ended between two of its steps and its work go on in an empty context (M33-P41). Only Claude Code asks between its steps. An answer that is owed to another
+/// session stays owed.
+pub fn may_be_cut(s: &Session) -> bool {
+    s.provider == "claude" && s.peer_turn.only_this_turn() && undisturbed(s)
+}
+
+/// Under this many tokens a turn is not cut: the new conversation begins with a good part of it already, and would soon be cut again.
+pub const LEAST: u64 = 100_000;
+
+fn undisturbed(s: &Session) -> bool {
+    let quiet = s.state == State::Running && !s.purged && !s.going_on && (s.background == 0 || matches!(s.provider, "claude" | "codex")) && s.approvals.is_empty();
+    let nothing_waits = s.waiting.is_empty() && !s.compacting && s.choice.is_empty() && !s.choosing;
     let no_goal = !s.offered.said.goal.as_ref().is_some_and(|goal| goal.active());
     matches!(s.provider, "claude" | "codex" | "agy") && s.codex_thread.is_some() && quiet && nothing_waits && no_goal
 }
@@ -60,10 +73,18 @@ mod tests {
             ("no conversation", |s| s.codex_thread = None),
             ("a local model", |s| s.provider = "local"),
         ];
-        for (what, put) in stands_in_the_way {
+        for (what, put) in &stands_in_the_way {
             let mut s = made();
             put(&mut s);
             assert!(!rests(&s), "{what}");
+        }
+        let mut s = made();
+        s.busy = true;
+        assert!(may_be_cut(&s), "a turn is what is cut");
+        for (what, put) in stands_in_the_way.iter().filter(|(what, _)| *what != "a turn") {
+            let mut s = made();
+            put(&mut s);
+            assert!(!may_be_cut(&s), "{what}");
         }
         for (provider, goes_on) in [("claude", true), ("codex", true), ("agy", false)] {
             let mut s = made();

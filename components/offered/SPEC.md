@@ -1,4 +1,4 @@
-# lico-offered 0.0.5: the specification
+# lico-offered 0.0.6: the specification
 
 **Purpose.** Say what a live session of Claude, Codex or agy offers for its model and its effort, from the three shapes the programs answer in, as one shape with caps and a rule for every text; check a choice before anything is sent; and keep the places where the answer of a program to a request of a switch is waited for, with the token that tells the reader thread of the program whose answer it is. It owns no process, session, socket or setting: the host runs the programs and keeps the choice.
 
@@ -15,7 +15,7 @@ The code is the host's `offered` module (`M25-P14`), moved without a change of b
 | `commands_of_claude(&Value)`, `commands_of_agy(&Value)`, `skills_of_codex(&Value) -> Vec<Command>` | The commands in the answer to `initialize`, in the update `available_commands_update`, and the skills that are on in the answer to `skills/list` (`$name`). |
 | `defaults_of_codex(&Value) -> Vec<(String, String)>`, `Said::default_of(model) -> Option<String>` | The effort each model takes by itself, and the one of a model. |
 | `settings_of_claude(&Value) -> (Option<String>, Option<bool>)` | The effort and Ultracode in the answer to `get_settings`. |
-| `Goal { .. }`, `goal_word(&str)`, `commands_of_codex(..)`, `persistent_models(..)`, `PERSISTENT` | The goal of a Codex conversation (its state, its words, its text for the record), what a line of the person asks of it, the commands the host offers for Codex, and the models with the effort `persistent`. |
+| `Goal { .. }` (`carried`, `handed`), `goal_word(&str)`, `commands_of_codex(..)`, `persistent_models(..)`, `PERSISTENT` | The goal of a Codex conversation (its state, its words, its text for the record), what a line of the person asks of it, the commands the host offers for Codex, and the models with the effort `persistent`. |
 | `struct Waits { model, effort, ultracode, planner, executor }`, `unless_now(asked, now)` | A choice made while a turn runs: `choose` puts the later one in the place of the earlier one and takes away the one the session has, `done` lets go of what was carried out, `entry` and `of_entry` are its words. |
 | `DEFAULT = "default"` | The model of Claude that takes the choice away (the program's own). |
 | `MAX_MODELS = 64` | The most models a list may have. |
@@ -73,6 +73,8 @@ A change of a rule of a text, of a cap, of what a list holds for a shape, of the
 Unit tests (`src/tests.rs`, 29): the rules of a level and of a name, the sorting, the lists of Claude (help and `initialize`), Codex and agy with the shapes the programs answered, the choices, the switches of agy and the waiters. The contract (`tests/contract.rs`, 11), through the public names only: the id rule, one list of each program, the caps (64 models, 8 efforts), the check (and the levels Claude takes when no model of the list is known), the switches of agy, the waiters with a second thread as the reader of the program (one answer, the first stands; the token is `lico-opt-` and a number; no answer leaves nothing behind). The one test that keeps the rule of the host's `valid_model` and the protocol's rule together is the host's own (`folders`), against the shared table of model names.
 
 ## Changes
+
+0.0.6: `Goal` keeps its whole objective (4,000 characters) beside the short one that is shown; `carried` is what a new thread of Codex is given, `handed` what another build of the host is given (M33-P40).
 
 0.0.5: `Waits` (a choice that waits for the end of a turn: `choose`, `done`, `entry`, `of_entry`) and `unless_now` (M33-P05).
 

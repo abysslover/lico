@@ -21,9 +21,15 @@ use lico_text::lines;
 use crate::session::{Session, State, MAX_APPROVALS};
 
 mod anew;
+mod between;
 mod context;
+mod port;
 mod served;
 mod unasked;
+
+pub use port::register;
+#[cfg(test)]
+pub use port::Claude;
 
 const MAX_LINE: usize = 256 * 1024;
 const MAX_RECORD: usize = 4096;
@@ -50,6 +56,7 @@ pub struct Link {
     usage_seq: u64,
     context: context::Context, // when to ask where the program makes the conversation shorter by itself
     words_wait: bool, // the person wrote while a turn runs, and the program has not taken it yet (`make_way`)
+    step: between::Step, // whether the turn is to end between two of its steps, because the conversation is near its limit
     anew: Option<anew::Anew>, // the conversation is being emptied while its background work goes on
     turn_issue: Option<&'static str>, // what the assistant message of the turn in progress named as an issue of the account (`account_issue`), until the result of the turn
 }
@@ -67,7 +74,7 @@ fn claude_mut(slot: &mut Option<Box<dyn Any + Send>>) -> Option<&mut Link> {
 const MODELS_ID: &str = "lico-models";
 
 fn request_models(link: &mut Link) {
-    let _ = send(link, json!({"type": "control_request", "request_id": MODELS_ID, "request": {"subtype": "initialize"}}), None);
+    let _ = send(link, json!({"type": "control_request", "request_id": MODELS_ID, "request": {"subtype": "initialize", "hooks": between::hooks()}}), None);
 }
 
 /// The settings given at the start, with the switch of the orchestration when the person turned it on: the program keeps it for one start only (M31-P07y).
@@ -430,7 +437,7 @@ fn spawn(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<Str
         s.process_group = true;
         s.broker_stop = broker;
         s.provider = "claude";
-        let mut link = Link { tx, pending_inputs: HashMap::new(), approvals: HashMap::new(), usage_seq: 0, context: context::Context::new(settings_file), words_wait: false, anew: None, turn_issue: None, pipes, key: grant_key.clone(), broker: broker_of };
+        let mut link = Link { tx, pending_inputs: HashMap::new(), approvals: HashMap::new(), usage_seq: 0, context: context::Context::new(settings_file), words_wait: false, step: Default::default(), anew: None, turn_issue: None, pipes, key: grant_key.clone(), broker: broker_of };
         request_models(&mut link);
         request_usage(&mut link);
         context::started(&s.id, &mut link);
@@ -514,7 +521,7 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
         return;
     }
     let mut notify_event: Option<(bool, String, Option<String>, Option<String>)> = None; // (is_approval, id, name, cwd)
-    let mut peer_done = None;
+    let (mut peer_done, mut cut) = (None, false);
     match message["type"].as_str() {
         Some("system") if message["subtype"] == "init" => {
             conversation_named(&mut s, message);
@@ -621,6 +628,13 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
             if let (Some(call), Some(task)) = (message["tool_use_id"].as_str(), message["task_id"].as_str()) { s.tasks.call_became(call, task); }
             if let Some(link) = claude_mut(&mut s.claude).filter(|link| link.words_wait && message["is_backgrounded"] == false) { make_way(link); } // it began after the words were sent
         }
+        // the host ended it between two steps: no answer is over, so nobody is told that one is, and the work goes on in an empty context
+        Some("result") if between::cut(&mut s, message) => {
+            crate::tokens::observe_claude_result(&s.id, message);
+            s.set_busy(false);
+            s.going_on = true; // (what is written from now on waits for the new conversation)
+            cut = true;
+        }
         Some("result") => {
             crate::tokens::observe_claude_result(&s.id, message);
             s.set_busy(false);
@@ -662,6 +676,7 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
             crate::calls::flush_deferred(&mut s);
             notify_event = Some((false, s.id.clone(), s.settings.name.clone(), s.settings.worktree_repo.clone().or_else(|| s.settings.cwd.clone())));
         }
+        Some("control_request") if between::asked(shared, &mut s, message) => {}
         Some("control_request") => {
             if control_request(&mut s, message) {
                 notify_event = Some((true, s.id.clone(), s.settings.name.clone(), s.settings.worktree_repo.clone().or_else(|| s.settings.cwd.clone())));
@@ -683,7 +698,11 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
         }
         _ => {}
     }
+    let id = s.id.clone();
     drop(s);
+    if cut {
+        crate::hooks::turn_cut(shared, &id);
+    }
     crate::calls::deliver_peer_reply(shared, peer_done);
     if let Some((is_approval, id, name, cwd)) = notify_event {
         if is_approval {
@@ -738,62 +757,4 @@ fn control_request(s: &mut Session, message: &Value) -> bool {
     }
     s.add_approval(number, prompt);
     true
-}
-
-/// The Claude program behind the port the host owns (`program`).
-pub struct Claude;
-
-impl crate::program::Program for Claude {
-    fn kind(&self) -> &'static str {
-        "claude"
-    }
-    fn note(&self, s: &mut Session, line: &str) {
-        note(s, line);
-    }
-    fn send_input(&self, s: &mut Session, request_id: &str, text: &str, pictures: Vec<crate::program::Picture>) -> Result<(), &'static str> {
-        send_input(s, request_id, text, pictures)
-    }
-    fn answer(&self, s: &mut Session, number: i64, allow: bool) -> Result<(), &'static str> {
-        answer(s, number, allow)
-    }
-    fn control(&self, s: &mut Session, token: &str, what: &str, value: &str) -> Result<(), &'static str> {
-        control(s, token, what, value)
-    }
-    fn interrupt(&self, s: &mut Session) -> Result<(), &'static str> {
-        interrupt(s)
-    }
-    fn make_way(&self, s: &mut Session) {
-        if let Some(link) = claude_mut(&mut s.claude) {
-            link.words_wait = true;
-            make_way(link);
-        }
-    }
-    fn begin_anew(&self, s: &mut Session, opening: &str, then: crate::program::Then) -> Result<mpsc::Receiver<crate::program::Emptied>, &'static str> {
-        anew::begin(s, opening, then)
-    }
-    fn start(&self, shared: &lico_driver::Opaque, session: &Arc<Mutex<Session>>, resume: Option<String>) -> Result<(), &'static str> {
-        start_with_resume(&host(shared)?, session, resume)
-    }
-    fn resume(&self, shared: &lico_driver::Opaque, session: &Arc<Mutex<Session>>) -> Result<(), &'static str> {
-        resume(&host(shared)?, session)
-    }
-    fn restart_after_change(&self, shared: &lico_driver::Opaque, session: &Arc<Mutex<Session>>) -> Result<(), &'static str> {
-        restart_after_change(&host(shared)?, session)
-    }
-    fn hand_over(&self, session: &Arc<Mutex<Session>>, until: std::time::Instant) -> Option<lico_driver::Given> {
-        served::hand_over(session, until)
-    }
-    fn take_over(&self, shared: &lico_driver::Opaque, session: &Arc<Mutex<Session>>, pid: u32, given: &Value, input: std::fs::File, output: std::fs::File) -> Result<(), &'static str> {
-        served::take_over(&host(shared)?, session, pid, given, input, output)
-    }
-}
-
-/// The host's shared state behind the opaque handle of the port; a handle that is not the host's is a fault of the caller.
-fn host(shared: &lico_driver::Opaque) -> Result<Arc<Shared>, &'static str> {
-    shared.clone().downcast::<Shared>().map_err(|_| "engine_failed")
-}
-
-/// Puts the Claude program in the registry of the port (`lib.rs`: `register_programs`).
-pub fn register() {
-    crate::program::register(Arc::new(Claude));
 }

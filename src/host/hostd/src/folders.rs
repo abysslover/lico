@@ -272,6 +272,9 @@ fn write_recent(shared: &Shared, list: &[String], last: &Map<String, Value>) {
 /// Keep what a session was started with, and its folder first in the list (the list holds ten, each once). The record is
 /// replaced atomically with mode 0600.
 pub fn remember(shared: &Shared, last: Map<String, Value>) {
+    if last.get("cwd").and_then(Value::as_str).is_some_and(|folder| !std::path::Path::new(folder).is_dir()) {
+        return; // a conversation that was opened to be read, its folder gone: nothing to offer for a new session
+    }
     let _one = RECENT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let mut list = stored(shared).0;
     if let Some(folder) = last.get("cwd").and_then(Value::as_str) {

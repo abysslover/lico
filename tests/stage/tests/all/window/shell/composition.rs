@@ -26,10 +26,20 @@ fn heard(window: &Window, quiet: u64, limit: u64) -> Vec<Value> {
 
 /// Nothing that is committed is ever taken back or written again while the person types, whatever the speed and whether output comes in meanwhile, and the text is what the keys spell.
 #[test]
-fn a_korean_sentence_survives_fast_typing_and_output() {
-    let desk = Desk::new(); // the display and its input method, for the four runs; each has its own host and window
+fn a_korean_sentence_survives_fast_typing() {
+    the_sentence_arrives_whole([("normal", 80, 0), ("fast", 8, 0)]);
+}
+
+#[test]
+fn a_korean_sentence_survives_fast_typing_under_output() {
+    the_sentence_arrives_whole([("under output", 40, 1), ("fast under output", 8, 1)]);
+}
+
+/// Each run is a label, the milliseconds between two keys and how many sessions write meanwhile.
+fn the_sentence_arrives_whole(runs: [(&str, u64, u32); 2]) {
+    let desk = Desk::new(); // the display and its input method, for the two runs; each has its own host and window
     desk.with_input_method();
-    for (label, delay, producing) in [("normal", 80, 0), ("fast", 8, 0), ("under output", 40, 1), ("fast under output", 8, 1)] {
+    for (label, delay, producing) in runs {
         desk.input_method_again();
         let folder = Folder::new();
         let host = host(&folder, Start { sessions: 1, producing, history: 500, retain: 2048, ..Start::default() });

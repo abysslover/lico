@@ -128,6 +128,12 @@ impl Part for Ipc {
         crate::ipc::choice_after_turn(shared, session); // the model and the effort chosen while it ran (M33-P05)
         crate::ipc::dashboard_words::turn_over(shared, session); // a question left in the text belongs on the Dashboard (M31-P15)
     }
+    fn ends_between_steps(&self, shared: &Shared, s: &Session, more: u64) -> Option<bool> {
+        crate::ipc::smooth::between_steps(shared, s, more)
+    }
+    fn turn_cut(&self, shared: &Shared, session: &str) {
+        crate::ipc::smooth::turn_cut(shared, session);
+    }
     fn tool(&self, shared: &Arc<Shared>, caller: &str, name: &str, arguments: &Map<String, Value>) -> Option<Result<String, String>> {
         match name {
             "bot" => Some(crate::ipc::bot_tool(shared, caller, arguments)),

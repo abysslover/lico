@@ -202,8 +202,12 @@ fn a_turn_that_only_waits_for_its_background_command_says_waiting_and_works_agai
     wait_until(|| conn.session(&sid)["waiting"] == true);
     let row = conn.session(&sid);
     assert!(row["activity"] == "working" && row["background"] == 1, "{row}");
+    texts_of(&host.log, &sid, "I wait for it."); // shown now, and not below the next words of the person
     say(&mut conn, &sid, generation, "b", "are you there");
     texts_of(&host.log, &sid, "echo: are you there");
+    let said = lines(&host.log, &sid);
+    let at = |line: &str| said.iter().position(|one| one == line).unwrap();
+    assert!(at("I wait for it.") < at(">> are you there"), "{said:?}");
     let row = conn.session(&sid);
     assert!(row["activity"] == "working" && row.get("waiting").is_none(), "it answers: {row}");
     touch(&folder, "end");

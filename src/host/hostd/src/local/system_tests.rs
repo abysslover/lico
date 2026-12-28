@@ -25,6 +25,7 @@ impl Rig {
         let dir = std::env::temp_dir().join(format!("lico_system_{name}_{}", lico_util::random::random_hex(6)));
         let state = dir.join("state");
         std::fs::create_dir_all(dir.join("proc/net")).unwrap();
+        std::fs::set_permissions(&dir, std::os::unix::fs::PermissionsExt::from_mode(0o700)).unwrap(); // the host opens its socket in no other folder
         for table in ["tcp", "tcp6"] {
             std::fs::write(dir.join("proc/net").join(table), "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n").unwrap();
         }
@@ -41,9 +42,10 @@ impl Rig {
             .stderr(std::fs::File::create(dir.join("host.err")).unwrap())
             .spawn()
             .expect("the host starts");
-        let rig = Rig { dir, socket, child, fake: Some(Fake::start(script).unwrap()) };
+        let mut rig = Rig { dir, socket, child, fake: Some(Fake::start(script).unwrap()) };
         let end = Instant::now() + Duration::from_secs(15);
         while std::os::unix::net::UnixStream::connect(&rig.socket).is_err() {
+            assert!(rig.child.try_wait().unwrap().is_none(), "the host ended: {}", std::fs::read_to_string(rig.dir.join("host.err")).unwrap_or_default());
             assert!(Instant::now() < end, "the host did not open its socket");
             std::thread::sleep(Duration::from_millis(50));
         }
@@ -135,6 +137,7 @@ fn a_tool_that_needs_a_card_waits_the_person_allows_and_the_answer_ends() {
             .times(1, "POST", CHAT, sse(&[Piece::Call { id: Some("c1".into()), name: "llm_endpoints".into(), args: "{}".into(), split: 0 }, Piece::Finish("tool_calls".into()), Piece::End]))
             .on("POST", CHAT, sse(&[text("found nothing to report"), Piece::Finish("stop".into()), Piece::End])),
     );
+    assert_eq!(rig.call(json!({"op": "settings.set", "agent_talk": false}))["ok"], json!(1), "the person wants to be asked; by default an agent is not kept waiting");
     let (id, generation) = rig.create();
     rig.say(&id, generation, "r1", "look for model servers on this machine");
     rig.wait_for(&id, "[waiting for the person]", 15);

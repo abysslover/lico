@@ -68,7 +68,7 @@ impl Helper {
 }
 
 /// The first words of a text on one line, without control characters.
-fn short(text: &str, most: usize) -> String {
+pub(super) fn short(text: &str, most: usize) -> String {
     let mut out = String::new();
     for word in text.split(|c: char| c.is_whitespace() || c.is_control()).filter(|w| !w.is_empty()) {
         if !out.is_empty() {
@@ -267,6 +267,11 @@ pub(super) fn tick(shared: &Shared, lookers: &mut HashMap<String, Looker>, port:
     }
     lookers.retain(|session, _| looked.contains(session));
     *FOUND.lock().unwrap_or_else(|e| e.into_inner()) = Some(now);
+}
+
+/// How many helpers of the session work now, as last looked at: they are of the program that runs and end with it.
+pub fn at_work(session: &str) -> u32 {
+    FOUND.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|f| f.get(session)).map_or(0, |found| found.0)
 }
 
 /// The keys of the status line of a session: `helpers`, and `background`, how many of them work.

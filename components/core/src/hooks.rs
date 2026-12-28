@@ -105,6 +105,13 @@ pub trait Part: Send + Sync {
     fn input_sent(&self, _shared: &Shared, _session: &str, _text: &str) {}
     /// A turn of a session is over (no lock is held).
     fn turn_over(&self, _shared: &Shared, _session: &str) {}
+    /// Asked between two steps of a turn, when `more` tokens came into the conversation since it was last counted (`s` is locked by the caller): whether the turn is to end here because the
+    /// conversation is near its limit. `Some(false)`: there is room for one more step.
+    fn ends_between_steps(&self, _shared: &Shared, _s: &Session, _more: u64) -> Option<bool> {
+        None
+    }
+    /// The turn of a session was ended between two steps, as this part asked, and the session waits (`going_on`) to go on with its work (no lock is held).
+    fn turn_cut(&self, _shared: &Shared, _session: &str) {}
     /// A tool of the host that this part serves (`None`: not this part's tool).
     fn tool(&self, _shared: &Arc<Shared>, _caller: &str, _name: &str, _arguments: &Map<String, Value>) -> Option<Result<String, String>> {
         None
@@ -292,6 +299,16 @@ pub fn input_sent(shared: &Shared, session: &str, text: &str) {
 /// A turn of a session is over: every part hears it.
 pub fn turn_over(shared: &Shared, session: &str) {
     parts().iter().for_each(|p| p.turn_over(shared, session));
+}
+
+/// Whether the turn that runs is to end between two of its steps: the first part that says so.
+pub fn ends_between_steps(shared: &Shared, s: &Session, more: u64) -> Option<bool> {
+    parts().iter().find_map(|p| p.ends_between_steps(shared, s, more))
+}
+
+/// A turn was ended between two of its steps.
+pub fn turn_cut(shared: &Shared, session: &str) {
+    parts().iter().for_each(|p| p.turn_cut(shared, session));
 }
 
 /// The answer of the first part that serves the tool `name`, none when no part does.

@@ -6,6 +6,8 @@ use serde_json::{json, Value};
 use super::{clean_to, text, Command, Model};
 
 const MAX_OBJECTIVE: usize = 200;
+/// The longest goal the program takes (0.180.0).
+const MAX_WHOLE: usize = 4000;
 /// The effort that keeps a model of Codex at work until the task is done ("persistent mode" in its terminal).
 pub const PERSISTENT: &str = "persistent";
 
@@ -13,6 +15,8 @@ pub const PERSISTENT: &str = "persistent";
 #[derive(Clone, Debug, PartialEq)]
 pub struct Goal {
     pub objective: String,
+    /// As it was written: `objective` is what is shown of it, on one line and cut.
+    pub whole: String,
     pub state: &'static str,
 }
 
@@ -27,7 +31,21 @@ impl Goal {
             "budgetLimited" => "budget",
             _ => "paused",
         };
-        Some(Goal { objective: clean_to(text(goal, "objective"), MAX_OBJECTIVE), state })
+        Some(Goal::with(text(goal, "objective"), state))
+    }
+
+    fn with(whole: &str, state: &'static str) -> Goal {
+        Goal { objective: clean_to(&whole.replace('\n', " "), MAX_OBJECTIVE), whole: whole.chars().take(MAX_WHOLE).collect(), state }
+    }
+
+    /// The same goal as the program is told it for another conversation, where it stands as it stood here (M33-P40).
+    pub fn carried(&self) -> Value {
+        let status = match self.state {
+            "usage" => "usageLimited",
+            "budget" => "budgetLimited",
+            as_it_is => as_it_is,
+        };
+        json!({"objective": self.whole, "status": status})
     }
 
     pub fn active(&self) -> bool {
@@ -39,10 +57,15 @@ impl Goal {
         json!({"state": self.state, "objective": self.objective})
     }
 
-    /// The goal that `entry` said (a session that is handed to another build of the host).
+    /// For another build of the host, which `of_entry` reads.
+    pub fn handed(&self) -> Value {
+        json!({"state": self.state, "objective": self.objective, "whole": self.whole})
+    }
+
+    /// The goal that `handed` said; a build before M33-P40 said no more than `entry`.
     pub fn of_entry(entry: &Value) -> Option<Goal> {
         let state = ["active", "paused", "blocked", "usage", "budget"].into_iter().find(|state| *state == text(entry, "state"))?;
-        Some(Goal { objective: clean_to(text(entry, "objective"), MAX_OBJECTIVE), state })
+        Some(Goal::with(entry["whole"].as_str().unwrap_or(text(entry, "objective")), state))
     }
 
     /// Where it stands, for the record of the conversation.
@@ -118,11 +141,23 @@ mod tests {
             let goal = said(status).unwrap();
             assert_eq!((goal.state, goal.objective.as_str(), goal.active()), (state, "a better picture", state == "active"));
             assert_eq!(goal.entry(), json!({"state": state, "objective": "a better picture"}));
-            assert_eq!(Goal::of_entry(&goal.entry()), Some(goal.clone()));
+            assert_eq!(Goal::of_entry(&goal.handed()), Some(goal.clone()));
+            assert_eq!(Goal::of_entry(&goal.entry()).map(|g| g.objective), Some(goal.objective.clone()), "an earlier build says no more");
             assert_eq!(goal.told().contains("/goal resume"), state != "active", "{}", goal.told());
         }
         assert!(said("usageLimited").unwrap().told().contains("usage limit"));
         assert_eq!((said("complete"), Goal::of(&Value::Null)), (None, None));
+    }
+
+    #[test]
+    fn a_goal_is_carried_whole_and_stands_as_it_stood() {
+        let long = format!("first line\nsecond {}", "x".repeat(500));
+        for status in ["active", "paused", "blocked", "usageLimited", "budgetLimited"] {
+            let goal = Goal::of(&json!({"objective": long, "status": status})).unwrap();
+            assert!(goal.objective.chars().count() <= MAX_OBJECTIVE && !goal.objective.contains('\n'));
+            assert_eq!(goal.carried(), json!({"objective": long, "status": status}));
+            assert_eq!(Goal::of_entry(&goal.handed()).unwrap().carried(), goal.carried());
+        }
     }
 
     #[test]

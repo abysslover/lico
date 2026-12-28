@@ -47,6 +47,8 @@ pub trait Program: Send + Sync {
     fn begin_anew(&self, _s: &mut Session, _opening: &str, _then: Then) -> Result<Receiver<Emptied>, &'static str> {
         Err("option_unavailable")
     }
+    /// The goal of the conversation before this one is set in the one that runs, as it was: at work or standing still (M33-P40). A program without goals has none to take.
+    fn carry_goal(&self, _s: &mut Session, _goal: &lico_offered::Goal) {}
     /// A new process for a session, resuming `resume` when it is given.
     fn start(&self, shared: &Opaque, session: &Arc<Mutex<Session>>, resume: Option<String>) -> Reply;
     /// A disconnected session brought back as the same conversation (`[provider reconnected]`).

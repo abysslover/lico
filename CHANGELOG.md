@@ -9,6 +9,12 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`cargo xtask accept`).
 
+## 0.10.99, on main after its release — 2026-12-29 (`M33-P41`)
+
+- **Long work is not made shorter in the middle.** Claude shortens a conversation by itself as soon as it is full, also in the middle of a long turn, where Lico's change at the end of the turn came too late. Near the limit Lico now asks the program to write down how the work stands, stops it after its next step, and lets it go on with the work in an empty context. The person does nothing for it and sees one line, `[new context]`. Work in the background goes on, and work for another session still answers the one that asked. Codex and agy go on at the end of a turn, as before.
+- **A conversation whose folder is gone opens to be read.** Chats refused it. It now opens with its whole record and starts no program. To write in it, its folder has to be there again.
+- **The last line of an answer stands where it was said.** Antigravity's program ends an answer without a new line, and Lico held that line back until the turn was over. When a command still ran in the turn, the line came late and stood below what the person wrote next, as if an old sentence were said again. It is now shown as soon as the program counts the answer (`M33-P45`).
+
 ## 0.10.99, on main after its release — 2026-12-28 (`M33-P42`)
 
 - **The line of an agy session's helpers, and the list of what runs beside a conversation, are drawn when they change.** The window looked only at the goal and at who else has the conversation. When nothing else changed, a helper that came or ended was shown only at the next thing the window drew.
@@ -30,6 +36,12 @@ binaries (`cargo xtask accept`).
 - **An answer to an agent that is never idle reaches it.** What one session answers another waits for the end of the running turn. For an agy session it was handed over only when nothing else was in line at that moment; a third session that kept asking held thirteen messages back for three and a half hours. They now go into the line at every end of a turn, in the order they came.
 - **They are not lost with the program.** When the program of the session ends before that, they are in its record and wait for the next program.
 - **The one who sends is told.** The answer of `send` says `held` when the text waits, and that it need not be sent again.
+
+## 0.10.99, on main after its release — 2026-12-28 (`M33-P40`)
+
+- **What was on goes on.** `Exit and Continue`, and a session that goes on by itself in a new context, take over what the conversation had switched on, without a word of the person. A swarm of agy is called again with `/swarm`, with its goal, its workers and what each of them was doing. The goal of Codex is set again in the new conversation, a paused one stays paused. Work in the background that the change ended is named to the new conversation, with the order to start it again. Until now the new conversation took their end for the wish of the person.
+- **Another program is told too.** When the work goes on in another program, which has no swarm or no such goal, the goal and the work are said to it in words.
+- **Not taken over yet:** the timers of Claude (`/loop`, a wake-up, a schedule of the session).
 
 ## 0.10.99, on main after its release — 2026-12-28 (`M33-P39`)
 

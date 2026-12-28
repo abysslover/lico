@@ -39,6 +39,8 @@ pub fn session_create(shared: &Arc<Shared>, kind: &str, rate: u64, history: u64,
         _ => None,
     };
     let account = account.or(kept_in.as_deref());
+    let mut chosen = chosen;
+    let gone = gone_folder(shared, kind, account, &mut chosen);
     // the folder, the model and the effort are checked before anything starts: a driver kind by its own rules, a provider by `folders::prepare` locally or `prepare_remote` on ssh
     let mut chosen = match lico_driver::get(kind) {
         Some(driver) => prepare_driver_kind(shared, driver.as_ref(), chosen).map(|c| named(shared, kind, c))?,
@@ -51,6 +53,8 @@ pub fn session_create(shared: &Arc<Shared>, kind: &str, rate: u64, history: u64,
         }
     };
     chosen.resume_latest = false;
+    let folder_gone = gone.is_some();
+    chosen.cwd = chosen.cwd.or(gone);
     // a bounded number of sessions, and so of agent processes; concurrent creators reserve a slot first
     let bound = resolve_account(shared, kind, account, chosen.resume_id.is_some())?; // refused before anything starts
     let mut resumed: Option<Value> = None;
@@ -127,8 +131,22 @@ pub fn session_create(shared: &Arc<Shared>, kind: &str, rate: u64, history: u64,
         let s = created.lock().unwrap();
         (s.id.clone(), s.generation)
     };
-    let reply = obj(json!({"session": id, "generation": generation}));
+    let mut reply = obj(json!({"session": id, "generation": generation}));
+    if folder_gone {
+        reply.insert("folder_gone".into(), json!(true));
+    }
     Ok(if asked_latest { with_resumed(reply, resumed.as_ref(), false, note.as_deref(), others) } else { reply })
+}
+
+/// The folder of a conversation of this computer that is brought back, when it is not there any more (M33-P41): the conversation is opened to be read, and no program is started, which would have nowhere
+/// to run. The first words to it say so.
+fn gone_folder(shared: &Shared, kind: &str, account: Option<&str>, chosen: &mut Settings) -> Option<String> {
+    let elsewhere = chosen.target.is_some() || crate::accounts::of(shared).lock().unwrap().target_ssh_host(kind, account).is_some();
+    if chosen.resume_id.is_none() || elsewhere || crate::folder_check::check_folder(shared, chosen.cwd.as_deref()?) != Err("folder_missing") {
+        return None;
+    }
+    chosen.without_program = true;
+    chosen.cwd.take()
 }
 
 /// A new session of a program in a project folder of this computer that was given no name has the project's (`seat.rs`).

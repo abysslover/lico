@@ -158,6 +158,9 @@ impl PeerTurn {
         if self.turns.len() > 1 { self.turns.back_mut().unwrap().own = true; }
     }
 
+    /// Whether nothing but the turn that runs is open between this session and others; it may owe one an answer.
+    pub fn only_this_turn(&self) -> bool { self.queue.is_empty() && self.deferred_replies.is_empty() && self.turns.len() <= 1 }
+
     /// The words of the next input went into the running turn: there is one turn less, and what the next one was for is this one's now.
     pub fn merge_steered_turn(&mut self) {
         let at = self.turns.iter().skip(1).position(|turn| !turn.own).map_or(1, |n| n + 1); // the next after the running one that joins it: inputs that still wait keep their turns (M31-P07u)

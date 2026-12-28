@@ -1,11 +1,12 @@
 //! A session goes on in an empty context and stays the session it was: when the person resets it (`session.renew`), and by itself near its limit, also while something runs in the background.
 
+use lico_stage::accounts::{account, home_of};
 use lico_stage::flows::{says, session_with_a_turn, three_programs};
-use lico_stage::{host, lines, new_session, wait_for, wait_until, Conn, Folder, Start};
+use lico_stage::{host, lines, new_session, seeds, wait_for, wait_until, Conn, Folder, Start};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
-use crate::talks::common::{begins_anew, generation_of, host_that_goes_on, kept_of, known, mode, place, tells, text, until_said, valid};
+use crate::talks::common::{begins_anew, generation_of, host_that_goes_on, kept_of, known, mode, place, tells, text, until_idle, until_said, valid};
 
 const KINDS: [&str; 3] = ["claude", "codex", "agy"];
 
@@ -138,6 +139,149 @@ fn near_its_limit_a_conversation_goes_on_by_itself_with_no_turn_and_the_next_mes
         until_said(&run.log, &session, "echo: and then");
         assert!(lines(&run.log, &session).iter().any(|line| line == "echo: and then"), "it is carried once");
     }
+}
+
+#[test]
+fn what_was_on_goes_on_without_the_person_the_goal_the_swarm_and_the_background_work() {
+    let folder = Folder::new();
+    let project = place(&folder, "work");
+    let run = host_that_goes_on(&folder);
+    let mut conn = run.conn();
+    let renewed = |conn: &mut Conn, session: &str| {
+        let generation = generation_of(conn, session);
+        valid(conn, renew(session, generation));
+    };
+    // the last conversation of the record
+    let since = |session: &str| {
+        let record = lines(&run.log, session);
+        let at = record.iter().rposition(begins_anew).expect("it went on");
+        record[at..].to_vec()
+    };
+    // a goal of Codex, whole, stands in the new conversation as it stood
+    let (session, _) = session_with_a_turn(&mut conn, &run.log, &project, "codex", "painter");
+    let goal = format!("a better picture\n{}", "of the garden ".repeat(30));
+    for (word, state) in [(format!("/goal {goal}"), "active"), ("/goal pause".to_string(), "paused")] {
+        tells(&mut conn, &session, &word);
+        wait_until(|| conn.session(&session)["goal"]["state"] == state);
+        renewed(&mut conn, &session);
+        wait_until(|| conn.session(&session)["goal"]["state"] == state);
+        let kept: Value = serde_json::from_slice(&std::fs::read(folder.join("codex_received.txt.goal")).unwrap()).unwrap();
+        assert_eq!(json!([kept["objective"], kept["status"]]), json!([goal.trim(), state]));
+        assert!(state == "paused" || since(&session).iter().any(|line| line.starts_with("The turn was cut by this.")), "a goal at work goes on: {:?}", since(&session));
+    }
+    // a swarm of agy: the command stands first in what the program is given, and the record keeps the words of Lico only
+    let (session, _) = session_with_a_turn(&mut conn, &run.log, &project, "agy", "swarmer");
+    let held = known(&folder, &session);
+    let swarm = folder.join("home/.gemini/antigravity-cli/brain").join(&held).join(".system_generated/swarm");
+    std::fs::create_dir_all(&swarm).unwrap();
+    let member = |role: &str, talk: &str, wake: &str| json!({"role": role, "conversation_id": talk, "model": "neon", "wake_mode": wake, "killed": false});
+    let members = json!({"title": "Port", "members": {"lead": member("coordinator", &held, "mentions"), "porter": member("worker", "c-1", "working")}});
+    std::fs::write(swarm.join("members.json"), members.to_string()).unwrap();
+    renewed(&mut conn, &session);
+    for part in ["echo: /swarm", "The turn was cut by this."] {
+        wait_until(|| since(&session).iter().any(|line| line.contains(part)));
+    }
+    let record = since(&session);
+    assert!(record.iter().find(|line| line.starts_with(">> ")).unwrap().starts_with(">> [from lico | "), "{record:?}");
+    for part in ["you are its coordinator", "porter (neon), at work"] {
+        assert!(record.join("\n").contains(part), "{part} in {record:?}");
+    }
+    // what ran in the background is named, so that the program starts it again
+    let (session, _) = session_with_a_turn(&mut conn, &run.log, &project, "claude", "builder");
+    tells(&mut conn, &session, "bg:2");
+    wait_until(|| conn.session(&session)["background"] == 2);
+    renewed(&mut conn, &session);
+    wait_until(|| since(&session).iter().any(|line| line.contains("b1 (command, since ")));
+    assert!(since(&session).join("\n").contains("start it again now, without asking"), "{:?}", since(&session));
+}
+
+#[test]
+fn near_its_limit_long_work_is_stopped_between_two_steps_and_goes_on_by_itself_in_an_empty_context() {
+    let folder = Folder::new();
+    let project = place(&folder, "work");
+    let run = host_that_goes_on(&folder);
+    let mut conn = run.conn();
+    let (session, _) = session_with_a_turn(&mut conn, &run.log, &project, "claude", "writer");
+    // far from the limit every step is made
+    tells(&mut conn, &session, "steps:3:90000");
+    until_said(&run.log, &session, "all steps are done");
+    until_idle(&mut conn, &session);
+    // the program is started again, or stays because of what it runs
+    for background in [0, 2] {
+        if background > 0 {
+            tells(&mut conn, &session, "bg:2");
+            wait_until(|| conn.session(&session)["background"] == 2);
+            until_idle(&mut conn, &session);
+        }
+        let (generation, seen) = (generation_of(&mut conn, &session), lines(&run.log, &session).len());
+        let since = || lines(&run.log, &session).split_off(seen);
+        tells(&mut conn, &session, &format!("steps:9:{}", 301_000 + background));
+        wait_until(|| since().iter().any(|line| line.ends_with("Go on with the work from where it stopped.")));
+        wait_until(|| since().last().is_some_and(|line| line == "[turn completed]"));
+        until_idle(&mut conn, &session);
+        let (record, after) = (since(), conn.session(&session));
+        let begins = record.iter().position(begins_anew).unwrap();
+        let (old, new) = (&record[..begins], record[begins..].join("\n"));
+        let has = |line: &str| old.iter().any(|one| one == line);
+        assert!(has("it stands at 0") && has("step 1") && !has("step 2"), "its last word, one more step, and no other: {old:?}");
+        assert!(!has("[turn completed]") && !record.iter().any(|line| ["[turn stopped]", "[turn failed]", "[compacted]"].iter().any(|end| line.starts_with(end))), "{record:?}");
+        for part in ["stopped your work between two steps", "it stands at 0", "Your work is not done"] {
+            assert!(new.contains(part), "{part} in {new}");
+        }
+        assert_eq!(new.contains("b1 (command, since "), background > 0, "{new}");
+        assert_eq!(after["background"].as_i64().unwrap_or(0), background, "{after}");
+        assert!(!record[begins..].iter().any(|line| line.starts_with(">> ")), "the person sees the work go on, and nothing else: {new}");
+        assert_eq!(record.iter().filter(|line| *line == "[turn completed]").count(), 1, "{record:?}");
+        assert_eq!(json!([after["state"], after["generation"]]), json!(["running", generation + i64::from(background == 0)]));
+        nothing_waits(&folder, &session);
+    }
+}
+
+#[test]
+fn work_for_another_session_that_goes_on_in_an_empty_context_still_answers_the_one_that_asked() {
+    let folder = Folder::new();
+    let project = place(&folder, "work");
+    let run = host_that_goes_on(&folder);
+    let mut conn = run.conn();
+    let [asks, works] = ["asks", "works"].map(|name| session_with_a_turn(&mut conn, &run.log, &project, "claude", name).0);
+    let started = conn.ok(json!({"op": "call.start", "from": asks, "to": works, "text": "steps:9:301000"}));
+    wait_until(|| lines(&run.log, &works).iter().any(begins_anew));
+    let call = &started["call"]["call_id"];
+    let mut replies = || {
+        let entries = conn.ok(json!({"op": "call.get", "call": call}))["call"]["entries"].take();
+        entries.as_array().unwrap().iter().filter(|entry| entry["kind"] == "peer_reply").cloned().collect::<Vec<_>>()
+    };
+    wait_until(|| !replies().is_empty());
+    until_said(&run.log, &asks, "from 'works'");
+    let replies = replies();
+    // (the stand-in says back what it was told)
+    assert!(replies.len() == 1 && replies[0].to_string().contains("Go on with the work from where it stopped"), "{replies:?}");
+}
+
+#[test]
+fn a_conversation_whose_folder_is_gone_opens_to_be_read_and_no_program_is_started() {
+    let folder = Folder::new();
+    let project = place(&folder, "work");
+    let run = host_that_goes_on(&folder);
+    let mut conn = run.conn();
+    let (work, conversation) = (account(&mut conn, "claude", "Work"), "0f0f0f0f-1111-4222-8333-444444444444");
+    seeds::claude(&home_of(&folder, &work).join("claude"), "p-work", conversation, project.to_str().unwrap(), "fix the build", "it is mended", 1_700_000_000);
+    std::fs::remove_dir_all(&project).unwrap();
+    let asked = json!({"op": "session.create", "kind": "claude", "cwd": project, "account": work});
+    assert_eq!(conn.refused(asked.clone()), "folder_missing", "a new session needs its folder");
+    let mut again = asked;
+    again["resume_id"] = conversation.into();
+    let made = valid(&mut conn, again);
+    assert_eq!(made["folder_gone"], true, "{made}");
+    let session = text(&made["session"]).to_string();
+    let reads = |conn: &mut Conn| {
+        assert_eq!(conn.session(&session)["state"], "disconnected");
+        let record = lines(&run.log, &session).join("\n");
+        assert!(record.contains("fix the build") && record.contains("it is mended"), "{record}");
+    };
+    reads(&mut conn);
+    assert_eq!(conn.refused(json!({"op": "session.resume", "session": session, "generation": made["generation"]})), "folder_missing");
+    reads(&mut conn); // it stays there to be read
 }
 
 #[test]

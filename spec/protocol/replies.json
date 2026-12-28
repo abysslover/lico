@@ -88,7 +88,7 @@
     }
   },
   "session.create": {
-    "session": {"type": "string"}, "generation": {"type": "integer", "minimum": 1}, "resumed?": {"type": "boolean"}, "already_open?": {"type": "boolean"}, "name_kept?": {"type": "boolean"},
+    "session": {"type": "string"}, "generation": {"type": "integer", "minimum": 1}, "resumed?": {"type": "boolean"}, "already_open?": {"type": "boolean"}, "name_kept?": {"type": "boolean"}, "folder_gone?": {"type": "boolean"},
     "note?": {"type": "string", "max_length": 400},
     "others?": {
       "fields": {

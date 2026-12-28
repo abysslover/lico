@@ -305,7 +305,11 @@ impl Mapper {
         let kind = update.and_then(|u| u.get("sessionUpdate")).and_then(Value::as_str);
         match kind {
             Some("agent_message_chunk") => (self.said, self.rests) = (true, false),
-            Some("usage_update") => self.rests |= self.said, // the end of an answer: the program counts it
+            // the end of an answer: the program counts it. Its last line has no newline, and the turn may stay open for hours: held back, it would be shown below the next words of the person (M33-P45)
+            Some("usage_update") if self.said => {
+                self.rests = true;
+                self.flush();
+            }
             Some("agent_thought_chunk" | "plan" | "tool_call" | "tool_call_update") => self.goes_on(),
             _ => {}
         }

@@ -23,7 +23,7 @@ The code was extracted from `src/host/hostd/src/` (`transfer_words.rs`, `peer_re
 | `call_room` | `CallEntry`, `CallRoom`, `of`, `call_id7`, `strip_call_done`, `strip_call_done_display_line`, `status_json`, `op_list`, `op_get`, `dispatch_op`, `sync_labels`, `advance_burst`, `refuse_hung_up`, `is_owner_authorized`, `peek_pair_call_id`, `record_session_transfer`, `record_peer_reply`, `settle_call_idle`, `connect_inline_mention`, `dispatch_leading_mentions`, `append_call_summary_card` |
 | `calls` | `send`, `perform_send`, `before_peer_deliver`, `format_explicit_peer_reply`, `after_peer_deliver`, `dispatch_assistant_mentions`, `deliver_peer_reply`, `flush_deferred` |
 | `pending` | `PER_SESSION`, `TOTAL_TEXT`, `MAX_KEPT`, `PAGE`, `held_text`, `now`, `Request`, `Asked`, `kept`, `ask`, `answer`, `text_page`, `notify`, `sweep`, `sweep_all`, `annotate` |
-| `input` | `send`, `send_with_attachments`, `status`, `approval_answer`, `interrupt`, `send_pending_notice`, `notice`, `carry_on` |
+| `input` | `send`, `send_led`, `send_with_attachments`, `status`, `approval_answer`, `interrupt`, `send_pending_notice`, `notice`, `carry_on` |
 | `history` | `DEFAULT`, `MOST`, `BYTES`, `history`, `perform` |
 | `continuation` | `HEAD_RESERVE`, `Head`, `Times`, `Built`, `Verdict`, `build`, `read` |
 
@@ -48,6 +48,8 @@ The code was extracted from `src/host/hostd/src/` (`transfer_words.rs`, `peer_re
 Unit tests across `transfer`, `continuation`, `call_room::ops`, `calls`, `pending`, `mention`, and `history`, plus public contract tests in `tests/contract.rs`.
 
 ## Changes
+
+0.0.28: `continuation::handoff` names what a change ended although the person did not (`Handoff::{ended, goal, swarm}`): the background work that is started again, the goal in the words of another program, and the swarm of agy, whose words begin with `/swarm` (`Swarm`, `asked_for_a_swarm`, `leads`); `input::send_led` sends a text whose first word is a command of the program (M33-P40). `Handoff::cut` with `by_itself`: the work was stopped between two steps, and the words say that it goes on (M33-P41).
 
 0.0.27: `peer_reply::flush_deferred` gives the program of a driver what was held back at every end of a turn, also when another input is there already, and loses nothing when its line is full. The answer of `transfer.send` and of the tool `send` has `held` when the text waits for the end of a turn (`transfer_words::HELD`) (M33-P43).
 

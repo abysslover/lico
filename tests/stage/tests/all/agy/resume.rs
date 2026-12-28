@@ -106,8 +106,14 @@ fn a_number_that_cannot_be_right_is_refused_and_one_the_program_does_not_know_ne
     for bad in ["../x", "a b", &"x".repeat(100), "", &format!("-{}", conversation())] {
         conn.refused(by_number(&work, bad));
     }
-    assert_eq!(conn.refused(by_number(&folder.join("gone"), conversation())), "folder_missing");
     assert!(starts(&folder).is_empty() && conn.ok(json!({"op": "status"}))["sessions"] == json!([]));
+    // a conversation whose folder is gone opens to be read, without a program (M33-P41); a new one needs its folder
+    let gone = folder.join("gone");
+    assert_eq!(conn.refused(json!({"op": "session.create", "kind": "agy", "cwd": &gone})), "folder_missing");
+    let read = conn.ok(by_number(&gone, &a_conversation()));
+    assert_eq!(read["folder_gone"], true, "{read}");
+    disconnected(&mut conn, read["session"].as_str().unwrap());
+    assert!(starts(&folder).is_empty());
     let local = json!({"op": "session.create", "kind": "local", "endpoint": "127.0.0.1:9", "api": "ollama", "model": "m", "resume_id": conversation()});
     assert_eq!(conn.refused(local), "option_unavailable", "a model of this machine keeps no conversation of its own");
     let (sid, _) = new_session(&mut conn, "agy", json!({"cwd": work, "resume_id": conversation()}));

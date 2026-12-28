@@ -122,7 +122,7 @@ fn peer_from(from: &Value) -> PeerTurn {
 fn offered(o: &Offered) -> Value {
     json!({
         "ready": o.ready, "models": o.models.iter().map(|m| (&m.id, &m.name, &m.efforts)).collect::<Vec<_>>(), "model": o.model, "effort": o.effort,
-        "commands": o.said.commands.iter().map(|c| (&c.insert, &c.about, &c.hint)).collect::<Vec<_>>(), "ultracode": o.said.ultracode, "defaults": o.said.defaults, "goal": o.said.goal.as_ref().map(lico_offered::Goal::entry),
+        "commands": o.said.commands.iter().map(|c| (&c.insert, &c.about, &c.hint)).collect::<Vec<_>>(), "ultracode": o.said.ultracode, "defaults": o.said.defaults, "goal": o.said.goal.as_ref().map(lico_offered::Goal::handed),
     })
 }
 

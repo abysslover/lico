@@ -141,7 +141,7 @@ fn merged(into: &mut Value, more: &Value) {
 
 /// N and TOKENS of `steps:N:TOKENS`, also as what another session sent.
 fn held_steps(text: &str) -> Option<(usize, i64)> {
-    let words = if text.starts_with("[from session ") { text.split_once("\nsteps:")?.1 } else { text.strip_prefix("steps:")? };
+    let words = if ["[from session ", "[lico call "].iter().any(|head| text.starts_with(head)) { text.split_once("\nsteps:")?.1 } else { text.strip_prefix("steps:")? };
     let (count, tokens) = words.split_whitespace().next()?.split_once(':')?;
     Some((count.parse().ok()?, tokens.parse().ok()?))
 }

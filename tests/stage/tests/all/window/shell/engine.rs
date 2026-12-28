@@ -175,7 +175,7 @@ fn install_is_told_while_it_runs_and_the_page_comes_after_it() {
     let go = release(&desk, true);
     let window = with_the_seam(&desk);
     let tab = window.open_page("https://pages.test/start", false);
-    let said = header(&window, "installing the browser engine (about 72 MB from 127.0.0.1:");
+    let said = header(&window, "installing the browser engine (about 46 MB from 127.0.0.1:");
     assert!(said.contains("SHA-256 starts") && !said.rsplit('|').next().unwrap().contains('?'), "{said}");
     picture(&window, "installing.png");
     go.send(()).unwrap();

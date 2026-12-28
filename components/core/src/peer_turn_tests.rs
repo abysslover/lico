@@ -399,6 +399,22 @@ fn nothing_is_owed_only_when_no_question_no_reply_and_no_answer_is_left() {
 }
 
 #[test]
+fn a_turn_is_the_only_thing_open_until_a_question_a_reply_or_a_second_turn_comes_and_it_may_owe_an_answer() {
+    let mut turn = PeerTurn::default();
+    assert!(turn.only_this_turn(), "nothing at all");
+    question(&mut turn, "a", "c1");
+    assert!(turn.only_this_turn() && !turn.owes_nothing(), "one turn, which owes an answer");
+    turn.on_record_input(true);
+    assert!(!turn.only_this_turn(), "a second turn waits behind it");
+    let mut asked = PeerTurn::default();
+    asked.queue.push_back(call("a", Some("c1"), 1));
+    assert!(!asked.only_this_turn(), "a question whose input is still to come");
+    let mut told = PeerTurn::default();
+    told.deferred_replies.push_back(DeferredReply { request_id: "r".into(), send_text: "sent".into(), shown_text: "shown".into(), reply_slot: None });
+    assert!(!told.only_this_turn(), "a reply that waits for its turn");
+}
+
+#[test]
 fn an_input_that_waits_for_a_turn_of_its_own_keeps_it_when_a_later_one_joins_the_running_turn() {
     let mut turn = PeerTurn::default();
     turn.on_record_input(true);

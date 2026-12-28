@@ -15,8 +15,18 @@ pub fn send(shared: &Shared, session: &str, generation: Option<i64>, request_id:
     send_with_attachments(shared, session, generation, request_id, text, origin, &attachments)
 }
 
+/// As `send` for words of the host, with a command of the program in front of them (`/swarm`, M33-P40): the program gets both, the record holds the words.
+pub fn send_led(shared: &Shared, session: &str, request_id: &str, lead: Option<&str>, text: &str) -> Reply {
+    dispatch(shared, session, None, request_id, text, Origin::Host, &[], lead)
+}
+
 /// Dispatch an input at most once per `request_id` with zero or more pasted PNG attachment names.
 pub fn send_with_attachments(shared: &Shared, session: &str, generation: Option<i64>, request_id: &str, text: &str, origin: Origin, attachments: &[String]) -> Reply {
+    dispatch(shared, session, generation, request_id, text, origin, attachments, None)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn dispatch(shared: &Shared, session: &str, generation: Option<i64>, request_id: &str, text: &str, origin: Origin, attachments: &[String], lead: Option<&str>) -> Reply {
     let has_attachment = !attachments.is_empty();
     let llm_buf = if origin == Origin::Person && !has_attachment {
         match lico_core::hooks::route_person_input(shared, &lico_core::hooks::PersonInput { session, generation, request_id, text }) {
@@ -31,6 +41,10 @@ pub fn send_with_attachments(shared: &Shared, session: &str, generation: Option<
     let llm_buf = match origin {
         Origin::PeerReply | Origin::PeerReplySession(_) => Some(format!("{}\n{}", llm_buf.as_deref().unwrap_or(text), crate::transfer_words::ONLY_THE_PERSON)),
         _ => llm_buf,
+    };
+    let llm_buf = match lead {
+        Some(lead) => Some(format!("{lead}\n{}", llm_buf.as_deref().unwrap_or(text))),
+        None => llm_buf,
     };
     let send_text = llm_buf.as_deref().unwrap_or(text);
     let found = find(shared, session).ok_or("unknown_session")?;

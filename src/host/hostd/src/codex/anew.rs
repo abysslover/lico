@@ -35,8 +35,11 @@ pub(super) fn opened(s: &mut Session, asked: Asked, message: &Value) {
     let thread = message.pointer("/result/thread/id").and_then(Value::as_str);
     if let Some(thread) = thread {
         s.holds(thread);
-        s.offered.said.goal = None; // (one that is over; it was of the earlier thread)
+        let goal = s.offered.said.goal.take(); // (of the earlier thread: one that is paused or stopped, `smooth::rests`)
         (asked.then)(s, false);
+        if let Some(goal) = goal {
+            super::goal::carry(s, &goal);
+        }
     }
     let _ = asked.tell.try_send(if thread.is_some() { Emptied::Yes } else { Emptied::No });
 }

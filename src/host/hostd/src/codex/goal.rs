@@ -189,6 +189,15 @@ pub(super) fn opened(shared: &Shared, s: &mut Session, thread: &str) {
     let _ = tell_settings(s, thread, Step::Settings(None, String::new()), None).and_then(|()| set(s, thread, json!({"status": "active"}), false, Step::On, None));
 }
 
+/// The goal of the earlier conversation in the new one of the same session, which the program begins with none (M33-P40): whole, and at work, paused or stopped as it was.
+pub(super) fn carry(s: &mut Session, goal: &Goal) {
+    let Some(thread) = s.codex_thread.clone() else { return };
+    let told = if goal.active() { tell_settings(s, &thread, Step::Settings(None, String::new()), None) } else { Ok(()) };
+    if let Err(code) = told.and_then(|()| set(s, &thread, goal.carried(), false, Step::On, None)) {
+        record(s, &format!("[error] the goal was not taken along ({code}): {}", goal.objective));
+    }
+}
+
 /// The program would not open the conversation. `true`: a goal that was paused for it is set back first, and the end is told when that is answered.
 pub(super) fn not_opened(s: &mut Session) -> bool {
     let Some(thread) = s.codex_thread.clone() else { return false };

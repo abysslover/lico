@@ -29,7 +29,7 @@ pub fn project(at: &Path, name: &str) -> PathBuf {
 /// The person says `text` to a session.
 #[track_caller]
 pub fn says(conn: &mut Conn, session: &str, generation: i64, text: &str) {
-    let name: String = text.chars().take(8).map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+    let name: String = text.chars().take(40).map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
     conn.ok(json!({"op": "input", "session": session, "generation": generation, "request_id": format!("r-{name}"), "text": text}));
 }
 

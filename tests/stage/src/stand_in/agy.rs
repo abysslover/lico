@@ -323,7 +323,7 @@ impl Agy {
             // 1.6.4: a command runs in the background, the words are said, and the turn stays open until it ends
             "background" => {
                 update(session, json!({"sessionUpdate": "tool_call", "status": "in_progress", "toolCallId": "bg", "title": "make all", "kind": "execute", "rawInput": {"command": "make all"}}));
-                chunk(session, "I wait for it.\n");
+                chunk(session, "I wait for it."); // with no newline, as the real one ends its answers
                 update(session, json!({"sessionUpdate": "usage_update", "used": 13, "size": 1_048_576}));
                 stop = self.stall(session, &mut said, || update(session, json!({"sessionUpdate": "tool_call_update", "toolCallId": "bg", "status": "completed"})));
             }

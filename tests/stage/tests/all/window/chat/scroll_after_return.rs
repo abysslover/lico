@@ -2,8 +2,9 @@
 //! breaks is all present and scrolls smoothly through every part to its first word; `End` and the `Newest words (End)` button return directly to the bottom.
 
 use lico_stage::accounts::account;
-use lico_stage::{centre, claude_args, lines, new_session, wait_until, Desk};
+use lico_stage::{centre, claude_args, lines, new_session, wait_until, Desk, Window};
 use serde_json::{json, Value};
+use std::time::Duration;
 
 fn screen_rows(u: &Value) -> Vec<String> {
     u["screen"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect()
@@ -47,6 +48,18 @@ fn the_sayings_above_a_very_long_answer_are_on_the_screen_after_a_visit_to_anoth
     window.until(|u| screen_rows(u).iter().any(|row| row.contains("the very first question")));
 }
 
+/// Turns the wheel under the pointer without the pause between two clicks of a button: there are some twenty-five screens to the top. Only at the top, where nothing is drawn, the wait is a whole second.
+fn roll_up(window: &Window, notches: usize) {
+    let since = window.frames();
+    for _ in 0..notches {
+        window.display.button(4, true);
+        std::thread::sleep(Duration::from_millis(2));
+        window.display.button(4, false);
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    window.settle(since, 1000);
+}
+
 #[test]
 fn a_long_text_a_person_wrote_is_all_there_from_its_first_word_to_its_last() {
     let desk = Desk::new();
@@ -84,10 +97,11 @@ fn a_long_text_a_person_wrote_is_all_there_from_its_first_word_to_its_last() {
     check_whole("echo: ");
 
     let mut seen = Vec::new();
+    window.point((700.0, 300.0));
     for _ in 0..80 {
         let last = screen_rows(&window.ui()).pop().unwrap();
         seen.push(last.clone());
-        window.clicks((700.0, 300.0), 4, 4);
+        roll_up(&window, 4);
         window.settled();
         if screen_rows(&window.ui()).last().map(String::as_str) == Some(last.as_str()) {
             break;

@@ -423,8 +423,9 @@ impl App {
                     (self.ui.scroll, self.ui.scroll_cut) = (0, 0);
                     self.show(&id, None);
                     self.ui.tab_ensure_visible = true;
-                    self.persist_workspace(created_cwd.as_deref(), Some("session"), Some(&id));
-                    self.ui.flash = Some(if reading { "Archived: to be read only." } else { "Resumed chat." }.into());
+                    let gone = reply["folder_gone"] == json!(true);
+                    self.persist_workspace(created_cwd.as_deref().filter(|_| !gone), Some("session"), Some(&id));
+                    self.ui.flash = Some(if gone { "Its folder is not there any more: the conversation is open to be read." } else if reading { "Archived: to be read only." } else { "Resumed chat." }.into());
                     if self.ui.sidebar.tab == 1 {
                         self.chats_start_fetch(self.ui.sidebar.chats.page, false);
                     }
