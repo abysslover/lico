@@ -1,10 +1,7 @@
-//! Tests with a window on a private display.
+//! The window on a private display, one folder for each part of it.
 
-mod browser;
-mod composition;
-mod lifecycle;
-mod maximized;
-mod own_output;
-mod tabs;
-mod terminal;
-mod typing;
+mod bars;
+mod chat;
+mod files;
+mod input;
+mod shell;

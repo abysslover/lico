@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use super::common::{known, mode, text, valid};
+use crate::talks::common::{known, mode, text, valid};
 
 /// The versions of Claude whose record is read, with a real record of each.
 const VERSIONS: [(&str, &str); 2] = [("2.1.310", "claude_2.1.310_send.jsonl"), ("2.1.311", "claude_2.1.311_sessions.jsonl")];

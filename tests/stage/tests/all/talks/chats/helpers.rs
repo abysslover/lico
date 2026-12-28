@@ -4,8 +4,8 @@ use lico_stage::{seeds, Folder};
 use serde_json::{json, Value};
 use std::path::Path;
 
-use super::chats_index::{indexed, Indexed, SMALL};
-use super::common::{card, chats, ids, path, place, text};
+use super::index::{indexed, Indexed, SMALL};
+use crate::talks::common::{card, chats, ids, path, place, text};
 
 pub const MAIN: &str = "019a1111-2222-7000-8000-00000000a001";
 pub const HELPER: &str = "019a1111-2222-7000-8000-00000000a002";

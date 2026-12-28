@@ -6,8 +6,8 @@ use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::path::Path;
 
-use super::chats_latest::{far_account, gpu_box};
-use super::common::{chats, chats_with_http, home_of, ids, own, path, place, printed, text, valid};
+use super::latest::{far_account, gpu_box};
+use crate::talks::common::{chats, chats_with_http, home_of, ids, own, path, place, printed, text, valid};
 
 const AT: u64 = 1_760_000_000;
 

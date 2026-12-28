@@ -5,7 +5,7 @@ use lico_stage::{calls, seeds, wait_until, Folder};
 use serde_json::{json, Value};
 use std::path::Path;
 
-use super::common::{card, chats, chats_host, home_of, ids, place, text, until_said, valid};
+use crate::talks::common::{card, chats, chats_host, home_of, ids, place, text, until_said, valid};
 
 pub const PACKED: &str = "019a2222-3333-7000-8000-000000000001";
 const PLAIN: &str = "019a2222-3333-7000-8000-000000000002";

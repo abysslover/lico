@@ -4,7 +4,7 @@ use lico_stage::accounts::account;
 use lico_stage::{seeds, Folder};
 use serde_json::{json, Value};
 
-use super::common::{card, chats, chats_host, home_of, path, place};
+use crate::talks::common::{card, chats, chats_host, home_of, path, place};
 
 const AGY: &str = "11111111-aaaa-4bbb-8ccc-000000000001";
 const WAKE_UP: &str = "You have 1 orchestration message. Run `orca orchestration check --terminal term_1`.";

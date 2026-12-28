@@ -5,7 +5,7 @@ use lico_stage::{http, seeds, Folder};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
-use super::common::{code_in, mode, path, place, printed, read_the_file, refused_at_both_doors, text, three_with_http, valid};
+use crate::talks::common::{code_in, mode, path, place, printed, read_the_file, refused_at_both_doors, text, three_with_http, valid};
 
 const CLAUDE: &str = "4e1b7d2a-0000-4000-8000-00000000c1a0";
 const CODEX: &str = "5f2c8e3b-0000-4000-8000-00000000c0de";

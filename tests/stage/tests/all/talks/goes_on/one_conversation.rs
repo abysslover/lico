@@ -15,7 +15,7 @@ use serde_json::{json, Value};
 use std::path::Path;
 use std::time::SystemTime;
 
-use super::common::{begins_anew, conversation_of, generation_of, host_that_goes_on, known, place, tells, text, until_said, valid};
+use crate::talks::common::{begins_anew, conversation_of, generation_of, host_that_goes_on, known, place, tells, text, until_said, valid};
 
 /// What a turn is told so that the program says that its context is nearly full.
 fn full(kind: &str) -> &str {

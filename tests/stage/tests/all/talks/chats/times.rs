@@ -5,7 +5,7 @@ use lico_stage::{calls, lines, received, seeds, wait_until, Conn, Folder};
 use serde_json::{json, Value};
 use std::path::Path;
 
-use super::common::{chats_host, home_of, host_of, own, path, place, text, valid};
+use crate::talks::common::{chats_host, home_of, host_of, own, path, place, text, valid};
 
 /// Ten o'clock on the first of September 2026, UTC: long before any run of these tests.
 pub const TEN: u64 = 1_788_256_800;

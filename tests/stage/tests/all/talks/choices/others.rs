@@ -3,7 +3,7 @@
 use lico_stage::{calls, lines, new_session, texts_of, wait_for, wait_until, Conn, Folder};
 use serde_json::{json, Value};
 
-use super::common::{host_of, input, known, text, until_idle, until_said, valid};
+use crate::talks::common::{host_of, input, known, text, until_idle, until_said, valid};
 
 fn choices(conn: &mut Conn, session: &str) -> Value {
     valid(conn, json!({"op": "session.choices", "session": session}))

@@ -3,7 +3,7 @@
 use lico_stage::{argv, lines, new_session, protocol, sent, wait_for, wait_until, Conn, Folder};
 use serde_json::{json, Value};
 
-use super::common::{after, host_of, input, known, printed, text, valid};
+use crate::talks::common::{after, host_of, input, known, printed, text, valid};
 
 const MODELS: [&str; 5] = ["default", "opus", "fable", "sonnet", "haiku"];
 const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
@@ -36,11 +36,11 @@ fn models(said: &Value) -> Vec<&str> {
     said["models"].as_array().unwrap().iter().map(|m| text(&m["id"])).collect()
 }
 
-/// A new session in the mode `default` whose program has started; what it offers is then the program's own list.
+/// A new session in the mode `default` whose program has started and has said what it offers (a list of the host's own stands in until then).
 fn session(folder: &Folder, conn: &mut Conn) -> (String, i64) {
     let made = new_session(conn, "claude", json!({"mode": "default"}));
     wait_until(|| starts(folder) >= 1);
-    assert_eq!(choices(conn, &made.0)["source"], "program");
+    wait_until(|| choices(conn, &made.0)["source"] == "program");
     made
 }
 

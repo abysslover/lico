@@ -8,7 +8,7 @@ use lico_stage::{lines, new_session, wait_until, Conn, Folder};
 use serde_json::{json, Value};
 use std::path::Path;
 
-use super::common::{begins_anew, code_in, generation_of, kept_of, listed, mode, place, printed, read_the_file, refused_at_both_doors, tells, text, three_with_http, until_idle, until_said, valid};
+use crate::talks::common::{begins_anew, code_in, generation_of, kept_of, listed, mode, place, printed, read_the_file, refused_at_both_doors, tells, text, three_with_http, until_idle, until_said, valid};
 
 const KINDS: [&str; 3] = ["claude", "codex", "agy"];
 

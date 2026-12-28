@@ -5,7 +5,7 @@ use lico_stage::{host, lines, new_session, wait_for, wait_until, Conn, Folder, S
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
-use super::common::{begins_anew, generation_of, host_that_goes_on, kept_of, known, mode, place, tells, text, until_said, valid};
+use crate::talks::common::{begins_anew, generation_of, host_that_goes_on, kept_of, known, mode, place, tells, text, until_said, valid};
 
 const KINDS: [&str; 3] = ["claude", "codex", "agy"];
 

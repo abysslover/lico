@@ -3,5 +3,6 @@
 mod homes;
 mod keys;
 mod lifecycle;
+mod login;
 mod native;
 mod signed_in;

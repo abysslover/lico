@@ -5,7 +5,7 @@ use lico_stage::{argv, http, seeds, wait_until, Folder};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 
-use super::common::{card, chats, chats_with_http, home_of, ids, own, path, place, printed};
+use crate::talks::common::{card, chats, chats_with_http, home_of, ids, own, path, place, printed};
 
 const CODEX: &str = "019a1111-2222-7000-8000-000000000001";
 const AT: u64 = 1_760_000_000;

@@ -6,7 +6,7 @@ use lico_stage::{argv, calls, claude_args, host, lines, new_session, seeds, wait
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
-use super::common::{after, card, chats, chats_host, home_of, ids, listed, own, path, place, printed, text, valid};
+use crate::talks::common::{after, card, chats, chats_host, home_of, ids, listed, own, path, place, printed, text, valid};
 
 const OLD: &str = "019a1111-2222-7000-8000-0000000000a1";
 const NEW: &str = "019a1111-2222-7000-8000-0000000000b2";

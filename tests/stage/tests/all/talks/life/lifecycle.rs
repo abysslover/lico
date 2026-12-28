@@ -5,7 +5,7 @@ use lico_stage::{claude_args, host, lines, new_session, protocol, registered, wa
 use serde_json::json;
 use std::path::{Path, PathBuf};
 
-use super::common::{known, listed, place};
+use crate::talks::common::{known, listed, place};
 
 fn claude_host(folder: &Folder) -> Host {
     host(folder, Start::default().args(claude_args(folder)))

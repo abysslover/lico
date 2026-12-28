@@ -8,7 +8,7 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::process::Command;
 
-use super::common::{host_of, input, listed, mode, text, unbroken, until_said, valid};
+use crate::talks::common::{host_of, input, listed, mode, text, unbroken, until_said, valid};
 
 /// The sessions the registry holds, in its order.
 fn written(folder: &Folder) -> Vec<String> {

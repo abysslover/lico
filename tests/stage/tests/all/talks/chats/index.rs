@@ -8,7 +8,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use super::common::{card, chats, chats_host, home_of, ids, path, place, text};
+use crate::talks::common::{card, chats, chats_host, home_of, ids, path, place, text};
 
 const AT: u64 = 1_760_000_000;
 /// The chats of one home that a host of these tests keeps (`--chats-scan-max`); its own bound is 100,000.
