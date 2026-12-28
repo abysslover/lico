@@ -119,7 +119,12 @@ def test_the_dashboard_lists_the_cards_of_the_folder_and_one_send_answers_a_card
             assert not any("Rename the module?" in line for line in body), "the card stands alone"
             assert any("Recommended" in line and "( ) A" in line for line in body), body
             shot(w, "dashboard_2_open_card.png")
-            w.key(*"soon")
+            w.type_text("가라")                                                               # the keys of the cursor work in the note as in the box of a session (M33-P34)
+            w.key("Left")
+            w.type_text("나다")
+            wait_for(lambda: w.ui()["panel"]["input"] == "가나다라")
+            shot(w, "dashboard_2b_note_edited_in_the_middle.png")
+            w.key("Home", "Delete", "Right", "Right", "Right", "BackSpace", "BackSpace", "BackSpace", *"son", "Left", "o")
             wait_for(lambda: w.ui()["panel"]["input"] == "soon")
             click_line(w, "( ) A")
             wait_for(lambda: dashboard(w)["chosen"] == "A")

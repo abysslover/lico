@@ -86,13 +86,21 @@ fn kept_hit(found: &Found, item: ChatItem, terms: &Terms) -> Option<Hit> {
     Some(Hit { handle: found.key.clone(), program: KIND.into(), account: None, at: item.updated_at, title, folder, open: item.open_session, said })
 }
 
-/// The session of this host that holds the conversation `theirs`, and the title a person or its first words gave that session.
+/// The session of this host that holds the conversation `theirs`, or else the one that went on from it (M33-P34), and the title a person or its first words gave that session.
 fn open_of(shared: &Shared, theirs: &Theirs) -> Option<(String, Option<String>)> {
-    shared.sessions.read().unwrap().iter().find_map(|held| {
-        let s = held.lock().unwrap();
-        let holds = s.codex_thread.as_deref().filter(|id| lico_util::shape::valid_provider_session(id)).unwrap_or(&s.id) == theirs.session;
-        (!s.purged && s.provider == theirs.program && s.account.as_deref() == Some(theirs.account.as_str()) && holds).then(|| (s.id.clone(), s.settings.name.clone().or_else(|| s.auto_title.clone())))
-    })
+    let sessions = shared.sessions.read().unwrap();
+    let named = |holds: &dyn Fn(&crate::session::Session) -> bool| {
+        sessions.iter().find_map(|held| {
+            let s = held.lock().unwrap();
+            (!s.purged && holds(&s)).then(|| (s.id.clone(), s.settings.name.clone().or_else(|| s.auto_title.clone())))
+        })
+    };
+    let now = |s: &crate::session::Session| {
+        let number = s.codex_thread.as_deref().filter(|id| lico_util::shape::valid_provider_session(id)).unwrap_or(&s.id);
+        s.provider == theirs.program && s.account.as_deref() == Some(theirs.account.as_str()) && number == theirs.session
+    };
+    let before = |s: &crate::session::Session| s.earlier.iter().any(|e| e.provider == theirs.program && e.account.as_deref() == Some(theirs.account.as_str()) && e.conversation == theirs.session);
+    named(&now).or_else(|| named(&before))
 }
 
 /// The hit a conversation of Claude Code or Codex is: the card the list of its folder there would show (the title of the tab that holds it, or else its

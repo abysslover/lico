@@ -10,6 +10,7 @@ use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::Path;
 use std::sync::Arc;
 
+use lico_util::shape::valid_provider_session;
 use crate::core::Shared;
 
 fn read(dir: &Path) -> Result<Vec<Value>, String> {
@@ -82,6 +83,7 @@ pub fn load(dir: &Path, accounts: &crate::accounts::Accounts) -> Result<Vec<crat
             last_active_at: value["last_active_at"].as_u64().unwrap_or(0),
             auto_title, account_removed, settings, tokens, tab_closed, waiting,
             made_by: text_of(&value["made_by"]),
+            earlier: earlier_read(&value["earlier"]),
             hops: (value["hops"][0].as_u64().map_or(0, |n| n.min(1000) as u32), value["hops"][1].as_u64().unwrap_or(0)),
             mode: if value["mode"] == "default" { "default" } else { "auto" },
         });
@@ -124,6 +126,9 @@ pub fn save(shared: &Shared) {
             }
             if let Some(by) = &s.made_by {
                 record.insert("made_by".into(), json!(by));
+            }
+            if !s.earlier.is_empty() {
+                record.insert("earlier".into(), earlier_written(&s.earlier));
             }
             if s.incoming_hops > 0 {
                 record.insert("hops".into(), json!([s.incoming_hops, s.hops_set_at]));
@@ -171,6 +176,19 @@ pub fn recover(shared: &Arc<Shared>) -> Result<usize, String> {
         shared.sessions.write().unwrap().push(Arc::new(std::sync::Mutex::new(session)));
     }
     Ok(count)
+}
+
+/// What the registry says of a session; an entry that cannot be right is left out (the session is right without it).
+pub(crate) fn earlier_read(value: &Value) -> Vec<crate::kept::Earlier> {
+    let one = |v: &Value| {
+        let (provider, conversation) = (v["provider"].as_str()?, v["conversation"].as_str()?);
+        (!provider.is_empty() && provider.len() <= 32 && valid_provider_session(conversation)).then(|| crate::kept::Earlier { provider: provider.into(), account: v["account"].as_str().map(str::to_string), conversation: conversation.into() })
+    };
+    value.as_array().into_iter().flatten().filter_map(one).take(crate::kept::MOST_EARLIER).collect()
+}
+
+fn earlier_written(all: &[crate::kept::Earlier]) -> Value {
+    all.iter().map(|e| json!({"provider": e.provider, "account": e.account, "conversation": e.conversation})).collect()
 }
 
 #[cfg(test)]

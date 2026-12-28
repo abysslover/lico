@@ -186,8 +186,7 @@ impl Surface for HostSurface {
                     Effect::Observed(request_id) => s.advance_input(&request_id, InputState::Observed),
                     Effect::Failed(request_id) => s.advance_input(&request_id, InputState::Failed),
                     Effect::Session(id) => {
-                        s.codex_thread = Some(id);
-                        crate::flags::mark_dirty();
+                        s.holds(&id);
                     }
                     Effect::Model(model) => s.model = Some(model),
                     Effect::Usage { input, again, output } => crate::tokens::observe_agy(&s.id, input, again, output),

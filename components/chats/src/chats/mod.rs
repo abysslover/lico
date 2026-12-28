@@ -18,12 +18,14 @@ pub use model::Last;
 mod others;
 mod seed;
 mod turns;
+mod went_on;
 
-/// What a scan of one transcript file finds: provider session id, directory, title, modification time, the file itself, and what it says of sub-agents (`kin.rs`).
+/// What a scan of one transcript file finds: provider session id, directory, title, when it was last spoken in, the file itself, and what it says of sub-agents (`kin.rs`).
 type Scanned = (String, String, String, u64, PathBuf, kin::Kin);
 
 pub use index::{count_of, list_size, prewarm};
 pub use latest::latest_chat;
+pub use went_on::{begun_by_lico, went_on_in, Begun, WentOn};
 pub use others::{others, sentence};
 pub use seed::{seed_resumed_transcript, show_turns, show_whole};
 
@@ -205,6 +207,8 @@ pub enum Scope {
 /// Everything `session.chats` found for a request, sorted newest first and not yet cut to a page.
 pub struct Collected {
     pub items: Vec<ChatItem>,
+    /// Which of them a session went on from: a search finds them, a list leaves them out (`went_on.rs`).
+    pub went_on: WentOn,
     pub scope: Scope,
     pub truncated: bool, // `all` only: older records of a home were left out of its index (`index.rs`)
     pub canon_cwd: Option<String>,
@@ -259,7 +263,7 @@ pub fn collect(shared: &Shared, request: &Map<String, Value>, port: &dyn Account
         .map(|a| (a.id.clone(), (a.provider.clone(), a.label.clone(), a.ssh_host.clone())))
         .collect();
 
-    let mut open_by_prov: HashMap<(String, String, String), (String, &'static str, Option<String>, u64)> = HashMap::new();
+    let mut open_by_prov: HashMap<(String, String, String), (String, &'static str, Option<String>, u64, u64)> = HashMap::new();
     let sessions_list = shared.sessions.read().unwrap().clone();
     let mut host_candidates: Vec<ChatItem> = Vec::new();
     let mut named: HashMap<String, String> = HashMap::new(); // the names the person gave, by session
@@ -280,13 +284,14 @@ pub fn collect(shared: &Shared, request: &Map<String, Value>, port: &dyn Account
             named.insert(s.id.clone(), name);
         }
         let updated = s.last_active_at.max(s.state_at);
+        let at_work = if s.busy { s.last_event_at.max(s.busy_since) } else { 0 }; // what its record cannot say yet
         let map_key = (s.provider.to_string(), acc_key.clone(), prov_sid.clone());
         let replace = match open_by_prov.get(&map_key) {
             None => true,
-            Some((_, prev_st, _, prev_u)) => (state_rank(st), updated) > (state_rank(prev_st), *prev_u),
+            Some((_, prev_st, _, prev_u, _)) => (state_rank(st), updated) > (state_rank(prev_st), *prev_u),
         };
         if replace {
-            open_by_prov.insert(map_key, (s.id.clone(), st, explicit_or_auto.clone(), updated));
+            open_by_prov.insert(map_key, (s.id.clone(), st, explicit_or_auto.clone(), updated, at_work));
         }
         let (acc_label, acc_ssh) = match s.account.as_deref().and_then(|id| acc_lookup.get(id)) {
             Some((_, lbl, sh)) => (Some(lbl.clone()), sh.clone()),
@@ -473,7 +478,6 @@ pub fn collect(shared: &Shared, request: &Map<String, Value>, port: &dyn Account
         merged
             .entry(key)
             .and_modify(|existing| {
-                existing.updated_at = later(existing, cand.updated_at);
                 existing.open_session = cand.open_session.clone();
                 existing.open_state = cand.open_state;
             })
@@ -488,11 +492,11 @@ pub fn collect(shared: &Shared, request: &Map<String, Value>, port: &dyn Account
     }
 
     for (key, item) in merged.iter_mut() {
-        if let Some((sid, st, custom_title, upd)) = open_by_prov.get(key) {
+        if let Some((sid, st, custom_title, upd, at_work)) = open_by_prov.get(key) {
             item.open_session = Some(sid.clone());
             item.open_state = Some(st);
             item.deleted = false; // a tab of Lico holds it: there is something to open
-            item.updated_at = later(item, *upd);
+            item.updated_at = later(item, if item.recorded { *at_work } else { *upd }); // to open and to close a chat is not to speak in it: the time of a record is that of its last word (M33-P34)
             if let Some(t) = custom_title.as_deref().and_then(derive_auto_title) {
                 item.title = t;
             }
@@ -517,7 +521,7 @@ pub fn collect(shared: &Shared, request: &Map<String, Value>, port: &dyn Account
         for mut it in agy::home().map(|home| agy::load(&home)).unwrap_or_default().into_iter().map(agy::item) {
             // a conversation that a session of Lico's holds is one card, with that session on it (`M25-P05`) and the name the person gave it (M31-P07i): the file gives the rest
             let held = open_by_prov.iter().find(|(key, _)| key.0 == "agy" && key.2 == it.provider_session).map(|(_, held)| held);
-            if let Some((sid, st, _, updated)) = held {
+            if let Some((sid, st, _, updated, _)) = held {
                 (it.open_session, it.open_state, it.updated_at) = (Some(sid.clone()), Some(*st), later(&it, *updated));
                 it.title = named.get(sid).cloned().unwrap_or(it.title);
             }
@@ -527,7 +531,11 @@ pub fn collect(shared: &Shared, request: &Map<String, Value>, port: &dyn Account
             }
         }
     }
+    let went_on = WentOn::of(shared);
     for it in &mut all_items {
+        if let Some((session, state)) = went_on.session_of(it) {
+            (it.open_session, it.open_state, it.deleted) = (Some(session.clone()), Some(*state), false); // it is read, and gone on with, in the session that went on from it
+        }
         let spoken = || it.file.as_deref().and_then(model::spoken).unwrap_or(it.updated_at).min(it.updated_at);
         if let Some(at) = archived::settled(&it.provider, &it.provider_session, &spoken) {
             it.updated_at = at; // an archived one keeps the time it was last spoken in (`M31-P07w`)
@@ -540,13 +548,14 @@ pub fn collect(shared: &Shared, request: &Map<String, Value>, port: &dyn Account
             .then_with(|| a.account.cmp(&b.account))
     });
 
-    Ok(Collected { items: all_items, scope, truncated, canon_cwd, ssh_host: ssh_host_opt.map(str::to_string), offset, limit })
+    Ok(Collected { items: all_items, went_on, scope, truncated, canon_cwd, ssh_host: ssh_host_opt.map(str::to_string), offset, limit })
 }
 
 /// `session.chats`: enumerate all `claude` and `codex` conversations matching `cwd` or `global`
 /// across local or `[ssh: <host>]` accounts with full `offset` / `limit` / `total` pagination.
 pub fn session_chats(shared: &Shared, request: &Map<String, Value>, port: &dyn AccountsPort) -> Reply {
-    let Collected { mut items, scope, truncated, canon_cwd, ssh_host, offset, limit } = collect(shared, request, port)?;
+    let Collected { mut items, went_on, scope, truncated, canon_cwd, ssh_host, offset, limit } = collect(shared, request, port)?;
+    items.retain(|it| !went_on.is_earlier(it));
     let total = items.len();
     let end = offset.saturating_add(limit).min(total);
     let page = if offset < total { &mut items[offset..end] } else { &mut [] };

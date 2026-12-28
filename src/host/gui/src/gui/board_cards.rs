@@ -5,7 +5,7 @@
 
 use cosmic_text::{Color, SwashCache};
 
-use super::super::super::board_ui::{columns, tab_boxes, ColSpec, Look, Mark, DASHBOARD_COLS, WORDS_COLS};
+use super::super::super::board_ui::{columns, note_shown, tab_boxes, ColSpec, Look, Mark, DASHBOARD_COLS, WORDS_COLS};
 use super::super::super::controls::{self, Action};
 use super::super::super::{App, BACKGROUND};
 use super::icons::{self, Icon};
@@ -173,7 +173,9 @@ impl App {
         let cw = self.char_w() * s;
         let cells = ((x1 - x0) / cw).floor().max(0.0) as usize;
         let Some(spans) = columns(cells.saturating_sub(INDENT), specs) else { return };
-        let note = format!("{}{}", self.ed.text(), self.preedit);
+        let at = self.ed.cursor();
+        let note = format!("{}{}{}", &self.ed.text()[..at], self.preedit, &self.ed.text()[at..]); // what the input method composes stands where it will go in
+        let (note_at, note_marked) = (at + self.preedit.len(), self.ed.selection_range().filter(|_| self.preedit.is_empty()));
         let mouse = (self.ui.mouse.0 as f32, self.ui.mouse.1 as f32);
         let card = self.context_asked().is_none(); // (the choices of a card are the asker's words)
         let Some(fs) = self.font_system.as_mut() else { return };
@@ -349,12 +351,17 @@ impl App {
                     controls::fill(buf, width, height, line, ground);
                     controls::fill(buf, width, height, rect, EDGE);
                     controls::fill(buf, width, height, [rect[0] + air, rect[1] + air, rect[2] - air, rect[3] - air], FIELD);
-                    let tail: String = note.chars().rev().take(((rect[2] - rect[0] - 2.0 * pad) / cw) as usize / 2).collect::<Vec<_>>().into_iter().rev().collect();
-                    let w = if note.is_empty() { 0.0 } else { let _own = lico_gui_primitives::lang::as_is(); controls.text(fs, swash, buf, width, height, rect[0] + pad, ty, (rect[2] - air) as i32, &tail, Color(INK)) };
+                    let shown = note_shown(&note, note_at, note_marked, ((rect[2] - rect[0] - 2.0 * pad) / cw) as usize);
+                    let _own = (!note.is_empty()).then(lico_gui_primitives::lang::as_is);
+                    let mut to = |bytes: usize| rect[0] + pad + if bytes == 0 { 0.0 } else { controls.width(fs, &shown.text[..bytes]) };
+                    let (caret, marked) = (to(shown.caret), shown.marked.map(|(a, b)| (to(a), to(b))));
+                    if let Some((a, b)) = marked {
+                        controls::fill(buf, width, height, [a, y0 + air, b, y1 - air], FILL);
+                    }
+                    controls.text(fs, swash, buf, width, height, rect[0] + pad, ty, (rect[2] - air) as i32, &shown.text, Color(INK));
                     if note.is_empty() {
                         controls.text(fs, swash, buf, width, height, rect[0] + 1.5 * pad, ty, (rect[2] - air) as i32, "Note (optional)", Color(DIM));
                     }
-                    let caret = rect[0] + pad + w;
                     controls::fill(buf, width, height, [caret, y0 + air, caret + 2.0 * air, y1 - air], RING);
                 }
             }

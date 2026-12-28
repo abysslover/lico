@@ -71,3 +71,40 @@ fn the_empty_account_screens_say_where_the_first_account_is_made() {
     let hint = body.iter().find(|l| l.starts_with("No claude account")).expect("the empty line");
     assert!(hint.contains("person icon") && hint.contains("Ctrl+A") && !hint.contains("Ctrl+N"), "{hint}");
 }
+
+fn press(app: &mut App, key: winit::keyboard::NamedKey) -> bool {
+    app.edit_press(&Key::Named(key), None, false)
+}
+
+#[test]
+fn the_text_entry_of_a_panel_is_edited_in_the_middle_as_the_box_of_a_session_is() {
+    use winit::keyboard::NamedKey::{ArrowLeft, ArrowRight, ArrowUp, Backspace, Delete, End, Home};
+    let mut app = app(1.0, false);
+    app.ed.put("my draft");
+    app.panel_open(Step::Rename);
+    assert!(app.ed.put("가나라마"));
+    assert!(press(&mut app, ArrowLeft) && press(&mut app, ArrowLeft) && app.ed.put("다"));
+    assert_eq!(app.ed.text(), "가나다라마");
+    let shown = app.prompt_view(40, 30);
+    assert_eq!((shown.rows, shown.caret), (vec!["> 가나다라마".to_string()], Some((0, 2 + "가나다".len()))), "the caret is seen where the next letter goes");
+    assert!(press(&mut app, Home) && press(&mut app, Delete) && press(&mut app, ArrowRight) && app.ed.put("-"));
+    assert_eq!(app.ed.text(), "나-다라마");
+    assert!(press(&mut app, End) && app.ed.backspace());
+    assert_eq!(app.ed.text(), "나-다라");
+    app.preedit = "하".into();
+    assert!(!press(&mut app, ArrowLeft) && !press(&mut app, Backspace), "the input method has the keys while it composes");
+    app.preedit.clear();
+    assert!(press(&mut app, ArrowUp));
+    assert_eq!(app.ed.text(), "나-다라", "what was sent to the session is not called up into a panel");
+    app.panel_close();
+    assert_eq!(app.ed.text(), "my draft");
+}
+
+#[test]
+fn the_code_of_a_sign_in_and_a_panel_without_a_text_entry_take_no_editing_key() {
+    use winit::keyboard::NamedKey::ArrowLeft;
+    let mut app = typing_a_code();
+    assert!(!press(&mut app, ArrowLeft) && !app.can_copy() && !app.can_cut());
+    app.panel_open(Step::Accounts);
+    assert!(!press(&mut app, ArrowLeft));
+}

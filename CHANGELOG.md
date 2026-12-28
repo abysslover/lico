@@ -9,6 +9,12 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.99, on main after its release — 2026-12-28 (`M33-P34`)
+
+- **A conversation that goes on in an empty context stays one conversation.** `Reset session`, going on by itself near the limit and a change of the program left the conversation before it as a card of its own in Chats, and a click on it opened a second session. It is now the same session: what was said before is above the green line that says where it went on, the old card is gone, and a search that finds the old words opens the session that went on. Lico looks once for the ones that were parted before; no record is changed or removed.
+- **Chats is in the order in which something was said.** To open or to close an old conversation, or a program that touches its file, no longer lifts it to the top.
+- **The keys of the cursor work in the note of a decision card and in the lines of the screens**: Left, Right, Up, Down, Home, End, Delete, a click and a selection, also while Korean is being composed.
+
 ## 0.10.99, on main after its release — 2026-12-28 (`M33-P30`, `M33-P31`)
 
 - **What a session hands to another is kept in its project.** A long message, the record of a conversation that goes on in another program and a history that was asked for were files in Lico's own folder in your home, where nobody could tell which project they were from. They are now in `.lico/doc/handoffs/YYYYMM/YYYYMMDD/NNNNN_<title>/` of the project they came from, and each names both sessions and both folders. Git leaves the folder out, and no `.gitignore` of yours is changed. Lico does not remove these files; you do. Files that are already in the old place stay there under the old rule (30 days, 256 MiB), and so does what comes from a conversation without a folder or on another computer.

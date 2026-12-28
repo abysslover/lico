@@ -20,7 +20,7 @@ use crate::continuation::handoff::{last, output_of, recent, words, Handoff, Last
 use crate::continuation::naming::session_name;
 use crate::continuation::{self, Head, Times};
 use crate::core::{self, Reply, Shared};
-use crate::kept::Settings;
+use crate::kept::{Earlier, Settings};
 use crate::program::Emptied;
 use crate::session::{obj, tasks::Task, Origin, Session, State};
 
@@ -196,6 +196,7 @@ fn here(shared: &Arc<Shared>, found: &Arc<Mutex<Session>>, session: &str, genera
     let generation = {
         let mut s = found.lock().unwrap();
         s.settings.name = name.clone();
+        s.went_on(earlier);
         s.append(BEGINS.as_bytes().to_vec());
         s.generation
     };
@@ -334,6 +335,8 @@ pub(super) fn by_itself(shared: &Arc<Shared>, found: &Arc<Mutex<Session>>, keep:
     }
     if s.codex_thread.is_none() {
         s.codex_thread = earlier; // Claude names a conversation with its first answer: until then the session is the one of the earlier one, and can be closed and opened
+    } else {
+        s.went_on(earlier);
     }
     s.begins_anew = true;
     s.append(BEGINS.as_bytes().to_vec());
@@ -355,6 +358,15 @@ fn answer(session: &str, generation: u64, path: &Path, kind: &str, name: Option<
         said.insert("name".into(), json!(name));
     }
     said
+}
+
+/// The record of `source`, each line with the time it was written; nothing when it cannot be read (the hand-over names the file that holds it).
+fn lines_above(shared: &Shared, source: &Source) -> Vec<(Vec<u8>, Option<u64>)> {
+    let Ok((records, first)) = read_records(source) else { return Vec::new() };
+    let (runs, approx) = times_of(shared, &source.id, first, source.last).unwrap_or_default();
+    let mut times: Vec<(i64, u64)> = runs.into_iter().chain(approx).collect();
+    times.sort_unstable();
+    records.into_iter().map(|(seq, line)| (line, times[..times.partition_point(|t| t.0 <= seq)].last().map(|t| t.1))).collect()
 }
 
 /// A new session of `kind` takes the place of this one, which is closed when the new one has been told. Whatever fails before that leaves the earlier session as it was.
@@ -400,8 +412,15 @@ fn elsewhere(shared: &Arc<Shared>, session: &str, generation: i64, kind: &str, t
     };
     let label = name.as_deref().unwrap_or(&source.label);
     let text = words(&crate::transfer_words::hhmm_now(), &Handoff { name: label, provider: source.provider, moved: Some(kind), folder: source.folder.as_deref(), held, documents: &documents, record, cut, tasks: &[], by_itself: false }, &end);
+    let above = lines_above(shared, &source);
     let now = {
+        let from = { let s = found.lock().unwrap(); (s.earlier.clone(), Earlier { provider: s.provider.to_string(), account: s.account.clone(), conversation: s.codex_thread.clone().unwrap_or_else(|| s.id.clone()) }, s.auto_title.clone()) };
         let mut s = begun.lock().unwrap();
+        s.went_on_from_all(from.0.into_iter().chain([from.1]).collect());
+        s.auto_title = s.auto_title.take().or(from.2);
+        for (line, at) in above {
+            s.append_at(line, at); // the earlier conversation stands above the line, as in a session that goes on in the same program (M33-P34)
+        }
         s.append(BEGINS.as_bytes().to_vec());
         s.generation
     };

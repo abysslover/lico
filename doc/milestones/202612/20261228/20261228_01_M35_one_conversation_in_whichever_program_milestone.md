@@ -1,7 +1,7 @@
 # M35 - One Conversation, In Whichever Program
 
 - Status: proposal
-- Version: 1.0.0
+- Version: 1.1.0
 - Project: Lico
 - Updated: 2026-12-28
 - Follows: M34
@@ -18,6 +18,18 @@ A conversation that goes on in another program is still one conversation: the pe
 - The earlier session is closed and not deleted. Lico's own record of it stays whole, so nothing has to be read from the program's files.
 - **Nothing keeps which session the new one came from.** The registry has no such field; only a line in the log of the host says it. This is why the window cannot show the earlier part.
 - `session.continue` has the same gap: its links are in memory only and end with the host.
+
+## The owner's answer (2026-12-28)
+
+`Reset session` in Claude is to behave as it did in the version before: no new window and no second session. In the same session, at once, the earlier conversation is seen, with only the green line that says it moved; the program starts with an empty context and is left a pointer to the earlier conversation. "Not approved": to delete or to move records of conversations.
+
+## What M33-P34 already does of it
+
+- A session keeps the conversations it went on from (`earlier` in the registry), also over a restart; they are no cards of their own, and a search or an opening of one leads to the session that went on (parts of P01 and P03).
+- A move to another program copies the whole record of the earlier session, with its times, above the green line of the new one, and the new one takes over the list (P02, for moves made from now on). It is still a new session with a new id; the earlier one is closed and kept.
+- Moves made before are looked for once: from the words of the hand-over and from the lines of a start that resumed. The first conversation of a session with neither is not found.
+
+Still open: 5 and 6 of the list below for a very long record, `history` over the chain, and one id over a change of program.
 
 ## Done when
 

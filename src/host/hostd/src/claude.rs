@@ -697,8 +697,7 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
 /// The number of the conversation is handed back as an argument on resume: letters, digits, dash and underscore only, never a leading dash.
 fn conversation_named(s: &mut Session, message: &Value) {
     if let Some(id) = message["session_id"].as_str().filter(|id| !id.is_empty() && id.len() <= 64 && !id.starts_with('-') && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')) {
-        s.codex_thread = Some(id.to_string());
-        crate::flags::mark_dirty();
+        s.holds(id);
     }
 }
 

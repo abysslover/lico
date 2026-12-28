@@ -11,6 +11,9 @@ use super::super::sidebar_render::clip_cols;
 use super::super::{emit_ime, jstr, App, Ev};
 use super::{Move, Prompt, MAX_ROWS, PASTE_FETCH};
 
+/// How many columns the one row of the note of a card has for the editor: more than any note is long.
+const NOTE_COLS: usize = 1 << 20;
+
 impl App {
     /// The editor's part of the dump. While a panel owns the line (a sign-in code is typed or pasted into it) the dump has the length and not the text.
     pub(crate) fn editor_json(&self) -> Value {
@@ -66,7 +69,10 @@ impl App {
             self.ui.browser.row = self.header_text(); // the one row under the page: where typing goes, the page's state, the notices; the address is the bar at the top (M22-P05a)
             line(self.ui.browser.row.clone())
         } else if self.dashboard_ref().is_some() {
+            let _ = self.ed.prompt(NOTE_COLS, 1, ""); // one row, however long the note is
             line(" ".into()) // the note is typed in its own box on the card
+        } else if self.text_mode() {
+            self.ed.prompt(cols, (area_rows.saturating_sub(6) / 2).clamp(1, MAX_ROWS), &self.preedit) // the text entry of a panel is edited as the box of a session is, and shows where the cursor stands
         } else if self.ui.panel.is_some() || !self.has_prompt_target() {
             line(format!("> {}[{}]", self.ed.text(), self.preedit)) // one line, with the composition in it
         } else {
@@ -76,11 +82,11 @@ impl App {
 
     /// True when either conversation/panel lines or prompt editor text are selected and copyable.
     pub(crate) fn can_copy(&self) -> bool {
-        self.selection_text().is_some() || (self.ui.panel.is_none() && self.ed.has_selection())
+        self.selection_text().is_some() || (!self.code_entry() && self.ed.has_selection())
     }
 
     pub(crate) fn can_cut(&self) -> bool {
-        self.ui.panel.is_none() && self.has_prompt_target() && self.preedit.is_empty() && self.ed.has_selection()
+        self.edits_a_line() && self.ed.has_selection()
     }
 
     /// Copies conversation lines when selected; otherwise copies an active prompt editor selection.
@@ -96,7 +102,7 @@ impl App {
             self.dirty = true;
             return;
         }
-        if self.ui.panel.is_none() {
+        if !self.code_entry() {
             if let Some(text) = self.ed.selected_text() {
                 let before = self.ui.copied;
                 self.copy_text(text);
@@ -132,7 +138,7 @@ impl App {
     }
 
     pub(crate) fn ed_mouse_press(&mut self, x: f32, y: f32) -> bool {
-        if self.ui.panel.is_some() || !self.has_prompt_target() || !self.preedit.is_empty() || !self.ed.contains(x, y) {
+        if self.dashboard_ref().is_some() || !self.edits_a_line() || !self.ed.contains(x, y) {
             return false;
         }
         self.ui.sel = None;
@@ -226,16 +232,25 @@ impl App {
         self.dirty = true;
     }
 
-    /// The keys of the input box, for a session that is open and no composition in progress (the input method owns the keys then).
+    /// True when the keys that move and edit belong to a line of text that shows what is typed: the box of a session or a call, or the text entry of an open panel (never the code of a sign-in, whose stars have no
+    /// place to stand between). A panel takes no notice of the session behind it: that one may be read only.
+    pub(crate) fn edits_a_line(&self) -> bool {
+        self.preedit.is_empty() && if self.ui.panel.is_some() { self.text_mode() && !self.code_entry() } else { self.has_prompt_target() && self.read_only_by().is_none() }
+    }
+
+    /// The keys of the input box and of the text entry of a panel, when no composition is in progress (the input method owns the keys then).
     /// Note: `Ctrl+A` is intentionally never bound here — `panel_key` owns `Ctrl+A` for `Accounts`.
     pub(crate) fn edit_key(&mut self, event: &KeyEvent) -> bool {
-        if self.ui.panel.is_some() || !self.has_prompt_target() || !self.preedit.is_empty() || self.ui.mods.alt_key() || self.read_only_by().is_some() {
+        self.edit_press(&event.logical_key, crate::gui::key_letter(event), event.repeat)
+    }
+
+    pub(crate) fn edit_press(&mut self, key: &Key, letter: Option<char>, repeat: bool) -> bool {
+        if self.ui.mods.alt_key() || !self.edits_a_line() {
             return false;
         }
-        let (ctrl, shift) = (self.ui.mods.control_key(), self.ui.mods.shift_key());
-        let letter = crate::gui::key_letter(event);
+        let (ctrl, shift, panel) = (self.ui.mods.control_key(), self.ui.mods.shift_key(), self.ui.panel.is_some());
         if ctrl && !shift && letter == Some('x') {
-            if !event.repeat {
+            if !repeat {
                 let _ = self.cut_editor_selection();
             }
             return true;
@@ -243,7 +258,7 @@ impl App {
         let session = self.prompt_target_id();
         let ed = &mut self.ed;
         let (stamp, empty, note) = (ed.stamp(), ed.is_empty(), ed.take_note());
-        let handled = match &event.logical_key {
+        let handled = match key {
             Key::Named(NamedKey::Enter) if shift && !ctrl => ed.put("\n") || true,
             Key::Named(NamedKey::ArrowLeft) => {
                 ed.move_cursor(shift, if ctrl { Move::WordLeft } else { Move::Left });
@@ -261,6 +276,10 @@ impl App {
                 ed.move_cursor(shift, Move::End);
                 true
             }
+            Key::Named(NamedKey::ArrowUp | NamedKey::ArrowDown) if panel && !ctrl => {
+                ed.move_cursor(shift, if *key == Key::Named(NamedKey::ArrowUp) { Move::Up } else { Move::Down }); // what was sent to the session is not called up into a panel
+                true
+            }
             Key::Named(NamedKey::ArrowUp) if !ctrl => {
                 ed.up_or_recall(shift, &session);
                 true
@@ -274,7 +293,7 @@ impl App {
             _ if ctrl && !shift && letter == Some('k') => ed.kill_to_end() || true,
             _ if ctrl && !shift && letter == Some('u') => ed.clear() || true,
             _ if ctrl && letter == Some('z') => {
-                if !event.repeat {
+                if !repeat {
                     if shift {
                         ed.redo();
                     } else {
@@ -284,7 +303,7 @@ impl App {
                 true
             }
             _ if ctrl && !shift && letter == Some('y') => {
-                if !event.repeat {
+                if !repeat {
                     ed.redo();
                 }
                 true

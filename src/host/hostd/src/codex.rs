@@ -478,8 +478,7 @@ fn response(shared: &Shared, s: &mut Session, id: &Value, message: &Value, cwd: 
         }
         Pending::ThreadStart | Pending::ThreadResume => {
             if let Some(thread) = message.pointer("/result/thread/id").and_then(Value::as_str) {
-                s.codex_thread = Some(thread.to_string());
-                crate::flags::mark_dirty();
+                s.holds(thread);
                 offers::opened(s, &message["result"]);
                 if let Some(link) = codex_mut(&mut s.codex) {
                     link.ready = true;

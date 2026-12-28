@@ -124,6 +124,12 @@ def test_what_cannot_be_continued_is_refused_by_name_over_the_socket_the_http_do
             host.stop()
 
 
+def kept_of(directory, sid):
+    """What the registry holds of a session: the conversation it holds now and the ones it went on from (M33-P34)."""
+    held = next(s for s in json.loads(next(Path(directory).rglob("registry/sessions.json")).read_text())["sessions"] if s["session"] == sid)
+    return held["provider_session"], [(e["provider"], e["conversation"]) for e in held.get("earlier", [])]
+
+
 # ---- the same session in an empty context (`session.renew`, M31-P07v): "Exit and Continue" of `doc/runbooks/session_exit_and_restart.md`
 
 def test_a_session_goes_on_in_an_empty_context_as_the_same_session_and_its_program_is_told_the_last_turns():
@@ -137,6 +143,7 @@ def test_a_session_goes_on_in_an_empty_context_as_the_same_session_and_its_progr
             for kind in ("claude", "codex", "agy"):
                 sid = session_with_a_turn(conn, log, folder, kind, f"writer-{kind}")
                 before, count = provider_of(conn, sid), len(conn.call(op="status")["sessions"])
+                first = wait_for(lambda: kept_of(directory, sid)[0], timeout=20)
                 assert conn.call(op="session.renew", session=sid, generation=before["generation"] + 5)["error"] == "stale_generation"
                 reply = conn.call(op="session.renew", session=sid, generation=before["generation"])
                 assert reply["ok"] == 1 and v1.validate_response("session.renew", reply) == [], (kind, reply)
@@ -153,6 +160,12 @@ def test_a_session_goes_on_in_an_empty_context_as_the_same_session_and_its_progr
                 assert "  fix the build" in text and "  echo: fix the build" in text and "The person:" in text and "  the parser is half done" in text and str(folder.resolve()) in text and reply["path"] in text, text
                 assert "echo: fix the build" in Path(reply["path"]).read_text() and oct(Path(reply["path"]).stat().st_mode & 0o777) == "0o600"
                 assert any(l.startswith("[host notice]") for l in record), "the hand-over is a notice: the chat shows the line of the new context, not the text"
+                if kind == "codex":
+                    continue                                                                # a new process of the double gives its first thread the same number again
+                wait_for(lambda: kept_of(directory, sid)[0] not in (None, first), timeout=20)
+                assert kept_of(directory, sid)[1] == [(kind, first)], "the conversation before it is remembered as this session's"
+                asked = conn.call(op="session.create", kind=kind, cwd=str(folder), resume_id=first)
+                assert asked["ok"] == 1 and asked["session"] == sid and asked["already_open"] is True, ("no second program begins on it", asked)
         finally:
             host.stop()
 
@@ -201,6 +214,9 @@ def test_near_its_limit_a_conversation_goes_on_by_itself_with_no_turn_and_the_ne
                 assert oct(opening.stat().st_mode & 0o777) == "0o600" and "fix the build" in opening.read_text()
                 person_says(conn, sid, before["generation"], "what is next")               # as a window that has not heard of the change says it
                 wait_for(lambda: not opening.exists(), timeout=20)
+                if kind != "codex":                                                         # (a new process of the double gives its first thread the same number again)
+                    wait_for(lambda: len(kept_of(directory, sid)[1]) == 1, timeout=20)
+                assert (kind, kept_of(directory, sid)[0]) not in kept_of(directory, sid)[1], "the full conversation is remembered, and it is not the one that goes on"
                 record = lines(log, sid)
                 assert ">> what is next" in record and not any(line.startswith(">> [from lico") for line in record), record
                 answer = "\n".join(record[record.index(">> what is next"):])                # the double says back all it was told
@@ -351,6 +367,11 @@ def test_a_session_goes_on_in_every_other_program_with_its_name_and_its_folder_a
                 new = moved_to(conn, sid, target)
                 wait_for(lambda: any("echo: [from lico |" in line for line in lines(log, new)), timeout=20)
                 text = "\n".join(lines(log, new))
+                begins = next(i for i, line in enumerate(lines(log, new)) if line.startswith("[new context]"))
+                above = lines(log, new)[:begins]
+                assert ">> fix the build" in above and any("echo: fix the build" in line for line in above), "what was said before stands above the line where it went on"
+                (own, earlier), before = kept_of(directory, new), kept_of(directory, sid)[0]
+                assert earlier == [(source, before)] and own != before, (own, earlier, before)
                 assert f"in {words[target]}, as the person chose. It ran in {words[source]} until now" in text and "  fix the build" in text and "  echo: fix the build" in text, text
         finally:
             host.stop()

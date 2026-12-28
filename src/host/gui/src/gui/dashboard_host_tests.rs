@@ -222,3 +222,27 @@ fn a_card_opens_with_an_empty_note_and_escape_goes_back_to_the_list_before_it_cl
     assert!(a.board_click(&super::super::controls::Action::BoardTab(super::super::numbers_view::CLOSE)) && a.ui.panel.is_none(), "the cross closes the screen");
     host.join().unwrap();
 }
+
+#[test]
+fn the_note_of_a_card_is_edited_in_the_middle_and_its_arrows_leave_the_lines() {
+    use winit::keyboard::{Key, NamedKey};
+    let dir = Scratch::new("dash-edit");
+    let (socket, host) = fake_host(&dir, vec![page(vec![slim(4, "title 4", "open", "")], [1, 0, 0, 1], None, 1), full(4, "open")]);
+    let mut a = open_window(&socket);
+    a.dashboard_toggle();
+    assert!(!a.edit_press(&Key::Named(NamedKey::ArrowLeft), None, false), "nothing is typed in the list");
+    a.dashboard_expand(0);
+    host.join().unwrap();
+    a.ed.put("이렇 해줘");
+    let left = Key::Named(NamedKey::ArrowLeft);
+    for _ in 0..3 {
+        assert!(!a.dashboard_press(&left, false) && a.edit_press(&left, None, false));
+    }
+    a.ed.put("게");
+    assert_eq!(a.ed.text(), "이렇게 해줘");
+    a.dashboard_press(&Key::Named(NamedKey::ArrowDown), false);
+    let rows = a.dashboard_rows();
+    let stop = Dashboard::stops(&rows).into_iter().find(|s| !matches!(rows[*s].1, Row::Tabs | Row::Spans)).expect("a line to press");
+    a.dashboard_mut().unwrap().focus = Some(stop);
+    assert!(!a.dashboard_press(&left, false) && d(&a).focus.is_none(), "an arrow to the side goes back into the note, as a letter does");
+}

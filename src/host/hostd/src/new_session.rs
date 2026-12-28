@@ -26,6 +26,13 @@ pub fn session_create(shared: &Arc<Shared>, kind: &str, rate: u64, history: u64,
     if chosen.without_program && ((kind != "agy" && !archived) || chosen.resume_id.is_none() || asked_latest) {
         return Err("option_unavailable"); // `start: false` is for a conversation of agy that is opened from its card (`M25-P32`)
     }
+    // a conversation that a session went on from is that session (M33-P34): it is shown again, or resumed in place, on the conversation it holds now, and no second program begins on the earlier one
+    if let Some((open, state)) = chosen.resume_id.as_deref().filter(|_| !archived).and_then(|conversation| crate::chats::went_on_in(shared, kind, conversation)) {
+        if let Some(mut reply) = reopen(shared, &open, state, !chosen.without_program)? {
+            reply.extend([("resumed".to_string(), json!(true)), ("already_open".to_string(), json!(true))]);
+            return Ok(reply);
+        }
+    }
     // a conversation named with no account is continued in the home that keeps it (`M31-P02`): the one home of this machine that has it, else the rule of a new session
     let kept_in = match (kind, account, chosen.resume_id.as_deref(), chosen.cwd.as_deref()) {
         ("claude" | "codex", None, Some(conversation), Some(folder)) => Some(crate::chats::homes_of(shared, kind, folder, conversation, &crate::chats_port::HostAccountsPort)).filter(|homes| homes.len() == 1).and_then(|mut homes| homes.pop()),

@@ -34,9 +34,8 @@ pub(super) fn begin(s: &mut Session, then: Then) -> Result<Receiver<Emptied>, &'
 pub(super) fn opened(s: &mut Session, asked: Asked, message: &Value) {
     let thread = message.pointer("/result/thread/id").and_then(Value::as_str);
     if let Some(thread) = thread {
-        s.codex_thread = Some(thread.to_string());
+        s.holds(thread);
         s.offered.said.goal = None; // (one that is over; it was of the earlier thread)
-        crate::flags::mark_dirty();
         (asked.then)(s, false);
     }
     let _ = asked.tell.try_send(if thread.is_some() { Emptied::Yes } else { Emptied::No });

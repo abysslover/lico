@@ -182,6 +182,21 @@ fn a_conversation_claude_or_codex_wrote_there_is_a_hit_with_its_account_that_ope
 }
 
 #[test]
+fn a_conversation_there_that_a_session_went_on_from_opens_that_session() {
+    let (w, kept) = far(&["s_went_on"]);
+    let claude = account(&w, "claude", Some(HOST));
+    wrote(&kept, "claude", &claude, OTHER, &[person("the first half, about a papaya")], 1_700_000_300);
+    w.with("s_went_on", |s| {
+        s.provider = "claude";
+        s.account = Some(claude.clone());
+        s.holds(OTHER);
+        s.holds(TALK);
+    });
+    let reply = sought(&w.shared, HOST, "papaya", None, None).unwrap();
+    assert_eq!((handles(&reply), reply["hits"][0]["session"].clone()), (vec![format!("claude:{OTHER}@{claude}")], json!("s_went_on")));
+}
+
+#[test]
 fn what_a_program_wrote_on_the_side_of_the_person_is_no_saying_here_as_in_the_lists_of_this_machine() {
     let (w, kept) = far(&[]);
     let (claude, codex) = (account(&w, "claude", Some(HOST)), account(&w, "codex", Some(HOST)));

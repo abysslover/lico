@@ -206,6 +206,7 @@ pub struct Session {
     pub provider: &'static str, // "codex" or "claude" for a provider session, empty otherwise
     pub settings: crate::kept::Settings, // what the person chose: folder, name, model, effort
     pub codex_thread: Option<String>,
+    pub earlier: Vec<crate::kept::Earlier>, // the conversations it went on from (M33-P34), the oldest first; `went_on` adds to it
     window: VecDeque<(i64, Vec<u8>)>,
     window_cap: usize,
     pub next_seq: i64,
@@ -294,6 +295,7 @@ impl Session {
             settings: crate::kept::Settings::default(),
             mode: "auto",
             codex_thread: None,
+            earlier: Vec::new(),
             producing,
             state: State::Running,
             state_at: now,
@@ -369,6 +371,32 @@ impl Session {
         crate::flags::mark_dirty();
     }
 
+    /// The program says which conversation it holds. One that takes the place of another is the same session gone on (M33-P34): the one before it is remembered, so that it is no conversation of its own.
+    pub fn holds(&mut self, conversation: &str) {
+        let before = self.codex_thread.replace(conversation.to_string());
+        self.went_on(before);
+        crate::flags::mark_dirty();
+    }
+
+    /// Remembers `before` as a conversation this session went on from, unless it is the one it holds.
+    pub fn went_on(&mut self, before: Option<String>) {
+        let one = |conversation| crate::kept::Earlier { provider: self.provider.to_string(), account: self.account.clone(), conversation };
+        let before = before.map(one);
+        self.went_on_from_all(before.into_iter().collect());
+    }
+
+    /// Remembers all of `before`, the oldest first, each once and never the one it holds.
+    pub fn went_on_from_all(&mut self, before: Vec<crate::kept::Earlier>) {
+        for one in before {
+            self.earlier.retain(|e| *e != one);
+            self.earlier.push(one);
+        }
+        let (provider, held) = (self.provider, self.codex_thread.clone());
+        self.earlier.retain(|e| e.provider != provider || Some(&e.conversation) != held.as_ref());
+        let over = self.earlier.len().saturating_sub(crate::kept::MOST_EARLIER);
+        self.earlier.drain(..over);
+    }
+
     /// The conversation a start of the program opens: none for a new one.
     pub fn to_open(&self) -> Option<String> {
         self.codex_thread.clone().filter(|_| !self.begins_anew)
@@ -417,6 +445,7 @@ impl Session {
         s.generation = entry.generation;
         s.provider = if entry.provider == "claude" { "claude" } else { lico_driver::get(&entry.provider).map_or("codex", |d| d.kind()) };
         s.codex_thread = entry.provider_session.clone();
+        s.earlier = entry.earlier.clone();
         s.account = entry.account.clone();
         s.mode = entry.mode;
         s.settings = entry.settings.clone();

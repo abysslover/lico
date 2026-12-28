@@ -18,6 +18,18 @@ pub struct Settings {
     pub target: Option<lico_driver::Target>, // where the model of a local session is (M16-P06): a loopback endpoint, the format, the model and the window
 }
 
+/// A conversation a session went on from (M33-P34): the program that kept it, the account of Lico it was held with (none: the program's own home) and its number there. The session is where it is read and
+/// gone on with; it is not a conversation beside it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Earlier {
+    pub provider: String,
+    pub account: Option<String>,
+    pub conversation: String,
+}
+
+/// The most of them a session remembers; the oldest is let go.
+pub const MOST_EARLIER: usize = 200;
+
 /// What the registry file holds of one session (`registry::load` reads it, `registry::save` writes it, `Session::recovered` takes its place from it).
 pub struct Entry {
     pub session: String,
@@ -36,5 +48,6 @@ pub struct Entry {
     pub tab_closed: bool,
     pub waiting: Vec<(String, String)>, // what waited for the program when the host ended: request id and text
     pub made_by: Option<String>, // the session whose agent asked for this one
+    pub earlier: Vec<Earlier>, // the conversations it went on from, the oldest first
     pub hops: (u32, u64), // how many sessions in a row forwarded the text it works on, and when that was said
 }

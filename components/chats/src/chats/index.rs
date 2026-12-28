@@ -194,6 +194,11 @@ fn list(kind: Kind, home: &Path, limit: usize) -> (Vec<Listed>, bool) {
     (walk.out, walk.cut)
 }
 
+/// When a record was last spoken in; the time of the file when it does not say. A program writes into its record when it only starts or ends, which is no word (M33-P34).
+fn said_at(path: &Path, mtime: u64) -> u64 {
+    super::model::spoken(path).map_or(mtime, |at| at.min(mtime))
+}
+
 /// A Claude transcript's head: its session id (the file name), its folder and the first thing the person asked. `None` when it has no folder or its name is no session id.
 fn head_claude(path: &Path) -> Option<Scanned> {
     let name = path.file_name()?.to_str()?;
@@ -229,7 +234,7 @@ fn head_claude(path: &Path) -> Option<Scanned> {
     let cwd = found_cwd?;
     let title = clean_title(first_prompt.as_deref().unwrap_or(""), "claude", stem);
     let kin = super::kin::Kin { own: super::kin::claude_files(path, stem), ..Default::default() };
-    Some((stem.to_string(), cwd, title, mtime, path.to_path_buf(), kin))
+    Some((stem.to_string(), cwd, title, said_at(path, mtime), path.to_path_buf(), kin))
 }
 
 /// A Codex transcript's head: its thread id (the `session_meta` record, else the file name), its folder and the first thing the person asked. A compressed record (`.jsonl.zst`, `M25-P34`) is
@@ -286,7 +291,7 @@ fn head_codex(path: &Path) -> Option<Scanned> {
     let cwd = found_cwd?;
     let prov_sid = meta_id.or_else(|| codex_stem_id(stem))?;
     let title = clean_title(first_prompt.as_deref().unwrap_or(""), "codex", &prov_sid);
-    Some((prov_sid, cwd, title, mtime, path.to_path_buf(), kin))
+    Some((prov_sid, cwd, title, if packed { mtime } else { said_at(path, mtime) }, path.to_path_buf(), kin))
 }
 
 fn slot(kind: Kind, home: &Path) -> Arc<Mutex<Home>> {

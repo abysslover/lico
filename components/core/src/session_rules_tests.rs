@@ -135,7 +135,7 @@ fn the_look_of_a_session_says_text_only_for_a_session_of_text_and_holds_its_newe
 fn kept(session: &str, provider: &str, state_at: u64) -> Entry {
     Entry {
         session: session.to_string(), provider: provider.to_string(), generation: 4, account: None, credential_generation: 0, provider_session: Some("thread-1".into()),
-        state_at, last_active_at: 0, auto_title: None, mode: "auto", account_removed: false, settings: Settings::default(), tokens: None, tab_closed: true, waiting: Vec::new(), made_by: None, hops: (0, 0),
+        state_at, last_active_at: 0, auto_title: None, mode: "auto", account_removed: false, settings: Settings::default(), tokens: None, tab_closed: true, waiting: Vec::new(), made_by: None, earlier: Vec::new(), hops: (0, 0),
     }
 }
 
@@ -354,5 +354,35 @@ fn a_choice_that_waits_is_kept_for_the_next_start_when_the_program_ends_and_drop
         s.set_state(state);
         assert_eq!((s.settings.effort.as_deref(), s.choice.is_empty(), lines(&s)), (effort, true, said.into_iter().map(String::from).collect()), "the program ended: {}", state == State::Disconnected);
     }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_session_remembers_each_conversation_it_went_on_from_once_and_never_the_one_it_holds() {
+    let dir = scratch("went_on");
+    let mut s = session(&dir, 0);
+    s.provider = "claude";
+    let numbers = |s: &Session| s.earlier.iter().map(|e| (e.provider.clone(), e.account.clone(), e.conversation.clone())).collect::<Vec<_>>();
+    let one = |provider: &str, account: Option<&str>, conversation: &str| (provider.to_string(), account.map(String::from), conversation.to_string());
+    s.holds("c1");
+    s.holds("c1");
+    assert!(numbers(&s).is_empty(), "the first conversation, said again, took the place of none");
+    s.holds("c2");
+    s.account = Some("work".into());
+    s.holds("c3");
+    assert_eq!((s.codex_thread.as_deref(), numbers(&s)), (Some("c3"), vec![one("claude", None, "c1"), one("claude", Some("work"), "c2")]), "the oldest first, each with the account it was under");
+    s.went_on(None);
+    s.went_on(Some("c3".into()));
+    assert_eq!(numbers(&s).len(), 2, "the one it holds is not one before it");
+    s.holds("c2");
+    assert_eq!(numbers(&s), vec![one("claude", None, "c1"), one("claude", Some("work"), "c3")], "one that is taken up again is not earlier any more");
+    let of_codex = crate::kept::Earlier { provider: "codex".into(), account: None, conversation: "c2".into() };
+    s.went_on_from_all(vec![of_codex.clone(), of_codex]);
+    assert_eq!(numbers(&s).iter().filter(|n| n.0 == "codex").count(), 1, "a number of another program is another conversation, and one is kept once: {:?}", numbers(&s));
+    let many = (0..crate::kept::MOST_EARLIER).map(|n| crate::kept::Earlier { provider: "claude".into(), account: None, conversation: format!("m{n}") }).collect();
+    s.went_on_from_all(many);
+    assert_eq!((s.earlier.len(), s.earlier[0].conversation.as_str()), (crate::kept::MOST_EARLIER, "m0"), "the newest are kept");
+    let entry = Entry { earlier: s.earlier.clone(), ..kept("s00000000000000f2", "claude", 1) };
+    assert_eq!(Session::recovered(&entry, &dir, 1000, 4).0.earlier, s.earlier, "a restart keeps them");
     let _ = std::fs::remove_dir_all(&dir);
 }

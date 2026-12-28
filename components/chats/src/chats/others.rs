@@ -19,7 +19,7 @@ pub fn others(shared: &Shared, cwd: &str, ssh_host: Option<&str>, exclude: Optio
     request.insert("_all_native".into(), json!(true)); // an internal request: not a field of the wire, which the validation refuses
     let collected = collect(shared, &request, port)?;
     let mut counts: Vec<(Option<String>, String, usize)> = Vec::new();
-    for item in collected.items.iter().filter(|i| i.recorded && i.account.as_deref() != exclude) {
+    for item in collected.items.iter().filter(|i| i.recorded && !collected.went_on.is_earlier(i) && i.account.as_deref() != exclude) {
         let label = item.account_label.clone().unwrap_or_else(|| "other".into());
         match counts.iter_mut().find(|(a, _, _)| *a == item.account) {
             Some(entry) => entry.2 += 1,

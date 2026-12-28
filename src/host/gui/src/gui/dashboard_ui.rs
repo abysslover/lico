@@ -500,6 +500,10 @@ impl App {
                 self.dashboard_focus(None);
                 return false;
             }
+            Key::Named(NamedKey::ArrowLeft | NamedKey::ArrowRight | NamedKey::Home | NamedKey::End | NamedKey::Delete) if focus.is_some() && self.text_mode() => {
+                self.dashboard_focus(None); // they move and edit in the note, as a letter goes into it
+                return false;
+            }
             _ => return false,
         }
         self.dirty = true;

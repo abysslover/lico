@@ -47,6 +47,7 @@ pub mod codex;
 mod pane;
 mod place;
 mod create;
+mod earlier; // the conversations a session went on from: kept in the registry, and found again for the ones of before (M33-P34)
 mod seat;
 mod file_place;
 pub mod folders;

@@ -69,3 +69,17 @@ fn the_tabs_stand_side_by_side_inside_the_board_or_not_at_all() {
     assert!(tab_boxes(10.0, 100.0, &[80.0, 60.0], 8.0, 6.0).is_none(), "too narrow: the text line shows");
     assert_eq!(tab_boxes(0.0, 1.0, &[], 8.0, 6.0), Some(Vec::new()));
 }
+
+#[test]
+fn a_long_note_is_shown_with_its_caret_and_what_follows_it() {
+    let shown = |note: &str, at: usize, marked, cols| note_shown(note, at, marked, cols);
+    assert_eq!(shown("abcdef", 3, Some((1, 3)), 20), NoteShown { text: "abcdef".into(), caret: 3, marked: Some((1, 3)) }, "a note that fits is shown whole");
+    assert_eq!(shown("", 0, None, 20), NoteShown::default());
+    let long = "0123456789".repeat(4);
+    assert_eq!(shown(&long, 40, None, 10), NoteShown { text: "0123456789".into(), caret: 10, marked: None }, "at the end: the last of it");
+    assert_eq!(shown(&long, 0, None, 10), NoteShown { text: "0123456789".into(), caret: 0, marked: None }, "at the start: the first of it");
+    assert_eq!(shown(&long, 20, Some((0, 20)), 10), NoteShown { text: "2345678901".into(), caret: 8, marked: Some((0, 8)) }, "in the middle: both sides");
+    let korean = "가나다라마바사아";
+    assert_eq!(shown(korean, 12, None, 10), NoteShown { text: "가나다라마".into(), caret: 12, marked: None }, "a Korean letter takes two columns and is never cut");
+    assert!(shown(korean, 24, None, 0).text.is_empty());
+}

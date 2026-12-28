@@ -162,6 +162,35 @@ impl Look {
     }
 }
 
+/// The part of a note its box has room for, `cols` columns of it, always with the place where the next letter goes.
+#[derive(Debug, PartialEq, Clone, Default)]
+pub(crate) struct NoteShown {
+    pub(crate) text: String,
+    /// The bytes of `text` before the caret.
+    pub(crate) caret: usize,
+    /// The bytes of `text` that are selected.
+    pub(crate) marked: Option<(usize, usize)>,
+}
+
+/// `note` is what is typed, the caret at its byte `cursor`; `marked` is the selection. A note that is too long keeps a fifth of the box for what follows the caret, so that a change in the middle is seen on both sides.
+pub(crate) fn note_shown(note: &str, cursor: usize, marked: Option<(usize, usize)>, cols: usize) -> NoteShown {
+    let wide = |t: &str| t.chars().map(super::panel::files_page::cells).sum::<usize>();
+    let (before, after) = note.split_at(cursor);
+    let kept = wide(after).min(cols / 5);
+    let (mut from, mut room) = (cursor, cols.saturating_sub(kept));
+    for (at, c) in before.char_indices().rev() {
+        let Some(left) = room.checked_sub(super::panel::files_page::cells(c)) else { break };
+        (from, room) = (at, left);
+    }
+    let (mut to, mut room) = (cursor, room + kept);
+    for (at, c) in after.char_indices() {
+        let Some(left) = room.checked_sub(super::panel::files_page::cells(c)) else { break };
+        (to, room) = (cursor + at + c.len_utf8(), left);
+    }
+    let marked = marked.map(|(a, b)| (a.clamp(from, to) - from, b.clamp(from, to) - from)).filter(|(a, b)| a < b);
+    NoteShown { text: note[from..to].to_string(), caret: cursor - from, marked }
+}
+
 #[cfg(test)]
 #[path = "board_ui_tests.rs"]
 mod tests;

@@ -34,7 +34,7 @@ pub enum Land {
     Row(usize, bool),
 }
 
-pub(super) fn cells(c: char) -> usize {
+pub(in crate::gui) fn cells(c: char) -> usize {
     if hidden(c) {
         0
     } else if wide(c) {
