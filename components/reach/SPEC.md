@@ -27,7 +27,7 @@ Network mounts are the kinds that wait for another machine or program: `fuse*`, 
 
 ## Tests
 
-`src/tests.rs` (the list of mounts, the way of a path, the one program and its silence with programs of the test's own), `tests/contract.rs` (the public names on this machine), and `tests/test_folders.py` of the repository with a real mount that stops answering.
+`src/tests.rs` (the list of mounts, the way of a path, the one program and its silence with programs of the test's own), `tests/contract.rs` (the public names on this machine), and `tests/stage/tests/all/folders.rs` of the repository with a real mount that stops answering.
 
 ## Versioning
 

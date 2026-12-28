@@ -323,7 +323,7 @@ def test_a_helper_that_outlives_a_provider_replaced_by_a_resume_cannot_write_int
 
 
 def test_lines_of_a_file_that_is_being_written_stops_at_the_last_finished_line_even_when_it_ends_inside_a_character(tmp_path):
-    """V5: a read between two writes of a long line can end after the first two bytes of a three-byte character (seen in `test_folders` at random)."""
+    """V5: a read between two writes of a long line can end after the first two bytes of a three-byte character (seen in `folders.rs` at random)."""
     path = tmp_path / "claude_received.txt"
     path.write_bytes('{"type": "user", "text": "한"}\n'.encode("utf-8") + '{"type": "user", "text": "한'.encode("utf-8")[:-1])
     assert lines_of(path) == ['{"type": "user", "text": "한"}'] and sent_users(path) == [{"type": "user", "text": "한"}]

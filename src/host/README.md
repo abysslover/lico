@@ -1,7 +1,7 @@
 # The host
 
 M01-P02 measured three small hosts (Rust, Rust with serde, C) against a reference in Python before the language was decided. They and the reference are
-in the history only; what they had to pass is `tests/test_protocol_conformance.py`, which the host below passes.
+in the history only; what they had to pass is `tests/stage/tests/all/protocol.rs`, which the host below passes.
 
 ## The owned host (`hostd`)
 

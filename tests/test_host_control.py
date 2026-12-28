@@ -12,7 +12,7 @@ from lico_protocol import v1
 from lico_measure.p02 import AGENT, HOSTD, LICO, ProtoConn as Conn, cli, echoes, read_log, start  # noqa: F401
 
 from tests.adapter_helpers import wait_for
-from tests.test_folders import long_text
+from tests.test_input_echo import long_text
 
 
 def test_stale_target_input_is_refused_without_dispatch():

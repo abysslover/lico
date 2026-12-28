@@ -1225,6 +1225,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "lico-stage"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "lico-text",
+ "lico-util",
+ "serde_json",
+]
+
+[[package]]
 name = "lico-terminal"
 version = "0.0.5"
 dependencies = [

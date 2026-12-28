@@ -1,0 +1,215 @@
+{
+  "//": [
+    "Protocol v1: one JSON object a line over a socket only its owner can open. A request carries `op` and may carry `v` (1) and `id` (a string of at most 64 characters that the reply gives back).",
+    "A reply carries `v`, `ok` (1 or 0) and `id` when it was asked with one; an event carries `ev` and no `ok`. No other field than the ones named here is taken in a request or found in a reply.",
+    "`requests.json` and `replies.json` name the fields of each operation, `shapes` the ones several of them share (`is`). A name with `?` may be left out; `fields` are the ones of an object; lengths are in characters, `max_bytes` in bytes."
+  ],
+  "limits": {"input_text": 65536, "name": 60, "request": 262144, "path": 1024},
+  "errors": [
+    "bad_request", "unknown_op", "unknown_session", "stale_generation", "version_unsupported", "too_large", "session_exited", "session_disconnected", "unknown_request", "unknown_approval",
+    "unknown_view", "busy", "unknown_account", "credential_store_unavailable", "build_changed", "stopping", "folder_not_absolute", "folder_missing", "folder_not_directory",
+    "folder_unreadable", "folder_not_answering", "folder_protected", "option_unavailable", "no_conversation_yet", "expired", "record_not_found", "record_ambiguous", "record_format",
+    "unknown_record_version", "record_compressed", "record_unreadable", "settings_failed", "xvfb_unavailable", "no_display", "worktree_needs_folder", "not_git_repo", "invalid_branch",
+    "branch_exists", "worktree_failed", "worktree_dirty", "file_missing", "file_not_regular", "file_unreadable", "ssh_unreachable", "remote_python_missing", "remote_timeout",
+    "remote_output_too_large", "remote_failed", "remote_full", "record_held", "unknown_call", "read_only", "unknown_bot", "bot_exists", "not_in_folder"
+  ],
+  "operations": {
+    "//": ["`oracle`: also in the reference program and in every conformance candidate; `host`: only in the host. `changes`: whether it changes something."],
+    "hello": {"in": "oracle", "changes": false}, "capabilities": {"in": "host", "changes": false}, "status": {"in": "oracle", "changes": false},
+    "snapshot": {"in": "oracle", "changes": false}, "subscribe": {"in": "oracle", "changes": true}, "unsubscribe": {"in": "oracle", "changes": true},
+    "session.create": {"in": "host", "changes": true}, "session.list": {"in": "host", "changes": false}, "session.resume": {"in": "host", "changes": true},
+    "session.purge": {"in": "host", "changes": true}, "input": {"in": "host", "changes": true}, "input.status": {"in": "host", "changes": false},
+    "approval.answer": {"in": "host", "changes": true}, "approval.text": {"in": "host", "changes": false}, "view.attach": {"in": "host", "changes": true},
+    "view.detach": {"in": "host", "changes": true}, "resources": {"in": "host", "changes": false}, "account.create": {"in": "host", "changes": true},
+    "account.rename": {"in": "host", "changes": true}, "account.list": {"in": "host", "changes": false}, "account.default": {"in": "host", "changes": true},
+    "session.rebind": {"in": "host", "changes": true}, "session.mode": {"in": "host", "changes": true}, "session.interrupt": {"in": "host", "changes": true},
+    "session.renew": {"in": "host", "changes": true}, "session.choices": {"in": "host", "changes": false}, "session.choose": {"in": "host", "changes": true},
+    "session.continue": {"in": "host", "changes": true}, "bot.pin": {"in": "host", "changes": true}, "bot.unpin": {"in": "host", "changes": true},
+    "bot.move": {"in": "host", "changes": true}, "bot.list": {"in": "host", "changes": false}, "bot.find": {"in": "host", "changes": false}, "bot.session": {"in": "host", "changes": false},
+    "bot.memory": {"in": "host", "changes": false}, "bot.refresh": {"in": "host", "changes": true}, "find.words": {"in": "host", "changes": false},
+    "numbers.read": {"in": "host", "changes": false}, "account.credential": {"in": "host", "changes": true}, "account.affected": {"in": "host", "changes": false},
+    "account.remove": {"in": "host", "changes": true}, "history": {"in": "host", "changes": false}, "stamps": {"in": "host", "changes": false}, "host.stop": {"in": "host", "changes": true},
+    "host.renew": {"in": "host", "changes": true}, "session.options": {"in": "host", "changes": false}, "session.rename": {"in": "host", "changes": true},
+    "session.place": {"in": "host", "changes": true}, "session.archive": {"in": "host", "changes": true}, "session.close": {"in": "host", "changes": true},
+    "transfer.send": {"in": "host", "changes": true}, "settings.set": {"in": "host", "changes": true}, "folder.git": {"in": "host", "changes": false},
+    "folder.list": {"in": "host", "changes": false}, "folder.read": {"in": "host", "changes": false}, "files.place": {"in": "host", "changes": true},
+    "ssh.hosts": {"in": "host", "changes": false}, "ssh.check": {"in": "host", "changes": false}, "llm.discover": {"in": "host", "changes": false},
+    "session.search": {"in": "host", "changes": false}, "session.chats": {"in": "host", "changes": false}, "display.ensure": {"in": "host", "changes": true},
+    "display.status": {"in": "host", "changes": false}, "display.stop": {"in": "host", "changes": true}, "real_screen.stop": {"in": "host", "changes": true},
+    "call.list": {"in": "host", "changes": false}, "call.get": {"in": "host", "changes": false}, "call.start": {"in": "host", "changes": true}, "call.say": {"in": "host", "changes": true},
+    "call.hangup": {"in": "host", "changes": true}, "call.close": {"in": "host", "changes": true}
+  },
+  "events": {
+    "rec": {
+      "session": {"type": "string"}, "generation": {"type": "integer", "minimum": 1}, "seq": {"type": "integer", "minimum": 0}, "data": {"type": "string"}, "text?": {"type": "string"}
+    },
+    "overflow": {"session": {"type": "string"}},
+    "input": {"session": {"type": "string"}, "request_id": {"type": "string"}, "state": {"type": "string", "enum": ["submitted", "observed", "failed"]}},
+    "approval": {
+      "session": {"type": "string"}, "approval_id": {"type": "integer", "minimum": 1}, "prompt": {"type": "string", "max_length": 200},
+      "tool?": {"type": "string", "enum": ["send", "create", "history", "capture", "clipboard_read", "clipboard_write", "computer"]}
+    }
+  },
+  "shapes": {
+    "background_task": {
+      "//": ["what runs beside the turns, and the last ones that ended (M31-P16)"],
+      "fields": {
+        "what": {"type": "string", "max_length": 240}, "kind": {"type": "string", "enum": ["command", "agent", "tool", "task"]}, "since": {"type": "integer", "minimum": 0},
+        "ended?": {"type": "integer", "minimum": 0}
+      }
+    },
+    "call_detail_body": {
+      "fields": {
+        "call_id": {"type": "string", "min_length": 5, "max_length": 64, "charset": "id"}, "title": {"type": "string", "min_length": 1, "max_length": 140},
+        "session_a": {"type": "string", "max_length": 64}, "label_a": {"type": "string", "max_length": 60},
+        "provider_a": {"type": "string", "enum": ["codex", "claude", "owner", "host", "synthetic"]}, "session_b": {"type": "string", "max_length": 64},
+        "label_b": {"type": "string", "max_length": 60}, "provider_b": {"type": "string", "enum": ["codex", "claude", "owner", "host", "synthetic"]},
+        "status": {"type": "string", "enum": ["active", "idle", "paused", "closed"]}, "active": {"type": "boolean"}, "paused": {"type": "boolean"},
+        "round": {"type": "integer", "minimum": 0}, "owner_authorized": {"type": "boolean"}, "entry_count": {"type": "integer", "minimum": 0},
+        "updated_at": {"type": "integer", "minimum": 0}, "last_preview": {"type": "string", "max_length": 180}, "entries": {"type": "array", "items": {"is": "call_entry_body"}}
+      }
+    },
+    "call_summary_body": {
+      "fields": {
+        "call_id": {"type": "string", "min_length": 5, "max_length": 64, "charset": "id"}, "title": {"type": "string", "min_length": 1, "max_length": 140},
+        "session_a": {"type": "string", "max_length": 64}, "label_a": {"type": "string", "max_length": 60},
+        "provider_a": {"type": "string", "enum": ["codex", "claude", "owner", "host", "synthetic"]}, "session_b": {"type": "string", "max_length": 64},
+        "label_b": {"type": "string", "max_length": 60}, "provider_b": {"type": "string", "enum": ["codex", "claude", "owner", "host", "synthetic"]},
+        "status": {"type": "string", "enum": ["active", "idle", "paused", "closed"]}, "active": {"type": "boolean"}, "paused": {"type": "boolean"},
+        "round": {"type": "integer", "minimum": 0}, "owner_authorized": {"type": "boolean"}, "entry_count": {"type": "integer", "minimum": 0},
+        "updated_at": {"type": "integer", "minimum": 0}, "last_preview": {"type": "string", "max_length": 180}
+      }
+    },
+    "choice_model": {
+      "fields": {
+        "id": {"type": "string", "min_length": 1, "max_length": 60, "charset": "model"}, "name": {"type": "string", "max_length": 60},
+        "efforts": {"type": "array", "max_items": 8, "items": {"type": "string", "min_length": 1, "max_length": 16, "charset": "lower"}}
+      }
+    },
+    "choice_roles": {
+      "fields": {
+        "planner": {"is": "role_now"}, "executor": {"is": "role_now"},
+        "values": {"type": "array", "max_items": 520, "items": {"type": "string", "min_length": 1, "max_length": 60, "charset": "model"}}
+      }
+    },
+    "chosen_next": {
+      "//": ["what was chosen while a turn runs and is used when it ends (M33-P05), by the names of the request; not there when nothing waits"],
+      "fields": {
+        "model?": {"type": "string", "min_length": 1, "max_length": 60, "charset": "model"}, "effort?": {"type": "string", "min_length": 1, "max_length": 16, "charset": "lower"},
+        "ultracode?": {"type": "boolean"}, "planner?": {"type": "string", "min_length": 1, "max_length": 60, "charset": "model"},
+        "executor?": {"type": "string", "min_length": 1, "max_length": 60, "charset": "model"}
+      }
+    },
+    "context": {
+      "//": ["how full the conversation is: the tokens of its last request, and what the model holds (null: not told)"],
+      "fields": {
+        "used": {"type": "integer", "minimum": 0}, "size": {"type": ["integer", "null"], "minimum": 1}, "compacts_at?": {"type": "integer", "minimum": 1},
+        "compacts_awaited?": {"type": "boolean"}
+      }
+    },
+    "count": {"type": "integer", "minimum": 0}, "day": {"type": "string", "min_length": 10, "max_length": 10},
+    "dir_bookmark_item": {
+      "fields": {
+        "cwd": {"type": "string", "max_length": 1024, "no_control": true, "no_hidden": true}, "global": {"type": "boolean"}, "page": {"type": "integer", "minimum": 0, "maximum": 10000},
+        "label": {"type": "string", "min_length": 1, "max_length": 80, "no_control": true, "no_hidden": true, "no_blank": true},
+        "ssh_host?": {"type": ["string", "null"], "min_length": 1, "max_length": 128, "charset": "model"}
+      }
+    },
+    "dir_history_item": {
+      "fields": {
+        "cwd": {"type": "string", "max_length": 1024, "no_control": true, "no_hidden": true}, "global": {"type": "boolean"}, "page": {"type": "integer", "minimum": 0, "maximum": 10000},
+        "ssh_host?": {"type": ["string", "null"], "min_length": 1, "max_length": 128, "charset": "model"}
+      }
+    },
+    "helper": {
+      "//": ["one helper of an agy conversation (M31-P07z)"],
+      "fields": {
+        "name": {"type": "string", "max_length": 48}, "what": {"type": "string", "enum": ["swarm", "sub-agent"]}, "state": {"type": "string", "enum": ["works", "waits", "done"]},
+        "at": {"type": "integer", "minimum": 0}, "text": {"type": "string", "max_length": 200}
+      }
+    },
+    "history": {
+      "//": ["how the index of the conversations stood: `bot.find` and `find.words` say it the same way"], "type": ["object", "null"],
+      "fields": {
+        "state": {"type": "string", "enum": ["none", "building", "fresh", "partial"]}, "covered": {"type": "integer", "minimum": 0}, "uncovered": {"type": "integer", "minimum": 0},
+        "unread": {"type": "integer", "minimum": 0}, "unusable": {"type": "integer", "minimum": 0}, "late": {"type": "integer", "minimum": 0},
+        "failed": {"type": ["string", "null"], "max_length": 32}
+      }
+    },
+    "limit": {
+      "//": ["the last line of the window (M31-P16)"],
+      "fields": {
+        "provider": {"type": "string", "enum": ["claude", "codex", "agy"]}, "usage": {"is": "usage_or_null"}, "account?": {"type": "string"}, "label?": {"type": "string", "max_length": 200}
+      }
+    },
+    "memory": {
+      "//": ["what an agent and all its descendants hold of their own (RssAnon + RssShmem), their VmRSS, and how many processes that is; kB"],
+      "fields": {
+        "private_kb": {"type": "integer", "minimum": 0}, "rss_kb": {"type": "integer", "minimum": 0}, "processes": {"type": "integer", "minimum": 1},
+        "max_rss_kb?": {"type": "integer", "minimum": 0}, "main_rss_kb?": {"type": "integer", "minimum": 0}
+      }
+    },
+    "settings_body": {
+      "//": [
+        "`fold_answers`: whether the transcript begins an agent answer and a peer text folded (M25-P09, default false since M29-P10): off by default, the host says it only when it is on",
+        "`call_tab`: false: the person hid the Call tab (M33-P15); shown by default, the host says it only when it is not",
+        "`claude_chrome`: true: sessions of Claude are connected to the Chrome of the person (M33-P16); off by default, the host says it only when it is on",
+        "`goes_on`: false: a long conversation is left to the compaction of its program (M33-P17); on by default, the host says it only when it is not",
+        "`agent_panes`: whether an agent is offered the `pane` tool (M24-P05b): on by default, the host always says; false while paused (M24-P07) too",
+        "`agent_talk`: false: a send to and a read of another session ask the person (M31-P07j); allowed by default, the host says it only when it is not",
+        "`agent_panes_paused`: only while the person has paused it (the stop key, M24-P07): the seconds left",
+        "`language`: the language of the window's words (M33-P06): English by default, the host says it only when it is another"
+      ],
+      "fields": {
+        "clipboard_write": {"type": "boolean"}, "notifications": {"type": "boolean"}, "group_by": {"type": "string", "enum": ["account", "workspace"]},
+        "font_px": {"type": "integer", "minimum": 12, "maximum": 20}, "last_cwd?": {"type": "string", "min_length": 1, "max_length": 1024, "no_control": true, "no_hidden": true},
+        "last_view?": {"type": "string", "enum": ["start", "files", "session"]}, "last_session?": {"type": "string", "min_length": 1, "max_length": 64, "charset": "id"},
+        "show_hidden?": {"type": "boolean"}, "fold_answers?": {"type": "boolean"}, "call_tab?": {"type": "boolean"}, "claude_chrome?": {"type": "boolean"}, "goes_on?": {"type": "boolean"},
+        "agent_panes?": {"type": "boolean"}, "agent_talk?": {"type": "boolean"}, "agent_panes_paused?": {"type": "integer", "minimum": 1, "maximum": 300},
+        "language?": {"type": "string", "enum": ["ko"]}, "native_claude?": {"type": "string", "enum": ["on", "off"]}, "native_codex?": {"type": "string", "enum": ["on", "off"]},
+        "dir_history?": {"type": "array", "max_items": 48, "items": {"is": "dir_history_item"}}, "dir_history_idx?": {"type": "integer", "minimum": 0, "maximum": 47},
+        "dir_bookmarks?": {"type": "array", "max_items": 48, "items": {"is": "dir_bookmark_item"}}
+      }
+    },
+    "snapshot_body": {
+      "fields": {
+        "session": {"type": "string"}, "generation": {"type": "integer", "minimum": 1}, "seq": {"type": "integer", "minimum": -1},
+        "lines": {"type": "array", "items": {"type": "array", "length": 2}}, "text?": {"type": "boolean"}
+      }
+    },
+    "ssh_host": {
+      "//": ["another computer of the person, by the name of the person's ssh configuration (`find.words` there, M30-P03)"], "type": "string", "min_length": 1, "max_length": 128,
+      "charset": "model"
+    },
+    "three_tokens": {"type": "array", "max_items": 3, "items": {"is": "count"}},
+    "token_counts": {"fields": {"input": {"type": "integer", "minimum": 0}, "output": {"type": "integer", "minimum": 0}}},
+    "usage": {
+      "fields": {
+        "updated_at": {"type": "integer", "minimum": 0}, "weekly_remaining_pct?": {"type": "integer", "minimum": 0, "maximum": 100}, "weekly_resets_at?": {"type": "integer", "minimum": 0},
+        "short_remaining_pct?": {"type": "integer", "minimum": 0, "maximum": 100}, "short_resets_at?": {"type": "integer", "minimum": 0}
+      }
+    },
+    "usage_or_null": {
+      "type": ["object", "null"],
+      "fields": {
+        "updated_at": {"type": "integer", "minimum": 0}, "weekly_remaining_pct?": {"type": "integer", "minimum": 0, "maximum": 100}, "weekly_resets_at?": {"type": "integer", "minimum": 0},
+        "short_remaining_pct?": {"type": "integer", "minimum": 0, "maximum": 100}, "short_resets_at?": {"type": "integer", "minimum": 0}
+      }
+    },
+    "call_entry_body": {
+      "fields": {
+        "seq": {"type": "integer", "minimum": 1}, "ts": {"type": "integer", "minimum": 0}, "hhmm": {"type": "string", "min_length": 5, "max_length": 5},
+        "speaker": {"type": "string", "min_length": 1, "max_length": 64}, "speaker_label": {"type": "string", "min_length": 1, "max_length": 60},
+        "provider": {"type": "string", "enum": ["codex", "claude", "owner", "host", "synthetic"]}, "kind": {"type": "string", "min_length": 1, "max_length": 24},
+        "round": {"type": "integer", "minimum": 0}, "text": {"type": "string", "max_bytes": 65536}
+      }
+    },
+    "role_now": {
+      "//": [
+        "the two roles of agy's Orchestrator (M31-P07), in the reply of an agy session only: what the settings of the session's home name now (null: the role's own default; the program",
+        "itself writes a label there, so the text is one to show, not an id) and what a role may be set to (ids of the program, `<model>-<level>`)"
+      ],
+      "type": ["string", "null"], "max_length": 60
+    }
+  }
+}

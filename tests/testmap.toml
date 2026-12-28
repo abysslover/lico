@@ -99,13 +99,11 @@
 "tests/test_no_hidden_characters.py" = []
 "tests/test_version_rules.py" = []
 "tests/test_mark_table.py" = []
-"tests/test_folders.py" = ["host_session"]
 "tests/test_forged_leads.py" = ["host_session"]
 "tests/test_input_echo.py" = ["host_session"]
 "tests/test_input_box.py" = ["gui_editor"]
 "tests/test_frame_cost.py" = ["smoke", "synth"]
 "tests/test_host_control.py" = ["host_control", "synth"]
-"tests/test_host_core.py" = ["smoke", "synth"]
 "tests/test_host_replacement.py" = ["gui_window"]
 "tests/test_host_resources.py" = ["host_control", "synth"]
 "tests/test_identity.py" = ["smoke", "cli"]
@@ -126,7 +124,6 @@
 "tests/test_navigation.py" = ["gui_window"]
 "tests/test_paste_open.py" = ["screen"]
 "tests/test_permission_mode.py" = ["gui_wizard"]
-"tests/test_protocol_conformance.py" = ["smoke", "synth"]
 "tests/test_provider_isolation.py" = ["host_providers", "synth"]
 "tests/test_python_requirement.py" = []
 "tests/test_recovery.py" = ["host_session"]
@@ -678,7 +675,7 @@ tests = [
     "tests/test_chats_pagination_and_resume.py", "tests/test_chats_resume_latest.py", "tests/test_claude_adapter.py",
     "tests/test_codex_adapter.py", "tests/test_codex_refused_thread.py", "tests/test_collapsible_tools_and_create_tab.py",
     "tests/test_continue.py", "tests/test_continue_records.py", "tests/test_continue_window.py",
-    "tests/test_dashboard_window.py", "tests/test_find_words.py", "tests/test_folders.py",
+    "tests/test_dashboard_window.py", "tests/test_find_words.py",
     "tests/test_forged_leads.py", "tests/test_host_replacement.py", "tests/test_input_echo.py",
     "tests/test_login_window.py", "tests/test_model_effort_window.py", "tests/test_native_account.py",
     "tests/test_native_first_run.py", "tests/test_path_status_bar.py", "tests/test_peer_reply_copy_and_dir_nav.py",
@@ -751,7 +748,7 @@ tests = [
     "tests/test_conversation.py", "tests/test_conversation_view.py", "tests/test_dashboard_window.py",
     "tests/test_decision_cards.py", "tests/test_directory_pagination.py", "tests/test_editor_selection.py",
     "tests/test_everyday_comfort.py", "tests/test_file_link_window.py", "tests/test_find_words.py",
-    "tests/test_first_view.py", "tests/test_folders.py", "tests/test_follow_held_window.py",
+    "tests/test_first_view.py", "tests/test_follow_held_window.py",
     "tests/test_forged_leads.py", "tests/test_icon_toolbar_wizard.py", "tests/test_input_box.py",
     "tests/test_input_echo.py", "tests/test_left_directory_sidebar.py", "tests/test_llm_dialog_follow_up.py",
     "tests/test_llm_end_to_end.py", "tests/test_llm_end_to_end_m13.py", "tests/test_llm_window.py",
@@ -796,6 +793,26 @@ reason = "the specification of the Bot index: a unit test of ipc/bots_spec_tests
 [[inert]]
 glob = ".github/workflows/release.yml"
 reason = "the release workflow: it runs on GitHub when a tag is pushed, and no test reads it (the guards of [everywhere] still do)"
+
+[[inert]]
+glob = "tests/test_folders.py"
+reason = "gone in this commit: its tests are in `tests/stage`"
+
+[[inert]]
+glob = "tests/test_host_core.py"
+reason = "gone in this commit: its tests are in `tests/stage`"
+
+[[inert]]
+glob = "tests/test_protocol_conformance.py"
+reason = "gone in this commit: its tests are in `tests/stage`"
+
+[[inert]]
+glob = "tests/stage/**"
+reason = "the tests with the real program in Rust, and what they stand on: `cargo xtask stage` runs all of them at every commit, before this suite"
+
+[[inert]]
+glob = "spec/protocol/*.json"
+reason = "the protocol as data: read by the tests of `tests/stage` only, which run at every commit"
 
 [[inert]]
 glob = "tests/system_tests.toml"

@@ -1,0 +1,25 @@
+[package]
+name = "lico-stage"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.89"
+license = "MIT"
+publish = false
+description = "The tests with the real program: a host in a private folder, its socket, its log and its window, and the stand-ins of Claude, Codex and agy it runs. Never part of the shipped program."
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "lico-stand-in"
+path = "src/stand_in/main.rs"
+
+[[test]]
+name = "all"
+path = "tests/all/main.rs"
+
+[dependencies]
+lico-text = { path = "../../components/text" }
+lico-util = { path = "../../components/util" }
+libc = "0.2"
+serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }

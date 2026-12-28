@@ -1,0 +1,192 @@
+{
+  "hello": {},
+  "status": {},
+  "snapshot": {"session": {"type": "string", "max_length": 64}, "generation?": {"type": "integer", "minimum": 1}},
+  "subscribe": {
+    "session": {"type": "string", "max_length": 64}, "after": {"type": "integer", "minimum": -1}, "generation?": {"type": "integer", "minimum": 1}, "snapshot?": {"type": "boolean"}
+  },
+  "unsubscribe": {"session": {"type": "string", "max_length": 64}},
+  "session.resume": {
+    "//": ["`carry_on`: its turn was cut by a new version of the host, and it is told to go on (M31-P07l)"], "session": {"type": "string", "max_length": 64},
+    "generation": {"type": "integer", "minimum": 1}, "carry_on?": {"type": "boolean"}
+  },
+  "session.purge": {
+    "session": {"type": "string", "max_length": 64}, "generation": {"type": "integer", "minimum": 1}, "worktree?": {"type": "string", "enum": ["keep", "remove"]},
+    "force_dirty?": {"type": "boolean"}
+  },
+  "session.close": {
+    "session": {"type": "string", "max_length": 64}, "generation": {"type": "integer", "minimum": 1}, "worktree?": {"type": "string", "enum": ["keep", "remove"]},
+    "force_dirty?": {"type": "boolean"}, "hide_tab?": {"type": "boolean"}
+  },
+  "session.create": {
+    "kind": {"type": "string", "enum": ["synthetic", "codex", "claude"]}, "mode?": {"type": "string", "enum": ["auto", "default"]},
+    "rate?": {"type": "integer", "minimum": 0, "maximum": 10000}, "history?": {"type": "integer", "minimum": 0, "maximum": 100000},
+    "payload?": {"type": "integer", "minimum": 1, "maximum": 4096}, "account?": {"type": "string", "max_length": 64},
+    "cwd?": {"type": "string", "min_length": 1, "max_length": 1024, "no_control": true, "no_hidden": true},
+    "worktree_branch?": {"type": "string", "min_length": 1, "max_length": 80, "no_control": true, "no_hidden": true},
+    "name?": {"type": "string", "max_length": 60, "no_control": true, "no_hidden": true, "no_blank": "trimmed"},
+    "model?": {"type": "string", "min_length": 1, "max_length": 60, "charset": "model"}, "effort?": {"type": "string", "min_length": 1, "max_length": 16, "charset": "lower"},
+    "resume_id?": {"type": "string", "min_length": 1, "max_length": 64, "charset": "id"}, "resume_latest?": {"type": "boolean"}, "start?": {"type": "boolean"},
+    "keep_name?": {"type": "boolean"}
+  },
+  "session.rename": {"session": {"type": "string", "max_length": 64}, "name": {"type": "string", "max_length": 60, "no_control": true, "no_hidden": true, "no_blank": "trimmed"}},
+  "session.place": {"session": {"type": "string", "max_length": 64}, "before?": {"type": "string", "max_length": 64}},
+  "session.archive": {"provider": {"type": "string", "enum": ["claude", "codex", "agy"]}, "provider_session": {"type": "string", "max_length": 64}, "archived": {"type": "boolean"}},
+  "session.options": {},
+  "session.choices": {"session": {"type": "string", "max_length": 64}},
+  "session.choose": {
+    "//": ["an agy session, in a call of their own (never with `model` or `effort`): a value of the reply's `roles.values`, or `default`"], "session": {"type": "string", "max_length": 64},
+    "generation": {"type": "integer", "minimum": 1}, "model?": {"type": "string", "min_length": 1, "max_length": 60, "charset": "model"},
+    "effort?": {"type": "string", "min_length": 1, "max_length": 16, "charset": "lower"}, "ultracode?": {"type": "boolean"},
+    "planner?": {"type": "string", "min_length": 1, "max_length": 60, "charset": "model"}, "executor?": {"type": "string", "min_length": 1, "max_length": 60, "charset": "model"}
+  },
+  "session.continue": {
+    "//": ["a Lico `session` (with `again`) or a `conversation` that began outside Lico (M25-P20), exactly one of the two; the host refuses both or neither as `bad_request`"],
+    "kind": {"type": "string", "enum": ["claude", "codex", "agy"]}, "session?": {"type": "string", "max_length": 64}, "again?": {"type": "string", "max_length": 64},
+    "conversation?": {
+      "fields": {
+        "program": {"type": "string", "enum": ["claude", "codex", "agy"]}, "id": {"type": "string", "min_length": 1, "max_length": 64}, "account?": {"type": "string", "max_length": 64},
+        "folder?": {"type": "string", "max_length": 1024}, "name?": {"type": "string", "max_length": 60}
+      }
+    }
+  },
+  "bot.pin": {
+    "//": [
+      "a pinned Bot (M25-P28a): `dir` is an absolute folder, `kind` the program the person chose, `bot` an address (`lico://bot/<12 hex>`), the bare 12 hex digits or the place of the Bot (`lico://bots/<path>`)",
+      "a pin of a new session (`dir`, `kind`, `account`) or of one that is there (`session`, `generation`, `dir`; M25-P37), the rule is `_bot_pin_shape`"
+    ],
+    "dir?": {"type": "string", "min_length": 1, "max_length": 1024}, "kind?": {"type": "string", "enum": ["claude", "codex", "agy"]}, "account?": {"type": "string", "max_length": 64},
+    "session?": {"type": "string", "max_length": 64}, "generation?": {"type": "integer", "minimum": 1}
+  },
+  "bot.unpin": {"bot": {"type": "string", "min_length": 12, "max_length": 1036}},
+  "bot.move": {"bot": {"type": "string", "min_length": 12, "max_length": 1036}, "dir": {"type": "string", "min_length": 1, "max_length": 1024}},
+  "bot.list": {},
+  "bot.find": {
+    "//": [
+      "what a pinned Bot reads of its folder (M25-P28c): `query` is one to eight words (at most 64 characters each, 200 in all), `kind` the place to look in (`all` or none: files, commits and conversations),",
+      "`limit` how many of each to show; `chat` is a name `bot.find` gave (`provider:id`, with `@account` for a conversation of an account of Lico), `before` the number the answer before gave, `bytes` the size of the page"
+    ],
+    "bot": {"type": "string", "min_length": 12, "max_length": 1036}, "query": {"type": "string", "min_length": 1, "max_length": 200},
+    "kind?": {"type": "string", "enum": ["all", "files", "commits", "chats"]}, "limit?": {"type": "integer", "minimum": 1, "maximum": 30}
+  },
+  "bot.session": {
+    "bot": {"type": "string", "min_length": 12, "max_length": 1036}, "chat": {"type": "string", "min_length": 1, "max_length": 160}, "before?": {"type": "integer", "minimum": 0},
+    "bytes?": {"type": "integer", "minimum": 1, "maximum": 49152}
+  },
+  "bot.memory": {"bot": {"type": "string", "min_length": 12, "max_length": 40}, "previous?": {"type": "boolean"}},
+  "bot.refresh": {"bot": {"type": "string", "min_length": 12, "max_length": 40}},
+  "find.words": {
+    "//": ["the word search (M25-P28e): `query` is one to eight words (at most 64 characters each, 200 in all), `limit` how many hits to show, `after` the name a reply gave as `next`"],
+    "query": {"type": "string", "min_length": 1, "max_length": 200}, "limit?": {"type": "integer", "minimum": 1, "maximum": 30},
+    "after?": {"type": "string", "min_length": 1, "max_length": 160}, "ssh_host?": {"is": "ssh_host"}
+  },
+  "numbers.read": {
+    "//": ["`after_rev`: wait (at most `hold_ms`) for a number other than this one; a request without it also begins to count what was added since the last count"],
+    "after_rev?": {"is": "count"}, "hold_ms?": {"type": "integer", "minimum": 0, "maximum": 20000}
+  },
+  "session.rebind": {"session": {"type": "string", "max_length": 64}, "generation": {"type": "integer", "minimum": 1}, "account": {"type": "string", "max_length": 64}},
+  "session.renew": {
+    "//": ["`kind`: in a new session of that program, and this one ends (M33-P09); the rest: the server and the model of a local one"], "session": {"type": "string", "max_length": 64},
+    "generation": {"type": "integer", "minimum": 1}, "kind?": {"type": "string", "enum": ["claude", "codex", "agy", "local"]},
+    "endpoint?": {"type": "string", "min_length": 1, "max_length": 256}, "api?": {"type": "string", "max_length": 32}, "model?": {"type": "string", "min_length": 1, "max_length": 200},
+    "context_tokens?": {"type": "integer", "minimum": 0}, "ssh_host?": {"type": "string", "max_length": 256}
+  },
+  "session.interrupt": {"session": {"type": "string", "max_length": 64}, "generation": {"type": "integer", "minimum": 1}},
+  "session.mode": {"session": {"type": "string", "max_length": 64}, "generation": {"type": "integer", "minimum": 1}, "mode": {"type": "string", "enum": ["auto", "default"]}},
+  "account.create": {
+    "provider": {"type": "string", "enum": ["codex", "claude", "agy"]},
+    "label": {"type": "string", "min_length": 1, "max_length": 40, "no_control": true, "no_hidden": true, "no_blank": true},
+    "ssh_host?": {"type": ["string", "null"], "min_length": 1, "max_length": 128, "charset": "model"}
+  },
+  "account.rename": {
+    "account": {"type": "string", "max_length": 64}, "label": {"type": "string", "min_length": 1, "max_length": 40, "no_control": true, "no_hidden": true, "no_blank": true}
+  },
+  "account.list": {},
+  "history": {"session": {"type": "string", "max_length": 64}, "before": {"type": "integer", "minimum": 0}, "limit": {"type": "integer", "minimum": 1, "maximum": 200}},
+  "stamps": {"session": {"type": "string", "max_length": 64}, "from": {"type": "integer", "minimum": 0}, "until": {"type": "integer", "minimum": 0}},
+  "account.affected": {"account": {"type": "string", "max_length": 64}},
+  "account.remove": {"account": {"type": "string", "max_length": 64}, "sessions": {"type": "string", "enum": ["detach", "end"]}},
+  "account.credential": {"account": {"type": "string", "max_length": 64}, "credential_ref": {"type": "string", "max_length": 64}},
+  "account.default": {"account": {"type": "string", "max_length": 64}},
+  "session.list": {},
+  "transfer.send": {
+    "//": ["`text` is required for text and lines and absent for a conversation, which takes `from` instead (the rule is `_transfer_shape`)"], "to": {"type": "string", "max_length": 64},
+    "kind": {"type": "string", "enum": ["text", "lines", "conversation"]}, "from?": {"type": "string", "max_length": 64},
+    "text?": {"type": "string", "min_length": 1, "max_bytes": 65536, "no_control": true, "allow": "\n\t"}
+  },
+  "input": {
+    "session": {"type": "string", "max_length": 64}, "generation": {"type": "integer", "minimum": 1}, "request_id": {"type": "string", "min_length": 1, "max_length": 64, "charset": "id"},
+    "text": {"type": "string", "min_length": 1, "max_bytes": 65536, "no_control": true, "allow": "\n\t"}
+  },
+  "input.status": {"session": {"type": "string", "max_length": 64}, "request_id": {"type": "string", "min_length": 1, "max_length": 64, "charset": "id"}},
+  "approval.answer": {
+    "//": ["with an allow of an agent's request: no more questions for this kind of request while the session lives"], "session": {"type": "string", "max_length": 64},
+    "generation": {"type": "integer", "minimum": 1}, "approval_id": {"type": "integer", "minimum": 1}, "answer": {"type": "string", "enum": ["allow", "deny"]}, "keep?": {"type": "boolean"}
+  },
+  "approval.text": {
+    "//": ["one page of the text that waits behind an agent's request"], "session": {"type": "string", "max_length": 64}, "generation": {"type": "integer", "minimum": 1},
+    "approval_id": {"type": "integer", "minimum": 1}, "offset?": {"type": "integer", "minimum": 0}, "limit?": {"type": "integer", "minimum": 4, "maximum": 16384}
+  },
+  "view.attach": {
+    "session": {"type": "string", "max_length": 64}, "kind": {"type": "string", "enum": ["gui", "cli"]}, "generation?": {"type": "integer", "minimum": 1},
+    "after?": {"type": "integer", "minimum": -1}
+  },
+  "view.detach": {"view": {"type": "string", "max_length": 64}},
+  "resources": {},
+  "settings.set": {
+    "//": ["`agent_panes_pause`: true: pause the control of the panes for five minutes (the window's stop key, M24-P07); false: end a pause"], "clipboard_write?": {"type": "boolean"},
+    "agent_panes?": {"type": "boolean"}, "agent_talk?": {"type": "boolean"}, "agent_panes_pause?": {"type": "boolean"}, "notifications?": {"type": "boolean"},
+    "group_by?": {"type": "string", "enum": ["account", "workspace"]}, "language?": {"type": "string", "enum": ["en", "ko"]},
+    "native_claude?": {"type": "string", "enum": ["on", "off", "ask"]}, "native_codex?": {"type": "string", "enum": ["on", "off", "ask"]},
+    "font_px?": {"type": "integer", "minimum": 12, "maximum": 20}, "last_cwd?": {"type": "string", "max_length": 1024, "no_control": true, "no_hidden": true},
+    "last_view?": {"type": "string", "enum": ["start", "files", "session"]}, "last_session?": {"type": "string", "max_length": 64, "charset": "id"}, "show_hidden?": {"type": "boolean"},
+    "fold_answers?": {"type": "boolean"}, "call_tab?": {"type": "boolean"}, "claude_chrome?": {"type": "boolean"}, "goes_on?": {"type": "boolean"},
+    "dir_history?": {"type": "array", "max_items": 48, "items": {"is": "dir_history_item"}}, "dir_history_idx?": {"type": "integer", "minimum": 0, "maximum": 47},
+    "dir_bookmarks?": {"type": "array", "max_items": 48, "items": {"is": "dir_bookmark_item"}}
+  },
+  "folder.git": {
+    "cwd": {"type": "string", "min_length": 1, "max_length": 1024, "no_control": true}, "ssh_host?": {"type": ["string", "null"], "min_length": 1, "max_length": 128, "charset": "model"}
+  },
+  "folder.list": {
+    "cwd": {"type": "string", "min_length": 1, "max_length": 1024, "no_control": true, "no_hidden": true}, "show_hidden?": {"type": "boolean"},
+    "ssh_host?": {"type": ["string", "null"], "min_length": 1, "max_length": 128, "charset": "model"}
+  },
+  "folder.read": {
+    "path": {"type": "string", "min_length": 1, "max_length": 1024, "no_control": true, "no_hidden": true},
+    "ssh_host?": {"type": ["string", "null"], "min_length": 1, "max_length": 128, "charset": "model"}
+  },
+  "files.place": {
+    "session": {"type": "string", "max_length": 64},
+    "paths": {"type": "array", "min_items": 1, "max_items": 32, "items": {"type": "string", "min_length": 1, "max_length": 1024, "no_control": true, "no_hidden": true}}
+  },
+  "ssh.hosts": {},
+  "ssh.check": {"host": {"type": "string", "min_length": 1, "max_length": 128, "charset": "model"}},
+  "llm.discover": {"ssh_host?": {"type": "string", "min_length": 1, "max_length": 128, "charset": "model"}, "all_users?": {"type": "boolean"}},
+  "session.search": {
+    "query": {"type": "string", "min_length": 1, "max_length": 256, "no_control": true, "no_hidden": true}, "session?": {"type": "string", "max_length": 64},
+    "limit?": {"type": "integer", "minimum": 1, "maximum": 500}
+  },
+  "session.chats": {
+    "cwd?": {"type": "string", "min_length": 1, "max_length": 1024, "no_control": true, "no_hidden": true}, "global?": {"type": "boolean"}, "all?": {"type": "boolean"},
+    "ssh_host?": {"type": ["string", "null"], "min_length": 1, "max_length": 128, "charset": "model"}, "account?": {"type": "string", "min_length": 1, "max_length": 64, "charset": "id"},
+    "query?": {"type": "string", "max_length": 256, "no_control": true, "no_hidden": true}, "recorded?": {"type": "boolean"}, "others?": {"type": "boolean"}, "pages?": {"type": "boolean"},
+    "agy?": {"type": "boolean"}, "offset?": {"type": "integer", "minimum": 0, "maximum": 1000000}, "limit?": {"type": "integer", "minimum": 1, "maximum": 100}
+  },
+  "display.ensure": {"session": {"type": "string", "max_length": 64}},
+  "display.status": {"session": {"type": "string", "max_length": 64}},
+  "display.stop": {"session": {"type": "string", "max_length": 64}},
+  "real_screen.stop": {"session?": {"type": "string", "max_length": 64}},
+  "call.list": {"include_closed?": {"type": "boolean"}},
+  "call.get": {"call": {"type": "string", "min_length": 1, "max_length": 64, "charset": "id"}},
+  "call.start": {
+    "from": {"type": "string", "max_length": 64}, "to": {"type": "string", "max_length": 64},
+    "text?": {"type": "string", "min_length": 1, "max_bytes": 65536, "no_control": true, "allow": "\n\t"}
+  },
+  "call.say": {
+    "call": {"type": "string", "min_length": 1, "max_length": 64, "charset": "id"}, "text": {"type": "string", "min_length": 1, "max_bytes": 65536, "no_control": true, "allow": "\n\t"},
+    "to?": {"type": "string", "max_length": 64}
+  },
+  "call.hangup": {"call": {"type": "string", "min_length": 1, "max_length": 64, "charset": "id"}},
+  "call.close": {"call": {"type": "string", "min_length": 1, "max_length": 64, "charset": "id"}},
+  "capabilities": {}
+}

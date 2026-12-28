@@ -175,19 +175,12 @@ def test_every_path_cargo_is_told_to_watch_exists_in_the_real_package(script):
     assert len(found["rerun"]) >= 7, found["rerun"]
 
 
-RELEASE_SENSITIVE_TESTS = (
-    "tests/test_host_core.py",
-)
-
-
-def test_suite_select_build_profile_uses_gate_for_ordinary_changed_runs_and_release_only_when_needed():
+def test_suite_select_build_profile_uses_gate_for_ordinary_changed_runs_and_release_for_a_full_one():
     assert suite.select_build_profile(["tests/test_menu_bar.py", "tests/test_recovery.py"]) == "gate"
     assert suite.select_build_profile(["tests/test_first_view.py", "tests/test_single_executable.py"]) == "gate"
     assert suite.select_build_profile([]) == "gate"
     assert suite.select_build_profile(["tests/test_menu_bar.py"], full=True) == "release"
     assert suite.select_build_profile(["tests/test_menu_bar.py"], acceptance=True) == "release"
-    for path in RELEASE_SENSITIVE_TESTS:
-        assert suite.select_build_profile(["tests/test_menu_bar.py", path]) == "release", path
 
 
 def test_cargo_toml_defines_gate_profile_for_fast_workspace_builds():

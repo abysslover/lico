@@ -665,7 +665,7 @@ Not decided, not planned; each would be asked of the owner first.
 | the search of the conversations, the text, the reply | `ipc/bots_read.rs` | `ipc/bots_read_tests.rs` |
 | the programs' own records | `components/records/src/` | `components/records/src/tests.rs`, `components/records/src/zstd_tests.rs`, `components/records/tests/contract.rs` |
 | what the host keeps of them: the name of a new session, `lico records check` | `records/` | `records/tests.rs` |
-| protocol of `bot.find` | `doc/design/202610/20261023/00003_m01_p02_protocol/protocol_v1.md`, `src/lico_protocol/v1.py` | `tests/test_protocol_conformance.py` |
+| protocol of `bot.find` | `doc/design/202610/20261023/00003_m01_p02_protocol/protocol_v1.md`, `src/lico_protocol/v1.py` | `tests/stage/tests/all/protocol.rs` |
 | the whole way through a host | | `tests/test_bot_librarian.py`, `tests/test_bot_index.py` |
 
 ### 13.1 What the host uses of `lico-fmindex` (the `Uses` list)

@@ -39,9 +39,6 @@ GATE_COMPILE_JOBS = "4"   # gate builds workspace crates at opt-level 0 (measure
 # (289-295 MiB at 4 before it) and take 10-14 s in place of 14-17 s; the host's tests wait on processes and gain little from more.
 TEST_THREADS = {"lico-host": "4", "lico-gui": "8"}
 SLOWEST = 10              # how many tests the summary of a run names
-RELEASE_SENSITIVE_TESTS = frozenset({
-    "tests/test_host_core.py",
-})
 
 
 def build_profile():
@@ -52,13 +49,9 @@ def build_profile():
 
 
 def select_build_profile(wanted, *, full=False, acceptance=False):
-    """Pick 'release' for acceptance, full runs, or release-sensitive tests; otherwise 'gate'."""
+    """Pick 'release' for acceptance and full runs; otherwise 'gate'."""
     if acceptance or full:
         return "release"
-    for path in wanted or ():
-        norm = path if str(path).startswith("tests/") else f"tests/{Path(path).name}"
-        if norm in RELEASE_SENSITIVE_TESTS:
-            return "release"
     return "gate"
 
 

@@ -7,8 +7,18 @@ from lico_protocol import v1
 
 from tests.adapter_helpers import claude_host, new_claude, sent_users, status_of, user_text
 from tests.adapter_helpers import codex_host, new_session, wait_for
-from tests.test_folders import long_text
 from tests.account_helpers import hard_stop
+
+
+def long_text(size):
+    """Lines with tabs, accents and an astral character (a 12-byte escape in JSON), cut to `size` bytes."""
+    text, n = "", 0
+    while len(text.encode()) < size:
+        text += f"line {n}\tcafé 한글 \U0001F600\n"
+        n += 1
+    while len(text.encode()) > size:
+        text = text[:-1]
+    return text
 
 
 
