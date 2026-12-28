@@ -32,7 +32,19 @@ impl Ops for Port {
             Ok((cmd, cwd_label, shell_label))
         };
         let check = |path: &str| crate::folder_check::check_folder(&shared, path);
-        let host = Host::of_process(&check).with_ssh(&ssh_open);
+        let mut host = Host::of_process(&check).with_ssh(&ssh_open);
+        if let Some(dir) = crate::session_tmp::current_override() {
+            let value = dir.to_string_lossy().into_owned();
+            #[cfg(windows)]
+            {
+                host.vars.retain(|(k, _)| !k.eq_ignore_ascii_case("TMPDIR") && !k.eq_ignore_ascii_case("TEMP") && !k.eq_ignore_ascii_case("TMP"));
+                host.vars.push(("TEMP".into(), value.clone()));
+                host.vars.push(("TMP".into(), value.clone()));
+            }
+            #[cfg(not(windows))]
+            host.vars.retain(|(k, _)| k != "TMPDIR");
+            host.vars.push(("TMPDIR".into(), value));
+        }
         self.0.run(op, request, &host)
     }
     fn stop(&self) {

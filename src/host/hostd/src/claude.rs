@@ -331,8 +331,7 @@ fn spawn(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<Str
         // The tool connection is on the loopback. A proxy that the person's own Claude settings give the program (the `env` block of the user settings, which
         // `--setting-sources user` still reads) would catch that connection and the tool would fail without a word, so the loopback is exempt at every start and
         // every resume. A `NO_PROXY` the person's settings set themselves replaces this one: the host does not read that.
-        command.env("NO_PROXY", LOOPBACK).env("no_proxy", LOOPBACK);
-        command.env("LICO_SESSION", &id); // the id of its own session, so that what the program starts can name the session it runs in (`M31-P04`): a name of Lico's own, nothing of the host
+        command.env("NO_PROXY", LOOPBACK).env("no_proxy", LOOPBACK).env("LICO_SESSION", &id); // loopback exempt from user proxy; LICO_SESSION names this session (`M31-P04`)
         match bound {
             // a session bound to an account sees only that account's private home
             Some(account) => {
@@ -390,6 +389,7 @@ fn spawn(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<Str
             }
         }
         command.arg("--mcp-config").arg(&grant.path).args(["--allowedTools", "mcp__lico__*"]);
+        crate::session_tmp::apply(shared, "claude", &id, &mut command);
         (command, Some(grant.key))
     };
     let release_grant = |gk: &Option<String>| {

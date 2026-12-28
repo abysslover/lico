@@ -290,6 +290,7 @@ fn spawn_provider(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: O
                 }
             }
         }
+        crate::session_tmp::apply(shared, "codex", &session_id, &mut command);
         (command, workspace.to_string_lossy().to_string())
     };
     command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());

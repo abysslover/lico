@@ -117,15 +117,19 @@ impl Driver for Port {
     fn start(&self, shared: &Opaque, session: &Opaque) -> Result<Box<dyn Link>, &'static str> {
         let shared: Arc<Shared> = shared.clone().downcast().map_err(|_| "bad_request")?;
         let session: Arc<Mutex<Session>> = session.clone().downcast().map_err(|_| "bad_request")?;
-        let (id, target, given, about) = {
+        let (id, target, given, about, purged) = {
             let s = session.lock().unwrap();
             let title = s.settings.name.as_deref().or(s.auto_title.as_deref());
             let about = s.settings.target.as_ref().map(|t| kept_there::about(t, title, s.settings.cwd.as_deref()));
-            (s.id.clone(), s.settings.target.clone(), s.codex_thread.clone(), about.unwrap_or_default())
+            (s.id.clone(), s.settings.target.clone(), s.codex_thread.clone(), about.unwrap_or_default(), s.purged)
         };
+        if purged {
+            return Err("busy");
+        }
+        let tmp_dir = crate::session_tmp::prepare(&shared, "local", &id);
         if let Some(ssh_host) = target.as_ref().and_then(|t| t.ssh_host.as_deref()) {
             let remote_addr = target.as_ref().map(|t| t.addr).ok_or("bad_request")?;
-            let tun = tunnel::Tunnel::open(&shared, ssh_host, remote_addr)?;
+            let tun = tunnel::Tunnel::open(&shared, ssh_host, remote_addr, tmp_dir.as_deref())?;
             let tunnel_addr = Some(tun.local_addr());
             // the work is done on that computer, so the record of the conversation is kept in its home (M30-P01): the one the session was given by its name, or its own
             let name = given.clone().unwrap_or_else(|| id.clone());

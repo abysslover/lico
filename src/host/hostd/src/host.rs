@@ -161,6 +161,7 @@ fn serve(args: Vec<String>) {
             crate::pasted::prepare(&cfg.handoff_dir).expect("pasted dir"); // 0700, and every file a window left in it is removed
             crate::capture_files::prepare(&cfg.handoff_dir).expect("captures dir"); // 0700 and empty: what an earlier host left of a capture goes
             crate::tools::reset(base.join("tools")).expect("tools dir");
+            crate::session_tmp::sweep_orphans(cfg.registry_dir.parent().unwrap_or(&base), &keep);
         }
         let _ = std::fs::set_permissions(&log_dir, std::fs::Permissions::from_mode(0o700));
         lock

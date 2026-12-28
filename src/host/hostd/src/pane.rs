@@ -458,6 +458,15 @@ fn caller_terminal_defaults(shared: &Shared, caller: &str) -> Map<String, Value>
     fields
 }
 
+fn caller_tmp_dir(shared: &Shared, caller: &str) -> Option<std::path::PathBuf> {
+    let found = crate::core::find(shared, caller)?;
+    let provider = found.lock().unwrap().provider;
+    if provider.is_empty() {
+        return None;
+    }
+    crate::session_tmp::prepare(shared, provider, caller)
+}
+
 /// Refuses while the person has the agents' control of their panes switched off or paused.
 fn switched_on(shared: &Shared, caller: &str) -> Result<(), String> {
     match crate::host_settings::agent_panes_state(&crate::host_settings::settings_path(&shared.cfg.handoff_dir)) {
@@ -493,7 +502,8 @@ pub(crate) fn pane(shared: &Arc<Shared>, caller: &str, arguments: &Map<String, V
                 if let Some(said) = Some(op).filter(|op| matches!(*op, "terminal.open" | "browser.open")).and_then(|_| crate::workspace::of_session(shared, caller)) {
                     fields.insert("workspace".into(), json!(said)); // the tab an agent opens is a tab of the agent's folder (M29-P19)
                 }
-                last = call(shared, op, fields)?;
+                let tmp = (op == "terminal.open").then(|| caller_tmp_dir(shared, caller)).flatten();
+                last = crate::session_tmp::with_override(tmp, || call(shared, op, fields))?;
                 if op == "browser.input" && last.get("sent") == Some(&json!(false)) {
                     return Err("not_shown: the tab took no input: the person's window is not showing it (or its address bar has the focus)".into());
                 }

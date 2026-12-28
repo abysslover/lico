@@ -43,7 +43,7 @@ fn held_by(pid: u32, port: u16) -> bool {
 
 impl Tunnel {
     /// Opens `ssh -N -L 127.0.0.1:<local>:127.0.0.1:<remote>` and waits until the local port accepts TCP and is the one of this `ssh`.
-    pub(super) fn open(shared: &Shared, ssh_host: &str, remote_addr: SocketAddr) -> Result<Tunnel, &'static str> {
+    pub(super) fn open(shared: &Shared, ssh_host: &str, remote_addr: SocketAddr, tmp_dir: Option<&Path>) -> Result<Tunnel, &'static str> {
         if !crate::ssh::valid_ssh_host(ssh_host) {
             return Err("bad_request");
         }
@@ -52,6 +52,9 @@ impl Tunnel {
             let local_port = reserve_port()?;
             let local_addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), local_port);
             let mut cmd = crate::ssh::ssh_tunnel_command(shared, ssh_host, local_port, remote_addr, 5)?;
+            if let Some(dir) = tmp_dir {
+                crate::session_tmp::apply_env(&mut cmd, dir);
+            }
             cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
             let mut child = cmd.spawn().map_err(|_| "ssh_unreachable")?;
             let deadline = Instant::now() + budget;

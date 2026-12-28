@@ -80,6 +80,7 @@ mod screen_tools_host;
 #[cfg(test)]
 mod screen_tools_host_tests;
 mod search;
+pub mod session_tmp;
 mod signin;
 pub mod terminal;
 #[cfg(test)]

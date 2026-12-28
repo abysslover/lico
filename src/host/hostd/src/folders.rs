@@ -115,6 +115,7 @@ pub fn remove_own(shared: &Shared, id: &str, scratch: bool) {
     crate::tokens::forget(id);
     remove_scratch(shared, id, scratch);
     crate::handoff::remove_inbox(&shared.cfg.handoff_dir, id);
+    crate::session_tmp::remove_session(shared, id);
 }
 
 fn remove_scratch_in(root: &Path, id: &str, scratch: bool) {

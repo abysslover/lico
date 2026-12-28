@@ -19,7 +19,7 @@ from tests.adapter_helpers import agent_pid, usual_umask, wait_for
 SIM = REPO / "src" / "host" / "adapters" / "agy" / "simulator.py"
 FIXTURE = REPO / "tests" / "fixtures" / "agy_acp" / "turn_with_permission.json"
 SIGNED_OUT = "[error] agy is not signed in: open a Terminal tab, run agy, sign in, then send the message again"
-KEPT = {"PATH", "LANG", "HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "LC_CTYPE", "LICO_SESSION"}   # LC_CTYPE is what the interpreter itself adds
+KEPT = {"PATH", "LANG", "HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "LC_CTYPE", "LICO_SESSION", "TMPDIR"}   # LC_CTYPE is what the interpreter itself adds
 
 
 def simulator_args(received):
