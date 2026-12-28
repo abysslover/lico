@@ -458,7 +458,7 @@ mod tests {
     /// The part of `claude --help` of Claude Code 2.1.310 that names the two options (wrapped as the program wraps it).
     const HELP: &str = "Usage: claude [options] [command] [prompt]\n\nOptions:\n  --effort <level>                      Effort level for the current session\n                                        (low, medium, high, xhigh, max)\n  --environment <environment_id>        Create a new cloud session that runs on\n                                        the given self-hosted environment\n  --fallback-model <model>              Enable automatic fallback to specified\n                                        model(s) when the default model is\n  --model <model>                       Model for the current session. Provide\n                                        an alias for the latest model (e.g.\n                                        'fable', 'opus', or 'sonnet') or a\n                                        model's full name.\n  -v, --version                         Output the version number\n";
 
-    /// The table of what a name, a folder path, an input text and an account label may hold, that the protocol rule (`lico_protocol/v1.py`) is tested against as well.
+    /// The table of what a name, a folder path, an input text and an account label may hold, that the protocol rule (`tests/stage/src/protocol.rs`) is tested against as well.
     #[test]
     fn the_name_folder_and_text_rules_agree_with_the_shared_table() {
         let table: Value = serde_json::from_str(include_str!("../../../../tests/fixtures/text_rules.json")).unwrap();

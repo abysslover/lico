@@ -1,6 +1,6 @@
 # Bot index: what a pinned Bot searches, what its two indexes keep, and what they give back
 
-Version: 2.1.2
+Version: 2.1.3
 
 Kind: a general specification of a part of the product. It is not a dated artifact (it follows no `YYYYMM/YYYYMMDD/NNNNN_title` path) and it is changed in place; the `Version` line moves with every change (section 15).
 
@@ -659,13 +659,13 @@ Not decided, not planned; each would be asked of the owner first.
 | the pieces of a long record in the index | `hist_pieces.rs` | `hist_pieces_tests.rs` |
 | a piece of a record read from the record | `components/records/src/window.rs` | `components/records/src/window_tests.rs` |
 | the pieces as the host reads and costs them | `ipc/bots_pieces.rs` | `ipc/bots_pieces_tests.rs`, `ipc/bots_read_pieces_tests.rs` |
-| the search of the whole machine, `find.words` | `ipc/find_words.rs`, `find_cli.rs` | `ipc/find_words_tests.rs`, `tests/test_find_words.py` |
-| the window of the word search | `gui/words_ui.rs` | `gui/words_ui_tests.rs`, `tests/test_words_window.py` |
+| the search of the whole machine, `find.words` | `ipc/find_words.rs`, `find_cli.rs` | `ipc/find_words_tests.rs`, `tests/stage/tests/all/talks/chats/words.rs` |
+| the window of the word search | `gui/words_ui.rs` | `gui/words_ui_tests.rs`, `tests/stage/tests/all/window/chat/words.rs` |
 | conversation index: stamps, plan, build, warm | `ipc/bots_chats.rs` | `ipc/bots_chats_tests.rs`, `ipc/bots_chats_plan_tests.rs` |
 | the search of the conversations, the text, the reply | `ipc/bots_read.rs` | `ipc/bots_read_tests.rs` |
 | the programs' own records | `components/records/src/` | `components/records/src/tests.rs`, `components/records/src/zstd_tests.rs`, `components/records/tests/contract.rs` |
 | what the host keeps of them: the name of a new session, `lico records check` | `records/` | `records/tests.rs` |
-| protocol of `bot.find` | `doc/design/202610/20261023/00003_m01_p02_protocol/protocol_v1.md`, `src/lico_protocol/v1.py` | `tests/stage/tests/all/host/protocol.rs` |
+| protocol of `bot.find` | `doc/design/202610/20261023/00003_m01_p02_protocol/protocol_v1.md`, `tests/stage/src/protocol.rs` | `tests/stage/tests/all/host/protocol.rs` |
 | the whole way through a host | | `tests/stage/tests/all/talks/bots/librarian.rs`, `tests/stage/tests/all/talks/bots/bot_index.rs` |
 
 ### 13.1 What the host uses of `lico-fmindex` (the `Uses` list)
@@ -695,7 +695,7 @@ Test support, behind the feature `testing` and only in the `dev-dependencies` of
 ## 15. How this document is kept true
 
 - The `Version` line is `major.minor.patch`. A change of wording or a correction raises the patch; a new section, a new field or a new rule raises the minor; a change that makes an older reading wrong raises the major.
-- A unit test (`ipc/bots_spec_tests.rs`, `the_specification_of_the_index_states_the_constants_the_code_has`) reads this file and compares the rows of the table of section 11 and the defaults of section 4.5 with the constants of the code, checks that every constant this document names between backticks is a row of that table, and checks the `Version` line. A code change that moves a constant fails it until this document is changed. The map of tests (`tests/testmap.toml`) does not call this file inert: a change of it selects the unit tests of the `ipc` module, which include this one, and a test of `tests/test_selection.py` holds that.
+- A unit test (`ipc/bots_spec_tests.rs`, `the_specification_of_the_index_states_the_constants_the_code_has`) reads this file and compares the rows of the table of section 11 and the defaults of section 4.5 with the constants of the code, checks that every constant this document names between backticks is a row of that table, and checks the `Version` line. A code change that moves a constant fails it until this document is changed. Every commit runs that test (`cargo xtask gate`).
 - Since 0.9.45 (M28-P02) the five files named in this document (`bot_find.rs`, `bot_corpus.rs`, `bot_index.rs`, `hist_corpus.rs`, `hist_pieces.rs`) are in the component `lico-search`, `components/search/src/`; the names in the tables are those file names, and the host files of section 6 stay in `src/host/hostd/src/`.
 - Since 0.9.53 (M28-P05f) the readers of the programs' own records (the adapters of Claude, Codex and agy, the registry, the pieces of a long record, the deadline of a read and the lists of measured versions) are the component `lico-records`, `components/records/src/`; the name of a new session (`name_of`) and the command `lico records check` stay in `src/host/hostd/src/records/`.
 - Numbers in section 5 are a measure of 2026-12-02. They are not tested; a new census replaces them and raises the patch.

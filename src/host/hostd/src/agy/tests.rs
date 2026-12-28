@@ -1,5 +1,5 @@
-//! The host's side of the session kind `agy`: the mapping held to the files the Python reference is held to (the component maps; the files are read by the reference, by the drift check and by
-//! Python tests, so they stay in `tests/fixtures/agy_acp/`), and the glue that applies what the conversation decides to a session of the host, with a host built by hand and no real program
+//! The host's side of the session kind `agy`: the mapping held to the files the reference is held to (the component maps; the files are read by the reference and by
+//! the drift check, so they stay in `tests/fixtures/agy_acp/`), and the glue that applies what the conversation decides to a session of the host, with a host built by hand and no real program
 //! except a shell script in the one round that goes through the component. The protocol, the mapping, the queue and the environment are proved in `lico-agy`; these tests prove what only the
 //! host does: the folder, the account home, the key of the tool, the process that becomes the session's, and every effect on the real log, state and approvals of a session.
 
@@ -21,7 +21,7 @@ const FIXTURES: [(&str, &str); 3] = [
 ];
 
 #[test]
-fn each_fixture_maps_to_the_records_approvals_answers_and_ignored_counts_the_python_reference_gives() {
+fn each_fixture_maps_to_the_records_approvals_answers_and_ignored_counts_the_reference_gives() {
     for (name, text) in FIXTURES {
         let data: Value = serde_json::from_str(text).unwrap();
         let stream = data["stream"].as_array().unwrap();

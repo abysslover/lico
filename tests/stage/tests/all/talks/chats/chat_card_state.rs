@@ -190,7 +190,7 @@ fn an_open_chat_is_a_green_disc_a_closed_one_a_ring_and_the_card_has_a_picture_a
 
 #[test]
 fn the_disc_turns_orange_from_the_warning_level_and_the_hint_row_says_how_much_it_holds() {
-    // lico-stand-in baseline is ~4 MiB (Python simulator was ~20 MiB); holding 45 MiB lands safely between warn_mb (40) and limit_mb (60).
+    // lico-stand-in baseline is ~4 MiB; holding 45 MiB lands safely between warn_mb (40) and limit_mb (60).
     run(45, |w, _conn, made| {
         let card = card_of(w, &made.heavy, Some("orange"));
         assert_eq!((card["state"].as_str(), card["memory"].as_str()), (Some("open"), Some("orange")), "{card}");

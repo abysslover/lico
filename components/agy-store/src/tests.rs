@@ -1,4 +1,4 @@
-//! The tests of the reader of `agy`'s store (`M25-P26`). The fixtures are made with the real SQLite library by `fixtures/make.py` (a file of small pages, so that the table is a
+//! The tests of the reader of `agy`'s store (`M25-P26`). The fixtures are made with the real SQLite library by `make-agy-fixtures` (a file of small pages, so that the table is a
 //! tree of several levels and some steps overflow, and what was said in it, written down when it was made): the reader, which has no SQLite library of its own, is held to what the real
 //! one wrote. The damaged files are that file with a byte changed.
 
@@ -37,7 +37,7 @@ pub(super) fn put(scratch: &Scratch, name: &str, bytes: &[u8]) -> PathBuf {
     path
 }
 
-/// What was said in the fixture, oldest first, as `make.py` wrote it down.
+/// What was said in the fixture, oldest first, as the maker of the fixtures (`make-agy-fixtures`) wrote it down.
 pub(super) fn expected() -> Vec<Said> {
     let v: serde_json::Value = serde_json::from_str(PAGED_SAID).unwrap();
     v["said"]

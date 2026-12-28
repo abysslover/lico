@@ -1,4 +1,4 @@
-//! The contract of `lico-agy-store` (SPEC.md): what a user of the component may rely on, through the public names only. The stores are the ones `fixtures/make.py`
+//! The contract of `lico-agy-store` (SPEC.md): what a user of the component may rely on, through the public names only. The stores are the ones `make-agy-fixtures`
 //! writes with the real SQLite library (`lico_agy_store::testing`); nothing here reads a file of the owner's.
 
 use lico_agy_store::testing::{FORMAT, LAYOUT, LOG, MEASURED, OTHER, PAGED, PAGED_SAID, RUNNING, WALLED};
@@ -37,7 +37,7 @@ fn mode(path: &Path) -> u32 {
     std::fs::metadata(path).unwrap().permissions().mode() & 0o777
 }
 
-/// What was said in the fixture, oldest first, as `make.py` wrote it down.
+/// What was said in the fixture, oldest first, as the maker of the fixtures (`make-agy-fixtures`) wrote it down.
 fn expected() -> Vec<Said> {
     let value: serde_json::Value = serde_json::from_str(PAGED_SAID).unwrap();
     value["said"]

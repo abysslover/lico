@@ -2,78 +2,10 @@
 //! outside the box, right-button presses, open menus, and start screens, and never creates a picture chip from CLIPBOARD when PRIMARY is empty or holds text.
 
 use lico_stage::menus::SESSION;
-use lico_stage::{claude_args, new_session, wait_until, Desk, Window};
+use lico_stage::pictures::make_png;
+use lico_stage::{claude_args, new_session, Desk, Owners, Window};
 use serde_json::{json, Value};
-use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
 use std::time::Duration;
-
-struct Owners {
-    display: String,
-    dir: PathBuf,
-    seq: usize,
-    made: Vec<(Child, String)>,
-}
-
-impl Owners {
-    fn new(display: &str, dir: &Path) -> Self {
-        Self { display: display.to_string(), dir: dir.to_path_buf(), seq: 0, made: Vec::new() }
-    }
-
-    fn own(&mut self, window: &Window, data: &[u8], selection: &str, target: Option<&str>) {
-        let mut i = 0;
-        while i < self.made.len() {
-            if self.made[i].1 == selection {
-                let (mut proc, _) = self.made.remove(i);
-                let _ = proc.kill();
-                let _ = proc.wait();
-            } else {
-                i += 1;
-            }
-        }
-        let atom = selection.to_ascii_uppercase();
-        let prev = window.display.selection_owner(&atom);
-        let file = self.dir.join(format!("owned_{}", self.seq));
-        self.seq += 1;
-        std::fs::write(&file, data).unwrap();
-        let mut cmd = Command::new("xclip");
-        cmd.args(["-quiet", "-selection", selection]);
-        if let Some(t) = target {
-            cmd.args(["-t", t]);
-        }
-        let path = std::env::var_os("PATH").unwrap_or_else(|| "/usr/bin:/bin".into());
-        cmd.arg("-i").arg(&file).env_clear().env("DISPLAY", &self.display).env("PATH", path);
-        cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-        let child = cmd.spawn().expect("xclip is installed");
-        self.made.push((child, selection.to_string()));
-        wait_until(|| {
-            let cur = window.display.selection_owner(&atom);
-            cur != 0 && cur != prev
-        });
-    }
-
-    fn nothing(&mut self) {
-        for (mut proc, _) in self.made.drain(..) {
-            let _ = proc.kill();
-            let _ = proc.wait();
-        }
-    }
-}
-
-impl Drop for Owners {
-    fn drop(&mut self) {
-        self.nothing();
-    }
-}
-
-fn make_png(w: u32, h: u32) -> Vec<u8> {
-    let mut enc = lico_png::PngEncoder::new(Vec::new(), w, h).unwrap();
-    let row = vec![0x40u8; (w * 3) as usize];
-    for _ in 0..h {
-        enc.push_row(&row).unwrap();
-    }
-    enc.finish().unwrap()
-}
 
 fn rect(value: &Value) -> [f64; 4] {
     [0, 1, 2, 3].map(|i| value[i].as_f64().unwrap_or_else(|| panic!("no rect: {value}")))
@@ -128,14 +60,14 @@ fn a_middle_press_over_the_box_pastes_primary_once_at_caret_and_leaves_selection
     let (_sid_c, _) = new_session(&mut conn, "claude", json!({"name": "gamma"}));
 
     let window = desk.open();
-    let mut owners = Owners::new(&window.display.name, desk.folder.path());
+    let mut owners = Owners::new(&window.display);
     window.until(|u| u["rows"].as_array().is_some_and(|r| r.len() == 3));
     window.click(window.tab_body(&sid_a));
     assert_eq!(window.ui()["selected"], sid_a);
 
     // (1) PRIMARY and CLIPBOARD hold different texts: middle press takes PRIMARY once at the caret; CLIPBOARD stays untouched.
-    owners.own(&window, b"CLIP", "clipboard", None);
-    owners.own(&window, b"MIDDLE", "primary", None);
+    owners.own(b"CLIP", "clipboard", None);
+    owners.own(b"MIDDLE", "primary", None);
     window.type_text("xz");
     window.key("Left");
     assert_eq!(editor(&window)["cursor"], 1);
@@ -201,9 +133,9 @@ fn a_middle_press_over_the_box_pastes_primary_once_at_caret_and_leaves_selection
     window.close_menu();
 
     // (4) PRIMARY empty while CLIPBOARD holds PNG: "Nothing to paste.", no picture/chip.
-    let png = make_png(40, 30);
+    let png = make_png(40, 30, false).0;
     owners.nothing();
-    owners.own(&window, &png, "clipboard", Some("image/png"));
+    owners.own(&png, "clipboard", Some("image/png"));
     window.key("ctrl+u");
     press(&window, box_point(&window), 2);
     window.until(|u| u["editor"]["note"] == "Nothing to paste.");
@@ -211,7 +143,7 @@ fn a_middle_press_over_the_box_pastes_primary_once_at_caret_and_leaves_selection
     assert!(ed["picture"].is_null() && ed["chip"].is_null() && ed["text"] == "", "{ed}");
 
     // PRIMARY holds text while CLIPBOARD holds PNG: text pastes, still no picture/chip.
-    owners.own(&window, b"words", "primary", None);
+    owners.own(b"words", "primary", None);
     press(&window, box_point(&window), 2);
     window.until(|u| u["editor"]["text"] == "words");
     let ed = editor(&window);

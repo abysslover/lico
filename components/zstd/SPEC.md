@@ -10,7 +10,7 @@
 | `Frames::fault(&self) -> Option<Fault>` | Why the stream failed, when the reason has a name (the `io::Error` is `InvalidData` with the words of the fault). |
 | `Fault::{Unreadable, Unsupported, TooLarge}` | `Unreadable`: no zstd, cut off, a size or a checksum that is not right, a block that does not add up, bytes after the last frame that are no frame, a file with no frame or with skippable frames only. `Unsupported`: a frame that needs a dictionary or a window over 8 MiB. `TooLarge`: more decoded bytes than the limit. |
 | `Fault::words()` | The fault in words (the text of the `io::Error`). |
-| feature `testing`: `fixture`, `made_of`, `FIXTURES`, `MANIFEST`, `raw_frame`, `skippable`, `needs_a_dictionary`, `WITH_CHECKSUM` | The frames of the real `zstd` program (`fixtures/`, made by `fixtures/make.py`) and builders of frames by hand. Never in the production build. |
+| feature `testing`: `fixture`, `made_of`, `FIXTURES`, `MANIFEST`, `raw_frame`, `skippable`, `needs_a_dictionary`, `WITH_CHECKSUM` | The frames of the real `zstd` program (`fixtures/`, made by `make-zstd-fixtures`) and builders of frames by hand. Never in the production build. |
 
 ## Invariants
 

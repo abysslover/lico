@@ -7,3 +7,5 @@ mod input_box;
 mod mask_code_line;
 mod middle_paste;
 mod paste_open;
+mod picture_paste;
+mod unicode_clients;

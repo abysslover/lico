@@ -34,4 +34,4 @@ A change of what is removed, cut or marked, or of a table, is a new version; the
 
 ## Tests
 
-The unit tests next to the code (the lines, the leads and their classes of hidden characters, the marks tables, the cleaning of a text) and `tests/contract.rs` (cleaning, clipping, the four ends of a stream, the cut string, a skipped line, the picture line, the marks, the tag and the defusing). The table of lines of provider text that the Python reference and the built program are also tested against (`tests/fixtures/provider_text.json`) is checked by the host (`lead_table_tests`), because a test of a component reads nothing outside it.
+The unit tests next to the code (the lines, the leads and their classes of hidden characters, the marks tables, the cleaning of a text) and `tests/contract.rs` (cleaning, clipping, the four ends of a stream, the cut string, a skipped line, the picture line, the marks, the tag and the defusing). The table of lines of provider text that the reference and the built program are also tested against (`tests/fixtures/provider_text.json`) is checked by the host (`lead_table_tests`), because a test of a component reads nothing outside it.

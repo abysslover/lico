@@ -16,7 +16,7 @@ The code is the host library's own module `agy_store` (`M25-P26`, the write-ahea
 | `seq_of(idx, line, cursor)`, `idx_of(seq, cursor)`, `LINES` | the number of a line of the store as the window holds it (below zero, in the order of the conversation) and back to the step |
 | `cursor::{dir_for, write, read, write_pos, read_pos, forget, sweep}` | the small private files beside a session's log that keep where the tail began and where a follower goes on from |
 | `Said`, `Page`, `Limits`, `Layout`, `Follow`, `Refused`, `MAX_TEXT`, `NOTE_URI`, `NOTE_HEADER` | the values the above exchange |
-| `testing::{PAGED, PAGED_SAID, OTHER, RUNNING, WALLED, LOG, MEASURED, LAYOUT, FORMAT}` (feature `testing`) | the stores `fixtures/make.py` writes with the real SQLite library, for the tests of whoever reads through the component; never in the production build |
+| `testing::{PAGED, PAGED_SAID, OTHER, RUNNING, WALLED, LOG, MEASURED, LAYOUT, FORMAT}` (feature `testing`) | the stores `make-agy-fixtures` writes with the real SQLite library, for the tests of whoever reads through the component; never in the production build |
 
 `wal`, `sqlite` and `proto` are private.
 
@@ -46,7 +46,7 @@ A change of what is read or refused, of a limit, of a number or of a name is a n
 
 ## Tests
 
-The unit tests next to the code (the SQLite pages and records, the protobuf fields, the write-ahead log and its checksum chain, the cursor files; 32) and `tests/contract.rs` (13: the path of a store, everything said in order, the limits and the pages above, the layout, the refusals, the private-file rule, no write, the times, a store with its log, the follower and a saying still being written, the numbers of lines, the cursor files). The tests of the host that read through the component (`records/tests.rs`: the adapter of agy's record) take the stores from `testing`. `fixtures/make.py` makes the stores with the real SQLite library; it imports the builder `tests/agy_store_db.py`, which the Python tests of the built program use as well.
+The unit tests next to the code (the SQLite pages and records, the protobuf fields, the write-ahead log and its checksum chain, the cursor files; 32) and `tests/contract.rs` (13: the path of a store, everything said in order, the limits and the pages above, the layout, the refusals, the private-file rule, no write, the times, a store with its log, the follower and a saying still being written, the numbers of lines, the cursor files). The tests of the host that read through the component (`records/tests.rs`: the adapter of agy's record) take the stores from `testing`. `make-agy-fixtures` (`tests/stage/src/bin/make_agy_fixtures.rs`) makes the stores with the real SQLite library via `lico_stage::agy_store`.
 
 ## Changes
 

@@ -18,6 +18,18 @@ path = "src/stand_in/main.rs"
 name = "lico-drift"
 path = "src/drift_main.rs"
 
+[[bin]]
+name = "make-zstd-fixtures"
+path = "src/bin/make_zstd_fixtures.rs"
+
+[[bin]]
+name = "make-agy-fixtures"
+path = "src/bin/make_agy_fixtures.rs"
+
+[[bin]]
+name = "lico-demo"
+path = "src/bin/lico_demo.rs"
+
 [[test]]
 name = "all"
 path = "tests/all/main.rs"

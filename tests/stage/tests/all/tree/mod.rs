@@ -2,6 +2,7 @@
 
 mod characters;
 mod commit;
+mod files;
 mod forms;
 mod notices;
 mod size;

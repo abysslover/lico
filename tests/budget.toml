@@ -1,14 +1,27 @@
-# The time and memory a test run may take. Read by `python -m lico_measure.suite run`; a broken budget makes the run exit 3.
+# The time and memory a test run may take. Read by `cargo xtask stage` and `cargo xtask gate` (tools/xtask/src/stage.rs); a broken budget makes the run exit 3.
 # A test over `default_s` needs an entry below with a reason; the summary names every test over its budget.
 
 default_s = 15          # wall seconds of one test (setup + call + teardown)
-cold_run_s = 180        # the whole suite, nothing skipped by receipt, build not counted
+cold_run_s = 180        # all tests of the gate or of the stage, build not counted; only told, not refused, when the machine had other work (its load was over half of its processors)
 peak_rss_mib = 4096     # all workers together (resident sets of the whole process tree, shared pages counted once per process); the tests and the build are judged apart. Raised from 1536 on 2026-12-26 (M31-P14, the owner's answer A to decision 2) for 15 test files at a time instead of 5: measured 2750 for the whole suite
 build_peak_rss_mib = 3072  # cold rustc/lld build peak RSS bound, judged separately from test peak_rss_mib
+job_s = 300             # one test program: one that hangs is stopped with all it started, and is a failure
+build_jobs = 4          # compilers at a time, which keeps the build under its bound; CARGO_BUILD_JOBS says another number
 
 # No test has an entry now (M23-P03b): the longest in the cold run is 11.5 s, and the guard's own tests no longer wait for real minutes (the host takes the quiet time after typing from LICO_GUARD_TYPING_QUIET_MS, the stall time from the owner's memory.json).
 # An entry looks like:
 #   [[allow]]
-#   test = "tests/test_x.py::test_name"      (a prefix of the node id)
+#   test = "window::chat::words"              (a prefix of the name of the test)
 #   seconds = 30
 #   reason = "why this one test cannot be quicker"
+
+# The test programs that may take another time than `job_s`.
+[jobs]
+lico-stage = 900        # more than 900 tests in one program: 60 s on a quiet machine, several times that beside other work
+
+# How many tests of a program run at a time; one that is not named here takes as many as the machine has cores.
+[threads]
+lico-stage = 16         # they mostly wait
+lico-host = 4           # they wait on processes and gain little from more
+lico-xtask = 6          # its longest tests start cargo
+lico-gui = 8            # 190-205 MiB; at 4 they take half as long again

@@ -6,7 +6,6 @@ use super::shrink::{agent_size, Shrinker};
 use super::*;
 use crate::test_support::{mode_of, Scratch};
 use lico_png::testing::{noise, text_like};
-use std::process::Command;
 
 // ---- layouts ---------------------------------------------------------------------------------------------------------------
 
@@ -131,25 +130,39 @@ fn the_size_guard_is_a_function_of_the_limit_and_works_on_both_sides_of_it() {
 
 // ---- the shrink against the independent reference --------------------------------------------------------------------------
 
-const REF_PY: &str = include_str!("ref_shrink.py");
+/// Exact rational overlap spans on one axis, scaled by `dst` so every weight is an exact `u128` integer (`sum == src`).
+fn spans(i: usize, src: usize, dst: usize) -> Vec<(usize, u128)> {
+    let (lo, hi, d) = ((i * src) as u128, ((i + 1) * src) as u128, dst as u128);
+    let (start, end) = ((lo / d) as usize, hi.div_ceil(d) as usize);
+    (start..end).map(|s| (s, hi.min(((s + 1) as u128) * d) - lo.max((s as u128) * d))).collect()
+}
 
-/// The destination pixels `points` (all when empty) of the shrink of `src`, by the Python reference (Fractions).
+/// The destination pixels `points` (all when empty) of the shrink of `src`, by an independent exact-rational box filter (no floating point, halves up).
 pub(super) fn reference(src: &[u8], sw: usize, sh: usize, dw: usize, dh: usize, points: &[(usize, usize)]) -> Vec<(usize, usize, [u8; 3])> {
-    let dir = Scratch::new("capref");
-    let (raw, script) = (dir.0.join("in.rgb"), dir.0.join("ref.py"));
-    std::fs::write(&raw, src).unwrap();
-    std::fs::write(&script, REF_PY).unwrap();
-    let mut cmd = Command::new("python3");
-    cmd.arg("-I").arg(&script).arg(&raw).args([sw, sh, dw, dh].map(|v| v.to_string()));
-    cmd.args(points.iter().map(|(x, y)| format!("{x},{y}")));
-    let out = cmd.output().expect("python3 must be installed for these tests (they never skip)");
-    assert!(out.status.success(), "reference: {}", String::from_utf8_lossy(&out.stderr));
-    String::from_utf8(out.stdout)
-        .unwrap()
-        .lines()
-        .map(|l| {
-            let v: Vec<usize> = l.split(' ').map(|n| n.parse().unwrap()).collect();
-            (v[0], v[1], [v[2] as u8, v[3] as u8, v[4] as u8])
+    assert_eq!(src.len(), sw * sh * 3);
+    let all: Vec<(usize, usize)>;
+    let pts: &[(usize, usize)] = if points.is_empty() {
+        all = (0..dh).flat_map(|y| (0..dw).map(move |x| (x, y))).collect();
+        &all
+    } else {
+        points
+    };
+    let area = (sw as u128) * (sh as u128);
+    pts.iter()
+        .map(|&(x, y)| {
+            let (sx, sy) = (spans(x, sw, dw), spans(y, sh, dh));
+            assert_eq!(sx.iter().map(|s| s.1).sum::<u128>() * sy.iter().map(|s| s.1).sum::<u128>(), area, "the weights are the whole area");
+            let mut rgb = [0u8; 3];
+            for c in 0..3 {
+                let mut total = 0u128;
+                for &(yy, wy) in &sy {
+                    for &(xx, wx) in &sx {
+                        total += wx * wy * u128::from(src[(yy * sw + xx) * 3 + c]);
+                    }
+                }
+                rgb[c] = (total / area) as u8 + u8::from(total % area >= area - total % area);
+            }
+            (x, y, rgb)
         })
         .collect()
 }

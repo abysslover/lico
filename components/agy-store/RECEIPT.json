@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 46.6,
-    "peak_mib": 9.6,
-    "wall_s": 0.19
+    "compile_s": 27.1,
+    "peak_mib": 8.6,
+    "wall_s": 0.13
   },
   "date": "2026-12-28",
-  "hash": "2c0174b17530af262fc18fc6ac4d4a6e48c1a943bb5f650717f8b523c94e9a56",
+  "hash": "448bf70b8c711b891435c515087bd03e8444d7bf5ccac71bd0e2e125533e9c84",
   "inputs": {
     "dependencies": [
       {
@@ -22,11 +22,11 @@
     "files": [
       [
         "Cargo.toml",
-        "f1a33d17e3e2637c021362223f3fbf45ce4880999f183a2e470390b11a2c3f9a"
+        "a427e5ac7131520e4935dc1600279dc0422245a8833e948f266b95b177549229"
       ],
       [
         "SPEC.md",
-        "4e0465bf931a5ef68e24c442333e3642fc5742f0e173971fcb5d31cd331dfb2e"
+        "635d5f6047878b3d860a61917ad51dd7b1b09ad1d0a0d933cffecece66e0824b"
       ],
       [
         "fixtures/format.db",
@@ -35,10 +35,6 @@
       [
         "fixtures/layout.db",
         "0cd0ec37f5e04a66ff9767a00bf305bd9ec0d8560d9af7e1aaca6fd47f7e8791"
-      ],
-      [
-        "fixtures/make.py",
-        "249722dd0d94a4688925dedc3b47a875998fb877671f178c4e27fe113aadd1c1"
       ],
       [
         "fixtures/measured.db",
@@ -86,11 +82,11 @@
       ],
       [
         "src/testing.rs",
-        "0cec5764ea045d4395acff714da1bf40892648f59c2a3d327f36642a4b6ffa7d"
+        "09ae112eacfca7a17561be42cd7fcaa67370b9585fe55ec96a2d9eb828024bdf"
       ],
       [
         "src/tests.rs",
-        "53ca7e4cf68170b711b68f7c82c75e40821106877b024c951768011cec04efc2"
+        "9d5ed7ced7ce7a207dc71767e298598a61b8df3e0b6a210acaa2c5c55eac566f"
       ],
       [
         "src/wal.rs",
@@ -98,11 +94,11 @@
       ],
       [
         "src/wal_tests.rs",
-        "740dba3112815b15e9503b83cb3a9a715a2f95ca63366859ee7f696fe64afb25"
+        "951a8edf390576a666d2efd004e5806a68dac83f745cc7a0c65759efa308f3c2"
       ],
       [
         "tests/contract.rs",
-        "ea9e5e6b3ed9d480660266f1e9538ae152fbec60590d367376196801f92a3533"
+        "d2dfe413b8d057bd8ee9c6d1e4dde6719fb342bef154754e44e17287c76e759c"
       ]
     ],
     "lock": "c8829ba71ebbc5068b3fe78bf7b3916ab51a975dbda68ea6f508d94e587241b0",
@@ -114,7 +110,7 @@
     "ignored": 0,
     "passed": 45
   },
-  "surface_hash": "a698afd0ac3b8f4cc8cc91383c49b6ebcfcad627c92dd7f5e050eb0e9130c0ca",
+  "surface_hash": "108770165e7982e952bc3878c511586556b90267ce8e72e84be2acba474df03d",
   "tool": "lico-xtask 0.1.0",
   "version": "0.0.2"
 }

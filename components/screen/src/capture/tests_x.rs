@@ -19,7 +19,7 @@ use x11rb::rust_connection::RustConnection;
 const SW: usize = 1920;
 const SH: usize = 1080;
 
-/// A private Xvfb on a display number the server chose itself (`-displayfd`); it is killed when this goes away.
+/// A private Xvfb on a display number the server chose itself (`-displayfd`); it is ended when this goes away.
 struct Xvfb {
     child: Child,
     name: String,
@@ -43,8 +43,7 @@ impl Xvfb {
 
 impl Drop for Xvfb {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        crate::vdisplay::end_server(&mut self.child);
     }
 }
 

@@ -250,8 +250,7 @@ struct Xvfb {
 
 impl Drop for Xvfb {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        lico_screen::vdisplay::end_server(&mut self.child);
     }
 }
 

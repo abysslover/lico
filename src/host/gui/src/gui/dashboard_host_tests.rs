@@ -1,5 +1,5 @@
 //! `M27-P04c-S2`: the Dashboard's talks with the host: the page of a tab and its counts, the cursor of the pages, the tab that is chosen, the card that is opened, and the request that waits for a change.
-//! The host here is a few lines that answer (the host's side is in `board_ops/list_tests.rs`, the window's in `tests/test_dashboard_window.py`).
+//! The host here is a few lines that answer (the host's side is in `board_ops/list_tests.rs`, the window's in `tests/stage/tests/all/window/sessions/dashboard_window.rs`).
 
 use serde_json::{json, Value};
 

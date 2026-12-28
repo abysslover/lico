@@ -7,12 +7,14 @@ named `milestone/Mxx-<name>` branch at each milestone's closing commit (see
 below are measured on the Linux `hostd` + hand-drawn native client build
 (idle window limit `< 50 MiB` RSS; `10 -> 100` hidden-session growth limit
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
-binaries (`python3 -m lico_measure.suite acceptance`).
+binaries (`cargo xtask accept`).
 
 ## 0.10.99, on main after its release — 2026-12-28 (`M33-P42`)
 
 - **The line of an agy session's helpers, and the list of what runs beside a conversation, are drawn when they change.** The window looked only at the goal and at who else has the conversation. When nothing else changed, a helper that came or ended was shown only at the next thing the window drew.
 - **Eleven refusals of the browser, the terminals and the clipboard are said in words,** in English and Korean, where the window showed only their code: an address that cannot be opened, a terminal whose program has ended, a file name that is taken.
+- **The private screen of a session leaves nothing behind.** On a busy computer its server was stopped so quickly that the file of its display stayed in `/tmp`.
+- **The tests and tools are Rust.** Whoever works on Lico needs cargo and no Python: `cargo xtask gate` is all that must hold for a commit, `cargo run -p lico-stage --bin lico-demo -- run` the window to look at ([tests/README.md](tests/README.md)).
 
 ## 0.10.99, on main after its release — 2026-12-28 (`M33-P44`)
 

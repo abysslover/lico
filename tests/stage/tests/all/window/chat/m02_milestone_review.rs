@@ -1,86 +1,17 @@
 //! M02-P07: memory pass (`MB-02`, `MB-06`) and full-milestone review (`R1`..`R5`) regression checks.
 
 use lico_stage::accounts::account;
-use lico_stage::{claude_args, lines, new_session, wait_until, Desk};
+use lico_stage::pictures::make_png;
+use lico_stage::{claude_args, lines, new_session, wait_until, Desk, Owners};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, Stdio};
 
 fn rss_anon_kib(pid: i32) -> u64 {
     let text = std::fs::read_to_string(format!("/proc/{pid}/status")).unwrap_or_default();
     text.lines()
         .find_map(|l| l.strip_prefix("RssAnon:")?.split_whitespace().next()?.parse::<u64>().ok())
         .unwrap_or(0)
-}
-
-fn crc32(data: &[u8]) -> u32 {
-    let mut crc = 0xFFFF_FFFFu32;
-    for &b in data {
-        crc ^= u32::from(b);
-        for _ in 0..8 {
-            crc = if crc & 1 != 0 { (crc >> 1) ^ 0xEDB8_8320 } else { crc >> 1 };
-        }
-    }
-    !crc
-}
-
-fn adler32(data: &[u8]) -> u32 {
-    const MOD: u32 = 65_521;
-    let (mut s1, mut s2) = (1u32, 0u32);
-    for &b in data {
-        s1 = (s1 + u32::from(b)) % MOD;
-        s2 = (s2 + s1) % MOD;
-    }
-    (s2 << 16) | s1
-}
-
-/// Build a valid RGB PNG whose stored IDAT payload is ~2.3 MiB of incompressible pseudo-random bytes.
-fn uncompressed_png(width: u32, height: u32) -> Vec<u8> {
-    let row_len = 1 + (width as usize) * 3;
-    let mut raw = vec![0u8; row_len * (height as usize)];
-    let mut rng = 0x9E37_79B9_7F4A_7C15u64;
-    for y in 0..height as usize {
-        let base = y * row_len;
-        raw[base] = 0;
-        for b in &mut raw[base + 1..base + row_len] {
-            rng ^= rng << 13;
-            rng ^= rng >> 7;
-            rng ^= rng << 17;
-            *b = rng as u8;
-        }
-    }
-    let mut idat = Vec::with_capacity(raw.len() + raw.len() / 65_535 * 5 + 16);
-    idat.extend_from_slice(&[0x78, 0x01]);
-    let mut chunks = raw.chunks(65_535).peekable();
-    while let Some(part) = chunks.next() {
-        let final_bit = u8::from(chunks.peek().is_none());
-        let len = part.len() as u16;
-        idat.push(final_bit);
-        idat.extend_from_slice(&len.to_le_bytes());
-        idat.extend_from_slice(&(!len).to_le_bytes());
-        idat.extend_from_slice(part);
-    }
-    idat.extend_from_slice(&adler32(&raw).to_be_bytes());
-
-    let mut out = Vec::with_capacity(idat.len() + 128);
-    out.extend_from_slice(b"\x89PNG\r\n\x1a\n");
-    let mut push_chunk = |tag: &[u8; 4], body: &[u8]| {
-        out.extend_from_slice(&(body.len() as u32).to_be_bytes());
-        out.extend_from_slice(tag);
-        out.extend_from_slice(body);
-        let mut crc_in = Vec::with_capacity(4 + body.len());
-        crc_in.extend_from_slice(tag);
-        crc_in.extend_from_slice(body);
-        out.extend_from_slice(&crc32(&crc_in).to_be_bytes());
-    };
-    let mut ihdr = Vec::with_capacity(13);
-    ihdr.extend_from_slice(&width.to_be_bytes());
-    ihdr.extend_from_slice(&height.to_be_bytes());
-    ihdr.extend_from_slice(&[8, 2, 0, 0, 0]);
-    push_chunk(b"IHDR", &ihdr);
-    push_chunk(b"IDAT", &idat);
-    push_chunk(b"IEND", b"");
-    out
 }
 
 fn init_git_repo(path: &Path) -> PathBuf {
@@ -98,53 +29,9 @@ fn init_git_repo(path: &Path) -> PathBuf {
     path.to_path_buf()
 }
 
-struct Owners {
-    dir: PathBuf,
-    procs: Vec<Child>,
-    count: usize,
-}
-
-impl Owners {
-    fn new(dir: PathBuf) -> Self {
-        Self { dir, procs: Vec::new(), count: 0 }
-    }
-
-    fn png(&mut self, desk: &Desk, data: &[u8]) {
-        self.nothing();
-        self.count += 1;
-        let file = self.dir.join(format!("owned_{}.png", self.count));
-        std::fs::write(&file, data).unwrap();
-        let proc = Command::new("xclip")
-            .args(["-quiet", "-selection", "clipboard", "-t", "image/png", "-i"])
-            .arg(&file)
-            .env_clear()
-            .envs(desk.environment())
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .expect("xclip");
-        self.procs.push(proc);
-        wait_until(|| desk.display.selection_owner("CLIPBOARD") != 0 && desk.display.selection("CLIPBOARD", "TARGETS").is_some());
-    }
-
-    fn nothing(&mut self) {
-        for mut p in self.procs.drain(..) {
-            let _ = p.kill();
-            let _ = p.wait();
-        }
-    }
-}
-
-impl Drop for Owners {
-    fn drop(&mut self) {
-        self.nothing();
-    }
-}
-
 #[test]
 fn m02_milestone_review_labels_search_cause_and_heap_trim() {
-    let png = uncompressed_png(960, 800);
+    let png = make_png(960, 800, true).0;
     assert!((2_100_000..=2_900_000).contains(&png.len()), "{}", png.len());
 
     let desk = Desk::new();
@@ -162,7 +49,7 @@ fn m02_milestone_review_labels_search_cause_and_heap_trim() {
     let (sid_peer, _) = new_session(&mut conn, "claude", json!({"account": &acc, "mode": "auto", "name": "peer"}));
 
     let w = desk.open();
-    let mut owners = Owners::new(root.clone());
+    let mut owners = Owners::new(&desk.display);
 
     // R3 (before prompt): GUI list row shows 'myrepo' (and '(wt)'), never the raw session id prefix
     w.send("load");
@@ -224,7 +111,7 @@ fn m02_milestone_review_labels_search_cause_and_heap_trim() {
 
     // R4 / MB-06: pasting a ~2.3 MiB PNG chip increases GUI RssAnon, and Escape reclaims it immediately via malloc_trim(0)
     let anon_before = rss_anon_kib(w.pid());
-    owners.png(&desk, &png);
+    owners.png(&png);
     w.key("ctrl+v");
     w.until(|u| !u["editor"]["picture"].is_null());
     owners.nothing();

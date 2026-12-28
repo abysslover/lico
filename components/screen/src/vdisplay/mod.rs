@@ -60,6 +60,7 @@ extern "C" {
 
 struct Entry {
     display: String,
+    socket: Option<(String, u64)>,
     child: Child,
     pgid: i32,
     last_used: Instant,
@@ -85,7 +86,7 @@ fn xvfb_bin() -> String {
 }
 
 fn end_entry(mut e: Entry) {
-    // SIGTERM lets Xvfb unlink /tmp/.X<n>-lock cleanly; SIGKILL reaps anything left in the group.
+    // SIGTERM lets Xvfb remove its socket itself; SIGKILL reaps anything left in the group.
     unsafe { kill(-e.pgid, 15) };
     let deadline = Instant::now() + Duration::from_millis(120);
     let mut reaped = false;
@@ -99,6 +100,39 @@ fn end_entry(mut e: Entry) {
     unsafe { kill(-e.pgid, 9) };
     if !reaped {
         let _ = e.child.wait();
+        remove_socket(&e.display, &e.socket);
+    }
+}
+
+/// Ends a server that a test started: asked first, for one that is killed leaves the socket of its display.
+#[cfg(any(test, feature = "testing"))]
+pub fn end_server(server: &mut Child) {
+    // SAFETY: a plain system call; the child is not waited for yet, so the number is still its own.
+    unsafe { kill(server.id() as i32, 15) };
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < deadline {
+        if !matches!(server.try_wait(), Ok(None)) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let _ = server.kill();
+    let _ = server.wait();
+}
+
+/// The socket of a display and its number on the disk. (A server that chooses its display itself, `-displayfd`, writes no lock.)
+fn socket_of(display: &str) -> Option<(String, u64)> {
+    let path = format!("/tmp/.X11-unix/X{}", display.strip_prefix(':')?);
+    let number = std::os::unix::fs::MetadataExt::ino(&std::fs::symlink_metadata(&path).ok()?);
+    Some((path, number))
+}
+
+/// Takes away the socket that a killed server left, unless another server has the display by now.
+fn remove_socket(display: &str, made: &Option<(String, u64)>) {
+    if let Some((path, _)) = socket_of(display).filter(|now| Some(now) == made.as_ref()) {
+        if std::os::unix::net::UnixStream::connect(&path).is_err() {
+            let _ = std::fs::remove_file(path);
+        }
     }
 }
 
@@ -164,7 +198,7 @@ fn spawn_xvfb() -> Result<Entry, &'static str> {
     };
     unsafe { close(wfd) };
     let pgid = child.id() as i32;
-    let mut entry = Entry { display: String::new(), child, pgid, last_used: Instant::now() };
+    let mut entry = Entry { display: String::new(), socket: None, child, pgid, last_used: Instant::now() };
     let mut raw = Vec::with_capacity(16);
     let deadline = Instant::now() + Duration::from_millis(START_TIMEOUT_MS as u64);
     while raw.len() < 32 && !raw.contains(&b'\n') {
@@ -196,6 +230,7 @@ fn spawn_xvfb() -> Result<Entry, &'static str> {
         return Err("xvfb_unavailable");
     }
     entry.display = format!(":{num}");
+    entry.socket = socket_of(&entry.display);
     entry.last_used = Instant::now();
     Ok(entry)
 }
@@ -468,6 +503,22 @@ mod tests {
         assert!(info(&a).is_none());
         assert!(!std::path::Path::new(&format!("/proc/{pid_a}")).exists(), "Xvfb was reaped");
         assert!(stop(&b));
+    }
+
+    /// On a busy computer the server does not end in the time it is given; here it is held.
+    #[test]
+    fn a_server_that_has_to_be_killed_leaves_no_socket_and_one_in_use_stays() {
+        let _pass = crate::testgate::X_SERVERS.enter();
+        let session = format!("vd-test-c-{}", lico_util::random::random_hex(4));
+        let display = ensure_for_session(&session).expect("xvfb");
+        let made = socket_of(&display);
+        let (path, _) = made.clone().expect("a running server has a socket");
+        remove_socket(&display, &made);
+        assert!(std::path::Path::new(&path).exists(), "a server answers there");
+        // SAFETY: a plain system call; 19 is SIGSTOP, and the server is the test's own.
+        unsafe { kill(pid_of(&session).unwrap() as i32, 19) };
+        assert!(stop(&session));
+        assert!(!std::path::Path::new(&path).exists());
     }
 
     #[test]

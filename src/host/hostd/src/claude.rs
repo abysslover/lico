@@ -1,6 +1,6 @@
 //! The Claude Code adapter: one `claude -p` process per session speaking newline-delimited JSON
 //! (stream-json) on standard input and output. It maps the provider's messages onto host records,
-//! input states and approvals (the rules of `lico_protocol/claude_mapping.py`, which this must
+//! input states and approvals (the rules of `tests/stage/src/reference/claude.rs`, which this must
 //! match). The message shapes come from the provider's documentation, not from a recording; what
 //! the documentation does not say is listed as unverified in the capability record.
 //!

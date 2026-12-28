@@ -1,6 +1,6 @@
 //! `session.continue` (M25-P19) on sessions that have no program: the refusals, the file and the first input of a continuation sent to a session a request made before, the verdict note,
 //! and the two reads (the pages of a long record, the pages of its times). The making of the new session itself is `session_create`'s, tried with the real programs' doubles in
-//! `tests/test_continue.py`.
+//! `tests/stage/tests/all/talks/goes_on/elsewhere.rs`.
 
 use super::*;
 use crate::session::Session;

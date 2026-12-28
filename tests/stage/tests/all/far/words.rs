@@ -55,7 +55,8 @@ fn the_magnifier_looks_on_the_computer_of_the_left_side_and_a_hit_opens_from_its
     assert_eq!((handles(words), &words["matched"], &hit["program"], &hit["ssh_host"], &hit["open"]), (vec![handle.as_str()], &json!(1), &json!("local"), &json!(BOX), &json!(null)));
     assert!(hit["said"].as_str().unwrap().contains(REPLY) && hit["folder"] == text(&models.home) && hit["title"].as_str().unwrap().contains(FIRST), "{hit}");
     assert!(found["body"].as_array().unwrap().iter().any(|line| line.as_str().is_some_and(|l| l.contains("Local LLM") && l.contains(FIRST))), "{found}");
-    assert!([text(&models.home), REPLY, "in the chats kept on gpu-box"].iter().all(|said| holds(&found["body"], said)), "{found}");
+    let folder: String = text(&models.home).chars().rev().take(77).collect::<Vec<_>>().into_iter().rev().collect(); // of a longer one the window shows the end
+    assert!([folder.as_str(), REPLY, "in the chats kept on gpu-box"].iter().all(|said| holds(&found["body"], said)), "{found}");
     let answer = conn.ok(json!({"op": "find.words", "query": "reply ssh", "ssh_host": BOX}));
     assert_eq!((&answer["ssh_host"], handles(&answer), &answer["next"]), (&json!(BOX), vec![handle.as_str()], &json!(null)));
     let printed = desk.cli(&["find", "reply", "ssh", "--ssh-host", BOX]);

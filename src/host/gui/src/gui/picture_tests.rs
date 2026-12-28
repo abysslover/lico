@@ -1,6 +1,6 @@
 //! The window side of a pasted picture, below the level of a real window (plan M02-P04, S05b): the store of chips, the paste thread's function against owners of our
 //! own on a private X server (a text AND a picture: the text wins), and the whole flow of Enter, the slot, the write and the answers with the window's end of a
-//! socket pair as the host. The real window, a real host and `xclip` are in `tests/test_picture_paste.py`.
+//! socket pair as the host. The real window, a real host and `xclip` are in `tests/stage/tests/all/window/input/picture_paste.rs`.
 
 use std::io::Read as _;
 use std::os::unix::fs::PermissionsExt;

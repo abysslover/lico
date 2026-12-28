@@ -1,4 +1,4 @@
-//! What a drop does to the chat that is open. The protocol is tested in `lico_screen::clipboard::drag`, the real window in `tests/test_picture_paste.py`.
+//! What a drop does to the chat that is open. The protocol is tested in `lico_screen::clipboard::drag`, the real window in `tests/stage/tests/all/window/input/picture_paste.rs`.
 
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt as _;

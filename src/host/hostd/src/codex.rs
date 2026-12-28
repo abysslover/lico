@@ -1,6 +1,6 @@
 //! The Codex app-server adapter: one provider process per session, JSON lines on its
 //! standard input and output. Provider messages become one-line host records and
-//! approvals (the rules of `lico_protocol/codex_mapping.py`, which this must match);
+//! approvals (the rules of `tests/stage/src/reference/codex.rs`, which this must match);
 //! host inputs become exactly one `turn/start` or `turn/steer` per request id; a provider
 //! that goes away is reported as disconnected, never as idle.
 

@@ -68,7 +68,7 @@ impl SolidIndex {
     }
 }
 
-/// Normalize CRLF/CR to LF to match Python `Path.read_text()` universal newline behavior.
+/// CRLF and CR become LF.
 pub fn normalize_newlines(text: &str) -> String {
     if !text.contains('\r') {
         return text.to_string();
@@ -88,7 +88,7 @@ pub fn normalize_newlines(text: &str) -> String {
     out
 }
 
-/// Decode raw bytes with UTF-8 replacement and universal newline normalization (matching Python `read_text(errors="replace")`).
+/// Decode raw bytes with UTF-8 replacement and universal newline normalization.
 pub fn decode_text_lossy(bytes: &[u8]) -> std::borrow::Cow<'_, str> {
     match std::str::from_utf8(bytes) {
         Ok(s) if !s.contains('\r') => std::borrow::Cow::Borrowed(s),
@@ -97,7 +97,7 @@ pub fn decode_text_lossy(bytes: &[u8]) -> std::borrow::Cow<'_, str> {
     }
 }
 
-/// Read a file with UTF-8 replacement and universal newline normalization (matching Python `read_text(errors="replace")`).
+/// Read a file with UTF-8 replacement and universal newline normalization.
 pub fn read_text_lossy(path: &Path) -> Result<String, String> {
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
     Ok(decode_text_lossy(&bytes).into_owned())

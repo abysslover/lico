@@ -1,6 +1,6 @@
 //! The shared table of lines of provider text and the records they become (`tests/fixtures/provider_text.json`), checked against `lico_text::leads::agent_record`.
 //! The test lived in `leads.rs` until the module became the component `lico-text` (M28-P05b), whose tests read nothing outside it. The reference mapping
-//! (`lico_protocol/codex_mapping.py`) and the built program (`tests/test_forged_leads.py`) are tested against the same table.
+//! (`tests/stage/src/reference/codex.rs`) and the built program (`tests/stage/tests/all/tools/leads.rs`) are tested against the same table.
 
 use lico_text::leads::agent_record;
 

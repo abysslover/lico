@@ -1,7 +1,7 @@
 //! The clipboard reader against a real X server (class L3, one private Xvfb for the whole test: the display is the cost). The other client is an
 //! owner of our own (`Owner`): it can offer any list of targets, refuse `TARGETS`, serve a property over the chunk size by the incremental
 //! protocol with a pause before each chunk, or take the selection and ignore every request (the stalled owner). The real owner, `xclip`, and the
-//! real command are in `tests/test_clipboard_read.py`; here the protocol is pinned down at the level of the reader.
+//! real command are in `tests/stage/tests/all/tools/clipboard_read.rs`; here the protocol is pinned down at the level of the reader.
 
 use super::job::run;
 use super::x_support::*;
@@ -186,7 +186,7 @@ fn the_reader_against_owners_of_our_own() {
 }
 
 /// The real owner, `xclip`, serves a picture of about 2 MB by the incremental protocol; this is the evidence that INCR was really taken (the chunk
-/// count of the reader), and the bytes arrive whole. (`tests/test_clipboard_read.py` does the same through the command.)
+/// count of the reader), and the bytes arrive whole. (`tests/stage/tests/all/tools/clipboard_read.rs` does the same through the command.)
 #[test]
 fn xclip_serves_a_two_megabyte_picture_by_incr_and_every_byte_arrives() {
     let x = Xvfb::start();

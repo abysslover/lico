@@ -1,5 +1,5 @@
 //! The tests of the reader of a store with its write-ahead log, and of what follows a store over time (`M25-P32`). `walled.db` and `walled.db-wal` are made by the real SQLite library
-//! (`fixtures/make.py`): the conversation of `paged.db` as a program that is writing it leaves it, the last 14 steps only in the log, each a transaction of its own. The
+//! (`make-agy-fixtures`): the conversation of `paged.db` as a program that is writing it leaves it, the last 14 steps only in the log, each a transaction of its own. The
 //! reader, which has no SQLite library, is held to what the real one wrote: the same sayings as `paged.db`, and the same up to every finished transaction. The damaged logs are that log with
 //! a byte changed or the end cut off.
 

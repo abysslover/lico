@@ -1,4 +1,4 @@
-//! The tests of the decoder alone (`M25-P20`, moved here with the component): the frames are made by the real `zstd` program (`fixtures/make.py`, at several levels, with and without a checksum, with
+//! The tests of the decoder alone (`M25-P20`, moved here with the component): the frames are made by the real `zstd` program (`make-zstd-fixtures`, at several levels, with and without a checksum, with
 //! the size known and not known) and decoded here; the length of what comes out is the manifest's, and the bytes are held against the frame's own checksum and against the plain decode of the
 //! same frame. The SHA-256 of each is checked by the host's test (`records/zstd_tests.rs`), where the hash lives until it is a component. A few frames are written by hand as the format says.
 

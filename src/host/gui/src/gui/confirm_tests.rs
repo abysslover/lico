@@ -1,5 +1,5 @@
 //! Renaming, closing and deleting without a host: what each asks, that nothing is done before the answer, and that the box and the
-//! draft of the session come out the way they went in. (The host's side is in `tests/test_session_lifecycle.py`; the host here does not
+//! draft of the session come out the way they went in. (The host's side is in `tests/stage/tests/all/talks/life/lifecycle.rs`; the host here does not
 //! answer, which is also how a refusal and a lost host are shown.)
 
 use super::super::super::menu::Cmd;

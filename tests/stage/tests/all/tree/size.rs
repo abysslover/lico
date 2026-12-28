@@ -7,7 +7,7 @@ use std::path::Path;
 
 /// The number of lines of every source and test file.
 fn counted(root: &Path, names: &[String]) -> BTreeMap<String, u64> {
-    let looked_at = |name: &&String| [".rs", ".py"].iter().any(|end| name.ends_with(end)) && ["src/", "tests/", "components/", "tools/"].iter().any(|top| name.starts_with(top));
+    let looked_at = |name: &&String| name.ends_with(".rs") && ["src/", "tests/", "components/", "tools/"].iter().any(|top| name.starts_with(top));
     names.iter().filter(looked_at).filter_map(|name| text(root, name).map(|text| (name.clone(), text.lines().count() as u64))).collect()
 }
 

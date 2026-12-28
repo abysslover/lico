@@ -1,6 +1,6 @@
 //! What the host's own call sites ask of the program of a session (M28-P07a): the input, the answer, the deferred reply, the start, the return and the close go to the program that
 //! holds the link, with the words the host means, and to no other. The programs here only record what they were asked (`with_programs` gives them to this thread alone), so no process
-//! is started; what each real adapter does with a session is tested by the host's tests that run the simulators and by the Python tests that run the executable.
+//! is started; what each real adapter does with a session is tested by the host's tests that run the simulators and by the tests that run the executable (`tests/stage`).
 
 use crate::program::*;
 use crate::session::Session;

@@ -1,6 +1,6 @@
 //! The MCP servers the host gives the program when a conversation is opened (M25-P40): the stdio server of the tool `bot` for a session of the Bots place or a pinned Bot, in the open call of every way
 //! a conversation is brought up, and an empty list for a session that is offered no tool. The conversation is tried here without a process; the real program was measured with a server in `session/new`
-//! (`python -m lico_measure place-measure`), and in `session/load` and `session/resume` with a stand-in model on 2026-12-26 (M31-P07t).
+//! (a script that is in the history only), and in `session/load` and `session/resume` with a stand-in model on 2026-12-26 (M31-P07t).
 
 use super::*;
 

@@ -37,6 +37,12 @@ fn private(path: &Path) {
 /// A folder of the owner alone, short enough for the path of a socket also when the repository lies deep.
 pub fn short_base(name: &str) -> PathBuf {
     let near = repo().join("private").join(name);
+    // `cargo xtask` gives a run a folder of its own and looks afterwards for what a test left in it
+    if let Some(given) = std::env::var_os("LICO_STAGE_FOLDERS") {
+        let given = PathBuf::from(given).join(name);
+        private(&given);
+        return given;
+    }
     if near.as_os_str().len() <= 62 {
         private(&near);
         return near;

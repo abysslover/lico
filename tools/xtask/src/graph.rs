@@ -168,6 +168,8 @@ fn item_end(text: &[char], at: usize) -> usize {
 struct Module {
     file: PathBuf,
     test: bool,
+    /// Named by a `#[path]`: its own `mod` lines are looked for beside it.
+    by_path: bool,
 }
 
 /// `mod name;` / `mod name {` declarations: (name, `#[path]`, under `#[cfg(test)]`, inline, position).
@@ -176,7 +178,7 @@ fn declared_mods(raw: &[char], text: &[char]) -> Vec<(String, Option<String>, bo
     let n = text.len();
     let mut i = 0;
     while i + 3 < n {
-        if starts_with(text, i, "mod") && (i == 0 || !is_ident(text[i - 1])) && text[i + 3].is_whitespace() {
+        if text[i] == 'm' && starts_with(text, i, "mod") && (i == 0 || !is_ident(text[i - 1])) && text[i + 3].is_whitespace() {
             let mut j = i + 3;
             while j < n && text[j].is_whitespace() {
                 j += 1;
@@ -253,12 +255,12 @@ fn declared_mods(raw: &[char], text: &[char]) -> Vec<(String, Option<String>, bo
 fn build_tree(root_file: &Path) -> Result<(BTreeMap<String, Module>, BTreeMap<PathBuf, (Text, Text)>), String> {
     let mut modules = BTreeMap::new();
     let mut texts = BTreeMap::new();
-    modules.insert(String::new(), Module { file: root_file.to_path_buf(), test: false });
+    modules.insert(String::new(), Module { file: root_file.to_path_buf(), test: false, by_path: true });
     let mut todo = vec![String::new()];
     while let Some(path) = todo.pop() {
-        let (file, test) = {
+        let (file, test, by_path) = {
             let m = &modules[&path];
-            (m.file.clone(), m.test)
+            (m.file.clone(), m.test, m.by_path)
         };
         if !texts.contains_key(&file) {
             let raw: Text = std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?.chars().collect();
@@ -266,13 +268,14 @@ fn build_tree(root_file: &Path) -> Result<(BTreeMap<String, Module>, BTreeMap<Pa
             texts.insert(file.clone(), (raw, stripped));
         }
         let (raw, text) = &texts[&file];
-        let dir_file = path.is_empty() || file.file_name().is_some_and(|n| n == "mod.rs");
+        let dir_file = by_path || file.file_name().is_some_and(|n| n == "mod.rs");
         let parent = file.parent().unwrap_or(Path::new("."));
         let base = if dir_file { parent.to_path_buf() } else { parent.join(file.file_stem().unwrap_or_default()) };
         for (name, path_attr, cfg_test, inline, _) in declared_mods(raw, text) {
             if inline {
                 continue;
             }
+            let by_path = path_attr.is_some();
             let child_file = match path_attr {
                 Some(p) => parent.join(p),
                 None => {
@@ -291,11 +294,16 @@ fn build_tree(root_file: &Path) -> Result<(BTreeMap<String, Module>, BTreeMap<Pa
                 continue;
             }
             let cp = if path.is_empty() { name.clone() } else { format!("{path}::{name}") };
-            modules.insert(cp.clone(), Module { file: child_file, test: test || cfg_test });
+            modules.insert(cp.clone(), Module { file: child_file, test: test || cfg_test, by_path });
             todo.push(cp);
         }
     }
     Ok((modules, texts))
+}
+
+/// The files that are compiled with `root_file`: itself and those its `mod` lines lead to.
+pub fn files_of(root_file: &Path) -> Result<Vec<PathBuf>, String> {
+    Ok(build_tree(root_file)?.1.into_keys().collect())
 }
 
 /// Inline `mod name { .. }` blocks: (start, end, name).

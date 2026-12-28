@@ -1,9 +1,9 @@
-//! The stores that `fixtures/make.py` writes with the real SQLite library, for whoever tests with the component (the unit tests of the reader and the tests of a
+//! The stores that `make-agy-fixtures` writes with the real SQLite library, for whoever tests with the component (the unit tests of the reader and the tests of a
 //! module that reads through it). Nothing here is a file of the owner's: every conversation in them is invented. Never in the production build.
 
 /// A conversation of 40 turns in a file of small pages (512 bytes), so that the table is a tree of several levels and some steps overflow.
 pub const PAGED: &[u8] = include_bytes!("../fixtures/paged.db");
-/// What was said in `PAGED`, oldest first, as `make.py` wrote it down.
+/// What was said in `PAGED`, oldest first, as `make-agy-fixtures` wrote it down.
 pub const PAGED_SAID: &str = include_str!("../fixtures/paged.json");
 /// A store of another shape, which is refused.
 pub const OTHER: &[u8] = include_bytes!("../fixtures/other.db");

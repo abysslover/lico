@@ -1,6 +1,6 @@
 //! The contract of `lico-agy` through its public names: the program is a shell script that answers by the order of the lines it reads (the ids of the requests are the numbers 1, 2, 3 of the
 //! order in which the component sends them), the host is a recording `Surface` that does what a host must do with the effects it is given (put a `Send` on the wire, end the turn on the wire,
-//! ask or answer an approval). The shapes of the real program are held by the fixtures and the Python tests of the host; here are the order of the start, the plumbing, the port and the ends.
+//! ask or answer an approval). The shapes of the real program are held by the fixtures and the tests with the program (`tests/stage`); here are the order of the start, the plumbing, the port and the ends.
 
 use lico_agy::{Agy, Applied, Begin, Effect, Rec, Surface, Wire};
 use lico_driver::{Api, Target};

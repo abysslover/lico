@@ -216,7 +216,7 @@ changes = 40
 
 [[solid]]
 file = "components/core/src/wire.rs"
-source = "b7325e660f9264f190c5eb625539d835d3c7c5424ae7db8416b743219327bd72"
+source = "bced2c7894b85327c66c1d2630b2611432e37ea14a8f469d3735d2fa72a292d7"
 tests = "1d110c05b3805f6abd2466e32aef4dc06ce558ed57da3fe6ff009fb2b263eee2"
 changes = 33
 
@@ -468,7 +468,7 @@ changes = 15
 
 [[solid]]
 file = "components/zstd/src/testing.rs"
-source = "03c7a942a6638b7795a6590740313ebdc271c6c6eba978b89876a652778abfa9"
+source = "c8d71f85742a4bca27ce8e70372f2eb9b012ca1cee64d616c9bd4d09d7ff33c7"
 tests = "06210469763db7a01c6fa42eba07b0f3a983d778522c2bc73b3e030533b40aaf"
 changes = 4
 

@@ -1,5 +1,5 @@
 //! Tests of the pasted-picture folder, the slot, the file checks and the transcript word (plan M02-P04, S05a). The whole path through a real host and a
-//! provider is `tests/test_picture_input.py`.
+//! provider is `tests/stage/tests/all/tools/picture_input.rs`.
 
 use super::*;
 use crate::test_support::Scratch;

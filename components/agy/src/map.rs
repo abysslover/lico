@@ -1,4 +1,4 @@
-//! The mapping of Agent Client Protocol messages (`agy acp`) to host records and approvals: the Rust port of `src/lico_protocol/agy_mapping.py`, which it must match
+//! The mapping of Agent Client Protocol messages (`agy acp`) to host records and approvals: the Rust port of `tests/stage/src/reference/agy.rs`, which it must match
 //! (the three fixtures of `tests/fixtures/agy_acp/` hold both to the same output). A host record is one UTF-8 line; everything the program says is untrusted display data.
 //!
 //! The port adds only what the line reader of the host makes necessary: a string it had to cut is shown with the note of what was left out (`lines::split_cut`), and a

@@ -1,5 +1,5 @@
 //! Hostile requests at the two doors of the host: the local socket (`ipc::connection`) and the loopback HTTP listener (`http_api::serve`), served here in the test's own process. Every
-//! request is refused with its code, changes nothing, and what it carried is in no answer. (Until M33-P26 these cases were a script of `src/lico_measure`, which no daily run started.)
+//! request is refused with its code, changes nothing, and what it carried is in no answer. (Until M33-P26 these cases were a script beside the tests, which no daily run started.)
 //! What needs the real program (the number of local connections and of sessions, the mode of the socket) is in `tests/stage/tests/all/host/protocol.rs`.
 
 use crate::core::{MAX_REQUEST, OPS};

@@ -25,7 +25,7 @@ pub struct Display {
     pub(crate) root: Id,
     /// What each key means, as the server says it: read again when a key is given.
     keys: RefCell<Keys>,
-    _server: Proc,
+    server: Proc,
 }
 
 struct Keys {
@@ -41,6 +41,14 @@ pub struct Shot {
     pub height: usize,
     /// 0xRRGGBB, row after row from the top.
     pub pixels: Vec<u32>,
+}
+
+impl Drop for Display {
+    /// Asked to end, the server takes its lock and its socket away with it; a killed one leaves them in the folder for temporary files.
+    fn drop(&mut self) {
+        crate::proc::signal(self.server.pid(), libc::SIGTERM);
+        let _ = self.server.ends_within(Duration::from_secs(5));
+    }
 }
 
 impl Display {
@@ -74,10 +82,14 @@ impl Display {
         let (conn, _) = RustConnection::connect(Some(&name)).unwrap_or_else(|cause| panic!("the display {name}: {cause}"));
         let _ = conn.stream().as_raw_fd();
         let root = conn.setup().roots[0].root;
-        let display = Display { name, width, height, conn, root, keys: RefCell::new(Keys { low: 0, width: 1, syms: Vec::new() }), _server: server };
+        let display = Display { name, width, height, conn, root, keys: RefCell::new(Keys { low: 0, width: 1, syms: Vec::new() }), server };
         display.read_keys();
         display.key_repeats(false);
         display
+    }
+
+    pub fn server_pid(&self) -> i32 {
+        self.server.pid()
     }
 
     /// Waits until the server has done what was asked of it.

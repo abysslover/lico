@@ -1,6 +1,6 @@
 //! The window's stop of an old host (`stop`) against old hosts of our own on a socket: one that closes the connection of `host.stop` and goes on listening for a
 //! moment before it is gone, one that answers its status and nothing else, one whose place another host has taken. (The window with a host of another build is in
-//! `tests/test_host_replacement.py`.)
+//! `tests/stage/tests/all/host/host_replacement.rs`.)
 
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixListener;

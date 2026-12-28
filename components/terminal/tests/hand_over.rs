@@ -1,5 +1,5 @@
 //! The terminals as the next build of the host gets them (M31-P12). The gate of the pipes is of the whole process, so this is a test program of its own; the shell that goes on is seen in
-//! `tests/test_host_replacement.py`, where the process really becomes another one.
+//! `tests/stage/tests/all/host/host_replacement.rs`, where the process really becomes another one.
 
 use lico_terminal::{Host, Terminals};
 use serde_json::{json, Map, Value};

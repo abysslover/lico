@@ -1,5 +1,5 @@
 //! The Native entries (class L0, a private state folder): only homes that are off are listed here, so that no test counts the chats of the real machine's own homes; the
-//! count of a home that is on is pinned on a private home by the Python tests of the Native account.
+//! count of a home that is on is pinned on a private home by the tests of the Native account (`tests/stage/tests/all/accounts/native.rs`).
 
 use super::*;
 use lico_core::core::{Config, Shared};

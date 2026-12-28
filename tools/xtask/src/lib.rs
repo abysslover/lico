@@ -5,8 +5,11 @@
 pub mod accept;
 pub mod cage;
 pub mod components;
+pub mod files;
+pub mod gate;
 pub mod graph;
 pub mod graph_use;
+pub mod keep;
 pub mod notices;
 pub mod runner;
 pub mod sha256;

@@ -1,5 +1,5 @@
 //! The clipboard reader without a display (class L0): the arguments, the choice of a target, the PNG header, the count of an incremental transfer,
-//! and the safe writer of the picture. The reader against a real X server is `tests_x`; the real command is `tests/test_clipboard_read.py`.
+//! and the safe writer of the picture. The reader against a real X server is `tests_x`; the real command is `tests/stage/tests/all/tools/clipboard_read.rs`.
 
 use super::job::{parse_args, save, Params, IMAGE_DEFAULT, MAX_BYTES_CEILING, TEXT_DEFAULT, TIMEOUT_CEILING_MS, TIMEOUT_DEFAULT_MS};
 use super::x_support::head;

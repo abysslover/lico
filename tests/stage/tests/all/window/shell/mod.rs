@@ -2,6 +2,7 @@
 
 mod browser;
 mod composition;
+mod engine;
 mod lifecycle;
 mod maximized;
 mod own_output;

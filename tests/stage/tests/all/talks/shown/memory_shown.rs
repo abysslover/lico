@@ -34,7 +34,7 @@ fn a_session_shows_what_its_program_and_everything_below_it_hold_in_the_row_the_
     // a look can come while the program still starts, before its files are there
     let idle = wait_for(|| memory().filter(|memory| mapped(memory) >= FILES));
     assert_eq!(idle["processes"], 1);
-    assert!(0 < figure(&idle, "private_kb") && figure(&idle, "rss_kb") < HELD, "{idle}");
+    assert!((0..HELD).contains(&figure(&idle, "private_kb")) && figure(&idle, "rss_kb") < HELD, "a program this small may be said to have nothing of its own (UNCOUNTED): {idle}");
     let gained = |memory: &Value| figure(memory, "private_kb") - figure(&idle, "private_kb");
     conn = desk.conn();
     valid(&mut conn, input(&session, generation, "t", "hold:60:40:20"));

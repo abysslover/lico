@@ -31,13 +31,8 @@ tokens.json
 # Private evidence and generated output; source dependency locks stay trackable.
 /private/
 /exp/
-.venv/
 .cache/
 __pycache__/
-*.py[cod]
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
 /target/
 /build/
 /dist/

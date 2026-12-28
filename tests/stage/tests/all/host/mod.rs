@@ -4,10 +4,13 @@
 mod alone;
 mod archive;
 mod capture;
+mod control_parity;
+mod demo_teardown;
 mod drift;
 mod folders;
 mod host_control;
 mod host_core;
+mod host_replacement;
 mod input_echo;
 mod models;
 mod other_build;

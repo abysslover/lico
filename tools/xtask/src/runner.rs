@@ -93,7 +93,7 @@ impl Drop for JobTmpDir {
     }
 }
 
-fn remove_job_tmp(path: &Path) {
+pub(crate) fn remove_job_tmp(path: &Path) {
     if std::fs::remove_dir_all(path).is_ok() {
         return;
     }
@@ -142,7 +142,7 @@ pub struct BatchOutcome {
     pub failure_text: String,
 }
 
-fn page_size() -> u64 {
+pub(crate) fn page_size() -> u64 {
     Command::new("getconf").arg("PAGESIZE").output().ok().and_then(|o| String::from_utf8_lossy(&o.stdout).trim().parse().ok()).unwrap_or(4096)
 }
 

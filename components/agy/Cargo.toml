@@ -9,7 +9,7 @@ publish = false
 path = "src/lib.rs"
 
 [features]
-# `map_stream`, `Mapped`, `Answered` and `answer`, for the host's one test that holds the mapping to the files the Python reference is held to; never in the production build.
+# `map_stream`, `Mapped`, `Answered` and `answer`, for the host's one test that holds the mapping to the files the reference is held to; never in the production build.
 testing = []
 
 [dependencies]

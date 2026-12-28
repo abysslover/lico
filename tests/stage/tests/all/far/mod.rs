@@ -1,12 +1,17 @@
 //! Work on other computers of the person, reached with `ssh`. No connection leaves this machine: `ssh` is the stand-in whose computers are folders (`lico_stage::Computers`).
 
 mod accounts;
+mod dropped;
 mod files;
 mod hosts;
 mod kept;
+mod llm_dialog_follow_up;
+mod llm_end_to_end;
+mod llm_end_to_end_m13;
+mod llm_window;
 mod local;
-mod work;
 mod words;
+mod work;
 
 use lico_stage::model_server::{processes_at, ModelServer, Process, Socket};
 use lico_stage::{centre, claude_args, host, http, lines, wait_until, Computers, Conn, Desk, Folder, Host, Start, Window};

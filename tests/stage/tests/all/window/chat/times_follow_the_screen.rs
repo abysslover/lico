@@ -10,6 +10,8 @@ use std::time::{Duration, Instant};
 
 const ANSWER_LINES: usize = 16;
 const FLING_NOTCHES: usize = 150;
+/// One page above comes for a turn of the wheel however long it is, and every notch is a frame to draw: on the way there these are enough for a page.
+const PAGE_NOTCHES: usize = 40;
 const LIMIT: Duration = Duration::from_millis(800);
 
 fn long_turns(count: usize) -> Vec<Step> {
@@ -30,10 +32,10 @@ fn settled_agy(window: &Window, mut check: impl FnMut(&Value) -> bool) -> Value 
     window.until(|u| u["lines_buffered"].as_u64() > Some(0) && u["history_pending"] == false && check(u))
 }
 
-fn fling(window: &Window) {
+fn fling(window: &Window, notches: usize) {
     let (wx, wy, ..) = window.display.place(window.id());
     window.display.point(600.0 + f64::from(wx), 300.0 + f64::from(wy));
-    for _ in 0..FLING_NOTCHES {
+    for _ in 0..notches {
         window.display.button(4, true);
         std::thread::sleep(Duration::from_millis(1));
         window.display.button(4, false);
@@ -42,9 +44,12 @@ fn fling(window: &Window) {
 }
 
 fn fling_far(window: &Window) {
-    let end = Instant::now() + Duration::from_secs(60); // (only the way there: how far a fling goes is the speed of the machine)
+    let end = Instant::now() + Duration::from_secs(20); // (only the way there: how far a fling goes is the speed of the machine)
+    while window.ui()["first_seq"].as_i64() >= Some(-2900) && Instant::now() < end {
+        fling(window, PAGE_NOTCHES);
+    }
     loop {
-        fling(window);
+        fling(window, FLING_NOTCHES);
         if window.ui()["first_seq"].as_i64() < Some(-3000) || Instant::now() >= end {
             return;
         }

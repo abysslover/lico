@@ -1,5 +1,5 @@
 //! The tests of the adapters of the programs' own records (`M25-P20`): small invented records of the measured layouts (the oldest, a middle and the newest version of each program) and the
-//! stores `components/agy-store/fixtures/make.py` writes with the real SQLite library; never a file of the owner's.
+//! stores `make-agy-fixtures` writes with the real SQLite library; never a file of the owner's.
 
 use std::io::Cursor;
 use std::path::{Path, PathBuf};

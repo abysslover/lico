@@ -1,4 +1,4 @@
-//! What a test of a record reader needs from this component (feature `testing`): the frames of the real `zstd` program (`fixtures/`, made by `fixtures/make.py`), the manifest that says
+//! What a test of a record reader needs from this component (feature `testing`): the frames of the real `zstd` program (`fixtures/`, made by `make-zstd-fixtures` of `tests/stage`), the manifest that says
 //! what each decodes to, and builders of frames written by hand as the format says. Never a file of the owner's.
 
 macro_rules! fixtures {

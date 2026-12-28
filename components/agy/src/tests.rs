@@ -1,7 +1,7 @@
 //! The tests of the component that need no process: the mapping (its bounds, the records, the approvals and the answers), the order of the conversation, the environment of the program
-//! and the queue of its handle. The mapping against the three fixtures the Python reference is held to is a test of the host (`tests/fixtures/agy_acp/` is read by the reference, by the
-//! drift check and by Python tests, so it stays where they read it); the process, the threads and the port are tried by `tests/contract.rs`, and the real program with the simulator by
-//! the Python tests of the host.
+//! and the queue of its handle. The mapping against the three fixtures the reference is held to is a test of the host (`tests/fixtures/agy_acp/` is read by the reference and by the
+//! drift check, so it stays where they read it); the process, the threads and the port are tried by `tests/contract.rs`, and the real program with the stand-in by
+//! `tests/stage/tests/all/agy`.
 
 use serde_json::{json, Value};
 use std::time::{Duration, Instant};

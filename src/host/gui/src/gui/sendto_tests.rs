@@ -1,6 +1,6 @@
 //! Sending text to another session from the window: when the menu offers it, what the panel lists and takes, what the delivery line says, that nothing
 //! of the person's text is lost when the host does not carry the send out, and the look of the header on the receiving side. (The host's side is in
-//! `tests/test_transfer.py`, the whole way through the window in `tests/test_send_to_session_window.py`; the host here is a few lines that answer.)
+//! `tests/stage/tests/all/tools/transfer.rs`, the whole way through the window in `tests/stage/tests/all/window/sessions/send_to_session_window.rs`; the host here is a few lines that answer.)
 
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixListener;

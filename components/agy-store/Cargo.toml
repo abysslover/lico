@@ -9,7 +9,7 @@ publish = false
 path = "src/lib.rs"
 
 [features]
-# The stores that fixtures/make.py writes with the real SQLite library, for whoever tests with the component (the tests of a module that reads through it); never in the production build.
+# The stores that `make-agy-fixtures` writes with the real SQLite library, for whoever tests with the component (the tests of a module that reads through it); never in the production build.
 testing = []
 
 [dependencies]

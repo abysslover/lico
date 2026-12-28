@@ -3,7 +3,7 @@
 use super::*;
 use lico_core::wire::MAX_NAME;
 
-/// The table of model names that the protocol rule (`lico_protocol/v1.py`) is tested against as well, and the rule that a list of models of a program is cleaned by (`lico_offered::id_ok`): one rule, three readers.
+/// The table of model names that the protocol rule (`tests/stage/src/protocol.rs`) is tested against as well, and the rule that a list of models of a program is cleaned by (`lico_offered::id_ok`): one rule, three readers.
 #[test]
 fn valid_model_and_the_id_rule_of_lico_offered_agree_with_the_shared_table_of_model_names() {
     let table: Value = serde_json::from_str(include_str!("../../../tests/fixtures/model_names.json")).unwrap();

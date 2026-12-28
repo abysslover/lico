@@ -20,7 +20,7 @@ The program `lico` is built from three packages of one workspace, because the ex
 | `lico-gui` | `src/host/gui` | library `lico_gui` | the window: the module `gui` and everything under it |
 | `lico` | `src/host/lico` | the executable `lico` | `main.rs`: the dispatch of the roles (`host`, `cred`, `gui`, the command line and the others) |
 
-The window is a leaf: nothing in `lico-host` names `lico_gui`, and only `main.rs` calls it (`lico_gui::run`). The module in the window crate is still called `gui` (`lib.rs` is `pub mod gui; pub use gui::run;`), so that the name of every window test, `gui::...`, and every path inside the window is what it was in one crate; the selection of tests by module name (`tests/testmap.toml`, `src/lico_measure/testmap.py`) relies on that.
+The window is a leaf: nothing in `lico-host` names `lico_gui`, and only `main.rs` calls it (`lico_gui::run`). The module in the window crate is still called `gui` (`lib.rs` is `pub mod gui; pub use gui::run;`), so that the name of every window test, `gui::...`, and every path inside the window is what it was in one crate.
 
 ## 2. Rules
 

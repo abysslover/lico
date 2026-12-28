@@ -1,6 +1,7 @@
 //! M25-P28c-3: the listener of slash commands, the host's part (`bot.refresh`, `lico bot refresh`, spacing, nested Bots, closed Bots, busy-Bot patience & drop).
 
 use super::common::{assert_cli_json, bot_list, bot_refresh, folders, new_of, next_id, pin};
+use lico_stage::pictures::make_png;
 use lico_stage::{flows, host, lines, protocol, received, wait_upto, Conn, Folder, Host, Start};
 use serde_json::{json, Value};
 use std::fs::OpenOptions;
@@ -71,15 +72,6 @@ fn dropped(h: &Host) -> Vec<String> {
     h.errors().lines().filter(|l| l.contains("note update dropped")).map(str::to_string).collect()
 }
 
-fn make_png(w: u32, h: u32) -> Vec<u8> {
-    let mut enc = lico_png::PngEncoder::new(Vec::new(), w, h).unwrap();
-    let row = vec![0x42u8; (w as usize) * 3];
-    for _ in 0..h {
-        enc.push_row(&row).unwrap();
-    }
-    enc.finish().unwrap()
-}
-
 #[test]
 fn a_command_in_a_folder_of_a_bot_asks_it_for_its_note_once_in_the_spacing_and_the_input_is_left_as_it_was() {
     let folder = Folder::new();
@@ -102,7 +94,7 @@ fn a_command_in_a_folder_of_a_bot_asks_it_for_its_note_once_in_the_spacing_and_t
     says(&mut conn, &h.log, &bot, "/compact", json!({}));
 
     let slot = conn.ok(json!({"op": "picture.slot"}));
-    let png = make_png(8, 8);
+    let png = make_png(8, 8, false).0;
     OpenOptions::new().write(true).open(slot["path"].as_str().unwrap()).unwrap().write_all(&png).unwrap();
     says(&mut conn, &h.log, &inside, "/clear", json!({"attachment": &slot["name"]}));
     assert!(lines(&h.log, &inside).iter().any(|l| l.starts_with(">> [picture ") && l.ends_with("] /clear")));

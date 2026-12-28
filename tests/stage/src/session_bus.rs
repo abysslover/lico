@@ -105,7 +105,7 @@ impl InputMethod {
             let names: Vec<u32> = list.value32().into_iter().flatten().collect();
             names.into_iter().any(|name| display.conn.get_atom_name(name).unwrap().reply().is_ok_and(|n| String::from_utf8_lossy(&n.name).contains("ibus")))
         };
-        while !(bus.said("ibus", &["engine", "hangul"]).status.success() && served(display)) {
+        while !(served(display) && bus.said("ibus", &["engine", "hangul"]).status.success()) {
             assert!(Instant::now() < end, "the Hangul engine or its XIM server did not start");
             std::thread::sleep(Duration::from_millis(100));
         }

@@ -1,5 +1,5 @@
 //! `M25-P28e`: the window of the word search of the whole machine: what a hit says and what is made of it, the lines of the screen and what each stands for, the request that is sent, the pages, the keys,
-//! the click, and what a refusal says (the host here is a few lines that answer; the host's side is in `ipc/find_words_tests.rs` and `tests/test_find_words.py`).
+//! the click, and what a refusal says (the host here is a few lines that answer; the host's side is in `ipc/find_words_tests.rs` and `tests/stage/tests/all/talks/chats/words.rs`).
 
 use serde_json::{json, Value};
 use winit::keyboard::{Key, ModifiersState, NamedKey};

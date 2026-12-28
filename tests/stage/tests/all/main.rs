@@ -7,6 +7,7 @@ mod far;
 mod host;
 mod isolation;
 mod talks;
+mod teardown;
 mod tools;
 mod tree;
 mod window;

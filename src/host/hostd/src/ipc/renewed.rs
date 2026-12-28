@@ -1,6 +1,6 @@
 //! `session.renew` (M31-P07v): a session goes on in an empty context. Its program is ended and started again with no conversation to take up, and is told the end of the earlier one in the form of the
 //! owner's start script (`continuation::handoff`). The session stays the one it was: its number, name, folder, account, model, mode, Bot and cards; the earlier conversation stays in the program's own
-//! files and is remembered as this session's (`Session::earlier`): it is no card of its own in Chats and no session of its own (the owner's rule, `tests/test_one_conversation.py`). What the program ran in the background ends with it, which is why a conversation can also be compacted instead (`doc/runbooks/session_exit_and_restart.md`). Near the limit
+//! files and is remembered as this session's (`Session::earlier`): it is no card of its own in Chats and no session of its own (the owner's rule, `tests/stage/tests/all/talks/goes_on/one_conversation.rs`). What the program ran in the background ends with it, which is why a conversation can also be compacted instead (`doc/runbooks/session_exit_and_restart.md`). Near the limit
 //! the same happens by itself, when nothing would be lost by it (`by_itself`, M33-P17).
 //!
 //! Nothing is ended before the hand-over is made; when the new program does not start, the session is left closed on its earlier conversation, which a resume brings back.

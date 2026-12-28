@@ -19,7 +19,7 @@ schema; the owned host's adapter is tested against the same fixtures.
 
 What the reference does with a line of text from the agent (what it says, what a command prints) is in `tests/fixtures/provider_text.json`: the line, and the
 record it becomes (cleaned of escapes, controls and characters that draw nothing; `[agent] ` in front when it begins like a record of the host). The same
-file is read by the test of the reference (`tests/stage/tests/all/host/reference.rs`), by a unit test of the host (`hostd/src/lead_table_tests.rs`) and by `tests/test_forged_leads.py`, which runs both adapters of the built program.
+file is read by the test of the reference (`tests/stage/tests/all/host/reference.rs`), by a unit test of the host (`hostd/src/lead_table_tests.rs`) and by `tests/stage/tests/all/tools/leads.rs`, which runs both adapters of the built program.
 The reference is written apart from the host on purpose and never calls its mapping: the two are compared.
 
 ## Claude Code (second adapter)
@@ -29,7 +29,7 @@ also reads the records of 2.1.311, see `exp/202610/20261027/00003_record_layout_
 mapped, refused, unsupported and **unverified**. The message shapes come from the provider's
 documentation, not from a recording; `tests/fixtures/claude_stream/` says so, and the permission
 request subtype it uses (`can_use_tool`) is an assumption the documentation does not confirm.
-`claude/simulator.py` stands in for `claude -p --input-format stream-json` in tests. The adapter
+The stand-in (`tests/stage/src/stand_in/`) plays `claude -p --input-format stream-json` in tests. The adapter
 (`hostd/src/claude.rs`) must produce the records `tests/stage/src/reference/claude.rs` produces.
 
 ## `agy` (third adapter, M25)
@@ -38,13 +38,13 @@ request subtype it uses (`can_use_tool`) is an assumption the documentation does
 empty home, no sign-in, no turn) is the `initialize` answer, the keys of the `session/new` answer (it works signed out) and the error codes; every shape of a turn is from the ACP
 documentation and on the record's **unverified** list. `tests/stage/src/reference/agy.rs` is the reference mapping (a line is emitted when it is complete, what `session/load`
 replays is not copied, an answer is never wider than the person's, a stop reason is a plain note), `tests/fixtures/agy_acp/` holds three hand-made sequences with their records, and
-`agy/simulator.py` stands in for `agy acp` in tests. The adapter (the component `components/agy` and its glue `hostd/src/agy/`, a driver kind of `lico-driver`) must produce the records the reference produces.
+the stand-in plays `agy acp` in tests. The adapter (the component `components/agy` and its glue `hostd/src/agy/`, a driver kind of `lico-driver`) must produce the records the reference produces.
 
 The adapter exists since M25-P02 and is the component `lico-agy` since M28-P06g: `map.rs` is the Rust port of the reference (a test of the host reads the same three fixtures), `conn.rs` is the order of the
 protocol with no input or output of its own, `lib.rs` is the process and its threads, and the host's `agy/mod.rs` is the glue that gives the component one session. The host takes `--agy PATH` (default `agy`) and `--agy-arg ARG` (repeatable, put before the fixed `acp --disable-telemetry`;
-the tests pass the interpreter and the simulator this way); `--dangerously-skip-permissions` is never passed, and the child gets only `PATH`, `LANG`, `HOME` and the `XDG_*`
+the tests pass the stand-in this way); `--dangerously-skip-permissions` is never passed, and the child gets only `PATH`, `LANG`, `HOME` and the `XDG_*`
 directories. The simulator logs how it was started (`argv`, the folder, the NAMES of the environment, never a value) as the first line of its `--received` file, and
-`<received>.hang` makes it never answer `initialize`. `tests/test_agy_session.py` tries the session with it; the real program's turns are not verified (the owner's hands-on check).
+`<received>.hang` makes it never answer `initialize`. `tests/stage/tests/all/agy/session.rs` tries the session with it; the real program's turns are not verified (the owner's hands-on check).
 
 Since M25-P03 a permission request of the program is an approval of the session: in the mode `default` the person is asked (`ev: approval`, `approval.answer`), in the mode `auto` the host answers
 the one-shot yes at once and writes `[auto-allowed] <prompt>` first. Either way the answer is the `allow_once` or `reject_once` option of that one request (`cancelled` when the program
@@ -65,5 +65,5 @@ picture, typing `agy` in a terminal and the look for the program stay.
 Since M25-P06 an `agy` session is a peer like the others: Send to, an `@name` of the person and a Call Room work between it and a Claude, a Codex or another `agy` session (`calls::takes_part` is the one
 question the host asks; the Call Room files the session as `agy`). The program has no tool of Lico's (its tool servers are empty), so after an inline `@name` the host tells it that a paragraph of its answer
 that begins with `@name` at the start of the line is sent to that session (`calls::mention_hint`, `mention::dispatch_assistant_mentions`), where a program with tools is told to call `mcp__lico__send`; what
-an `agy` session says in answer to a room's turn is the reply, recorded in the room and returned to the asker. Handing over a whole `agy` conversation is not supported, as for Codex. `tests/test_agy_peers.py`
+an `agy` session says in answer to a room's turn is the reply, recorded in the room and returned to the asker. Handing over a whole `agy` conversation is not supported, as for Codex. `tests/stage/tests/all/agy/peers.rs`
 tries it with the simulator; what the real program does with the hint is the owner's check (gate G3).

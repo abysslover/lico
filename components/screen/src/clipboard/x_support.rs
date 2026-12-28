@@ -33,8 +33,7 @@ impl Xvfb {
 
 impl Drop for Xvfb {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        crate::vdisplay::end_server(&mut self.child);
     }
 }
 

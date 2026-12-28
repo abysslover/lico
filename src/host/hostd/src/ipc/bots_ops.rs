@@ -59,7 +59,7 @@ pub(super) fn remote(shared: &Shared, s: &crate::session::Session) -> bool {
     s.account.as_deref().is_some_and(|id| crate::accounts::of(shared).lock().unwrap().ssh_host(id).is_some())
 }
 
-/// The programs the host moves into another folder: those that were measured to take their conversation with them. Measured with the real programs on 2026-12-01 (`lico_measure move-measure`, the report of
+/// The programs the host moves into another folder: those that were measured to take their conversation with them. Measured with the real programs on 2026-12-01 (the report of
 /// M25-P37): Claude Code 2.1.333 by hand, Codex and agy by two real turns each (the second answered from the first, the id of the conversation the same all through). A program that is not measured is not moved.
 fn movable(provider: &str) -> bool {
     matches!(provider, "claude" | "codex" | "agy")

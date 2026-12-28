@@ -4,19 +4,11 @@
 use lico_stage::accounts::account;
 use lico_stage::flows::project;
 use lico_stage::http::ToolDoor;
+use lico_stage::pictures::make_png;
 use lico_stage::{centre, claude_args, lines, new_session, wait_until, Desk};
 use serde_json::{json, Value};
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
-
-fn make_png(w: u32, h: u32) -> Vec<u8> {
-    let mut enc = lico_png::PngEncoder::new(Vec::new(), w, h).unwrap();
-    let row = vec![0x40u8; (w * 3) as usize];
-    for _ in 0..h {
-        enc.push_row(&row).unwrap();
-    }
-    enc.finish().unwrap()
-}
 
 fn rect(value: &Value) -> [f64; 4] {
     [0, 1, 2, 3].map(|i| value[i].as_f64().unwrap_or_else(|| panic!("no rect: {value}")))
@@ -27,7 +19,7 @@ fn a_picture_is_shown_while_the_pointer_is_on_its_name_and_a_click_opens_the_men
     let desk = Desk::new();
     let root = desk.folder.path().to_path_buf();
     let (picture, odd, opened, opener) = (root.join("shot.png"), root.join("odd.webp"), root.join("opened.txt"), root.join("opener.sh"));
-    std::fs::write(&picture, make_png(1600, 800)).unwrap();
+    std::fs::write(&picture, make_png(1600, 800, false).0).unwrap();
     std::fs::write(&odd, b"RIFF\0\0\0\0WEBPVP8X").unwrap();
     lico_testkit::stand_in(&opener, &format!("#!/bin/sh\nprintf '%s' \"$1\" > {}\n", opened.display()));
 
@@ -107,7 +99,7 @@ fn a_picture_named_in_a_decision_card_is_shown_while_the_pointer_is_on_any_row_o
     std::fs::create_dir_all(&stills).unwrap();
     let (first, second) = (stills.join("fast_bringB_622.png"), stills.join("s22_f0.png"));
     for picture in [&first, &second] {
-        std::fs::write(picture, make_png(1344, 768)).unwrap();
+        std::fs::write(picture, make_png(1344, 768, false).0).unwrap();
         std::fs::set_permissions(picture, std::fs::Permissions::from_mode(0o600)).unwrap();
     }
 

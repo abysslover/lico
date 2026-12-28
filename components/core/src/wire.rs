@@ -65,8 +65,8 @@ pub fn valid_label(value: &Value) -> bool {
 }
 
 /// A text with something in it that shows nothing: every character is white space or draws nothing (`leads::ignorable`: the default-ignorable
-/// characters, the format characters, the marks and U+2800). A name or a label like that cannot be told from none (N1; the Python mirror is
-/// `codex_mapping.shows_nothing`). A name is judged after the host trims it (white space alone is no name, which takes the name away); a label is not trimmed.
+/// characters, the format characters, the marks and U+2800). A name or a label like that cannot be told from none (N1; the mirror is
+/// `tests/stage/src/reference`). A name is judged after the host trims it (white space alone is no name, which takes the name away); a label is not trimmed.
 pub fn shows_nothing(text: &str) -> bool {
     !text.is_empty() && text.chars().all(|c| c.is_whitespace() || lico_text::leads::ignorable(c))
 }

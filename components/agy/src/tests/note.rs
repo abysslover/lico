@@ -1,5 +1,5 @@
 //! The note of the host to the program (M25-P39): the block of embedded context that goes in front of the words of the first prompt after a start, once, and only to a program that says it takes one.
-//! The conversation is tried here without a process, as the rest of `tests.rs`; the real program was measured by `python -m lico_measure place-measure`.
+//! The conversation is tried here without a process, as the rest of `tests.rs`; the real program was measured by a script that is in the history only.
 
 use super::*;
 

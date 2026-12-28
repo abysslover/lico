@@ -1,6 +1,6 @@
 //! What the kernel asks of the parts of `hooks` (M28-P07b): the keys of a status line and of the account list, what is asked before a session is closed or deleted and what is done
 //! after, what is said when a program ends, and who may refuse an input. The parts here only record what they were asked (`with_parts` gives them to this thread alone), so no folder,
-//! worktree or process is touched; what each real part does is tested by its own module's tests and by the Python tests that run the executable.
+//! worktree or process is touched; what each real part does is tested by its own module's tests and by the tests that run the executable (`tests/stage`).
 
 use crate::core::Shared;
 use crate::hooks::*;

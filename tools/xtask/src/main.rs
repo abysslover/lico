@@ -10,11 +10,14 @@
 //!   hash   NAME [--root DIR]                    the hash of a component's inputs
 //!   solid  measure|survey|verify|again|list     which source files the tests of their own component hold (solid.rs)
 //!   cage   [--write DIR]... [--limit S] -- PROGRAM  runs a program that writes and signals nowhere else (cage.rs)
-//!   stage  [WORD...]                            build the program and run the tests with the real program (tests/stage)
+//!   stage  [--release] [WORD...]                build the program and run the tests with the real program (tests/stage)
+//!   gate   [--staged]                           all that must hold for a commit: the files, the components with their receipts, the tests of the program, the tools and the stage, within their budget
+//!   files                                       the files of the tree that no crate declares and nothing names (tests/files.toml)
+//!   keep   MILLISECONDS FOLDER -- PROGRAM...    run a job with everything it starts (used by stage and gate)
 //!   notices [--root DIR] [--write]              whether the third-party notices are what the crates say; --write writes them again
 //!   accept [--repo DIR] [--script PATH] [--artifact NAME] [--scratch DIR]   two clean clones build the same bytes
 
-use lico_xtask::{accept, cage, components, graph, notices, runner, solid, solid_surface, stage, system};
+use lico_xtask::{accept, cage, components, files, gate, graph, keep, notices, runner, solid, solid_surface, stage, system};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -50,6 +53,17 @@ fn parse_jobs(args: &[String]) -> Result<Option<usize>, String> {
         }
     }
     Ok(None)
+}
+
+/// 0: all is well. 1: something failed. 3: everything passed and a bound of tests/budget.toml was broken.
+fn ended(result: Result<(), stage::Refused>) -> ExitCode {
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(refused) => {
+            eprintln!("{refused}");
+            ExitCode::from(refused.code())
+        }
+    }
 }
 
 fn target_dir(root: &Path) -> PathBuf {
@@ -173,7 +187,7 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let root = PathBuf::from(arg(&args, "--root").unwrap_or_else(|| ".".to_string()));
     let Some(command) = args.first().map(String::as_str) else {
-        eprintln!("usage: cargo xtask graph|check|test|surface-check|solid|cage|verify|stale|hash|stage|notices|accept ...");
+        eprintln!("usage: cargo xtask graph|check|test|surface-check|solid|cage|verify|stale|hash|gate|stage|files|notices|accept ...");
         return ExitCode::from(2);
     };
     match command {
@@ -395,13 +409,13 @@ fn main() -> ExitCode {
             }
         },
         "cage" => ExitCode::from(cage::main(&args[1..]) as u8),
-        "stage" => match stage::run(&root, &args[1..]) {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(e) => {
-                eprintln!("{e}");
-                ExitCode::FAILURE
-            }
-        },
+        "keep" => keep::keep(&args[1..]),
+        "stage" => {
+            let words: Vec<String> = args[1..].iter().filter(|word| *word != "--release").cloned().collect();
+            ended(stage::run(&root, &words, has_flag(&args[1..], "--release")))
+        }
+        "gate" => ended(gate::run(&root, &toolchain(), has_flag(&args[1..], "--staged"))),
+        "files" => ended(files::of_the_tree(&root).and_then(|all| files::problems(&root, &all)).map_err(stage::Refused::from).and_then(|wrong| if wrong.is_empty() { Ok(()) } else { Err(stage::Refused { failed: wrong, broken: Vec::new() }) })),
         "notices" => match notices::run(&root, has_flag(&args[1..], "--write")) {
             Ok(count) => {
                 println!("the notices of {count} crates are in order");

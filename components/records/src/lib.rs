@@ -111,7 +111,7 @@ impl From<lico_zstd::Fault> for Refusal {
 }
 
 impl Refusal {
-    /// The error name the host answers with (`lico_protocol.v1.ERRORS`).
+    /// The error name the host answers with (`tests/stage/src/protocol.rs`).
     pub fn code(&self) -> &'static str {
         match self {
             Refusal::NotFound => "record_not_found",

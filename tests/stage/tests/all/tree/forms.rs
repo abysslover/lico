@@ -69,7 +69,7 @@ fn pressed_by_hand(files: &Sources) -> Vec<String> {
 #[test]
 fn no_test_works_out_the_place_of_a_session_tab() {
     let root = repo();
-    let own = |name: &String| name.starts_with("tests/") && (name.ends_with(".rs") || name.ends_with(".py")) && ![HERE, "tests/stage/src/window.rs"].contains(&name.as_str()) && !name.ends_with("test_tab_press_rule.py");
+    let own = |name: &String| name.starts_with("tests/") && name.ends_with(".rs") && ![HERE, "tests/stage/src/window.rs"].contains(&name.as_str());
     let files: Sources = names(&root).into_iter().filter(own).filter_map(|name| text(&root, &name).map(|text| (name, text))).collect();
     assert!(files.len() > 50, "the tests are read from the repository: {}", files.len());
     assert_eq!(pressed_by_hand(&files), [""; 0]);

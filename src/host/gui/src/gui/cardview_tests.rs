@@ -1,5 +1,5 @@
 //! Reading the whole text behind a card of the host's own, and answering such a card: which keys are offered, what the view shows, how it pages, and what the
-//! window says of the answer. (The host's side is in `tests/test_tool_send.py`, the whole way through the window in `tests/test_card_window.py`; the host here
+//! window says of the answer. (The host's side is in `tests/stage/tests/all/tools/send.rs`, the whole way through the window in `tests/stage/tests/all/window/sessions/card_window.rs`; the host here
 //! is a few lines that answer.)
 
 use std::time::{Duration, Instant};

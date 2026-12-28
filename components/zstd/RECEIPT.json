@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 10.1,
-    "peak_mib": 59.7,
-    "wall_s": 4.51
+    "compile_s": 3.3,
+    "peak_mib": 59.5,
+    "wall_s": 4.26
   },
-  "date": "2026-12-25",
-  "hash": "6ea836002a6237aedbbe20e82a8e714bf39f2b992719b11d91affcdc4d91b74e",
+  "date": "2026-12-28",
+  "hash": "9fd9dac013aee565aa5956d3c6995106f6d2fd7209702aca78ab319b0f427f1c",
   "inputs": {
     "dependencies": [],
     "externals": [],
@@ -21,7 +21,7 @@
       ],
       [
         "SPEC.md",
-        "71fdbaeb918abb4a0ff8fff18c99d60ae3e44e701ff149621d487f5f66515ee5"
+        "a205b61cadfc10c9cfa55e9ca53c327c7f05d4dde8ffb59fdf47cd86c4c1108b"
       ],
       [
         "fixtures/codex_2000.zst",
@@ -74,10 +74,6 @@
       [
         "fixtures/lines_fast5.zst",
         "b768c455e4e77b896ca690d3806391a4f0b29b819d3e07b973630f09ed9374cf"
-      ],
-      [
-        "fixtures/make.py",
-        "8478ab6b55ded310ab664106af81b675d5630ace151423eb32ca1364c02d090a"
       ],
       [
         "fixtures/manifest.txt",
@@ -169,11 +165,11 @@
       ],
       [
         "src/testing.rs",
-        "03c7a942a6638b7795a6590740313ebdc271c6c6eba978b89876a652778abfa9"
+        "c8d71f85742a4bca27ce8e70372f2eb9b012ca1cee64d616c9bd4d09d7ff33c7"
       ],
       [
         "src/tests.rs",
-        "ce6d8faab128ccfcef71ad6f099054978a7fee7e7854b17a59c1e85e4ab87ccb"
+        "450d3596110cb25b25c848be6dacfd370f4e2ae606e111f9e8721cb1d9b044de"
       ],
       [
         "src/xxh64.rs",
@@ -193,7 +189,7 @@
     "ignored": 0,
     "passed": 19
   },
-  "surface_hash": "2278ccdeea450e9113302f7451612043a0f435f73054fcd74c7c94d70a010276",
+  "surface_hash": "ba6462faf2d3b876753dfe201d03d748825b46fe291b13dbc25814e1c5f0c5ab",
   "tool": "lico-xtask 0.1.0",
   "version": "0.0.1"
 }

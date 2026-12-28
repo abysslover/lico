@@ -1,6 +1,6 @@
 //! The owner of the CLIPBOARD selection against a real X server (class L3, one private Xvfb for the whole test; plan M02-P04, S04b). The requestor is
 //! one of our own: it asks for any target, follows the incremental protocol step by step (and records the size of every chunk), or deletes the
-//! announcement and then does nothing (the stalled requestor). The real reader (`xclip`, `lico clipboard read`) is in `tests/test_clipboard_write.py`.
+//! announcement and then does nothing (the stalled requestor). The real reader (`xclip`, `lico clipboard read`) is in `tests/stage/tests/all/tools/clipboard_write.rs`.
 
 use super::*;
 use std::io::{BufRead, BufReader, Write};
@@ -33,8 +33,7 @@ impl Xvfb {
 
 impl Drop for Xvfb {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        lico_screen::vdisplay::end_server(&mut self.child);
     }
 }
 

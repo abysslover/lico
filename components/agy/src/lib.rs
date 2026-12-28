@@ -1,7 +1,7 @@
 //! The session kind `agy` (M25): Antigravity's command line program run as `agy acp`, a standard Agent Client Protocol server (JSON lines on standard input and output), as a session
 //! of the person's own. It is a component since M28-P06g; the host plugs it in through the driver port (`lico-driver`) and the port of its own, `Surface`.
 //!
-//! Three parts: `map.rs` (what the program says becomes transcript lines, the rules of `lico_protocol/agy_mapping.py`), `conn.rs` (the order of the protocol, with no input or output
+//! Three parts: `map.rs` (what the program says becomes transcript lines, the rules of `tests/stage/src/reference/agy.rs`), `conn.rs` (the order of the protocol, with no input or output
 //! of its own) and this file (the process, its threads, and the call of the host with what the conversation decides). The program runs as the person, in the folder the host chose
 //! (or in a scratch workspace), with a minimal environment: no token and no key of the host or of another provider reaches it, and nothing here reads what it keeps for its own sign-in.
 //! A permission request is put to the host as an `Approval`; what the host answers goes back as the one-shot yes or no of that one request, never wider, and the program is never started
@@ -35,7 +35,7 @@ pub use conn::Effect;
 pub use map::{Approval, Opt, Rec};
 pub use reads::only_reads;
 
-/// What a test of the host needs: the mapping of a whole recorded stream (to hold it to the files the Python reference is held to) and a `Wire` with nothing behind it (to give `Surface::apply`
+/// What a test of the host needs: the mapping of a whole recorded stream (to hold it to the files the reference is held to) and a `Wire` with nothing behind it (to give `Surface::apply`
 /// a batch of effects without a process); not part of the production build.
 #[cfg(any(test, feature = "testing"))]
 pub mod testing {
