@@ -1,5 +1,5 @@
 //! The person's side of the agents' control of the panes (`M24-P05b`): the cue in a pane's header, the switch in the menu `More`, and the words after the stop key. The window here has no host: the
-//! host's `status` is put in as the host would give it. The real window with a real host is `tests/test_pane_switch_window.py`.
+//! host's `status` is put in as the host would give it. The real window with a real host is `tests/stage/tests/all/window/sessions/pane_switch.rs`.
 
 use serde_json::{json, Value};
 use std::sync::Arc;

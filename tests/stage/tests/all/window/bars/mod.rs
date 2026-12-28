@@ -1,6 +1,7 @@
 //! The menus, the toolbar, the rows at the top and at the bottom, and the colours.
 
 mod browser_light_theme;
+mod icon_toolbar_wizard;
 mod menu_bar;
 mod menu_tree;
 mod status_at_bottom;

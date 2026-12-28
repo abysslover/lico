@@ -6,3 +6,6 @@ mod file_link;
 mod image_peek;
 mod left_directory_sidebar;
 mod path_status_bar;
+mod sidebar_heals;
+mod workspace_files;
+mod workspace_navigator;
