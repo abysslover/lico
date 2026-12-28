@@ -149,11 +149,13 @@ fn serve(args: Vec<String>) {
         }
         crate::stamps::sweep(&log_dir, &keep); // the files of the times of sessions nobody knows go with their logs
         lico_agy_store::cursor::sweep(&log_dir, &keep); // and the files of where a conversation of agy was opened
+        std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&base).expect("state dir");
+        lico_os::restrict_private(&base);
         std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&log_dir).expect("log dir");
         std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&cfg.registry_dir).expect("registry dir");
         std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&cfg.workspace_root).expect("workspace root");
         std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&cfg.handoff_dir).expect("handoff dir");
-        for dir in [&log_dir, &cfg.registry_dir, &cfg.workspace_root, &cfg.handoff_dir] {
+        for dir in [&base, &log_dir, &cfg.registry_dir, &cfg.workspace_root, &cfg.handoff_dir] {
             lico_os::restrict_private(dir);
         }
         crate::handoff::sweep(&cfg.handoff_dir, session::now_secs()); // received files older than their time go at start, and the oldest of all when the folders of all sessions together are over their budget
@@ -163,6 +165,7 @@ fn serve(args: Vec<String>) {
             crate::tools::reset(base.join("tools")).expect("tools dir");
         }
         let _ = std::fs::set_permissions(&log_dir, std::fs::Permissions::from_mode(0o700));
+        lico_os::restrict_private(&log_dir);
         (lock, keep)
     };
     // the loopback port is taken here, before any session starts and before the ready line: `auto` asks the system for a free one, and a port that is taken

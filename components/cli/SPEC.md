@@ -32,7 +32,7 @@ The code was extracted from `src/host/hostd/src/` without changing behaviour.
 | `settings_cli` | `request(args, flag)`. |
 | `skill_cli` | `BASIC_NAME`, `BASIC`, `Skill`, `home_skills`, `project_skills(cwd)`, `description_of(text)`, `list(home, project)`, `keep_basic(home)`, `elsewhere(person, loaded)`: the skills of the other programs that no place of `loaded` holds, `answer(args, home, cwd, others)`, `run(args, cwd, usage)`: `skill list|show NAME [--cwd DIR]`, files read by this process, no host. |
 | `terminal_cli` | `request(args, cwd)`, `plain_text(args, reply)`. |
-| `wait_cli` | `USAGE`, `run(args)`: `wait file\|change\|process ... [--limit SECONDS]`: what happened and the exit (0, or 124 when the limit came first); inotify and a pidfd, no host. |
+| `wait_cli` | `USAGE`, `run(args)`: `wait file\|change\|process ... [--limit SECONDS]`: what happened and the exit (0, or 124 when the limit came first); inotify and a pidfd on Unix, Win32 directory change notifications and process wait handles on Windows, no host. |
 
 ## Invariants
 

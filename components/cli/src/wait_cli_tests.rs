@@ -89,3 +89,21 @@ fn a_limit_ends_the_wait_and_wrong_words_are_told() {
         assert_eq!(ask(wrong), Err(USAGE.to_string()), "{wrong:?}");
     }
 }
+
+#[test]
+fn remaining_ms_and_nearest_existing_dir_handle_deadlines_and_missing_ancestors() {
+    assert_eq!(remaining_ms(None, u32::MAX, u32::MAX - 1), Some(u32::MAX));
+    assert_eq!(remaining_ms(Some(Instant::now()), u32::MAX, u32::MAX - 1), None);
+    let soon = remaining_ms(Some(Instant::now() + Duration::from_millis(50)), u32::MAX, 100);
+    assert!(soon.is_some_and(|ms| (1..=100).contains(&ms)));
+    let capped = remaining_ms(Some(Instant::now() + Duration::from_secs(60)), u32::MAX, 500);
+    assert_eq!(capped, Some(500));
+
+    let dir = Dir::new();
+    let nested = dir.0.join("missing_a").join("missing_b").join("target.txt");
+    assert_eq!(nearest_existing_dir(&nested), Some(dir.0.as_path()));
+    let existing = dir.0.join("present");
+    std::fs::create_dir(&existing).expect("present dir");
+    assert_eq!(nearest_existing_dir(&existing.join("target.txt")), Some(existing.as_path()));
+    assert_eq!(nearest_existing_dir(&existing), Some(dir.0.as_path()));
+}
