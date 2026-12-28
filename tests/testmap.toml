@@ -792,6 +792,10 @@ cargo = ["ipc::"]
 reason = "the specification of the Bot index: a unit test of ipc/bots_spec_tests.rs (run with the rest of the ipc module) reads it (include_str!) and holds its table of constants, its defaults and its version line to the code, so a change of the document runs that test (the one place that is not inert among the documents)"
 
 [[inert]]
+glob = ".github/workflows/release.yml"
+reason = "the release workflow: it runs on GitHub when a tag is pushed, and no test reads it (the guards of [everywhere] still do)"
+
+[[inert]]
 glob = "tests/system_tests.toml"
 reason = "the short list of Rust system tests, read by `cargo xtask system` only"
 

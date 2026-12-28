@@ -29,20 +29,20 @@ jobs:
         working-directory: lico
         run: |
           rustup toolchain install stable --profile minimal
-          cargo +stable build --release --locked -p lico
+          cargo +stable build --profile small --locked -p lico
       - name: Check that the executable is the version of the tag
         working-directory: lico
         run: |
-          said="$(target/release/lico --version)"
+          said="$(target/small/lico --version)"
           echo "$said"
           case "$said" in "lico ${TAG#v} (commit "*) ;; *) echo "the tag is ${TAG}"; exit 1 ;; esac
       - name: Pack and count
         working-directory: lico
         run: |
           mkdir -p out/lico
-          cp target/release/lico LICENSE README.md out/lico/
+          cp target/small/lico LICENSE README.md out/lico/
           tar -C out --owner=0 --group=0 --numeric-owner --sort=name --mtime="@$(git log -1 --format=%ct)" -czf "out/lico-${TAG}-linux-x86_64.tar.gz" lico
-          cp target/release/lico "out/lico-linux-x86_64"
+          cp target/small/lico "out/lico-linux-x86_64"
           cd out && sha256sum "lico-${TAG}-linux-x86_64.tar.gz" lico-linux-x86_64 > SHA256SUMS && cat SHA256SUMS
       - name: Draft the release
         working-directory: lico/out

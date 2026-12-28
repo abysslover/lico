@@ -13,6 +13,13 @@ codegen-units = 16
 panic = "abort"
 strip = true
 
+# What is put on GitHub (M33-P38, the owner's choice of 2026-12-28, card 35): 12.8 MB in place of 20.2 MB. It takes about five minutes from scratch, so nothing but the release workflow uses it.
+[profile.small]
+inherits = "release"
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+
 # The unit tests' binary is linked with rust-lld, which held 1.07 GiB for the full debug information (the suite's build peaked at 1.5 GiB on every rebuild): the lines are kept, so a failing test still names the file and line.
 [profile.dev]
 debug = "line-tables-only"

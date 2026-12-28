@@ -9,6 +9,10 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`python3 -m lico_measure.suite acceptance`).
 
+## 0.10.99, on main after its release — 2026-12-28 (`M33-P38`)
+
+- **The executable on GitHub gets smaller, from the next release on:** about 12.8 MB in place of 20.2 MB, of the same code. Only the release workflow builds it that way (`--profile small`); the build command of the README and its time stay as they are.
+
 ## 0.10.99, on main after its release — 2026-12-28 (`M33-P37`)
 
 - **The memory and the context of a session are said where the pointer is.** On the disc or on the square of a card in Chats, on the picture of a tab and on `Ctx` in the line at the bottom, a small box beside it says both: how much memory the session takes and in how many processes, the largest process when that is what makes the disc orange or red, and how much the conversation holds. Until now only the line at the bottom of the window said it.
