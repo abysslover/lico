@@ -8,7 +8,7 @@ use cosmic_text::{Color, FontSystem, SwashCache};
 use serde_json::Value;
 
 use super::Row;
-use crate::gui::controls::{Action, Controls, Rect};
+use crate::gui::controls::{Action, ChatKey, Controls, Rect};
 use crate::gui::App;
 use lico_host::memory::Figure;
 
@@ -21,7 +21,7 @@ pub struct Look {
     pub host: Figure,
     pub window: Figure,
     pub hover: Option<String>, // the session under the mouse
-    pub chat_hover: Option<usize>, // the card of the Chats tab under the mouse (`M22-P04c`: its hint is the sentence of the card)
+    pub chat_hover: Option<ChatKey>, // the card of the Chats tab under the mouse (`M22-P04c`: its hint is the sentence of the card)
     pub chat_sig: String,          // the state and level of every tab as the cards of the Chats tab drew them: the window draws again when it changes
     /// The machine's `MemAvailable` and `MemTotal` in kB as the host last said (none until it does).
     pub machine: Option<(u64, u64)>,
@@ -284,8 +284,8 @@ impl App {
             Some(Action::ChatMenuItem(idx)) => self.chatmenu_hover(*idx),
             _ => false,
         } | self.files_hover(&hit);
-        let chat = match hit {
-            Some(Action::SidebarChatEntry(i)) => Some(i),
+        let chat = match &hit {
+            Some(Action::SidebarChatEntry(key)) => Some(key.clone()),
             _ => None,
         };
         let over = match hit {

@@ -302,7 +302,7 @@ fn resume(socket: &str, alive: &[String], cut: &[String]) -> (usize, Vec<String>
         };
         match entry["state"].as_str() {
             Some("disconnected") => {
-                let mut request = json!({"op": "session.resume", "session": id, "generation": entry["generation"]});
+                let mut request = json!({"op": "session.resume", "session": id, "generation": entry["generation"], "via": "gui:auto"});
                 if cut.contains(id) {
                     request["carry_on"] = json!(true);
                 }

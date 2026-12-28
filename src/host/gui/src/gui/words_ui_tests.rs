@@ -516,7 +516,7 @@ fn enter_on_a_hit_closes_the_screen_and_asks_the_host_to_resume_that_conversatio
     assert!(a.ui.panel.is_none(), "the screen is gone");
     let asked = host.join().unwrap();
     let create = asked.iter().find(|r| r["op"] == "session.create").unwrap_or_else(|| panic!("no session.create in {asked:?}"));
-    assert_eq!((create["kind"].as_str(), create["resume_id"].as_str(), create["cwd"].as_str()), (Some("codex"), Some("abc-1"), Some("/work/proj")));
+    assert_eq!((create["kind"].as_str(), create["resume_id"].as_str(), create["cwd"].as_str(), create["via"].as_str()), (Some("codex"), Some("abc-1"), Some("/work/proj"), Some("gui:search")));
 }
 
 #[test]

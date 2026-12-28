@@ -194,6 +194,10 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("session.create" | "session.choose", "effort") => matches!(value, Value::String(s) if crate::settings_record::valid_effort(s)),
             ("session.create", "resume_id") => valid_request_id(value),
             ("session.create", "resume_latest" | "start" | "keep_name") => value.is_boolean(),
+            ("session.resume" | "session.create", "via") => matches!(
+                value.as_str(),
+                Some("gui:card" | "gui:search" | "gui:ctrl_r" | "gui:menu" | "gui:enter" | "gui:auto" | "cli" | "http")
+            ),
             ("session.create", "rate") => in_range(value, 0, 10_000),
             ("session.create", "history") => in_range(value, 0, 100_000),
             ("session.create", "payload") => in_range(value, 1, 4096),
@@ -409,7 +413,9 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
         "resources" => core::resources(shared),
         "session.resume" => {
             smooth::resuming(shared, session);
+            let prov_sid = core::find(shared, session).and_then(|f| f.lock().unwrap().codex_thread.clone());
             let r = crate::held::refuse_resume(shared, session).and_then(|()| crate::put_away::refuse_resume(shared, session)).and_then(|()| core::session_resume_keeping(shared, session, generation.unwrap_or(0))); // a program is not started on a conversation another process drives (M25-P32)
+            crate::lifecycle::log_resume("session.resume", session, prov_sid.as_deref(), false, via_http, request.get("via").and_then(Value::as_str), &r);
             if r.is_ok() {
                 crate::guard::clear(session);
                 bots_ops::resumed(shared, session); // a pinned Bot the person brought back is kept alive again
@@ -452,19 +458,27 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
             }
             r
         }
-        "session.create" => completed_create(shared, request).and_then(|request| {
-            crate::new_session::session_create(
-                shared,
-                text(&request, "kind"),
-                int(&request, "rate").unwrap_or(0) as u64,
-                int(&request, "history").unwrap_or(0) as u64,
-                int(&request, "payload").unwrap_or(shared.cfg.payload as i64) as usize,
-                request.get("account").and_then(Value::as_str),
-                text(&request, "mode"),
-                crate::folders::settings_of_request(&request),
-            )
-            .map(|made| crate::seat::kept(shared, request.get("keep_name") == Some(&json!(true)), made))
-        }),
+        "session.create" => {
+            let r = completed_create(shared, request).and_then(|request| {
+                crate::new_session::session_create(
+                    shared,
+                    text(&request, "kind"),
+                    int(&request, "rate").unwrap_or(0) as u64,
+                    int(&request, "history").unwrap_or(0) as u64,
+                    int(&request, "payload").unwrap_or(shared.cfg.payload as i64) as usize,
+                    request.get("account").and_then(Value::as_str),
+                    text(&request, "mode"),
+                    crate::folders::settings_of_request(&request),
+                )
+                .map(|made| crate::seat::kept(shared, request.get("keep_name") == Some(&json!(true)), made))
+            });
+            let rid = request.get("resume_id").and_then(Value::as_str);
+            let latest = request.get("resume_latest").and_then(Value::as_bool).unwrap_or(false);
+            if rid.is_some() || latest {
+                crate::lifecycle::log_resume("session.create", "", rid, latest, via_http, request.get("via").and_then(Value::as_str), &r);
+            }
+            r
+        }
         "session.rename" => crate::folders::rename(shared, session, text(request, "name")),
         "session.archive" => crate::put_away::archive(shared, text(request, "provider"), text(request, "provider_session"), request.get("archived") == Some(&json!(true))),
         "session.place" => crate::place::place(shared, session, request.get("before").and_then(Value::as_str)),

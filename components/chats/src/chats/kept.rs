@@ -21,7 +21,7 @@ fn open_one(sessions: &[Arc<Mutex<Session>>], host: &str, name: &str) -> Option<
         let s = arc.lock().unwrap();
         let of_host = s.settings.target.as_ref().is_some_and(|t| t.ssh_host.as_deref() == Some(host));
         let holds = s.codex_thread.as_deref().unwrap_or(&s.id) == name;
-        (!s.purged && (s.provider == KIND || s.provider.starts_with("local-")) && of_host && holds).then(|| (s.id.clone(), state_word(s.state), s.settings.name.clone().or_else(|| s.auto_title.clone()), s.last_active_at.max(s.state_at)))
+        (!s.purged && (s.provider == KIND || s.provider.starts_with("local-")) && of_host && holds).then(|| (s.id.clone(), state_word(s.state), s.settings.name.clone().or_else(|| s.auto_title.clone()), s.last_active_at))
     })
 }
 

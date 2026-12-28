@@ -44,9 +44,8 @@ fn of_line(line: &[u8]) -> Option<Last> {
     Some(Last { model: Some(model), used: count("input_tokens") + count("cache_creation_input_tokens") + count("cache_read_input_tokens") })
 }
 
-/// The lines of the record `file`, the last first, each given to `take` until it says that it has enough; `None` for a file that is not a plain one and for a read that failed.
-fn backwards(file: &Path, take: &mut dyn FnMut(&[u8]) -> bool) -> Option<()> {
-    let (mut record, len, _) = super::open_regular_nofollow(file)?;
+/// The lines of an already-opened record `record` of length `len`, the last first, each given to `take` until it says that it has enough.
+fn backwards_in(record: &mut std::fs::File, len: u64, take: &mut dyn FnMut(&[u8]) -> bool) -> Option<()> {
     let (mut end, mut carried): (u64, Vec<u8>) = (len, Vec::new()); // `carried`: the end of a line whose beginning is further back
     while end > 0 && len - end < FURTHEST {
         let start = end.saturating_sub(PIECE);
@@ -66,6 +65,12 @@ fn backwards(file: &Path, take: &mut dyn FnMut(&[u8]) -> bool) -> Option<()> {
     Some(())
 }
 
+/// The lines of the record `file`, the last first, each given to `take` until it says that it has enough; `None` for a file that is not a plain one and for a read that failed.
+fn backwards(file: &Path, take: &mut dyn FnMut(&[u8]) -> bool) -> Option<()> {
+    let (mut record, len, _) = super::open_regular_nofollow(file)?;
+    backwards_in(&mut record, len, take)
+}
+
 /// What the end of the record `file` says, or none: no answer that names a model, a file that is not a plain one, a read that failed.
 pub(super) fn last(file: &Path) -> Option<Last> {
     let mut shorter = None; // the conversation was made shorter after its last answer: it holds what the mark says
@@ -81,20 +86,29 @@ pub(super) fn last(file: &Path) -> Option<Last> {
     found
 }
 
-/// When the conversation of the record `file` was last spoken in, by the person or the agent: the time of the last line that is a message. What a program writes for itself when it starts or ends
-/// (its costs, its settings) is none, though it changes the time of the file.
-pub(super) fn spoken(file: &Path) -> Option<u64> {
+/// When the conversation in an already-opened record was last spoken in, by the person or the agent: the time of the last non-meta, non-sidechain message line.
+/// What a program writes for itself when it starts or ends (its costs, its settings, sidechain/meta records) is skipped, even when it changes the file's mtime.
+pub(super) fn spoken_in_file(record: &mut std::fs::File, len: u64) -> Option<u64> {
     let mut found = None;
-    backwards(file, &mut |line| {
+    backwards_in(record, len, &mut |line| {
         if !has(line, b"\"timestamp\"") || !(has(line, b"\"user\"") || has(line, b"\"assistant\"")) {
             return false;
         }
         let said: Value = serde_json::from_slice(line).unwrap_or_default();
-        let message = matches!(said["type"].as_str(), Some("user" | "assistant")) || (said["type"] == "response_item" && said["payload"]["type"] == "message");
-        found = said["timestamp"].as_str().filter(|_| message).and_then(lico_util::time::parse_iso8601_ts);
+        let claude_msg = matches!(said["type"].as_str(), Some("user" | "assistant"))
+            && said["isMeta"] != true
+            && said["isSidechain"] != true;
+        let codex_msg = said["type"] == "response_item" && said["payload"]["type"] == "message";
+        found = said["timestamp"].as_str().filter(|_| claude_msg || codex_msg).and_then(lico_util::time::parse_iso8601_ts);
         found.is_some()
     })?;
     found
+}
+
+/// When the conversation of the record `file` was last spoken in, by the person or the agent.
+pub(super) fn spoken(file: &Path) -> Option<u64> {
+    let (mut record, len, _) = super::open_regular_nofollow(file)?;
+    spoken_in_file(&mut record, len)
 }
 
 #[cfg(test)]
@@ -129,12 +143,40 @@ mod tests {
         let spoken_in = |lines: &[&str]| spoken(&write("t.jsonl", lines));
         let at = |text: &str| lico_util::time::parse_iso8601_ts(text);
         let (words, cost) = (r#"{"type":"assistant","timestamp":"2026-12-26T01:02:03.004Z","message":{"role":"assistant"}}"#, r#"{"type":"cost-state","timestamp":"2026-12-26T09:00:00Z","of":"assistant"}"#);
-        assert_eq!(spoken_in(&[words, cost, r#"{"type":"tools-used","tools":["Bash"]}"#]), at("2026-12-26T01:02:03Z"), "what the program wrote for itself is not a word");
+        let meta = r#"{"type":"user","isMeta":true,"timestamp":"2026-12-26T10:00:00Z","message":{"role":"user","content":"caveat"}}"#;
+        let side = r#"{"type":"assistant","isSidechain":true,"timestamp":"2026-12-26T11:00:00Z","message":{"role":"assistant"}}"#;
+        assert_eq!(spoken_in(&[words, cost, meta, side, r#"{"type":"tools-used","tools":["Bash"]}"#]), at("2026-12-26T01:02:03Z"), "metadata, meta-caveats, and sidechain records do not count as spoken");
         assert_eq!(spoken_in(&[words, r#"{"timestamp":"2026-12-26T02:00:00Z","type":"response_item","payload":{"type":"message","role":"user"}}"#]), at("2026-12-26T02:00:00Z"), "Codex");
         assert_eq!((spoken_in(&[cost]), spoken(&dir.join("none.jsonl"))), (None, None));
         lico_os::unix::fs::symlink(&record, dir.join("link.jsonl")).unwrap();
         assert_eq!((last(&dir.join("link.jsonl")), last(&dir.join("none.jsonl")), last(&dir)), (None, None, None), "a link is not followed");
         assert!(valid("claude-fable-5-2") && !valid("") && !valid(&"m".repeat(61)) && !valid("claude fable") && !valid("m[1m]"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn fast_tail_spoken_handles_multi_mb_synthetic_jsonl_accurately_and_quickly() {
+        use std::io::Write;
+        let dir = std::env::temp_dir().join(format!("lico_model_big_{}", lico_util::random::random_hex(6)));
+        std::fs::create_dir_all(&dir).unwrap();
+        let big = dir.join("large.jsonl");
+        {
+            let mut f = std::fs::File::create(&big).unwrap();
+            // 18 MiB of old records (> FURTHEST = 16 MiB) so only the tail is scanned.
+            let pad = format!("{{\"type\":\"progress\",\"payload\":\"{}\"}}\n", "p".repeat(1024));
+            for _ in 0..18_000 {
+                f.write_all(pad.as_bytes()).unwrap();
+            }
+            // Real spoken message followed by a >PIECE (300 KiB) metadata record and cost-state.
+            writeln!(f, r#"{{"type":"assistant","timestamp":"2026-11-15T08:30:00Z","message":{{"role":"assistant","content":[{{"type":"text","text":"final answer"}}]}}}}"#).unwrap();
+            writeln!(f, r#"{{"type":"progress","timestamp":"2026-12-28T05:00:00Z","blob":"{}"}}"#, "z".repeat(300 * 1024)).unwrap();
+            writeln!(f, r#"{{"type":"cost-state","timestamp":"2026-12-28T05:01:00Z","totalCostUSD":1.23}}"#).unwrap();
+        }
+        let started = std::time::Instant::now();
+        let got = spoken(&big);
+        let elapsed = started.elapsed();
+        assert_eq!(got, lico_util::time::parse_iso8601_ts("2026-11-15T08:30:00Z"));
+        assert!(elapsed < std::time::Duration::from_secs(2), "tail scan of 18 MiB record must be fast, took {elapsed:?}");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

@@ -334,7 +334,7 @@ pub fn run_with(args: Vec<String>, browser: &dyn BrowserCliPort, display: &dyn D
         ["session", "resume", id] => {
             let mut conn = connect(&socket);
             let generation = session_generation(&mut conn, id);
-            expect_ok(call(&mut conn, json!({"op": "session.resume", "session": id, "generation": generation})));
+            expect_ok(call(&mut conn, json!({"op": "session.resume", "session": id, "generation": generation, "via": "cli"})));
         }
         ["session", "rebind", id, account] => {
             let mut conn = connect(&socket);

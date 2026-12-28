@@ -428,7 +428,7 @@ impl App {
                             return true;
                         }
                         'r' => {
-                            self.resume_session();
+                            self.resume_session_via("gui:ctrl_r");
                             return true;
                         }
                         's' if self.ui.mods.shift_key() => {

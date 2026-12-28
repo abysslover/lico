@@ -68,7 +68,30 @@ pub struct ChatsSidebarState {
     pub entries_geom: Vec<ChatEntryGeom>,
 }
 
+impl ChatEntry {
+    pub fn key(&self) -> controls::ChatKey {
+        controls::ChatKey {
+            provider: self.provider.clone(),
+            provider_session: self.provider_session.clone(),
+            account: self.account.clone(),
+            ssh_host: self.ssh_host.clone(),
+            deleted: self.deleted,
+        }
+    }
+}
+
 impl ChatsSidebarState {
+    /// Looks up a card in the current list by its stable identity (`ChatKey`), preventing index-shift clicks after an async refresh.
+    pub fn entry_by_key(&self, key: &controls::ChatKey) -> Option<&ChatEntry> {
+        self.items.iter().find(|it| {
+            it.provider == key.provider
+                && it.provider_session == key.provider_session
+                && it.account == key.account
+                && it.ssh_host == key.ssh_host
+                && it.deleted == key.deleted
+        })
+    }
+
     /// A card names no tab that is gone.
     pub(super) fn leave_the_gone(&self, items: &mut [ChatEntry]) {
         for it in items.iter_mut().filter(|it| it.open_session.as_ref().is_some_and(|id| self.gone.contains(id))) {
@@ -279,17 +302,17 @@ impl App {
         }
     }
 
-    pub(crate) fn chats_activate_entry(&mut self, idx: usize) {
+    pub(crate) fn chats_activate_key(&mut self, key: &controls::ChatKey) {
         self.ui.sidebar.host_popup_open = false;
         self.ui.sidebar.filter_focused = false;
-        let Some(entry) = self.ui.sidebar.chats.items.get(idx).cloned() else {
+        let Some(entry) = self.ui.sidebar.chats.entry_by_key(key).cloned() else {
             return;
         };
-        self.chats_activate(entry);
+        self.chats_activate_via(entry, "gui:card");
     }
 
     /// What a click on a card does, for the conversation the card stands for (the window `Search words` opens a hit the same way, `M25-P28e`).
-    pub(crate) fn chats_activate(&mut self, entry: ChatEntry) {
+    pub(crate) fn chats_activate_via(&mut self, entry: ChatEntry, via: &str) {
         if entry.provider == "browser" {
             self.browser_open_page(&entry.provider_session); // a remembered page is no session: a click opens it in a new tab
             return;
@@ -320,7 +343,7 @@ impl App {
                     self.panel_close();
                     self.switch_to(sid);
                     if entry.provider != "agy" && !entry.archived {
-                        self.resume_session(); // a conversation of agy opened from its card has no program until the first input (`M25-P32`)
+                        self.resume_session_via(via); // a conversation of agy opened from its card has no program until the first input (`M25-P32`)
                     }
                     return;
                 }
@@ -336,6 +359,7 @@ impl App {
         if entry.provider == "local" {
             req = kept_there_request(&entry); // a Local LLM chat kept on another computer (`M30-P02`): no account and no mode, the computer is named and its note says the rest
         }
+        req["via"] = json!(via);
         if let Some(ref acc) = entry.account {
             req["account"] = json!(acc);
         }
@@ -620,7 +644,7 @@ impl App {
                 let lost = losts.get(idx).copied().unwrap_or(false);
                 let card = chatcard::draw_card(controls, fs, swash, buf, width, height, r, fill, it, state, context, lost, now, s, lh, char_w * s);
 
-                controls.target(r, Action::SidebarChatEntry(idx));
+                controls.target(r, Action::SidebarChatEntry(it.key()));
                 if let (true, Some(open)) = (context.is_some(), it.open_session.as_ref()) {
                     let c = card.layout.context;
                     controls.target([c[0] - 3.0 * s, r[1], c[2] + 2.0 * s, r[3]], Action::Context(open.clone())); // on top of the card: the square asks what is to be done about the conversation
@@ -714,61 +738,5 @@ fn ssh_place(global_scope: bool, cwd: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_place_of_an_ssh_hosts_list_is_the_bots_address_the_hosts_home_or_its_folder() {
-        assert_eq!((ssh_place(true, "/srv/x").as_str(), ssh_place(false, "").as_str(), ssh_place(false, "/srv/x").as_str()), ("lico://bots", "~", "/srv/x"));
-    }
-
-    #[test]
-    fn a_card_is_resumed_in_its_folder_and_only_an_agy_conversation_whose_folder_is_gone_or_a_home_chat_asks_for_none() {
-        let here = std::env::temp_dir().to_string_lossy().into_owned();
-        let card = |provider: &str, cwd: &str, global: bool| ChatEntry {
-            provider: provider.into(),
-            provider_session: "c1".into(),
-            account: None,
-            account_label: None,
-            ssh_host: None,
-            cwd: Some(cwd.into()),
-            global,
-            title: String::new(),
-            updated_at: 0,
-            open_session: None,
-            open_state: None,
-            running_elsewhere: false,
-            subagents: 0,
-            deleted: false, archived: false,
-        };
-        assert_eq!(resume_folder(&card("agy", &here, false)), Some(here.clone()), "a folder that is there is the one");
-        assert_eq!(resume_folder(&card("agy", "/no/such/folder/here", false)), None, "agy: the host gives a workspace of its own");
-        assert_eq!(resume_folder(&card("claude", "/no/such/folder/here", false)), Some("/no/such/folder/here".into()), "the others ask for the folder the card knows, and the host refuses a gone one");
-        assert_eq!(resume_folder(&card("codex", &here, true)), None, "a Bots chat has no folder");
-    }
-
-    #[test]
-    fn a_host_that_does_not_know_the_operation_is_explained_and_other_codes_are_said_in_words() {
-        let text = chats_error_text("unknown_op");
-        assert!(text.contains("another build") && text.contains("lico host stop"), "{text}");
-        assert_eq!(chats_error_text("folder_missing"), "That folder is not there any more.");
-    }
-
-    #[test]
-    fn a_conversation_that_cannot_be_archived_is_said_in_words() {
-        for code in ["busy", "bot_pinned", "unknown_op", "archive_unwritable"] {
-            let words = put_away_error(code);
-            assert!(words.ends_with('.') && !words.contains(code), "{code}: {words}");
-        }
-    }
-
-    #[test]
-    fn a_local_llm_chat_kept_on_another_computer_is_asked_for_by_its_record_and_that_computer_and_its_refusals_are_said_in_words() {
-        let entry = parse_chat_items(&json!({"items": [{"provider": "local", "provider_session": "s-0123456789abcdef", "ssh_host": "far", "cwd": "/srv/x", "title": "t"}]})).remove(0);
-        assert_eq!(kept_there_request(&entry), json!({"op": "session.create", "kind": "local", "resume_id": "s-0123456789abcdef", "ssh_host": "far"}), "no server, no model, no mode: the note there says them");
-        for code in ["record_not_found", "record_format", "record_held", "record_unreadable", "ssh_unreachable", "remote_python_missing"] {
-            let words = chats_error_text(code);
-            assert!(words.ends_with('.') && words.len() > 30 && !words.contains(code), "{code}: {words}");
-        }
-    }
-}
+#[path = "sidebar_chats_tests.rs"]
+mod tests;

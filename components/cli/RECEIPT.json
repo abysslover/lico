@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 9.2,
-    "peak_mib": 6.8,
-    "wall_s": 0.48
+    "compile_s": 31.9,
+    "peak_mib": 7.5,
+    "wall_s": 0.46
   },
   "date": "2026-12-28",
-  "hash": "997b84805e82537de3697913f73a58f89e5e1e8876b1ec342a4066bf9572ce9a",
+  "hash": "b584f93067e02a4b765a9909bf1e14b8921c240e81db8ea5e6922e45df60aedc",
   "inputs": {
     "dependencies": [
       {
@@ -22,11 +22,11 @@
         "name": "lico-bots"
       },
       {
-        "hash": "9a16d383a941bba477cc5c9eb0476b5d7a0ac7f94af1fc3d75f7d7c5fe6014c7",
+        "hash": "710684b485917be7f110b5a35ecbbc92c96e896844722d7a9368ff17f103e7a8",
         "name": "lico-core"
       },
       {
-        "hash": "ffbe382e689033600fd71dc89b203f1070162479325b7481476bccd494ae1b5f",
+        "hash": "b9b2dea42e9837a312af248266209d2a941434087656444b15f090f3518d41bb",
         "name": "lico-host-guard"
       },
       {
@@ -34,7 +34,7 @@
         "name": "lico-os"
       },
       {
-        "hash": "d4c5b11e2bed4e40e77da93acb5482d419fb82394329dfcb80cb03cdc3ff9d93",
+        "hash": "29898a9d100c9aecc2a5ea28af195f246ada497384f341dddaf7ff2414520ed4",
         "name": "lico-screen"
       },
       {
@@ -80,7 +80,7 @@
       ],
       [
         "src/cli.rs",
-        "97e0c004aa64b57198f6e64a634d971efe778f8986d0203d5155ee99b57d300c"
+        "6d22f1146cd20c89e874f84e65763f0c46e74df929a18e1dd8ba5bc4f3b6d9ce"
       ],
       [
         "src/continue_cli.rs",
@@ -124,7 +124,7 @@
       ],
       [
         "src/session_cli.rs",
-        "d53571871c7e5a0c8aa9e3329bfaf25650d17d9e851820c3523cc07a67ec4599"
+        "d75c9b78319b513c66292346c9c0e0b42719c6c25227d14fd945d5abd108630c"
       ],
       [
         "src/session_name.rs",
@@ -164,7 +164,7 @@
     "ignored": 0,
     "passed": 53
   },
-  "surface_hash": "8c27ff295145024e818ed28645024ad823c9d3b66be1b30238e3761e1ae966e5",
+  "surface_hash": "08acce47ffafc959f7f47ac15df1b4180306fb33927e0496c87931c3b678398f",
   "tool": "lico-xtask 0.1.0",
   "version": "0.0.28"
 }

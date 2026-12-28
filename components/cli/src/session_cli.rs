@@ -156,6 +156,9 @@ pub fn create_request(args: &[&str], cwd: &Path) -> Result<Value, &'static str> 
     if let Some(t) = enable_thinking {
         request["enable_thinking"] = json!(t);
     }
+    if request.get("resume_id").is_some() || request.get("resume_latest") == Some(&json!(true)) {
+        request["via"] = json!("cli");
+    }
     Ok(request)
 }
 

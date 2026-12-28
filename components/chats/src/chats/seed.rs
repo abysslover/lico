@@ -448,7 +448,7 @@ pub fn seed_resumed_transcript(shared: &Shared, s: &mut Session, resume_id: &str
     if let Some(pos) = followed_to {
         lico_agy_store::cursor::write_pos(&s.log_view().dir, &s.id, pos); // where a follower of a conversation that another process holds goes on from (`M25-P32`)
     }
-    s.last_active_at = lico_core::session::now_secs();
+    s.last_active_at = turns.iter().rev().find_map(|t| t.2).unwrap_or(0);
 }
 
 #[cfg(test)]

@@ -55,14 +55,19 @@ impl App {
 
     /// Ctrl+R and the Session menu: the host starts the provider again for the open session, with a new generation. The reply comes with the id
     /// `resume` (an error is shown on the first row); the list shows the new state at the next status.
+    #[cfg(test)]
     pub(crate) fn resume_session(&mut self) {
+        self.resume_session_via("gui:ctrl_r");
+    }
+
+    pub(crate) fn resume_session_via(&mut self, via: &str) {
         if let Some(reason) = self.resume_reason() {
             self.ui.flash = Some(format!("Resume session: {reason}"));
             self.dirty = true;
             return;
         }
         let Some(row) = self.selected_row() else { return };
-        let msg = format!("{{\"op\":\"session.resume\",\"session\":\"{}\",\"generation\":{},\"id\":\"resume\"}}", self.session, row.generation);
+        let msg = format!("{{\"op\":\"session.resume\",\"session\":\"{}\",\"generation\":{},\"id\":\"resume\",\"via\":\"{via}\"}}", self.session, row.generation);
         self.send(&msg);
         self.ui.flash = Some("Resuming the session...".to_string());
         self.dirty = true;
@@ -144,7 +149,7 @@ impl App {
                 emit_ime("sent", &text);
                 emit_ime("text", self.ed.text());
                 self.pending_inputs.insert(held.clone(), (self.session.clone(), text));
-                self.send(&format!("{{\"op\":\"session.resume\",\"session\":\"{}\",\"generation\":{generation},\"id\":\"{held}\"}}", self.session));
+                self.send(&format!("{{\"op\":\"session.resume\",\"session\":\"{}\",\"generation\":{generation},\"id\":\"{held}\",\"via\":\"gui:enter\"}}", self.session));
                 self.ed.say(WAITING);
             }
             _ => return false,

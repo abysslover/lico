@@ -100,3 +100,18 @@ fn the_member_attachment_is_valid_on_input_and_on_no_other_op() {
     let both = json!({"session": "s", "generation": 1, "request_id": "r", "text": "t", "attachment": A, "attachments": [A]});
     assert!(!crate::ipc::valid_request("input", &request("input", both)));
 }
+
+#[test]
+fn via_telemetry_tag_is_optional_allowlisted_on_resume_and_create_only() {
+    let map = |v: Value| v.as_object().cloned().unwrap();
+    for tag in ["gui:card", "gui:search", "gui:ctrl_r", "gui:menu", "gui:enter", "gui:auto", "cli", "http"] {
+        assert!(crate::ipc::valid_request("session.resume", &map(json!({"op": "session.resume", "session": "s1", "generation": 1, "via": tag}))), "{tag}");
+        assert!(crate::ipc::valid_request("session.create", &map(json!({"op": "session.create", "kind": "claude", "resume_id": "c1", "via": tag}))), "{tag}");
+    }
+    assert!(crate::ipc::valid_request("session.resume", &map(json!({"op": "session.resume", "session": "s1", "generation": 1}))), "backward-compatible without via");
+    for bad in [json!(""), json!("gui:secret prompt text"), json!("unknown"), json!(123), json!(null)] {
+        assert!(!crate::ipc::valid_request("session.resume", &map(json!({"op": "session.resume", "session": "s1", "generation": 1, "via": bad.clone()}))), "{bad}");
+        assert!(!crate::ipc::valid_request("session.create", &map(json!({"op": "session.create", "kind": "claude", "via": bad.clone()}))), "{bad}");
+    }
+    assert!(!crate::ipc::valid_request("session.close", &map(json!({"op": "session.close", "session": "s1", "generation": 1, "via": "cli"}))), "other ops reject via");
+}

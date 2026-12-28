@@ -65,7 +65,7 @@ fn type_and_enter(app: &mut App, text: &str) {
 fn enter_in_a_disconnected_session_asks_the_host_to_resume_it_holds_the_text_and_sends_no_input_yet() {
     let (mut app, mut host) = window();
     type_and_enter(&mut app, "what did you find?");
-    assert_eq!(asked(&mut host), [json!({"op": "session.resume", "session": "s-old", "generation": 3, "id": "reconnect-s-old"})]);
+    assert_eq!(asked(&mut host), [json!({"op": "session.resume", "session": "s-old", "generation": 3, "id": "reconnect-s-old", "via": "gui:enter"})]);
     assert_eq!(app.ed.text(), "", "the text left the box");
     assert_eq!(note(&app).as_deref(), Some("Reconnecting the session..."));
     assert_eq!(app.pending_inputs.get("reconnect-s-old").map(|p| p.1.as_str()), Some("what did you find?"));

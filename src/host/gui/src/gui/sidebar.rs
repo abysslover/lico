@@ -758,8 +758,8 @@ impl App {
     }
 
     pub(crate) fn sidebar_click(&mut self, action: &Action) -> bool {
-        match *action {
-            Action::SidebarTab(t) => self.sidebar_select_tab(t),
+        match action {
+            Action::SidebarTab(t) => self.sidebar_select_tab(*t),
             Action::SidebarNavBack => self.sidebar_nav_step(-1),
             Action::SidebarNavForward => self.sidebar_nav_step(1),
             Action::SidebarBookmarkToggle => self.sidebar_toggle_bookmark(),
@@ -782,13 +782,13 @@ impl App {
                 self.dirty = true;
             }
             Action::SidebarParent => self.sidebar_go_parent(),
-            Action::SidebarEntry(idx) => self.sidebar_activate_entry(idx),
-            Action::SidebarChatEntry(idx) => self.chats_activate_entry(idx),
-            Action::SidebarBotEntry(idx) => self.bots_activate(idx),
+            Action::SidebarEntry(idx) => self.sidebar_activate_entry(*idx),
+            Action::SidebarChatEntry(key) => self.chats_activate_key(key),
+            Action::SidebarBotEntry(idx) => self.bots_activate(*idx),
             Action::SidebarPage(d) => match self.ui.sidebar.tab {
-                1 => self.chats_step_page(d),
+                1 => self.chats_step_page(*d),
                 2 => {}
-                _ => self.sidebar_step_page(d),
+                _ => self.sidebar_step_page(*d),
             },
             _ => return false,
         }

@@ -11,6 +11,16 @@ use crate::{lang, wide, FONT_PX};
 
 pub type Rect = [f32; 4]; // x0, y0, x1, y1 in window pixels
 
+/// Stable identity of a drawn Chats sidebar card so clicks and hovers never resolve to a different chat after a list refresh.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChatKey {
+    pub provider: String,
+    pub provider_session: String,
+    pub account: Option<String>,
+    pub ssh_host: Option<String>,
+    pub deleted: bool,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
     Menu(usize),
@@ -84,7 +94,7 @@ pub enum Action {
     SidebarFilterClear,
     SidebarParent,
     SidebarEntry(usize),
-    SidebarChatEntry(usize),
+    SidebarChatEntry(ChatKey),
     SidebarPage(isize),
     SidebarNavBack,
     SidebarNavForward,

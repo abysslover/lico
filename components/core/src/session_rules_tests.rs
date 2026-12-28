@@ -64,14 +64,40 @@ fn a_session_that_stops_running_forgets_the_exchange_between_agents_and_only_its
     let mut s = session(&dir, 0);
     s.peer_turn.turns.push_back(crate::peer_turn::Turn::default());
     s.pending.keeps.push(("send", "s2".to_string()));
+    s.last_active_at = 100;
     s.set_state(State::Disconnected);
+    assert_eq!(s.last_active_at, 100, "disconnecting without messages never bumps last_active_at");
     assert!(s.peer_turn.turns.is_empty(), "the turns belonged to the process that is gone");
     assert_eq!(s.pending.keeps.len(), 1, "a session that may come back keeps what the person allowed");
     s.peer_turn.turns.push_back(crate::peer_turn::Turn::default());
     s.set_state(State::Running);
+    assert_eq!(s.last_active_at, 100, "reconnecting without messages never bumps last_active_at");
     assert_eq!((s.peer_turn.turns.len(), s.pending.keeps.len()), (1, 1), "coming back forgets nothing");
     s.set_state(State::Exited);
+    assert_eq!(s.last_active_at, 100, "exiting without messages never bumps last_active_at");
     assert!(s.peer_turn.turns.is_empty() && s.pending.keeps.is_empty(), "nobody is left to tell");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn heard_updates_last_active_at_only_during_an_open_turn_and_recovery_preserves_older_activity() {
+    let dir = scratch("heard_and_recover");
+    let mut s = session(&dir, 0);
+    s.last_active_at = 500;
+    s.last_event_at = 0;
+    s.busy = false;
+    s.heard();
+    assert!(s.last_event_at > 500, "idle provider traffic still refreshes last_event_at");
+    assert_eq!(s.last_active_at, 500, "idle provider handshake does not inflate last_active_at");
+    s.busy = true;
+    s.heard();
+    assert!(s.last_active_at > 500, "activity during a busy turn advances last_active_at");
+    let legacy = kept("s00000000000000e8", "claude", 12345);
+    let (r0, _) = Session::recovered(&legacy, &dir, 1000, 4);
+    assert_eq!(r0.last_active_at, 12345, "legacy entry with last_active_at=0 falls back to state_at");
+    let dated = Entry { last_active_at: 700, ..kept("s00000000000000e9", "claude", 12345) };
+    let (r1, _) = Session::recovered(&dated, &dir, 1000, 4);
+    assert_eq!((r1.state_at, r1.last_active_at), (12345, 700), "recovery preserves last_active_at below a newer state_at");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

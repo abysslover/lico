@@ -518,7 +518,7 @@ impl App {
         let Some(entry) = self.words_ref().and_then(|w| w.hits.get(i)).map(Hit::entry) else { return };
         self.words_focus(Some(i));
         self.panel_close();
-        self.chats_activate(entry);
+        self.chats_activate_via(entry, "gui:search");
     }
 
     /// The keys of the screen. Down moves from the input line onto the hits and Up back; Enter on a hit opens it (Enter on the input line is the panel's: it searches); Page Down and Page Up turn the

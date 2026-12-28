@@ -155,7 +155,11 @@ def test_a_conversation_that_a_session_holds_is_one_card_in_chats_with_that_sess
             [card] = cards()
             assert card["provider_session"] == CONVERSATION and card["open_session"] == made["session"] and card["open_state"] == "running", card
             assert card["account"] is None and card["account_label"] is None and card["cwd"] == str(folder), "no account of Lico's, and the folder the file knows"
-            assert card["updated_at"] > filed, "the card is as recent as the session on it, not as old as the file's last line"
+            assert card["updated_at"] == filed, "reopening without speaking does not inflate updated_at"
+            say(conn, made["session"], made["generation"], "m1", "new words")
+            wait_for(lambda: "echo: new words" in records(log, made["session"]))
+            [card] = cards()
+            assert card["updated_at"] > filed, "speaking makes the card as recent as the session on it, not as old as the file's last line"
             # a session that has not said anything yet has no line in the file: it is a card of its own, found by the id the program gave it
             fresh, _ = new_agy(conn, folder)
             wait_for(lambda: registered(directory).get(fresh, {}).get("provider_session"))

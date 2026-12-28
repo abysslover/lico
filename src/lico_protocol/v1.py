@@ -505,7 +505,7 @@ REQUESTS = {
     "subscribe": _obj({"session": {"type": STR, "max_length": 64}, "after": {"type": INT, "minimum": -1}},
                       {**_COMMON_REQ, "generation": {"type": INT, "minimum": 1}, "snapshot": {"type": BOOL}}),
     "unsubscribe": _obj({"session": {"type": STR, "max_length": 64}}, _COMMON_REQ),
-    "session.resume": _obj({"session": {"type": STR, "max_length": 64}, "generation": {"type": INT, "minimum": 1}}, {**_COMMON_REQ, "carry_on": {"type": BOOL}}),  # `carry_on`: its turn was cut by a new version of the host, and it is told to go on (M31-P07l)
+    "session.resume": _obj({"session": {"type": STR, "max_length": 64}, "generation": {"type": INT, "minimum": 1}}, {**_COMMON_REQ, "carry_on": {"type": BOOL}, "via": {"type": STR, "enum": ["gui:card", "gui:search", "gui:ctrl_r", "gui:menu", "gui:enter", "gui:auto", "cli", "http"]}}),  # `carry_on`: its turn was cut by a new version of the host, and it is told to go on (M31-P07l)
     "session.purge": _obj({"session": {"type": STR, "max_length": 64}, "generation": {"type": INT, "minimum": 1}},
                           {**_COMMON_REQ, "worktree": {"type": STR, "enum": ["keep", "remove"]}, "force_dirty": {"type": BOOL}}),
     "session.close": _obj({"session": {"type": STR, "max_length": 64}, "generation": {"type": INT, "minimum": 1}},
@@ -522,7 +522,7 @@ REQUESTS = {
                             "effort": {"type": STR, "min_length": 1, "max_length": 16, "charset": "lower"},
                             "resume_id": {"type": STR, "min_length": 1, "max_length": 64, "charset": "id"},
                             "resume_latest": {"type": BOOL},
-                            "start": {"type": BOOL}, "keep_name": {"type": BOOL}}),
+                            "start": {"type": BOOL}, "keep_name": {"type": BOOL}, "via": {"type": STR, "enum": ["gui:card", "gui:search", "gui:ctrl_r", "gui:menu", "gui:enter", "gui:auto", "cli", "http"]}}),
     "session.rename": _obj({"session": {"type": STR, "max_length": 64}, "name": {"type": STR, "max_length": MAX_NAME, "no_control": True, "no_hidden": True, "no_blank": "trimmed"}}, _COMMON_REQ),
     "session.place": _obj({"session": {"type": STR, "max_length": 64}}, {**_COMMON_REQ, "before": {"type": STR, "max_length": 64}}),
     "session.archive": _obj({"provider": {"type": STR, "enum": ["claude", "codex", "agy"]}, "provider_session": {"type": STR, "max_length": 64}, "archived": {"type": BOOL}}, _COMMON_REQ),

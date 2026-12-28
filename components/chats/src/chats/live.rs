@@ -198,6 +198,18 @@ fn names(proc: &Proc, session: &str) -> bool {
     proc.args.iter().any(|a| a == session || a.strip_suffix(session).is_some_and(|head| head.ends_with('=')))
 }
 
+/// The on-disk mtime of `item`'s transcript file when available, falling back to `item.updated_at`.
+/// Keeps live-write detection accurate even when `updated_at` reflects the last spoken message timestamp.
+fn written_at(item: &ChatItem) -> i64 {
+    item.file
+        .as_deref()
+        .and_then(|f| std::fs::symlink_metadata(f).ok())
+        .and_then(|m| m.modified().ok())
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(item.updated_at as i64)
+}
+
 /// Why `item` is thought to be written by another program, if it is (see the top of this file).
 pub(super) fn judge(item: &ChatItem, now: i64, view: &View) -> Option<&'static str> {
     if item.open_session.is_some() || item.ssh_host.is_some() || !item.recorded {
@@ -209,7 +221,7 @@ pub(super) fn judge(item: &ChatItem, now: i64, view: &View) -> Option<&'static s
     if view.records.iter().filter(runs).any(|r| r.session == session) || mine().any(|p| names(p, session)) {
         return Some(PROCESS_HAS_SESSION);
     }
-    let written = item.updated_at as i64;
+    let written = written_at(item);
     let fresh = now - written <= write_window_secs();
     let folder = item.cwd.as_deref().map(norm_path);
     // no record of a running process names this chat (above), so a process that has one holds another conversation
@@ -289,7 +301,7 @@ pub(super) fn mark(items: &mut [ChatItem]) {
             with_theirs.extend_from_slice(records);
             &with_theirs
         };
-        let fresh = now - item.updated_at as i64 <= write_window_secs();
+        let fresh = now - written_at(item) <= write_window_secs();
         let sure = seen.whole && read && (!fresh || kept_here(item));
         item.live = judge(item, now, &View { procs: &seen.list, records, sure });
     }

@@ -198,7 +198,7 @@ fn a_right_click_on_a_chats_card_of_an_agent_opens_a_menu_whose_first_line_opens
     };
     a.ui.sidebar.chats.items = vec![entry("claude", Some("session-s0")), entry("browser", None), entry("codex", None)];
     for i in 0..3 {
-        a.ui.controls.target([10.0, 10.0 + 60.0 * i as f32, 200.0, 60.0 + 60.0 * i as f32], Action::SidebarChatEntry(i));
+        a.ui.controls.target([10.0, 10.0 + 60.0 * i as f32, 200.0, 60.0 + 60.0 * i as f32], Action::SidebarChatEntry(a.ui.sidebar.chats.items[i].key()));
     }
     let right_at = |a: &mut App, y: f64| {
         a.ui.mouse = (50.0, y);
@@ -267,7 +267,7 @@ fn a_card_on_another_machine_or_with_a_gone_record_has_the_menu_and_says_why_it_
     };
     a.ui.sidebar.chats.items = vec![entry(Some("gpu-box"), false), entry(None, true), entry(None, false)];
     for i in 0..3 {
-        a.ui.controls.target([10.0, 10.0 + 60.0 * i as f32, 200.0, 60.0 + 60.0 * i as f32], Action::SidebarChatEntry(i));
+        a.ui.controls.target([10.0, 10.0 + 60.0 * i as f32, 200.0, 60.0 + 60.0 * i as f32], Action::SidebarChatEntry(a.ui.sidebar.chats.items[i].key()));
     }
     for (y, words) in [(30.0, Some("Continue in: a conversation on another machine cannot be read here")), (90.0, Some("Continue in: the record of this conversation is gone")), (150.0, None)] {
         a.ui.mouse = (50.0, y);

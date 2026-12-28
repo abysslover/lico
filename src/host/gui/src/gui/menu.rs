@@ -447,7 +447,7 @@ impl App {
             Cmd::Start => self.go_start(),
             Cmd::Allow => self.answer_approval(true),
             Cmd::Deny => self.answer_approval(false),
-            Cmd::Resume => self.resume_session(),
+            Cmd::Resume => self.resume_session_via("gui:menu"),
             Cmd::Rebind => self.open_rebind(),
             Cmd::ToggleMode => self.toggle_session_mode(),
             Cmd::ModelEffort => self.choices_open(super::panel::choices_ui::Group::Model, None),
