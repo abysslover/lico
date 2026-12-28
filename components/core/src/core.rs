@@ -29,6 +29,7 @@ pub const OPS: &[&str] = &[
     "project.show", "project.move", "board.show", "board.cards", "board.card.get", "board.card.put", "board.card.withdraw", "board.note.get", "board.note.put", "board.search", "board.check", "board.aside", "board.purge",
     "decision.list", "decision.get", "decision.answer", "decision.change",
     "sandbox.profiles", "sandbox.list", "sandbox.new", "sandbox.put", "sandbox.run", "sandbox.inspect", "sandbox.pull", "sandbox.clean", "sandbox.tui_cmd",
+    "provider.install", "provider.install.status", "provider.install.cancel",
 ];
 pub const REPLAY_CHUNK: usize = 256;
 const MAX_EVENTS: usize = 256;

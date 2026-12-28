@@ -54,6 +54,8 @@ pub const USAGE: &str = "usage: lico [--socket PATH] <command>\n\
                  a terminal: your own shell on a pty, with no window yet (it runs as you; only this socket opens one, never the HTTP door); show prints the screen (--text: as plain text)\n\
   sandbox profiles | list --profile P | new --profile P --job ID [--net off|allowlist|web] [--ssd] | put --profile P --job ID --src PATH | run --profile P --job ID [--net ...] [--timeout N] [--thinking] PROMPT|- | inspect --profile P --job ID | pull --profile P --job ID --dest PATH [--file REL] [--force] | clean --profile P --job ID [--all] | tui-cmd --profile P --job ID [--mode tui|shell] [--net ...]\n\
                  drive an owner-configured sandbox profile from <state_dir>/sandboxes.json (socket-only)\n\
+  provider install claude|codex|agy | status [claude|codex|agy] | cancel claude|codex|agy\n\
+                 install a missing provider CLI from its official user-space HTTPS installer, check status, or cancel (socket-only)\n\
   project show [DIR] | move PROJECT DIR      the project of a folder (its git root; an id the host keeps, so a moved folder is the same project)\n\
   board show|check|cards [--state S] [--after N] [--limit N] | card N | card put TITLE [--body T] [--options JSON] [--card N --ver V] | card withdraw N --ver V | note KEY | note put KEY TEXT [--ver V] | search WORDS [--limit N] [--project ID]\n\
                  the decision board of a project (a sqlite file in the state folder, never in the project): `board aside --project ID` keeps a damaged one beside a new one, `board purge --project ID` deletes it, each after you type the id; `board` never answers a card\n\
@@ -640,6 +642,10 @@ pub fn run_with(args: Vec<String>, browser: &dyn BrowserCliPort, display: &dyn D
             if runner_failed {
                 std::process::exit(2);
             }
+        }
+        ["provider", rest @ ..] => {
+            let request = crate::provider_cli::request(rest).unwrap_or_else(|_| die(1, USAGE));
+            expect_ok(call(&mut connect(&socket), request));
         }
         ["llm", "discover", rest @ ..] => {
             let mut request = json!({"op": "llm.discover"});

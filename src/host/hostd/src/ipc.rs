@@ -388,6 +388,7 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
         "status" => {
             let mut r = core::status(shared);
             if let Ok(reply) = &mut r {
+                reply.insert("providers_installed".into(), crate::provider_install::providers_installed(shared));
                 crate::lifecycle::guard_tick(shared, reply);
                 if let Some(dir) = shared.cfg.registry_dir.parent() {
                     let l = crate::guard::limits(dir);

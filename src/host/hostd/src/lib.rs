@@ -73,6 +73,7 @@ mod notify;
 #[cfg(test)]
 mod lead_table_tests;
 mod put_away;
+pub mod provider_install;
 mod registry;
 mod renew; // the host becomes another build of itself and its programs go on (M31-P12)
 pub mod sandbox_ops;
@@ -108,5 +109,6 @@ pub(crate) fn seed_for_tests() {
     ONCE.call_once(|| {
         register_programs();
         register_parts();
+        provider_install::register();
     });
 }

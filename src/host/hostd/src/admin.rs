@@ -68,6 +68,10 @@ pub const SOCKET_ONLY_OPS: &[&str] = &[
     "sandbox.pull",
     "sandbox.clean",
     "sandbox.tui_cmd",
+    // on-demand user-space provider CLI installer (M34-P09)
+    "provider.install",
+    "provider.install.status",
+    "provider.install.cancel",
 ];
 
 /// Loopback HTTP routes served by `src/host/hostd/src/http.rs`.

@@ -13,7 +13,7 @@ from __future__ import annotations
 from .codex_mapping import shows_nothing
 from .v1_base import BOOL, COMMON_REPLY_OPTIONAL, INT, MAX_PATH, PROTOCOL, STR, _COMMON_REQ, _OK, _V, _obj
 from .v1_bots import BOT_INVENTORY, BOT_REPLIES, BOT_REQUESTS, bot_pin_shape
-
+from .v1_provider import PROVIDER_INVENTORY, PROVIDER_REPLIES, PROVIDER_REQUESTS, PROVIDERS_INSTALLED
 MAX_INPUT_TEXT = 64 * 1024     # bytes of one `input`: newline and tab allowed, no other control character
 MAX_NAME = 60                  # characters of a session name
 MAX_REQUEST = 4 * MAX_INPUT_TEXT     # the text JSON-escaped (up to 3 times its size) and the rest of the line
@@ -60,7 +60,7 @@ INVENTORY = {
     "session.choices": {"state": "host", "mutates": False},
     "session.choose": {"state": "host", "mutates": True},
     "session.continue": {"state": "host", "mutates": True},
-    **BOT_INVENTORY,
+    **BOT_INVENTORY, **PROVIDER_INVENTORY,
     "account.credential": {"state": "host", "mutates": True},
     "account.affected": {"state": "host", "mutates": False},
     "account.remove": {"state": "host", "mutates": True},
@@ -287,7 +287,7 @@ REPLIES = {
                    "opened": _obj({"session": {"type": STR, "max_length": 64}, "at": {"type": INT, "minimum": 0}}, {"view": {"type": STR, "max_length": 64}}),   # the session of the last system notice the person clicked (M31-P07x)
                    "real_screen": {"type": "array", "items": _obj({"session": {"type": STR}, "name": {"type": STR, "max_length": MAX_NAME}, "seconds_left": {"type": INT, "minimum": 1}})},
                    "decisions": {"type": "array", "items": _obj({"dir": {"type": STR, "max_length": MAX_PATH}, "card": {"type": INT, "minimum": 1}, "title": {"type": STR, "max_length": 800}, "asker": {"type": STR, "max_length": 64}})},    # the open cards of every project: the window brings them up (M31-P07m)
-                   "pane_cues": {"type": "array", "items": _obj({"tab": {"type": STR, "max_length": 16}, "by": {"type": STR, "max_length": MAX_NAME}, "did": {"type": STR, "max_length": 32}, "ms": {"type": INT, "minimum": 0}})}}),    # which pane tab an agent acted in lately and how long ago (M24-P05b); empty when none did
+                   "pane_cues": {"type": "array", "items": _obj({"tab": {"type": STR, "max_length": 16}, "by": {"type": STR, "max_length": MAX_NAME}, "did": {"type": STR, "max_length": 32}, "ms": {"type": INT, "minimum": 0}})}, "providers_installed": PROVIDERS_INSTALLED}),
     "session.create": _obj({"v": _V, "ok": _OK, "session": {"type": STR}, "generation": {"type": INT, "minimum": 1}},
                            {**COMMON_REPLY_OPTIONAL, "resumed": {"type": BOOL}, "already_open": {"type": BOOL}, "name_kept": {"type": BOOL}, "note": {"type": STR, "max_length": 400},
                             "others": {"type": "object", "required": {"total": {"type": INT, "minimum": 0}, "by_account": {"type": "array", "items": {"type": "object",
@@ -354,7 +354,7 @@ REPLIES = {
     "session.continue": _obj({"v": _V, "ok": _OK, "session": {"type": STR}, "generation": {"type": INT, "minimum": 1}, "from": {"type": STR}, "kind": {"type": STR, "enum": ["claude", "codex", "agy"]},
                               "path": {"type": STR}, "records": {"type": INT, "minimum": 1}, "left_out": {"type": INT, "minimum": 0}, "pending": {"type": BOOL}, "again": {"type": BOOL}},
                              {**COMMON_REPLY_OPTIONAL, "outside": {"type": BOOL}}),
-    **BOT_REPLIES,
+    **BOT_REPLIES, **PROVIDER_REPLIES,
     "transfer.send": _obj({"v": _V, "ok": _OK, "to": {"type": STR}, "request_id": {"type": STR}, "kind": {"type": STR, "enum": ["text", "lines", "conversation"]},
                            "delivery": {"type": STR, "enum": ["inline", "file"]}, "size": {"type": INT, "minimum": 1},
                            "receiver": {"type": STR, "enum": ["idle", "busy", "waiting_for_approval"]}, "hops": {"type": INT, "minimum": 0}},
@@ -539,7 +539,7 @@ REQUESTS = {
                              {**_COMMON_REQ, "session": {"type": STR, "max_length": 64}, "again": {"type": STR, "max_length": 64},
                               "conversation": {"type": "object", "required": {"program": {"type": STR, "enum": ["claude", "codex", "agy"]}, "id": {"type": STR, "min_length": 1, "max_length": 64}},
                                                "optional": {"account": {"type": STR, "max_length": 64}, "folder": {"type": STR, "max_length": MAX_PATH}, "name": {"type": STR, "max_length": MAX_NAME}}}}),
-    **BOT_REQUESTS,
+    **BOT_REQUESTS, **PROVIDER_REQUESTS,
     "session.rebind": _obj({"session": {"type": STR, "max_length": 64}, "generation": {"type": INT, "minimum": 1},
                             "account": {"type": STR, "max_length": 64}}, _COMMON_REQ),
     "session.renew": _obj({"session": {"type": STR, "max_length": 64}, "generation": {"type": INT, "minimum": 1}},  # `kind`: in a new session of that program, and this one ends (M33-P09); the rest: the server and the model of a local one

@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 12.2,
+    "compile_s": 65.7,
     "peak_mib": 0.0,
     "wall_s": 0.02
   },
   "date": "2026-12-28",
-  "hash": "7dd4a0f94cc1d952f6deb134792bbd689c4025e61723f5a36e94852564eac745",
+  "hash": "2f2cc3552b7cec64047db26ae0b8fdfdc50418b75ffb731c2622f2e71a37b3d8",
   "inputs": {
     "dependencies": [],
     "externals": [],
@@ -21,7 +21,7 @@
       ],
       [
         "SPEC.md",
-        "d43cd5f747b6ff138010f5a4dd24f7c99c837c29ed3ede18b35a6990415402a3"
+        "dd475f9e424270cbf25473d8a7c3c82f0f9f40f6e304f84400a40b0f2e9e4943"
       ],
       [
         "src/clipboard.rs",
@@ -33,7 +33,7 @@
       ],
       [
         "src/lib.rs",
-        "53bf624a13bc094e43a408e602564a41f1a17bbc5d49116ebf1a2f0b000975f9"
+        "a08e9b7f0777b47bbcb77197ddd8ba136604cb67ae198e7229a5e1b51d839b44"
       ],
       [
         "src/sec.rs",
@@ -56,12 +56,12 @@
     "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
   },
   "result": {
-    "count": 5,
+    "count": 6,
     "failed": 0,
     "ignored": 0,
-    "passed": 5
+    "passed": 6
   },
-  "surface_hash": "7dd4a0f94cc1d952f6deb134792bbd689c4025e61723f5a36e94852564eac745",
+  "surface_hash": "2f2cc3552b7cec64047db26ae0b8fdfdc50418b75ffb731c2622f2e71a37b3d8",
   "tool": "lico-xtask 0.1.0",
   "version": "0.0.1"
 }

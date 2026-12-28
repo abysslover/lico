@@ -150,7 +150,7 @@ changes = 9
 
 [[solid]]
 file = "components/core/src/core.rs"
-source = "9b2c00277b272d28a01b7cb3e3b55faa29ad4cd431dbcd73a3e0f19128a74d82"
+source = "80ec56d29eb42a5ee6798f5d6064f2737c80e297bdabfa1caa04bb16cb86acf0"
 tests = "79050ed0d739b32a2e3919e232547ed568eee6ebdd071fc1be3c42b96dee7364"
 changes = 94
 
@@ -258,7 +258,7 @@ changes = 9
 
 [[solid]]
 file = "components/gui-terminal/src/agy.rs"
-source = "de0dea45de3a1d6ad88711569523c8bc18205395db9f9f46eca86e04f7d71670"
+source = "e654210b19fc36812330285269c498e5200fd32cbe73120d92ffda93eacefd02"
 tests = "dc218db35fb49867ed0d7655cccea8b2386a550703fbea3d05f826064f75c7fa"
 changes = 2
 

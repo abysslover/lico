@@ -14,71 +14,124 @@ pub mod sec;
 #[cfg(windows)]
 pub mod sys;
 
-#[cfg(any(windows, test))]
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
-/// Resolves a program name or path to an executable file on Windows, probing `PATHEXT`
-/// (preferring `.exe` before `.cmd`/`.bat`/`.com`) across `PATH` and standard user tool directories
-/// so npm/scoop `.cmd` shims (e.g. `codex.cmd`, `claude.cmd`) launch via `std::process::Command`.
-/// On Unix returns `program` unchanged.
-pub fn resolve_program(program: &Path) -> PathBuf {
-    #[cfg(not(windows))]
-    {
-        program.to_path_buf()
+/// Standard user-space tool directories searched alongside `PATH` so freshly installed provider
+/// binaries (`claude`, `codex`, `agy`) are discovered immediately without restarting Lico.
+pub fn default_program_dirs(home: Option<&Path>, local_appdata: Option<&Path>, appdata: Option<&Path>) -> Vec<PathBuf> {
+    let mut extras = Vec::new();
+    if let Some(home) = home {
+        extras.push(home.join(".local").join("bin"));
+        extras.push(home.join("bin"));
     }
     #[cfg(windows)]
     {
-        let mut extras = Vec::new();
-        if let Some(home) = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(PathBuf::from) {
-            extras.push(home.join(".local").join("bin"));
-            extras.push(home.join("bin"));
+        let local = local_appdata.map(Path::to_path_buf).or_else(|| home.map(|h| h.join("AppData").join("Local")));
+        if let Some(local) = local {
+            extras.push(local.join("agy").join("bin"));
+            extras.push(local.join("Programs").join("OpenAI").join("Codex").join("bin"));
         }
-        if let Some(appdata) = std::env::var_os("APPDATA").map(PathBuf::from) {
-            extras.push(appdata.join("npm"));
+        let roaming = appdata.map(Path::to_path_buf).or_else(|| home.map(|h| h.join("AppData").join("Roaming")));
+        if let Some(roaming) = roaming {
+            extras.push(roaming.join("npm"));
         }
-        resolve_program_with(program, std::env::var_os("PATH").as_deref(), std::env::var_os("PATHEXT").as_deref(), &extras)
     }
+    #[cfg(not(windows))]
+    {
+        let _ = (local_appdata, appdata);
+    }
+    extras
 }
 
-#[cfg(any(windows, test))]
-fn resolve_program_with(program: &Path, path_env: Option<&OsStr>, pathext: Option<&OsStr>, extra_dirs: &[PathBuf]) -> PathBuf {
+/// Resolves a program name or path to an existing executable file across `PATH` and standard user
+/// tool directories (probing `PATHEXT` with `.exe` preferred on Windows, and checking execute bits
+/// on Unix). Returns `None` when the program is not installed.
+pub fn find_program(program: &Path) -> Option<PathBuf> {
+    let home = if cfg!(windows) {
+        std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(PathBuf::from)
+    } else {
+        std::env::var_os("HOME").map(PathBuf::from)
+    };
+    let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
+    let roaming = std::env::var_os("APPDATA").map(PathBuf::from);
+    let extras = default_program_dirs(home.as_deref(), local.as_deref(), roaming.as_deref());
+    find_program_with(program, std::env::var_os("PATH").as_deref(), std::env::var_os("PATHEXT").as_deref(), &extras)
+}
+
+/// Resolves a program name or path to an executable file across `PATH` and standard user tool
+/// directories (`~/.local/bin`, `~/bin` on Unix; `%USERPROFILE%\.local\bin`, `%USERPROFILE%\bin`,
+/// `%LOCALAPPDATA%\agy\bin`, `%LOCALAPPDATA%\Programs\OpenAI\Codex\bin`, `%APPDATA%\npm` on Windows).
+/// Returns `program` unchanged when not found.
+pub fn resolve_program(program: &Path) -> PathBuf {
+    find_program(program).unwrap_or_else(|| program.to_path_buf())
+}
+
+/// Probes `program` across `path_env` and `extra_dirs` using the host OS executable rules.
+pub fn find_program_with(program: &Path, path_env: Option<&OsStr>, pathext: Option<&OsStr>, extra_dirs: &[PathBuf]) -> Option<PathBuf> {
+    find_program_mode(program, path_env, pathext, extra_dirs, cfg!(windows))
+}
+
+fn find_program_mode(program: &Path, path_env: Option<&OsStr>, pathext: Option<&OsStr>, extra_dirs: &[PathBuf], windows_mode: bool) -> Option<PathBuf> {
     if program.as_os_str().is_empty() {
-        return program.to_path_buf();
+        return None;
     }
-    let mut exts: Vec<String> = vec![".exe".to_string()];
-    let raw_ext = pathext.and_then(|e| e.to_str()).unwrap_or(".EXE;.CMD;.BAT;.COM");
-    for part in raw_ext.split(';').map(str::trim).filter(|s| s.starts_with('.') && s.len() > 1) {
-        let lower = part.to_ascii_lowercase();
-        if !exts.contains(&lower) {
-            exts.push(lower);
-        }
-    }
-    let probe = |base: &Path| -> Option<PathBuf> {
-        if base.extension().is_some() {
-            return base.is_file().then(|| base.to_path_buf());
-        }
-        for ext in &exts {
-            let mut os = base.as_os_str().to_os_string();
-            os.push(ext);
-            let cand = PathBuf::from(os);
-            if cand.is_file() {
-                return Some(cand);
+    if windows_mode {
+        let mut exts: Vec<String> = vec![".exe".to_string()];
+        let raw_ext = pathext.and_then(|e| e.to_str()).unwrap_or(".EXE;.CMD;.BAT;.COM");
+        for part in raw_ext.split(';').map(str::trim).filter(|s| s.starts_with('.') && s.len() > 1) {
+            let lower = part.to_ascii_lowercase();
+            if !exts.contains(&lower) {
+                exts.push(lower);
             }
         }
-        base.is_file().then(|| base.to_path_buf())
+        let probe = |base: &Path| -> Option<PathBuf> {
+            if base.extension().is_some() {
+                return base.is_file().then(|| base.to_path_buf());
+            }
+            for ext in &exts {
+                let mut os = base.as_os_str().to_os_string();
+                os.push(ext);
+                let cand = PathBuf::from(os);
+                if cand.is_file() {
+                    return Some(cand);
+                }
+            }
+            base.is_file().then(|| base.to_path_buf())
+        };
+        if program.components().count() > 1 {
+            return probe(program);
+        }
+        let mut dirs: Vec<PathBuf> = path_env.map(|p| std::env::split_paths(p).collect()).unwrap_or_default();
+        dirs.extend(extra_dirs.iter().cloned());
+        for dir in dirs.into_iter().filter(|d| !d.as_os_str().is_empty()) {
+            if let Some(found) = probe(&dir.join(program)) {
+                return Some(found);
+            }
+        }
+        return None;
+    }
+    let is_exec = |p: &Path| -> bool {
+        use crate::unix::fs::PermissionsExt;
+        std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
     };
     if program.components().count() > 1 {
-        return probe(program).unwrap_or_else(|| program.to_path_buf());
+        return is_exec(program).then(|| program.to_path_buf());
     }
     let mut dirs: Vec<PathBuf> = path_env.map(|p| std::env::split_paths(p).collect()).unwrap_or_default();
     dirs.extend(extra_dirs.iter().cloned());
-    for dir in dirs.into_iter().filter(|d| !d.as_os_str().is_empty()) {
-        if let Some(found) = probe(&dir.join(program)) {
-            return found;
+    for dir in dirs.into_iter().filter(|d| d.is_absolute()) {
+        let cand = dir.join(program);
+        if is_exec(&cand) {
+            return Some(cand);
         }
     }
-    program.to_path_buf()
+    None
+}
+
+#[cfg(test)]
+fn resolve_program_with(program: &Path, path_env: Option<&OsStr>, pathext: Option<&OsStr>, extra_dirs: &[PathBuf]) -> PathBuf {
+    find_program_mode(program, path_env, pathext, extra_dirs, true).unwrap_or_else(|| program.to_path_buf())
 }
 
 /// A path from the root of the system: `/x`, and on Windows `C:\x`, `C:/x`, or UNC `\\server\share`.
@@ -270,6 +323,34 @@ mod tests {
         assert_eq!(resolve_program_with(Path::new("claude"), Some(&path_env), Some(OsStr::new(".CMD;.EXE")), &[npm.clone()]), bin.join("claude.exe"), ".exe wins over .cmd in same dir");
         assert_eq!(resolve_program_with(Path::new("codex"), Some(&path_env), Some(OsStr::new(".EXE;.CMD;.BAT")), &[npm.clone()]), npm.join("codex.cmd"), "finds npm .cmd shim");
         assert_eq!(resolve_program_with(Path::new("missing_tool"), Some(&path_env), None, &[npm]), PathBuf::from("missing_tool"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn find_program_discovers_user_bin_and_windows_provider_dirs() {
+        let dir = std::env::temp_dir().join(format!("lico-os-find-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let local_bin = dir.join(".local").join("bin");
+        let agy_bin = dir.join("Local").join("agy").join("bin");
+        let codex_bin = dir.join("Local").join("Programs").join("OpenAI").join("Codex").join("bin");
+        std::fs::create_dir_all(&local_bin).unwrap();
+        std::fs::create_dir_all(&agy_bin).unwrap();
+        std::fs::create_dir_all(&codex_bin).unwrap();
+        std::fs::write(agy_bin.join("agy.exe"), b"MZ").unwrap();
+        std::fs::write(codex_bin.join("codex.exe"), b"MZ").unwrap();
+        assert_eq!(find_program_mode(Path::new("agy"), None, None, &[agy_bin.clone(), codex_bin.clone()], true), Some(agy_bin.join("agy.exe")));
+        assert_eq!(find_program_mode(Path::new("codex"), None, None, &[agy_bin, codex_bin.clone()], true), Some(codex_bin.join("codex.exe")));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let bin_file = local_bin.join("claude");
+            std::fs::write(&bin_file, b"#!/bin/sh\n").unwrap();
+            std::fs::set_permissions(&bin_file, std::fs::Permissions::from_mode(0o644)).unwrap();
+            let extras = default_program_dirs(Some(&dir), None, None);
+            assert_eq!(find_program_with(Path::new("claude"), None, None, &extras), None, "non-executable file ignored on unix");
+            std::fs::set_permissions(&bin_file, std::fs::Permissions::from_mode(0o755)).unwrap();
+            assert_eq!(find_program_with(Path::new("claude"), None, None, &extras), Some(bin_file));
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

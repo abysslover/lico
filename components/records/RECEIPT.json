@@ -5,36 +5,36 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 12.2,
-    "peak_mib": 66.3,
-    "wall_s": 1.01
+    "compile_s": 65.7,
+    "peak_mib": 73.2,
+    "wall_s": 0.64
   },
   "date": "2026-12-28",
-  "hash": "d7a9a4c7c38d8d90ebf18f06be1e4d03e5ce791e48360d18e37a5d42b0f27f41",
+  "hash": "b83e4e6e43b29baeb6f89bcfcf1e954e9820e1cec5c4cee2d209472f98c70fd8",
   "inputs": {
     "dependencies": [
       {
-        "hash": "dd788dfc05ed5a93307596fdee641046afdb722ca44a08b7f9fe703175315ade",
+        "hash": "8bb4b3a4e698bef623a61c09402cbd75886afc6af41b2dc42670ff08f61ca0f5",
         "name": "lico-agy-store"
       },
       {
-        "hash": "c05c26abdc0efb189c6bc4d94e182448b6f9b8dec336d15a812ba28c259b978a",
+        "hash": "72c69b8bfc526122a278c55540790df00cfd8e0e16c2a4524f9f99980de0a943",
         "name": "lico-claude-record"
       },
       {
-        "hash": "7dd4a0f94cc1d952f6deb134792bbd689c4025e61723f5a36e94852564eac745",
+        "hash": "2f2cc3552b7cec64047db26ae0b8fdfdc50418b75ffb731c2622f2e71a37b3d8",
         "name": "lico-os"
       },
       {
-        "hash": "5c1a20762a56a0230b4eeef0f6d0e12207b7f36f21fefa6202b2a83791233760",
+        "hash": "b0bf28c47934c89ac9c116e1c4aad9eb7ca0d33e1054f3a67ebe3dc354e329a7",
         "name": "lico-sayings"
       },
       {
-        "hash": "22618bea10bc52c0af4099962a69bfbf49ddbe6e3f1da51f3d3ac8183326234f",
+        "hash": "c810a2d78afcac0a8b4187224f8412bdb2c10d3ff307c6cc1a95ad21bd2d2f5e",
         "name": "lico-text"
       },
       {
-        "hash": "83a5f09b4c03106abbe920422ee7d22a369d58490e6a9a10be7649e0c78a2b59",
+        "hash": "60df2535ed513bf6e348d7f75e74c4062befea059cd74cec31e7818eb923829f",
         "name": "lico-util"
       },
       {
@@ -114,7 +114,7 @@
     "ignored": 0,
     "passed": 45
   },
-  "surface_hash": "c4807b29271c21a6d935dea40fe135fbeb1f8a6d2f921c0b120b241eac6b307e",
+  "surface_hash": "65af40c361d9e948d6120a661b385f6c24ec404506024d8b291f70cf2681f3b1",
   "tool": "lico-xtask 0.1.0",
   "version": "0.0.1"
 }

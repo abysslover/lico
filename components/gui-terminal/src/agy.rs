@@ -13,7 +13,11 @@ pub fn installed(path: Option<&OsStr>, home: Option<&Path>) -> bool {
     if let Some(home) = home {
         dirs.extend([home.join(".local").join("bin"), home.join("bin")]);
         #[cfg(windows)]
-        dirs.push(home.join("AppData").join("Roaming").join("npm"));
+        dirs.extend([home.join("AppData").join("Local").join("agy").join("bin"), home.join("AppData").join("Roaming").join("npm")]);
+    }
+    #[cfg(windows)]
+    if let Some(local) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) {
+        dirs.push(local.join("agy").join("bin"));
     }
     let names: &[&str] = if cfg!(windows) { &["agy.exe", "agy.cmd", "agy.bat", "agy"] } else { &["agy"] };
     dirs.iter().filter(|d| d.is_absolute()).any(|d| names.iter().any(|n| std::fs::metadata(d.join(n)).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)))
