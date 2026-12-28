@@ -123,7 +123,8 @@ fn a_session_bound_to_an_account_is_started_in_the_home_of_that_account() {
     let home = crate::accounts::of(&shared).lock().unwrap().homes(&account.id).unwrap().home;
     let session = session_of(&shared, "s4a4a4a4", 0);
     session.lock().unwrap().account = Some(account.id.clone());
-    assert_eq!(surface(&shared, &session).begin().unwrap().home, Some(home));
+    let begin = surface(&shared, &session).begin().unwrap();
+    assert_eq!((begin.home, begin.bus, begin.gh_config), (Some(home), None, None));
 }
 
 #[test]

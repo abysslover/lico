@@ -7,13 +7,17 @@ home as before, and it keeps its account when it is resumed. What cannot be trie
 """
 
 import json
+import os
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
-from lico_measure.p02 import ProtoConn as Conn, cli, start
+from lico_measure.keyring_rig import PrivateKeyring
+from lico_measure.p02 import HOSTD_DIR, ProtoConn as Conn, cli, start
 from lico_measure.rig import REPO, files_under, private_dir
 
-from tests.account_helpers import account
+from tests.account_helpers import account, environ_of
 from lico_protocol import v1
 from tests.test_agy_session import KEPT, folder_in, lines_of, new_agy, records, simulator_args, started_as, status_of
 from tests.adapter_helpers import usual_umask, wait_for
@@ -214,5 +218,124 @@ def test_the_limits_of_agy_are_asked_of_its_own_command_and_the_last_word_of_a_p
             host, _, _ = host_with(directory)
             again = Conn(host.socket)
             assert wait_for(lambda: told(again))["usage"]["weekly_remaining_pct"] == 86
+        finally:
+            host.stop()
+
+
+def test_gh_login_and_git_identity_are_opt_in_isolated_and_revocable():
+    """M33-P33: allowing `gh:github.com` in an account's Keyring gives its `agy` session `keys.sock` and a read-only, token-free `GH_CONFIG_DIR`
+    without exposing the owner's `~/.config/gh` or leaking other keyring entries/host git credentials; revoking cuts access at once."""
+    with usual_umask(), PrivateKeyring() as ring, private_dir() as directory:
+        folder = folder_in(directory)
+        own_home = Path(directory) / "home"
+        own_gh = own_home / ".config" / "gh"
+        own_gh.mkdir(parents=True, mode=0o700)
+        owner_hosts_text = (
+            "github.com:\n"
+            "    git_protocol: https\n"
+            "    oauth_token: made-up-plaintext-never-copy\n"
+            "    users:\n"
+            "        someone:\n"
+            "    user: someone\n"
+            "other.invalid:\n"
+            "    git_protocol: ssh\n"
+            "    users:\n"
+            "        corp:\n"
+            "    user: corp\n"
+        )
+        (own_gh / "hosts.yml").write_text(owner_hosts_text, encoding="utf-8")
+        (own_home / ".gitconfig").write_text(
+            "[user]\n\tname = Owner Person\n\temail = owner@example.invalid\n\tsigningkey = NEVERCOPY\n"
+            "[credential]\n\thelper = store --file=/secret\n",
+            encoding="utf-8",
+        )
+        made_up_token = "made-up-gh-token-for-test"
+        for user in ("", "someone"):
+            assert subprocess.run(
+                ["secret-tool", "store", "--label=gh:github.com", "service", "gh:github.com", "username", user],
+                env=ring.env, input=made_up_token, capture_output=True, text=True, timeout=10,
+            ).returncode == 0
+        assert subprocess.run(
+            ["secret-tool", "store", "--label=bank", "service", "bank", "username", "me"],
+            env=ring.env, input="made-up-bank-secret", capture_output=True, text=True, timeout=10,
+        ).returncode == 0
+
+        received = Path(directory) / "agy_received.txt"
+        extra = [*simulator_args(received), "--cred-bin", str(HOSTD_DIR / "lico-cred"), "--cred-dir", str(Path(directory) / "credentials")]
+        env_overrides = {
+            "DBUS_SESSION_BUS_ADDRESS": ring.env["DBUS_SESSION_BUS_ADDRESS"],
+            "XDG_RUNTIME_DIR": ring.env["XDG_RUNTIME_DIR"],
+            "XDG_CONFIG_HOME": str(own_home / ".config"),
+        }
+        host, _log = start(directory, extra=extra, sessions=0, producing=0, history=0, retain=100000, env_overrides=env_overrides)
+        try:
+            conn = Conn(host.socket)
+            allowed_acct = account(conn, "Allowed", provider="agy")
+            plain_acct = account(conn, "Plain", provider="agy")
+            assert conn.call(op="account.keys.set", account=allowed_acct, name="gh:github.com", on=True)["ok"] == 1
+
+            # Plain account (not opted in): gets NO bus and NO GH_CONFIG_DIR, but safe git identity in its own HOME/.gitconfig
+            sid_plain, _ = new_agy(conn, folder, account=plain_acct)
+            env_plain = environ_of(host, conn, sid_plain)
+            assert "DBUS_SESSION_BUS_ADDRESS" not in env_plain and "GH_CONFIG_DIR" not in env_plain, env_plain
+            plain_gitconfig = (home_of(directory, plain_acct) / ".gitconfig").read_text(encoding="utf-8")
+            assert "Owner Person" in plain_gitconfig and "owner@example.invalid" in plain_gitconfig
+            assert "NEVERCOPY" not in plain_gitconfig and "store" not in plain_gitconfig and "credential" not in plain_gitconfig
+
+            # Allowed account: gets keys.sock bus and isolated read-only GH_CONFIG_DIR
+            sid_ok, _ = new_agy(conn, folder, account=allowed_acct)
+            env_ok = environ_of(host, conn, sid_ok)
+            bus = env_ok["DBUS_SESSION_BUS_ADDRESS"]
+            gh_dir = Path(env_ok["GH_CONFIG_DIR"])
+            assert bus.startswith("unix:path=") and bus.endswith("/keys.sock") and allowed_acct in bus, bus
+            assert bus != ring.env["DBUS_SESSION_BUS_ADDRESS"]
+            assert gh_dir == Path(directory) / "accounts" / allowed_acct / "gh" and gh_dir != own_gh
+            syn_hosts = (gh_dir / "hosts.yml").read_text(encoding="utf-8")
+            assert (gh_dir / "hosts.yml").stat().st_mode & 0o777 == 0o400
+            assert "made-up-plaintext-never-copy" not in syn_hosts and "oauth_token" not in syn_hosts and "other.invalid" not in syn_hosts
+
+            # Git identity: global falls back to owner name/email; repo-local overrides it
+            repo = Path(directory) / "repo"
+            repo.mkdir()
+            git_env = {"PATH": os.environ["PATH"], "HOME": env_ok["HOME"], "GIT_CONFIG_NOSYSTEM": "1"}
+            assert subprocess.run(["git", "init", str(repo)], env=git_env, capture_output=True, timeout=10).returncode == 0
+            assert subprocess.run(["git", "-C", str(repo), "config", "user.name"], env=git_env, capture_output=True, text=True, timeout=10).stdout.strip() == "Owner Person"
+            assert subprocess.run(["git", "-C", str(repo), "config", "user.email"], env=git_env, capture_output=True, text=True, timeout=10).stdout.strip() == "owner@example.invalid"
+            assert subprocess.run(["git", "-C", str(repo), "config", "user.name", "Local Name"], env=git_env, capture_output=True, timeout=10).returncode == 0
+            assert subprocess.run(["git", "-C", str(repo), "config", "user.name"], env=git_env, capture_output=True, text=True, timeout=10).stdout.strip() == "Local Name"
+
+            # Real gh verification through the session's actual keys.sock & GH_CONFIG_DIR (if gh is installed)
+            if shutil.which("gh"):
+                session_env = {
+                    "PATH": os.environ["PATH"],
+                    "HOME": env_ok["HOME"],
+                    "DBUS_SESSION_BUS_ADDRESS": bus,
+                    "GH_CONFIG_DIR": str(gh_dir),
+                    "GH_NO_UPDATE_NOTIFIER": "1",
+                }
+                tok = subprocess.run(["gh", "auth", "token"], env=session_env, capture_output=True, text=True, timeout=15)
+                assert tok.returncode == 0 and tok.stdout.strip() == made_up_token
+                cred = subprocess.run(
+                    ["gh", "auth", "git-credential", "get"], input="protocol=https\nhost=github.com\n\n",
+                    env=session_env, capture_output=True, text=True, timeout=15,
+                )
+                assert cred.returncode == 0 and f"password={made_up_token}" in cred.stdout
+                # Other keyring entries are invisible through keys.sock
+                bank = subprocess.run(["secret-tool", "lookup", "service", "bank", "username", "me"], env=session_env, capture_output=True, text=True, timeout=10)
+                assert bank.returncode != 0 and bank.stdout == ""
+                # gh auth logout cannot mutate owner's hosts.yml, synthesized hosts.yml, or keyring
+                for logout_args in (["gh", "auth", "logout", "-h", "github.com", "-u", "someone"],
+                                    ["gh", "auth", "logout", "-h", "github.com", "-u", "someone", "--no-revoke"]):
+                    out = subprocess.run(logout_args, env=session_env, capture_output=True, text=True, timeout=15)
+                    assert out.returncode != 0
+                assert (own_gh / "hosts.yml").read_text(encoding="utf-8") == owner_hosts_text
+                assert (gh_dir / "hosts.yml").read_text(encoding="utf-8") == syn_hosts
+                still = subprocess.run(["secret-tool", "lookup", "service", "gh:github.com", "username", "someone"], env=ring.env, capture_output=True, text=True, timeout=10)
+                assert still.returncode == 0 and still.stdout == made_up_token
+                # Revoking gh:github.com immediately cuts access for the running session
+                assert conn.call(op="account.keys.set", account=allowed_acct, name="gh:github.com", on=False)["ok"] == 1
+                assert not (gh_dir / "hosts.yml").exists()
+                after = subprocess.run(["gh", "auth", "token"], env=session_env, capture_output=True, text=True, timeout=15)
+                assert after.returncode != 0 and made_up_token not in after.stdout
         finally:
             host.stop()

@@ -89,6 +89,8 @@ pub struct Begin {
     pub home: Option<PathBuf>,
     /// The address of a bus for a session that has a `home` (the host's door to the entries of the keyring its account may read). None: it is given none.
     pub bus: Option<String>,
+    /// A private `gh` configuration folder for a session that has a `home` (given only when its account is allowed a `gh:*` entry of the keyring). None: it is given none.
+    pub gh_config: Option<PathBuf>,
     /// The MCP servers the program is given when it opens the conversation (M25-P40): the stdio entries it starts itself. Empty for a session that is offered no tool.
     pub servers: Vec<Value>,
     /// The id of the session, as the host names it: the program is told it as `LICO_SESSION`, so that what it starts can name the session it runs in.
@@ -219,8 +221,13 @@ impl Agy {
     pub fn start(&self, surface: Arc<dyn Surface>) -> Result<Box<dyn Link>, &'static str> {
         let begin = surface.begin()?;
         let mut command = self.command(&begin.workspace, begin.home.as_deref(), &begin.session);
-        if let Some(bus) = begin.bus.as_ref().filter(|_| begin.home.is_some()) {
-            command.env("DBUS_SESSION_BUS_ADDRESS", bus);
+        if begin.home.is_some() {
+            if let Some(bus) = begin.bus.as_ref() {
+                command.env("DBUS_SESSION_BUS_ADDRESS", bus);
+            }
+            if let Some(gh_config) = begin.gh_config.as_ref() {
+                command.env("GH_CONFIG_DIR", gh_config);
+            }
         }
         let mut child = lico_procs::spawn_provider_process(command).map_err(|_| "busy")?;
         let pid = child.id();

@@ -79,7 +79,7 @@ fn dir(name: &str) -> PathBuf {
 }
 
 fn begin(workspace: &Path) -> Begin {
-    Begin { workspace: workspace.to_path_buf(), stored: None, home: None, bus: None, servers: Vec::new(), session: "s-contract".into(), client_version: "9.9.9" }
+    Begin { workspace: workspace.to_path_buf(), stored: None, home: None, bus: None, gh_config: None, servers: Vec::new(), session: "s-contract".into(), client_version: "9.9.9" }
 }
 
 /// The host starts the one thread that spawns every provider before any session (`lico_procs::init_spawner`); a test does the same, once.
@@ -351,17 +351,31 @@ fn the_end_of_the_output_ends_the_conversation_once_after_the_last_effects_and_t
 fn the_program_gets_the_names_it_needs_and_the_home_of_the_account_and_nothing_else_of_the_host() {
     std::env::set_var("LICO_CONTRACT_SECRET", "must-not-reach-the-program");
     std::env::set_var("XDG_CONFIG_HOME", "/nonexistent/xdg");
-    let preamble = "printf '%s\\n' \"HOME=$HOME\" \"XDG=${XDG_CONFIG_HOME:-unset}\" \"SECRET=${LICO_CONTRACT_SECRET:-unset}\" > env.out";
-    let run = |name: &str, home: Option<PathBuf>| -> Vec<String> {
+    std::env::set_var("GH_CONFIG_DIR", "/nonexistent/host-gh");
+    let preamble = "printf '%s\\n' \"HOME=$HOME\" \"XDG=${XDG_CONFIG_HOME:-unset}\" \"SECRET=${LICO_CONTRACT_SECRET:-unset}\" \"BUS=${DBUS_SESSION_BUS_ADDRESS:-unset}\" \"GH=${GH_CONFIG_DIR:-unset}\" > env.out";
+    let run = |name: &str, home: Option<PathBuf>, bus: Option<String>, gh_config: Option<PathBuf>| -> Vec<String> {
         let work = dir(name);
-        let host = seen(Ok(Begin { home, ..begin(&work) }), Policy::Ask(1));
+        let host = seen(Ok(Begin { home, bus, gh_config, ..begin(&work) }), Policy::Ask(1));
         let mut link = Agy::new(program(&work, preamble, ""), Vec::new()).start(host.clone()).unwrap();
         waited_for(&host, "the conversation to be open", |e| matches!(e, Effect::Session(_)));
         link.stop();
         std::fs::read_to_string(work.join("env.out")).unwrap().lines().map(str::to_string).collect()
     };
-    assert_eq!(run("env_own", None), [format!("HOME={}", std::env::var("HOME").unwrap()), "XDG=/nonexistent/xdg".into(), "SECRET=unset".into()], "the person's own places, and no secret of the host");
-    assert_eq!(run("env_account", Some("/accounts/a1/home".into())), ["HOME=/accounts/a1/home", "XDG=unset", "SECRET=unset"], "the account's home, and no place of the person's");
+    assert_eq!(
+        run("env_own", None, Some("unix:path=/ignored".into()), Some("/ignored/gh".into())),
+        [format!("HOME={}", std::env::var("HOME").unwrap()), "XDG=/nonexistent/xdg".into(), "SECRET=unset".into(), "BUS=unset".into(), "GH=unset".into()],
+        "the person's own places, and no secret or account-only bus/gh override of the host"
+    );
+    assert_eq!(
+        run("env_account", Some("/accounts/a1/home".into()), None, None),
+        ["HOME=/accounts/a1/home", "XDG=unset", "SECRET=unset", "BUS=unset", "GH=unset"],
+        "the account's home, and no place or host GH_CONFIG_DIR of the person's"
+    );
+    assert_eq!(
+        run("env_account_gh", Some("/accounts/a1/home".into()), Some("unix:path=/accounts/a1/keys.sock".into()), Some("/accounts/a1/gh".into())),
+        ["HOME=/accounts/a1/home", "XDG=unset", "SECRET=unset", "BUS=unix:path=/accounts/a1/keys.sock", "GH=/accounts/a1/gh"],
+        "an account with allowed keys gets its bus and private gh configuration folder"
+    );
 }
 
 #[test]
