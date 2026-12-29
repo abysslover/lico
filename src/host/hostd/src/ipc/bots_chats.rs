@@ -60,7 +60,33 @@ fn readable(item: &ChatItem) -> bool {
 /// The conversations of this machine that the Chats list holds with a record, newest first (the Chats list is the one list of them: `find` and `session` cannot disagree with the window).
 pub(super) fn listed(shared: &Shared) -> Result<Vec<ChatItem>, &'static str> {
     let request = obj(json!({"all": true, "recorded": true, "agy": true}));
-    Ok(chats::collect(shared, &request, &crate::chats_port::HostAccountsPort)?.items.into_iter().filter(readable).collect())
+    let mut items: Vec<ChatItem> = chats::collect(shared, &request, &crate::chats_port::HostAccountsPort)?.items.into_iter().filter(readable).collect();
+    for item in agy_sessions(shared).into_iter().filter(|item| record_stamp(shared, item).is_some()) {
+        let handle = handle_of(&item);
+        if !items.iter().any(|other| handle_of(other) == handle) {
+            items.insert(items.partition_point(|other| other.updated_at >= item.updated_at), item);
+        }
+    }
+    Ok(items)
+}
+
+/// The conversations of agy that sessions of Lico hold, whatever their account. The Chats list has only those somebody typed in at agy's own prompt, for agy keeps a list of these and of no others (M33-P52).
+pub(super) fn agy_sessions(shared: &Shared) -> Vec<ChatItem> {
+    let sessions = shared.sessions.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+    let held = sessions.iter().filter_map(|session| {
+        let s = session.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if s.purged || s.provider != "agy" {
+            return None;
+        }
+        let account = s.account.clone().filter(|a| crate::native::provider_of(a).is_none());
+        let title = s.settings.name.clone().or_else(|| s.auto_title.clone()).unwrap_or_else(|| "agy".into());
+        Some(ChatItem {
+            provider: "agy".into(), provider_session: s.codex_thread.clone()?, account, account_label: None, ssh_host: None, cwd: s.settings.worktree_repo.clone().or_else(|| s.settings.cwd.clone()),
+            global: s.settings.cwd.is_none(), title, updated_at: s.last_active_at, open_session: Some(s.id.clone()), open_state: Some(if s.state == crate::session::State::Running { "running" } else { "disconnected" }),
+            file: None, turns: None, recorded: true, live: None, subagents: 0, deleted: false,
+        })
+    });
+    held.collect()
 }
 
 /// The program's own record of a conversation, the newest `cap` bytes of what was said. A record over `file_max` bytes is not opened (a Codex one is counted decoded).
@@ -85,6 +111,8 @@ pub(super) fn read_chat(shared: &Shared, item: &ChatItem, cap: usize, file_max: 
 pub(super) enum Way {
     Plain,
     Deep,
+    /// The store of what was said has all of it (`said_live`, M33-P52): its record is not opened.
+    Kept,
     Skip,
     Long,
     Huge { pieces: u64, left: u8 },
@@ -205,7 +233,7 @@ fn store_pair(path: &Path) -> Option<(u64, i64)> {
 }
 
 /// The size and the time of change of the record of a conversation: of the file of a Claude or a Codex one, and of the store of an agy one together with its log.
-fn record_stamp(shared: &Shared, item: &ChatItem) -> Option<(u64, i64)> {
+pub(super) fn record_stamp(shared: &Shared, item: &ChatItem) -> Option<(u64, i64)> {
     if item.provider == "agy" {
         let home = super::continued::home_for(shared, "agy", item.account.as_deref())?;
         return store_pair(&lico_agy_store::store_path(&home, &item.provider_session)?);
@@ -213,9 +241,14 @@ fn record_stamp(shared: &Shared, item: &ChatItem) -> Option<(u64, i64)> {
     file_pair(item.file.as_deref()?)
 }
 
-/// The stamp of a conversation as it is now: none for one that is held in no folder (no Bot reads it), one with no record on this machine, or one whose handle a manifest could not hold.
+/// The same of the record at `path`.
+pub(super) fn stamp_at(program: &str, path: &Path) -> Option<(u64, i64)> {
+    if program == "agy" { store_pair(path) } else { file_pair(path) }
+}
+
+/// The stamp of a conversation as it is now: none for one that is held in no folder (no Bot reads it), one with no record on this machine (those that only the store of what was said has say so), or one whose handle a manifest could not hold.
 pub(super) fn stamp_of(shared: &Shared, item: &ChatItem) -> Option<Stamp> {
-    item.cwd.as_ref()?;
+    item.cwd.as_ref().filter(|_| item.recorded)?;
     let (size, mtime_ns) = record_stamp(shared, item)?;
     let handle = handle_of(item);
     hist_corpus::handle_ok(&handle).then_some(Stamp { handle, size, mtime_ns })

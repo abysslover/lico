@@ -64,7 +64,7 @@ fn root(agent: &'static str, label: &str, base: PathBuf, dirs: &[&'static str], 
 }
 
 /// The names of the folders directly in `dir`, sorted (a folder that is a link is not one).
-fn subfolders(dir: &Path) -> Vec<(String, PathBuf)> {
+pub(crate) fn subfolders(dir: &Path) -> Vec<(String, PathBuf)> {
     let mut out: Vec<(String, PathBuf)> = std::fs::read_dir(dir)
         .into_iter()
         .flatten()

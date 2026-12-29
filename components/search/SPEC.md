@@ -1,4 +1,4 @@
-# lico-search 0.0.2 - specification
+# lico-search 0.0.3 - specification
 
 Written for: `lico-search 0.0.1` (M28-P02). The code is the five modules that lived in the host library as `bot_find`, `bot_corpus`, `bot_index`, `hist_corpus` and `hist_pieces`, moved verbatim with their 101 unit tests.
 
@@ -15,7 +15,7 @@ The five modules are `pub`; what a caller outside the component may name is the 
 | `bot_find` | `Terms`, `Files`, `FileHit`, `LineHit`, `Commit`, `Candidate`; `files`, `commits`, `changed_at`, `snippet`, `redact`, `clean`; the limits `DEFAULT_LIMIT`, `MAX_LIMIT`, `MAX_QUERY`, `MAX_TERM`, `MAX_TERMS`, `MAX_FILES`, `FILE_BYTES`, `READ_BUDGET`, `LIST_BYTES`, `LOG_BYTES`, `LINES_PER_FILE`, `LINE_CHARS`, `WALK_DEPTH`, `TIME`, `GIT_WAIT` | what a query is (one to eight words, all of them must be in a hit), the reading of a folder (the files the project holds, its commits), the snippet of a hit, the redaction of what looks like a secret, the limits of a read |
 | `bot_corpus` | `MAX_DOCS`, `MAX_ROWS`, `MAX_SEGMENTS`, `SEGMENT_BYTES`, `MANIFEST_BYTES`, `CORPUS_BYTES` | the manifest and segment files of a Bot's folder index, and their bounds |
 | `bot_index` | `Tuning`, `Note`, `Place`; `files`, `building`, `build_now`, `forget`, `lower_priority` | the index of a folder made in the background (one build at a time, at the lowest priority) and the search that uses it |
-| `hist_corpus` | `Manifest`, `Packer`, `Stamp`, `Unit`, `Kind`; `dir`, `load`, `store`, `make_dir`, `handle_ok`, `warm`, `sweep`, `cover`, `narrow`, `usable`, `doc_text`, `read_open_text`; the bounds `DOC_BYTES`, `MAX_DOCS`, `MAX_UNITS`, `MANIFEST_BYTES`, `NARROW_WORDS`, `OPEN_TEXT_BYTES`, `READ_BYTES`, `UNIT_BYTES`; with the feature `testing`: `forget`, `opened_in` | the conversations of this machine as FM-index units of a fixed size of said text, their manifest, the narrowing of a search by the rarest word |
+| `hist_corpus` | `Manifest`, `Packer`, `Stamp`, `Unit`, `Kind`; `dir`, `load`, `store`, `make_dir`, `forget`, `handle_ok`, `warm`, `sweep`, `cover`, `narrow`, `usable`, `doc_text`, `read_open_text`; the bounds `DOC_BYTES`, `MAX_DOCS`, `MAX_UNITS`, `MANIFEST_BYTES`, `NARROW_WORDS`, `OPEN_TEXT_BYTES`, `READ_BYTES`, `UNIT_BYTES`; with the feature `testing`: `forget`, `opened_in` | the conversations of this machine as FM-index units of a fixed size of said text, their manifest, the narrowing of a search by the rarest word |
 | `hist_pieces` | `Pieces`, `PIECES_TEXT`, `MAX_PIECES`; `bound` | the pieces of a record longer than a search opens, named in the manifest |
 
 ## Invariants
@@ -39,7 +39,7 @@ What the functions return today: `Result<_, String>` or `Option`. Nothing new cr
 
 ## Versioning
 
-Adding a name is a patch. Changing a format of a file the component writes, the bound of a read, or what a function returns for an input it already accepted is a minor and needs the owner's word. The host pins the version in its manifest and takes a new one on purpose. The feature `testing` carries the few functions only a test needs (`hist_corpus::forget` and `opened_in`, `Manifest::docs`) and is never in the production build.
+Adding a name is a patch. Changing a format of a file the component writes, the bound of a read, or what a function returns for an input it already accepted is a minor and needs the owner's word. The host pins the version in its manifest and takes a new one on purpose. The feature `testing` carries the few functions only a test needs (`hist_corpus::opened_in`, `Manifest::docs`) and is never in the production build.
 
 ## Contract tests
 

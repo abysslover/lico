@@ -7,7 +7,7 @@
 [[solid]]
 file = "components/agy-store/src/wal.rs"
 source = "9f6f458c27a9908136bcfe04246238a2f2bed99045bd4b94864442ee3a844432"
-tests = "1b5612758b32756214b7b670103e0f05db0b8d4ddfd3515738018449feb8c4a1"
+tests = "8a9a24b62256ca51e46868b5ae780a7bd108c2e77d2dc131e9c15fe952d9fe13"
 changes = 29
 
 [[solid]]
@@ -115,31 +115,31 @@ changes = 9
 [[solid]]
 file = "components/cli/src/choices_cli.rs"
 source = "6d8ff0c0b92a435ff9df890d4f8faf706447bc286037204342f54d1ca02705bc"
-tests = "f0ccd68443cc97476603fb3156e158024d35893b6954b456e27b5c7c048974e4"
+tests = "08f2efa37de0f65ee72eea32a14d976f15450818660582451663a583e591a7ae"
 changes = 4
 
 [[solid]]
 file = "components/cli/src/continue_cli.rs"
 source = "c3b84fddd3a4700c847dd3630e843f851b3fc7dc958ebfc0d37a54a9fd7f837c"
-tests = "f0ccd68443cc97476603fb3156e158024d35893b6954b456e27b5c7c048974e4"
+tests = "08f2efa37de0f65ee72eea32a14d976f15450818660582451663a583e591a7ae"
 changes = 4
 
 [[solid]]
 file = "components/cli/src/find_cli.rs"
-source = "db964031d7bb8faa7a647bb54cf2ebe37f8170c264f583375b7962c366dbe9b0"
-tests = "f0ccd68443cc97476603fb3156e158024d35893b6954b456e27b5c7c048974e4"
-changes = 3
+source = "331b215833bb59960d8143be512bbd56a5e83a08bbb532cdead40d1d125fdffa"
+tests = "08f2efa37de0f65ee72eea32a14d976f15450818660582451663a583e591a7ae"
+changes = 6
 
 [[solid]]
 file = "components/cli/src/login_cli.rs"
 source = "1da99ff03ddf4a5ec89aba3c087205c2f3d62bc7ce80ab0695b315f98fe06467"
-tests = "f0ccd68443cc97476603fb3156e158024d35893b6954b456e27b5c7c048974e4"
+tests = "08f2efa37de0f65ee72eea32a14d976f15450818660582451663a583e591a7ae"
 changes = 4
 
 [[solid]]
 file = "components/cli/src/terminal_cli.rs"
 source = "ac3ccc274d7b37c826c550e91ee78cd73e9fec6a3a076a581332dbd6920cf542"
-tests = "f0ccd68443cc97476603fb3156e158024d35893b6954b456e27b5c7c048974e4"
+tests = "08f2efa37de0f65ee72eea32a14d976f15450818660582451663a583e591a7ae"
 changes = 9
 
 [[solid]]
@@ -324,20 +324,20 @@ changes = 29
 
 [[solid]]
 file = "components/records/src/agy.rs"
-source = "101106d5d3dff081edf3d93d694e814144ec56207f9974ff13b42d180a608845"
-tests = "8ddb64f099dc6a58d0f7b789d29d2c3bb729f1c5defc66d1fad4a0c25001c325"
+source = "2303d6f071e6fc49430fc15be09f591621af8ce75e3e9a74f24507f16fd38acc"
+tests = "c7519a7ac1b5d6b6a31600d26ae2f9ebd61c1ad28646ac2b8ea5fd06b3476403"
 changes = 6
 
 [[solid]]
 file = "components/records/src/until.rs"
 source = "bc356e1ecc47b24e2b752c1cc8c775e43b92df254b124359faeb08119d86af2b"
-tests = "8ddb64f099dc6a58d0f7b789d29d2c3bb729f1c5defc66d1fad4a0c25001c325"
+tests = "c7519a7ac1b5d6b6a31600d26ae2f9ebd61c1ad28646ac2b8ea5fd06b3476403"
 changes = 1
 
 [[solid]]
 file = "components/records/src/versions.rs"
 source = "fcfd694b47db21ef4596bcf698792ee2f53135d278ce5f5d4b9bf00e6817b696"
-tests = "8ddb64f099dc6a58d0f7b789d29d2c3bb729f1c5defc66d1fad4a0c25001c325"
+tests = "c7519a7ac1b5d6b6a31600d26ae2f9ebd61c1ad28646ac2b8ea5fd06b3476403"
 changes = 30
 
 [[solid]]

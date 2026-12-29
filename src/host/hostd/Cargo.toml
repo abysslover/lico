@@ -47,6 +47,7 @@ lico-agy-store = { path = "../../../components/agy-store" }
 lico-claude-record = { path = "../../../components/claude-record" }
 lico-sayings = { path = "../../../components/sayings" }
 lico-records = { path = "../../../components/records" }
+lico-said = { path = "../../../components/said" }
 lico-procs = { path = "../../../components/procs" }
 lico-archive = { path = "../../../components/archive" }
 lico-driver = { path = "../../../components/driver" }

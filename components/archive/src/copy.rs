@@ -129,3 +129,22 @@ pub fn fingerprints(file: &mut File, size: u64) -> std::io::Result<(String, Stri
     let part = size.min(FINGERPRINT);
     Ok((hash_at(file, 0, part)?, hash_at(file, size - part, part)?))
 }
+
+/// Whether the file at `path` has this size and this SHA-256.
+pub fn holds(path: &Path, size: u64, sha256: &str, pace: &mut Pace) -> std::io::Result<bool> {
+    let mut file = File::open(path)?;
+    if file.metadata()?.len() != size {
+        return Ok(false);
+    }
+    let (mut hash, mut buffer) = (Sha256::new(), vec![0u8; BUFFER]);
+    loop {
+        let got = file.read(&mut buffer)?;
+        if got == 0 {
+            break;
+        }
+        hash.update(&buffer[..got]);
+        pace.took(got);
+    }
+    drop_pages(&file);
+    Ok(hash.finish_hex() == sha256)
+}

@@ -9,6 +9,7 @@
 pub mod cursor;
 mod proto;
 mod sqlite;
+mod summaries;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 #[cfg(test)]
@@ -21,11 +22,26 @@ use lico_os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 pub use sqlite::Refused;
+pub use summaries::{summaries, Summary};
+use lico_util::sha256::Sha256;
 use sqlite::{record, Db, MAX_PAYLOAD};
 use wal::{Resume, Wal};
 
 /// The longest text of one step that is kept, in bytes; a longer one is cut at a character and says so with `cut`.
 pub const MAX_TEXT: usize = 64 * 1024;
+
+/// The longest payload and the longest text of one step for a reader that keeps what was said (`Reader::whole`, M33-P52): far above anything a person or a program says, and still a bound on the memory of a damaged file.
+pub const MAX_WHOLE: usize = 16 << 20;
+
+/// What a reading takes of one step at the most, in bytes: a row over `payload` is not read, a text over `text` is cut.
+#[derive(Clone, Copy)]
+struct Bound {
+    payload: usize,
+    text: usize,
+}
+
+const WINDOW: Bound = Bound { payload: MAX_PAYLOAD, text: MAX_TEXT };
+const WHOLE: Bound = Bound { payload: MAX_WHOLE, text: MAX_WHOLE };
 
 /// The address of the block of embedded context in which the host tells the program where it is (M25-P39, `conn.rs` of the component `lico-agy`), and what `agy` writes in front of such a block inside the words of the person
 /// (measured with the real program 1.5.21, 2026-12-01); the reader cuts the note out of what the person said (`proto.rs`).
@@ -90,8 +106,8 @@ pub fn store_path(home: &Path, id: &str) -> Option<PathBuf> {
     Some(home.join(".gemini").join("antigravity-cli").join("conversations").join(format!("{id}.db")))
 }
 
-/// A file as this module opens it: a regular file of the asking user with no group or other permission bit, not a link.
-fn open_private(path: &Path) -> Result<std::fs::File, Refused> {
+/// A file as this module opens it: a regular file of the asking user, not a link, and with `private` one with no group or other permission bit.
+fn open_own(path: &Path, private: bool) -> Result<std::fs::File, Refused> {
     if !std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_file()) {
         return Err(Refused("not_a_file"));
     }
@@ -105,7 +121,7 @@ fn open_private(path: &Path) -> Result<std::fs::File, Refused> {
     } else {
         std::fs::metadata("/proc/self").map_err(|_| Refused("open"))?.uid()
     };
-    if !meta.file_type().is_file() || meta.uid() != me || meta.permissions().mode() & 0o077 != 0 {
+    if !meta.file_type().is_file() || meta.uid() != me || (private && meta.permissions().mode() & 0o077 != 0) {
         return Err(Refused("not_private"));
     }
     Ok(file)
@@ -122,8 +138,8 @@ fn stamp_of(file: &std::fs::File) -> Option<(i64, i64, u64)> {
     file.metadata().ok().map(|m| (m.mtime(), m.mtime_nsec(), m.len()))
 }
 
-fn open(path: &Path) -> Result<Opened, Refused> {
-    let file = open_private(path)?;
+fn open(path: &Path, private: bool) -> Result<Opened, Refused> {
+    let file = open_own(path, private)?;
     let beside = |suffix: &str| {
         let mut name = path.as_os_str().to_os_string();
         name.push(suffix);
@@ -134,7 +150,7 @@ fn open(path: &Path) -> Result<Opened, Refused> {
         return Err(Refused("being_written"));
     }
     let wal = match std::fs::symlink_metadata(beside("-wal")) {
-        Ok(_) => Some(open_private(&beside("-wal"))?),
+        Ok(_) => Some(open_own(&beside("-wal"), private)?),
         Err(_) => None,
     };
     let stamp = stamp_of(&file).ok_or(Refused("open"))?;
@@ -144,8 +160,13 @@ fn open(path: &Path) -> Result<Opened, Refused> {
 /// Opens the file with its log, runs `read` on it and gives its answer when nothing changed under the read: the log that a program writes is not locked, so a read that saw the log started
 /// anew or the file folded back into (a checkpoint) is made again, and gives up after three tries (`changing`). `keep` is where the log was read to, for the next read of the same file.
 fn with_db<T>(path: &Path, keep: &mut Option<Resume>, read: impl Fn(&Db) -> Result<T, Refused>) -> Result<T, Refused> {
+    with_db_as(path, true, keep, read)
+}
+
+/// `with_db` for a file that the program keeps `private` (a conversation), or that it leaves readable for others (its list of the conversations).
+fn with_db_as<T>(path: &Path, private: bool, keep: &mut Option<Resume>, read: impl Fn(&Db) -> Result<T, Refused>) -> Result<T, Refused> {
     for _ in 0..3 {
-        let opened = open(path)?;
+        let opened = open(path, private)?;
         let wal = match opened.wal {
             Some(log) => Wal::open(log, Db::page_size_of(&opened.file)?, keep.take())?,
             None => None,
@@ -187,11 +208,11 @@ fn columns(sql: &str) -> Vec<String> {
     out
 }
 
-fn clip(text: &str) -> (String, bool) {
-    if text.len() <= MAX_TEXT {
+fn clip(text: &str, max: usize) -> (String, bool) {
+    if text.len() <= max {
         return (text.to_string(), false);
     }
-    let mut end = MAX_TEXT;
+    let mut end = max;
     while !text.is_char_boundary(end) {
         end -= 1;
     }
@@ -246,14 +267,18 @@ pub fn layout(path: &Path) -> Result<Layout, Refused> {
 fn page_of(db: &Db, before: Option<i64>, limits: Limits) -> Result<Page, Refused> {
     let (root, kind, payload, status, format) = steps(db)?;
     let (mut said, mut bytes, mut seen) = (Vec::new(), 0usize, 0usize);
-    let (mut last, mut more, mut top) = (None::<i64>, false, None::<i64>);
+    let (mut last, mut more, mut top, mut newer) = (None::<i64>, false, None::<i64>, false);
     db.rows_before(root, before.unwrap_or(i64::MAX), &mut |row| {
         if before.is_none() && top.is_none() {
             top = Some(row.rowid); // the first row is the newest, whether or not this page takes it
         }
-        if before.is_none() && status.is_some_and(|col| record(&row.local).is_some_and(|h| h.int(col) == Some(RUNNING) && matches!(h.int(kind), Some(proto::USER | proto::AGENT)))) {
-            top = top.map(|t| t.min(row.rowid - 1)); // the program is writing this saying: it is not on the page, and the follower starts below it, so that it is read whole when it is done
-            return Ok(true);
+        // only the last saying of all is waited for (as in `follow_of`: what the page leaves out the follower brings, and what the page has it does not)
+        if before.is_none() && !newer && record(&row.local).is_some_and(|h| says(h.int(kind))) {
+            newer = true;
+            if record(&row.local).is_some_and(|h| is_running(&h, status)) {
+                top = top.map(|t| t.min(row.rowid - 1)); // the program is writing this saying: it is not on the page, and the follower starts below it, so that it is read whole when it is done
+                return Ok(true);
+            }
         }
         if said.len() >= limits.said || bytes >= limits.bytes || seen >= limits.rows {
             more = true; // this step is not taken: the page above starts with it
@@ -272,7 +297,7 @@ fn page_of(db: &Db, before: Option<i64>, limits: Limits) -> Result<Page, Refused
         let Some(full) = record(&data) else { return Err(Refused("record")) };
         let Some(body) = full.blob(payload) else { return Ok(true) };
         if let Some((user, at, text)) = proto::said(step_type, body) {
-            let (text, cut) = clip(text);
+            let (text, cut) = clip(text, MAX_TEXT);
             bytes += text.len();
             said.push(Said { idx: row.rowid, user, at, text, cut });
         }
@@ -328,16 +353,42 @@ pub struct Follow {
     pub more: bool,
     /// Whether the reading stopped before a saying that the program is still writing: it is read again, whole, when it is done.
     pub unfinished: bool,
+    /// Whether the last saying of the store was taken as it is though the program had not finished it (only without `hold`).
+    pub running: bool,
+    /// The newest step of the page whose saying was not finished and was taken as it is because a later saying stands after it.
+    pub left: Option<i64>,
+    /// Whether something that was said is not here whole: a text that was cut, or a step over the bound, which is left out.
+    pub cut: bool,
 }
 
 /// The status that a step has while the program is still writing it (measured on the stores of `agy`: the newest step of a conversation that is being driven has it, the rest have 3 or 5). A
 /// saying with it may be half of what will be said, and is waited for.
 const RUNNING: i64 = 1;
 
-fn follow_of(db: &Db, after: i64, limits: Limits, hold: bool) -> Result<Follow, Refused> {
+fn is_running(head: &sqlite::Record<'_>, status: Option<usize>) -> bool {
+    status.and_then(|col| head.int(col)) == Some(RUNNING)
+}
+
+/// Whether a step of this type is a saying (the others are tools, plans and changes of state).
+fn says(step_type: Option<i64>) -> bool {
+    matches!(step_type, Some(proto::USER | proto::AGENT))
+}
+
+/// Whether a saying stands after the step `idx`: the program went on, so nothing is gained by waiting for that step.
+fn said_after(db: &Db, idx: i64) -> Result<bool, Refused> {
+    let (root, kind, ..) = steps(db)?;
+    let mut found = false;
+    db.rows_after(root, idx, &mut |row| {
+        found = says(record(&row.local).ok_or(Refused("record"))?.int(kind));
+        Ok(!found)
+    })?;
+    Ok(found)
+}
+
+fn follow_of(db: &Db, after: i64, limits: Limits, hold: bool, bound: Bound) -> Result<Follow, Refused> {
     let (root, kind, payload, status, format) = steps(db)?;
     let (mut said, mut bytes, mut seen) = (Vec::new(), 0usize, 0usize);
-    let (mut reached, mut more, mut unfinished) = (after, false, false);
+    let (mut reached, mut more, mut unfinished, mut running, mut left, mut long) = (after, false, false, false, None, false);
     db.rows_after(root, after, &mut |row| {
         if said.len() >= limits.said || bytes >= limits.bytes || seen >= limits.rows {
             more = true; // this step is not taken: the next page starts with it
@@ -345,26 +396,100 @@ fn follow_of(db: &Db, after: i64, limits: Limits, hold: bool) -> Result<Follow, 
         }
         let Some(head) = record(&row.local) else { return Err(Refused("record")) };
         let step_type = head.int(kind);
-        let says = step_type == Some(proto::USER) || step_type == Some(proto::AGENT);
-        if hold && says && status.and_then(|col| head.int(col)) == Some(RUNNING) {
-            unfinished = true; // the program is writing it: the reading stops before it and looks at it again
-            return Ok(false);
+        let says = says(step_type);
+        if says && is_running(&head, status) {
+            if said_after(db, row.rowid)? {
+                left = Some(row.rowid); // a program that was killed leaves it so for ever, and what stands after it is not to wait for it
+            } else if hold {
+                unfinished = true; // the program is writing it: the reading stops before it and looks at it again
+                return Ok(false);
+            } else {
+                running = true;
+            }
         }
         seen += 1;
         reached = row.rowid;
         let (Some(step_type), true) = (step_type, says) else { return Ok(true) };
         format_known(&head, format)?;
-        let Some(data) = db.payload(&row, MAX_PAYLOAD)? else { return Ok(true) };
+        let Some(data) = db.payload(&row, bound.payload)? else {
+            long = true;
+            return Ok(true);
+        };
         let Some(full) = record(&data) else { return Err(Refused("record")) };
         let Some(body) = full.blob(payload) else { return Ok(true) };
         if let Some((user, at, text)) = proto::said(step_type, body) {
-            let (text, cut) = clip(text);
+            let (text, cut) = clip(text, bound.text);
+            long |= cut;
             bytes += text.len();
             said.push(Said { idx: row.rowid, user, at, text, cut });
         }
         Ok(true)
     })?;
-    Ok(Follow { said, reached, more, unfinished })
+    Ok(Follow { said, reached, more, unfinished, running, left, cut: long })
+}
+
+/// How far below a place the last saying is looked for, in steps, for the mark of the place.
+const MARK_ROWS: usize = 200;
+
+/// The mark of the place after the step `reached`: what tells that a store is still the one that was read to there. It is a hash of the number and the type of that step and of the last saying at or below it, with
+/// its words. The payload of a tool is not in it, because a tool that still runs changes its own, and that is no other record. Its low 16 bits say how far below the place the step `left` is, a saying that was taken
+/// unfinished though later ones stand after it (0: there is none, or it is farther): when that one is finished after all the place is not to be gone on from (`at_mark`). 0: there is nothing, or the last saying of
+/// all is not finished.
+fn mark_of(db: &Db, reached: i64, left: Option<i64>) -> Result<u64, Refused> {
+    let (root, kind, payload, status, _) = steps(db)?;
+    let (mut hash, mut seen, mut open) = (Sha256::new(), 0usize, false);
+    db.rows_before(root, reached.saturating_add(1), &mut |row| {
+        let Some(head) = record(&row.local) else { return Err(Refused("record")) };
+        let step_type = head.int(kind);
+        if seen == 0 || says(step_type) {
+            hash.update(&row.rowid.to_le_bytes());
+            hash.update(&step_type.unwrap_or(-1).to_le_bytes());
+        }
+        seen += 1;
+        let Some(step_type) = step_type.filter(|kind| says(Some(*kind))) else { return Ok(seen < MARK_ROWS) };
+        if is_running(&head, status) {
+            open = left != Some(row.rowid); // (one that others stand after is told by its status alone: its words may still grow)
+        } else if let Some(data) = db.payload(&row, MAX_WHOLE)? {
+            let words = record(&data).and_then(|full| full.blob(payload)).and_then(|body| proto::said(step_type, body));
+            hash.update(words.map_or("", |(_, _, text)| text).as_bytes());
+        }
+        Ok(false)
+    })?;
+    if seen == 0 || open {
+        return Ok(0);
+    }
+    let below = left.and_then(|left| u16::try_from(reached.checked_sub(left)?.checked_add(1)?).ok()).unwrap_or(0);
+    let high = u64::from_str_radix(&hash.finish_hex()[..12], 16).unwrap_or(0).max(1);
+    Ok(high << 16 | u64::from(below))
+}
+
+/// The step that a mark of the place after `reached` says was left unfinished.
+fn left_of(reached: i64, mark: u64) -> Option<i64> {
+    let below = (mark & 0xffff) as i64;
+    (below > 0).then(|| reached + 1 - below)
+}
+
+/// Whether the store still has the step `reached` and is the one that `mark` was made of (0: only the first is asked).
+fn at_mark(db: &Db, reached: i64, mark: u64) -> Result<bool, Refused> {
+    if newest_of(db)?.unwrap_or(-1) < reached {
+        return Ok(false);
+    }
+    if mark == 0 || reached < 0 {
+        return Ok(true);
+    }
+    let left = left_of(reached, mark);
+    if let Some(left) = left {
+        let (root, _, _, status, _) = steps(db)?;
+        let mut still = false;
+        db.rows_before(root, left.saturating_add(1), &mut |row| {
+            still = row.rowid == left && record(&row.local).is_some_and(|head| is_running(&head, status));
+            Ok(false)
+        })?;
+        if !still {
+            return Ok(false); // it was finished since: its words are to be read again
+        }
+    }
+    Ok(mark_of(db, reached, left)? == mark)
 }
 
 /// The number of the newest step of the store (any kind), `None` when it has no step.
@@ -407,17 +532,41 @@ fn rest_of(db: &Db) -> Result<Rest, Refused> {
 pub struct Reader {
     path: PathBuf,
     keep: Option<Resume>,
+    bound: Bound,
 }
 
 impl Reader {
     pub fn new(path: PathBuf) -> Reader {
-        Reader { path, keep: None }
+        Reader { path, keep: None, bound: WINDOW }
     }
 
-    /// What was said after the step `after` (the steps whose number is above it), oldest first, within `limits`. With `hold` the reading stops before a saying that the program is still writing
-    /// (and says so in `unfinished`); without it such a saying is taken as it is (the caller has waited long enough: a program that ended in the middle of it leaves it so for ever).
+    /// A reader for what is kept and not shown: the texts are whole up to `MAX_WHOLE`.
+    pub fn whole(path: PathBuf) -> Reader {
+        Reader { path, keep: None, bound: WHOLE }
+    }
+
+    /// What was said after the step `after` (the steps whose number is above it), oldest first, within `limits`. With `hold` the reading stops before the last saying when the program is still writing it
+    /// (and says so in `unfinished`); without it that saying is taken as it is (the caller has waited long enough: a program that ended in the middle of it leaves it so for ever). One that is not finished
+    /// though a later saying stands after it is always taken as it is (`left`).
     pub fn read_after(&mut self, after: i64, limits: Limits, hold: bool) -> Result<Follow, Refused> {
-        with_db(&self.path, &mut self.keep, |db| follow_of(db, after, limits, hold))
+        let bound = self.bound;
+        with_db(&self.path, &mut self.keep, |db| follow_of(db, after, limits, hold, bound))
+    }
+
+    /// `read_after`, and the mark of the place it reached, by which `is_at` knows the store again. `mark` is that of the step `after` (0: none is known).
+    pub fn read_on(&mut self, after: i64, mark: u64, limits: Limits, hold: bool) -> Result<(Follow, u64), Refused> {
+        let bound = self.bound;
+        with_db(&self.path, &mut self.keep, |db| {
+            let found = follow_of(db, after, limits, hold, bound)?;
+            let mark = if found.reached == after { mark } else { mark_of(db, found.reached, found.left.or(left_of(after, mark)))? };
+            Ok((found, mark))
+        })
+    }
+
+    /// Whether the store is still the one that was read to the step `reached`: it has that step, and with a `mark` that is not 0 the last saying there is the same, and none that was left unfinished before it was
+    /// finished since.
+    pub fn is_at(&mut self, reached: i64, mark: u64) -> Result<bool, Refused> {
+        with_db(&self.path, &mut self.keep, |db| at_mark(db, reached, mark))
     }
 
     /// The number of the newest step of the store.

@@ -1,3 +1,4 @@
+use super::making;
 use super::manifest::{self, Entry};
 use super::sources::{self, Limits};
 use super::*;
@@ -6,12 +7,23 @@ use std::path::PathBuf;
 use lico_os::unix::fs::{symlink, PermissionsExt};
 use std::sync::atomic::{AtomicU32, Ordering};
 
+#[path = "kept_tests.rs"]
+mod kept;
+#[path = "pair_tests.rs"]
+mod pairs;
+
 struct Scratch(PathBuf);
 
 impl Scratch {
+    /// In memory where there is a folder for it: the passes of these tests sync thousands of small files, which takes half a minute on a disk that is busy.
     fn new(tag: &str) -> Scratch {
+        let memory = Path::new("/dev/shm");
+        Scratch::below(if memory.is_dir() { memory.into() } else { std::env::temp_dir() }, tag)
+    }
+
+    fn below(folder: PathBuf, tag: &str) -> Scratch {
         static N: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!("lico-conv-archive-{}-{}-{tag}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+        let dir = folder.join(format!("lico-conv-archive-{}-{}-{tag}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
         fs::create_dir_all(&dir).unwrap();
         Scratch(dir)
     }
@@ -149,7 +161,7 @@ fn sha256_matches_the_published_vectors_and_is_the_same_in_any_pieces() {
 #[test]
 fn a_manifest_gives_the_last_line_of_a_path_skips_a_torn_one_and_the_next_line_does_not_join_it() {
     let dir = Scratch::new("manifest");
-    let entry = |size: u64, event: &str| Entry { agent: "claude".into(), path: "main/p.jsonl".into(), size, mtime_ns: 5, head: "h".into(), tail: "t".into(), sha256: "s".into(), from: 0, event: event.into(), at: 9, dev: 1, ino: 2 };
+    let entry = |size: u64, event: &str| Entry { agent: "claude".into(), path: "main/p.jsonl".into(), size, mtime_ns: 5, head: "h".into(), tail: "t".into(), sha256: "s".into(), from: 0, event: event.into(), at: 9, parted: false, dev: 1, ino: 2 };
     manifest::append(&dir.0, &[entry(10, "copied"), entry(20, "appended")]).unwrap();
     assert_eq!(manifest::load(&dir.0)[&("claude".to_string(), "main/p.jsonl".to_string())].size, 20, "the last line of a path is its state");
     let path = dir.0.join(manifest::NAME);
@@ -360,7 +372,7 @@ fn a_pass_stops_before_the_free_space_would_fall_under_the_floor() {
         c.min_free = 4_000;
     });
     assert!(report.stopped_for_space);
-    assert_eq!(report.per_agent.values().map(|t| t.copied).sum::<usize>(), 8, "counted as work to do");
+    assert_eq!(report.per_agent.values().map(|t| t.copied).sum::<usize>(), 6, "what was not copied is not said to be");
     assert!(!archived(&t, "agy", AGY_DB).exists(), "the 5,000 byte database does not fit above a floor of 4,000 in 5,000 free");
     assert!(report_lines(&report, false).iter().any(|l| l.starts_with("stopped:")));
 }
@@ -418,6 +430,7 @@ fn a_leftover_part_file_is_removed_at_the_start_of_a_pass_and_nothing_else_is() 
     put(&part, b"half");
     let prev = archived(&t, "claude", "main/projects/-proj/old.jsonl.prev-1");
     put(&prev, b"kept");
+    fs::remove_file(t.arch.0.join(making::MAKING)).unwrap(); // as an earlier version left the archive
     run_pass(&t);
     assert!(!part.exists());
     assert!(prev.exists(), "nothing the archive keeps is removed");
@@ -571,4 +584,43 @@ fn a_program_without_a_history_file_is_not_an_unreadable_file() {
     let (found, skipped, _) = sources::walk(&sources::roots(&t.home.0), Limits::default(), None);
     assert_eq!(skipped, sources::Skipped::default(), "a file that is not there is nothing left out");
     assert_eq!(found.len(), 6);
+}
+
+thread_local!(static LEFT: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) });
+
+/// Called by a pass between two steps that change the archive. It ends the pass there when a test asked for it, and nothing of the pass is undone, as after a kill.
+pub(super) fn step() {
+    match LEFT.get() {
+        Some(0) => std::panic::resume_unwind(Box::new("killed")),
+        left => LEFT.set(left.map(|n| n - 1)),
+    }
+}
+
+/// Asked by a pass before each rename in the archive. Any folder of it can be a mount of its own, and here each one is: a rename that leaves its folder ends as it does between two mounts.
+pub(super) fn on_one_mount(from: &Path, to: &Path) -> std::io::Result<()> {
+    if from.parent() == to.parent() { Ok(()) } else { Err(std::io::Error::from_raw_os_error(18)) }
+}
+
+/// A pass that is ended after `steps` steps. False: it had no more of them, and came to its end.
+fn killed_after(t: &Tree, steps: usize, now: i64) -> bool {
+    LEFT.set(Some(steps));
+    let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_with(t, |c| c.now = now))).is_err();
+    LEFT.set(None);
+    ended
+}
+
+thread_local! {
+    /// How many of the next removals in the archive fail.
+    static STUCK: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Asked by a pass before it removes what is half made: it fails as on a disk with an error when a test asked for it.
+pub(super) fn can_be_removed() -> std::io::Result<()> {
+    match STUCK.get() {
+        0 => Ok(()),
+        left => {
+            STUCK.set(left - 1);
+            Err(std::io::Error::from_raw_os_error(5))
+        }
+    }
 }

@@ -12,9 +12,13 @@
 //!
 //! What stays in the host is what is the host's: the name a new session takes (`records::name_of`) and the command that reads every conversation of a machine (`lico records check`).
 
+mod after;
 mod agy;
 mod claude;
 mod codex;
+mod every;
+#[cfg(test)]
+mod every_tests;
 #[cfg(feature = "testing")]
 pub mod testing;
 #[cfg(test)]
@@ -37,6 +41,8 @@ use lico_text::leads;
 use lico_util::flags::{O_NOFOLLOW, O_NONBLOCK};
 use lico_util::shape::valid_provider_session;
 
+pub use after::{After, Page};
+pub use every::{every, head, Head, Place};
 pub use until::{until, Until};
 pub use window::{piece, pieces, PIECE_BYTES};
 

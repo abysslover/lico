@@ -7,6 +7,11 @@
 //! `M30-P03`: while the left side shows a folder of another computer, the words are asked of that computer (`find.words` with `ssh_host`): the chats kept there are searched there (the Local LLM
 //! chats; since `M30-P09` the Claude and Codex conversations of the person's accounts there too), and the screen says where it looked. A hit of that computer opens as the
 //! card of such a chat does (`M30-P02`): a hit of Claude or Codex carries its account.
+//!
+//! `M33-P52`: the first line is the choice of the sort of a conversation (all, main, between agents, sub-agents), which the host is asked for (`sorts`); another computer does not know the sorts, so
+//! the line is not shown for it. A hit says what it is when it is not a main one. A sub-agent has no conversation a person can go on with, so the one that started it is opened, also when the
+//! record of the sub-agent itself is gone. One whose record is gone is only shown, in the tab of the session that still holds it; with no such session, or when the record of a sub-agent's starter is gone, it
+//! cannot be opened, and the screen says so.
 
 use std::collections::HashMap;
 
@@ -14,7 +19,7 @@ use serde_json::{json, Value};
 use winit::event::KeyEvent;
 use winit::keyboard::{Key, NamedKey};
 
-use super::board_ui::{Look, Mark};
+use super::board_ui::{Look, Mark, TabLook};
 use super::chatcard::age_label;
 use super::panel::{Panel, Step};
 use super::sidebar_chats::ChatEntry;
@@ -36,6 +41,46 @@ const INDEX_NOT_READY: &str = "The index of your conversations is not ready yet 
 const INDEX_UPDATING: &str = "The index of your conversations is updating: checking again in a moment.";
 /// What the screen says if the index is still updating after the automatic re-query (`M33-P32`).
 const INDEX_STILL_UPDATING: &str = "The index of your conversations is still updating, so this may not be all of it: ask again in a moment.";
+
+/// What the screen says of a hit whose record is gone, when the person wants to open it.
+/// It does not say who removed the record: the program may have, or the person did with the account (`accounts.remove` takes the home with it).
+const RECORD_GONE: &str = "The record of this conversation is gone, so it cannot be opened. What was said is kept here and stays searchable.";
+/// What it says of a sub-agent when nothing tells which conversation started it.
+const STARTER_UNKNOWN: &str = "The conversation that started this sub-agent is not known, so it cannot be opened.";
+/// What it says of a sub-agent whose starter is known, but has no record any more to go on with.
+const STARTER_GONE: &str = "The record of the conversation that started this sub-agent is gone, so it cannot be opened. What was said is kept here and stays searchable.";
+/// What the screen says when the host does not know the sorts, which only one of another build does not.
+const SORTS_UNKNOWN: &str = "This host is another build than this window and does not know the kinds of conversations; run `lico host stop`, then reopen the window.";
+
+/// What a conversation is (`M33-P52`): one of the person and an agent, one in which another session asked, or that of a sub-agent. A host that does not say it knows main ones only.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Sort {
+    #[default]
+    Main,
+    Between,
+    Sub,
+}
+
+impl Sort {
+    fn from_word(word: Option<&str>) -> Sort {
+        match word {
+            Some("between") => Sort::Between,
+            Some("sub") => Sort::Sub,
+            _ => Sort::Main,
+        }
+    }
+
+    fn word(self) -> &'static str {
+        match self {
+            Sort::Main => "main",
+            Sort::Between => "between",
+            Sort::Sub => "sub",
+        }
+    }
+}
+
+/// The choices of the first line in their order; none is every sort.
+const CHOICES: [(Option<Sort>, &str); 4] = [(None, "All"), (Some(Sort::Main), "Main"), (Some(Sort::Between), "Between agents"), (Some(Sort::Sub), "Sub-agents")];
 
 /// How the conversation index stood for this search (`M33-P32`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -96,6 +141,12 @@ pub struct Hit {
     pub said: Option<String>,
     /// The computer the conversation is kept on, when it is not this one (`M30-P03`).
     pub ssh_host: Option<String>,
+    /// What the conversation is, whether its record is gone, and of a sub-agent the handle of the conversation a person can go on with, at the root of those that started it, and whether the record of that one
+    /// is gone (`M33-P52`).
+    pub sort: Sort,
+    pub gone: bool,
+    pub parent: Option<String>,
+    pub parent_gone: bool,
 }
 
 /// What the screen holds: the page on the screen, how to get to the next and the earlier ones, and where the keys are.
@@ -130,6 +181,14 @@ pub struct Words {
     pub failure: Option<String>,
     /// The other computer whose kept chats the screen searches (`M30-P03`): the one of the left side when the screen was opened or the words were asked; none for this machine.
     pub there: Option<String>,
+    /// The sort of the conversations that are asked for, none for all (`M33-P52`).
+    pub sort: Option<Sort>,
+    /// The arrows are on the line of the sorts (then on no hit).
+    pub on_sorts: bool,
+    /// Another sort was chosen while the host was asked: when its answer comes, the words are asked again for the sort chosen by then.
+    pub again: bool,
+    /// The hit the person wanted to open and that cannot be opened: the reason stands under it.
+    pub stuck: Option<usize>,
 }
 
 /// Persisted search state per target computer (`None` = this machine, `Some(host)` = SSH host), kept across session switches and panel close/reopen (`M33-P32`).
@@ -179,6 +238,7 @@ impl WordsStore {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Row {
     Nothing,
+    Sorts,
     Hit(usize),
     More,
     Back,
@@ -232,6 +292,13 @@ fn folder_shown(folder: &str) -> String {
     format!("...{tail}")
 }
 
+/// `program:ID` or `program:ID@ACCOUNT` in its parts.
+fn handle_parts(handle: &str) -> (&str, &str, Option<&str>) {
+    let (program, rest) = handle.split_once(':').unwrap_or(("", handle));
+    let (id, account) = rest.split_once('@').map_or((rest, None), |(id, account)| (id, Some(account)));
+    (program, id, account)
+}
+
 impl Hit {
     fn from_json(value: &Value) -> Option<Hit> {
         let text = |key: &str| value[key].as_str().map(str::to_string);
@@ -245,18 +312,52 @@ impl Hit {
             session: text("session"),
             said: text("said").filter(|s| !s.is_empty()).map(|s| shown(&s)),
             ssh_host: text("ssh_host").filter(|h| !h.is_empty()),
+            sort: Sort::from_word(value["sort"].as_str()),
+            gone: value["gone"] == json!(true),
+            parent: text("parent").filter(|p| matches!(handle_parts(p), (program, id, _) if !program.is_empty() && !id.is_empty())),
+            parent_gone: value["parent_gone"] == json!(true), // (a host that does not send it says nothing of it: the starter is opened as before)
         })
     }
 
-    /// The card this hit is: what a click on a card of Chats would open.
+    /// What the hit is, in words, when it is not a main conversation with its record: empty for that one.
+    fn what(&self) -> String {
+        let sort = match self.sort {
+            Sort::Main => None,
+            Sort::Between => Some("agents"),
+            Sort::Sub => Some("sub-agent"),
+        };
+        sort.into_iter().chain(self.gone.then_some("record gone")).collect::<Vec<_>>().join(", ")
+    }
+
+    /// Why the hit cannot be opened, if it cannot. Of a sub-agent only the starter counts: that is what would be opened, and its own line says already that its record is gone.
+    fn stuck(&self) -> Option<&'static str> {
+        match self.sort {
+            _ if self.held().is_some() => None,
+            Sort::Sub if self.parent_gone => Some(STARTER_GONE),
+            Sort::Sub if self.parent.is_none() => Some(STARTER_UNKNOWN),
+            Sort::Sub => None,
+            _ if self.gone => Some(RECORD_GONE),
+            _ => None,
+        }
+    }
+
+    /// The session of Lico that still holds the conversation although its record is gone: its tab shows what was said, and there is nothing else to open.
+    fn held(&self) -> Option<&str> {
+        self.session.as_deref().filter(|_| self.gone)
+    }
+
+    /// The card this hit is: what a click on a card of Chats would open. A sub-agent is the card of the conversation that started it, in the folder the sub-agent worked in.
     pub(crate) fn entry(&self) -> ChatEntry {
-        let (_, rest) = self.handle.split_once(':').unwrap_or(("", self.handle.as_str()));
-        let id = rest.split('@').next().unwrap_or(rest).to_string(); // `program:ID` or `program:ID@account`
+        let starter = self.parent.as_deref().filter(|_| self.sort == Sort::Sub).map(handle_parts);
+        let (provider, id, account) = match starter {
+            Some((program, id, account)) => (program, id, account.or(self.account.as_deref())),
+            None => (self.program.as_str(), handle_parts(&self.handle).1, self.account.as_deref()),
+        };
         let cwd = self.folder.clone().filter(|f| !f.contains("<hidden>")); // the host hid a secret in the name: it is no folder to go to
         ChatEntry {
-            provider: self.program.clone(),
-            provider_session: id,
-            account: self.account.clone(),
+            provider: provider.to_string(),
+            provider_session: id.to_string(),
+            account: account.map(str::to_string),
             account_label: None,
             ssh_host: self.ssh_host.clone(),
             cwd,
@@ -276,6 +377,10 @@ impl Words {
     /// The lines of the screen and what each stands for. `now` is the time the ages are counted from.
     pub(crate) fn rows(&self, now: u64) -> Vec<(String, Row)> {
         let mut rows: Vec<(String, Row)> = Vec::new();
+        if self.there.is_none() {
+            let names: Vec<String> = CHOICES.iter().map(|(sort, name)| if *sort == self.sort { format!("[ {name} ]") } else { name.to_string() }).collect();
+            rows.push((format!("{} {}", if self.on_sorts { ">" } else { " " }, names.join("  ")), Row::Sorts));
+        }
         if self.pending != 0 {
             rows.push(("Looking...".into(), Row::Nothing));
             return rows;
@@ -328,12 +433,16 @@ impl Words {
         }
         for (i, hit) in self.hits.iter().enumerate() {
             let mark = if self.focus == Some(i) { ">" } else { " " };
-            rows.push((format!("{mark} {:>4}  {}  {}", age_label(now, hit.at), program_word(&hit.program), hit.title), Row::Hit(i)));
+            let what = Some(hit.what()).filter(|w| !w.is_empty()).map(|w| format!("{w}  ")).unwrap_or_default();
+            rows.push((format!("{mark} {:>4}  {}  {what}{}", age_label(now, hit.at), program_word(&hit.program), hit.title), Row::Hit(i)));
             if let Some(folder) = &hit.folder {
                 rows.push((format!("        {}", folder_shown(folder)), Row::Hit(i)));
             }
             if let Some(said) = &hit.said {
                 rows.push((format!("        \"{said}\""), Row::Hit(i)));
+            }
+            if let Some(why) = hit.stuck().filter(|_| self.stuck == Some(i)) {
+                rows.push((why.into(), Row::Nothing));
             }
         }
         if self.trail.len() > 1 {
@@ -356,7 +465,7 @@ impl Words {
         self.there.as_ref().map(|host| format!(" in the chats kept on {host}")).unwrap_or_default()
     }
 
-    /// How each line of `rows` is drawn over its text (the same length): a hit's first line is a row of the board, the folder and the saying under it are dim lines, the pages are buttons.
+    /// How each line of `rows` is drawn over its text (the same length): the sorts are tabs, a hit's first line is a row of the board, the folder and the saying under it are dim lines, the pages are buttons.
     pub(crate) fn looks(&self, now: u64) -> Vec<Look> {
         let mut seen: Vec<(usize, u8)> = Vec::new(); // how many lines of each hit were met
         self.rows(now)
@@ -367,10 +476,14 @@ impl Words {
                     seen.push((i, 0));
                     let Some(hit) = self.hits.get(i) else { return Look::Plain };
                     if met == 0 {
-                        Look::Row { mark: Mark::Neutral, cells: vec![program_cell(&hit.program).to_string(), hit.title.clone(), age_label(now, hit.at)], tail: String::new(), focused: self.focus == Some(i) }
+                        Look::Row { mark: Mark::Neutral, cells: vec![program_cell(&hit.program).to_string(), hit.title.clone(), age_label(now, hit.at)], tail: hit.what(), focused: self.focus == Some(i) }
                     } else {
                         Look::Said(text.trim_start().to_string())
                     }
+                }
+                Row::Sorts => {
+                    let tab = |(at, (sort, name)): (usize, &(Option<Sort>, &str))| TabLook { at, name: name.to_string(), count: 0, active: *sort == self.sort, focused: *sort == self.sort && self.on_sorts };
+                    Look::Tabs(CHOICES.iter().enumerate().map(tab).collect())
                 }
                 Row::More => Look::Pager { label: "More >".into(), focused: false },
                 Row::Back => Look::Pager { label: "< Back".into(), focused: false },
@@ -432,6 +545,7 @@ impl App {
     }
 
     /// Asks the page that starts at the last place of `trail` for `query`, of the computer `there` (a page goes on where its search began, whatever the left side shows by then).
+    /// `is_retry`: the window asks by itself, so the keys stay where they are.
     fn words_page(&mut self, there: Option<String>, query: String, trail: Vec<Option<String>>, is_retry: bool) {
         let has_proxy = self.ui.proxy.is_some();
         let mut request = json!({"op": "find.words", "query": query, "limit": PAGE});
@@ -443,8 +557,12 @@ impl App {
         }
         let w = self.ui.words.entry(there.clone());
         w.there = there.clone();
+        w.again = false; // this one asks for the sort chosen last
+        if let Some(sort) = w.sort {
+            request["sorts"] = json!([sort.word()]);
+        }
         if !is_retry {
-            w.focus = None;
+            (w.focus, w.on_sorts) = (None, false);
             w.retried = false;
         }
         (w.failure, w.asked, w.trail, w.retry_at) = (None, query, trail, None);
@@ -461,12 +579,21 @@ impl App {
         let has_proxy = self.ui.proxy.is_some();
         let now_ticks = self.ui.ticks;
         let Some(w) = self.ui.words.for_reply(req_id, has_proxy) else { return };
-        w.pending = 0;
+        (w.pending, w.stuck) = (0, None);
+        if w.again {
+            w.retried = false;
+            let (there, query) = (w.there.clone(), w.asked.clone());
+            self.words_page(there, query, vec![None], true); // the answer is of a sort the person has left
+            return;
+        }
         if reply["ok"] != json!(1) {
             w.hits.clear();
             w.focus = None;
             (w.matched, w.next, w.cut, w.index_state, w.unreadable, w.retry_at) = (0, None, false, IndexState::Ready, 0, None);
-            w.failure = Some(refusal(reply["error"].as_str().unwrap_or("unknown")));
+            let code = reply["error"].as_str().unwrap_or("unknown");
+            // `bad_request` for words that keep the rule is about the sorts: a host from before them refuses the request that names one
+            let sorts_refused = code == "bad_request" && w.there.is_none() && w.sort.is_some() && lico_search::bot_find::Terms::parse(&w.asked).is_ok();
+            w.failure = Some(if sorts_refused { SORTS_UNKNOWN.into() } else { refusal(code) });
         } else {
             w.hits = reply["hits"].as_array().into_iter().flatten().filter_map(Hit::from_json).collect();
             w.focus = w.focus.filter(|&i| i < w.hits.len());
@@ -513,16 +640,76 @@ impl App {
         self.words_page(there, query, trail, false);
     }
 
-    /// Opens hit `i`: remembers the chosen row, closes the screen, and opens the conversation as a click on its card does.
+    /// Another sort is chosen: the words that were asked are asked again, from the first page (`M33-P52`). `keys`: the arrows chose it, and stay on the line of the sorts.
+    /// While the host is asked it is only remembered: the host takes no search back and does two at a time, so quick presses that each ask are refused.
+    fn words_sort(&mut self, sort: Option<Sort>, keys: bool) {
+        let Some(w) = self.words_mut().filter(|w| w.there.is_none() && w.sort != sort) else { return };
+        w.sort = sort;
+        if w.pending != 0 {
+            w.again = true;
+        } else if !w.trail.is_empty() {
+            let query = w.asked.clone();
+            self.words_page(None, query, vec![None], false);
+        }
+        self.words_focus(None);
+        if let Some(w) = self.words_mut() {
+            w.on_sorts = keys;
+        }
+        self.dirty = true;
+    }
+
+    /// The sort `by` places beside the chosen one; `round`: after the last comes the first.
+    fn words_sort_beside(&self, by: isize, round: bool) -> Option<Sort> {
+        let at = CHOICES.iter().position(|c| self.words_ref().is_some_and(|w| c.0 == w.sort)).unwrap_or(0) as isize + by;
+        let last = CHOICES.len() as isize - 1;
+        CHOICES[if round && at > last { 0 } else { at.clamp(0, last) } as usize].0
+    }
+
+    /// The boxes the sorts were drawn as; none when the window is too narrow for them and shows their line as text.
+    fn words_sort_boxes(&self) -> Vec<(usize, [f32; 4])> {
+        self.ui.toolbar_geom.board.iter().filter(|b| b.0 == "tab").map(|b| (b.1, b.2)).collect()
+    }
+
+    /// A click on the line of the sorts: the box under the pointer is chosen, and where the line shows as text, the next one.
+    fn words_sort_click(&mut self) {
+        let (x, boxes) = (self.ui.mouse.0 as f32, self.words_sort_boxes());
+        if boxes.is_empty() {
+            self.words_sort(self.words_sort_beside(1, true), false);
+        } else if let Some((at, _)) = boxes.into_iter().find(|(_, r)| x >= r[0] && x < r[2]) {
+            self.words_sort(CHOICES[at].0, false);
+        }
+    }
+
+    /// Opens hit `i`: remembers the chosen row, closes the screen, and opens the conversation as a click on its card does. One that cannot be opened stays on the screen, which says why under it. While
+    /// the host is asked the hits are not on the screen, so none is opened. Of one whose record is gone the tab that holds it is shown, and nothing is resumed or begun: there is no record to go on from.
     fn words_open_hit(&mut self, i: usize) {
-        let Some(entry) = self.words_ref().and_then(|w| w.hits.get(i)).map(Hit::entry) else { return };
+        let Some(hit) = self.words_ref().filter(|w| w.pending == 0).and_then(|w| w.hits.get(i)) else { return };
+        let held = hit.held().filter(|held| self.ui.rows.iter().any(|row| row.session == *held)).map(str::to_string);
+        let Some(hit) = self.words_mut().and_then(|w| w.hits.get_mut(i)) else { return };
+        if hit.gone && held.is_none() {
+            hit.session = None; // the session that held it went after the search
+        }
+        let (entry, stuck) = (hit.entry(), hit.stuck().is_some());
         self.words_focus(Some(i));
+        if stuck {
+            if let Some(w) = self.words_mut() {
+                w.stuck = Some(i);
+            }
+            self.dirty = true;
+            return;
+        }
         self.panel_close();
+        if let Some(session) = held {
+            self.switch_to(&session);
+            self.ui.flash = Some("Switched to open session.".into());
+            return;
+        }
         self.chats_activate_via(entry, "gui:search");
     }
 
     /// The keys of the screen. Down moves from the input line onto the hits and Up back; Enter on a hit opens it (Enter on the input line is the panel's: it searches); Page Down and Page Up turn the
-    /// pages. A letter typed while the arrows are on a hit takes the keys back to the input line, and goes into it.
+    /// pages. What is typed or pasted, and a key that edits or moves in the words, takes the keys back to the input line, and goes to it. Left and Right choose the sort when the arrows are on a hit or
+    /// on the line of the sorts (they stay on that line then, and Down goes there too when a search found nothing); on the input line they move in the words.
     pub(crate) fn words_key(&mut self, event: &KeyEvent) -> bool {
         self.words_press(&event.logical_key, event.repeat)
     }
@@ -533,13 +720,25 @@ impl App {
             return false;
         }
         let Some(w) = self.words_ref() else { return false };
-        let (count, focus) = (w.hits.len(), w.focus);
+        let (count, focus, on_sorts) = (w.hits.len(), w.focus, w.on_sorts);
+        let (sorted, searched) = (w.there.is_none(), !w.trail.is_empty());
         match key {
             Key::Named(NamedKey::ArrowDown) if count > 0 => {
                 let to = focus.map_or(0, |i| (i + 1).min(count - 1));
                 self.words_focus(Some(to));
             }
-            Key::Named(NamedKey::ArrowUp) if focus.is_some() => self.words_focus(focus.and_then(|i| i.checked_sub(1))),
+            Key::Named(NamedKey::ArrowDown) if sorted && searched => {
+                if let Some(w) = self.words_mut() {
+                    w.on_sorts = true;
+                }
+            }
+            Key::Named(NamedKey::ArrowUp) if focus.is_some() || on_sorts => self.words_focus(focus.and_then(|i| i.checked_sub(1))),
+            Key::Named(way @ (NamedKey::ArrowLeft | NamedKey::ArrowRight)) if sorted && (focus.is_some() || on_sorts) => {
+                if !repeat {
+                    let to = self.words_sort_beside(if *way == NamedKey::ArrowLeft { -1 } else { 1 }, false);
+                    self.words_sort(to, true);
+                }
+            }
             Key::Named(NamedKey::PageDown) => self.words_more(),
             Key::Named(NamedKey::PageUp) => self.words_back(),
             Key::Named(NamedKey::Enter) if focus.is_some() => {
@@ -547,7 +746,7 @@ impl App {
                     self.words_open_hit(focus.unwrap_or(0));
                 }
             }
-            Key::Character(_) | Key::Named(NamedKey::Space | NamedKey::Backspace) if focus.is_some() => {
+            Key::Character(_) | Key::Named(NamedKey::Space | NamedKey::Backspace | NamedKey::Delete | NamedKey::Home | NamedKey::End) if focus.is_some() || on_sorts => {
                 self.words_focus(None);
                 return false;
             }
@@ -557,16 +756,20 @@ impl App {
         true
     }
 
-    fn words_focus(&mut self, to: Option<usize>) {
-        if let Some(w) = self.words_mut() {
-            w.focus = to;
-        }
+    /// The keys go to hit `to`, or with none to the input line. Nothing when the screen is not open. What the input method writes, what is pasted and a press in the input line call it too
+    /// (`editor/app.rs`): they come as no key.
+    pub(crate) fn words_focus(&mut self, to: Option<usize>) {
+        let Some(w) = self.words_mut() else { return };
+        let moved = (w.focus, w.on_sorts, w.stuck) != (to, false, None);
+        (w.focus, w.on_sorts, w.stuck) = (to, false, None);
+        self.dirty |= moved;
     }
 
-    /// A click on a line of the screen: a hit opens, `More` and `Back` turn the page. False for a line that is none of these.
+    /// A click on a line of the screen: a sort is chosen, a hit opens, `More` and `Back` turn the page. False for a line that is none of these.
     pub(crate) fn words_click(&mut self, line: usize) -> bool {
         let Some(w) = self.words_ref() else { return false };
         match w.rows(self.clock_now()).get(line).map(|r| r.1) {
+            Some(Row::Sorts) => self.words_sort_click(),
             Some(Row::Hit(i)) => self.words_open_hit(i),
             Some(Row::More) => self.words_more(),
             Some(Row::Back) => self.words_back(),
@@ -575,11 +778,13 @@ impl App {
         true
     }
 
-    /// The screen in the window's dump: what was asked, the hits by name and where the keys are.
+    /// The screen in the window's dump: what was asked and of which sort, where the sorts are drawn, the hits by name and where the keys are.
     pub(crate) fn words_json(&self) -> Value {
         let Some(w) = self.words_ref() else { return Value::Null };
-        let hits: Vec<Value> = w.hits.iter().map(|h| json!({"handle": h.handle, "program": h.program, "title": h.title, "folder": h.folder, "said": h.said, "open": h.session, "ssh_host": h.ssh_host})).collect();
-        json!({"there": w.there, "asked": w.asked, "page": w.trail.len(), "matched": w.matched, "hits": hits, "next": w.next, "focus": w.focus, "pending": w.pending != 0, "cut": w.cut, "unindexed": w.index_state == IndexState::NotReady, "updating": w.index_state == IndexState::Updating, "index_state": w.index_state.as_str(), "unreadable": w.unreadable, "retry_scheduled": w.retry_at.is_some(), "failure": w.failure})
+        let hits: Vec<Value> = w.hits.iter().map(|h| json!({"handle": h.handle, "program": h.program, "title": h.title, "folder": h.folder, "said": h.said, "open": h.session, "ssh_host": h.ssh_host, "sort": h.sort.word(), "gone": h.gone, "parent": h.parent, "parent_gone": h.parent_gone})).collect();
+        let word = |sort: Option<Sort>| sort.map_or("all", Sort::word);
+        let sorts: Vec<Value> = self.words_sort_boxes().into_iter().map(|(at, r)| json!({"sort": word(CHOICES[at].0), "name": CHOICES[at].1, "rect": r})).collect();
+        json!({"there": w.there, "sort": word(w.sort), "sorts": sorts, "on_sorts": w.on_sorts, "asked": w.asked, "page": w.trail.len(), "matched": w.matched, "hits": hits, "next": w.next, "focus": w.focus, "pending": w.pending != 0, "cut": w.cut, "unindexed": w.index_state == IndexState::NotReady, "updating": w.index_state == IndexState::Updating, "index_state": w.index_state.as_str(), "unreadable": w.unreadable, "retry_scheduled": w.retry_at.is_some(), "failure": w.failure})
     }
 }
 
@@ -589,3 +794,6 @@ mod tests;
 #[cfg(test)]
 #[path = "words_ui_persist_tests.rs"]
 mod persist_tests;
+#[cfg(test)]
+#[path = "words_ui_sorts_tests.rs"]
+mod sorts_tests;

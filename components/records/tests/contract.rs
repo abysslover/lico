@@ -1,11 +1,12 @@
 //! The contract of `lico-records` (SPEC.md), through the public names only: a past conversation of each program read from its own record, what is refused by name, the sayings as the lines of a
 //! session's record, the pieces of a long record, the deadline of a read and the table of measured versions. The records are written here, small and invented; no file of the owner's is read.
 
+use std::io::{Seek, SeekFrom, Write};
 use std::time::{Duration, Instant};
 
-use lico_agy_store::testing::{LAYOUT, MEASURED};
-use lico_records::testing::{claude, message, meta, put, said, Scratch, ID};
-use lico_records::{piece, pieces, read, read_codex_bounded, to_records, until, versions, Found, Refusal, Said, MAX_RECORD, PIECE_BYTES, PROGRAMS};
+use lico_agy_store::testing::{LAYOUT, MEASURED, PAGED};
+use lico_records::testing::{claude, event, message, meta, put, said, title, Scratch, ID};
+use lico_records::{every, head, piece, pieces, read, read_codex_bounded, to_records, until, versions, After, Found, Head, Page, Place, Refusal, Said, MAX_RECORD, PIECE_BYTES, PROGRAMS};
 use serde_json::json;
 
 const CAP: usize = 1 << 20;
@@ -200,4 +201,357 @@ fn only_the_versions_that_were_measured_are_known_and_agy_is_known_by_its_layout
     assert!(!versions::known("agy", "1") && !versions::known("gemini", "0.172.0"), "agy has no version string, and an unknown program has none that is known");
     assert_eq!((versions::CLAUDE.len(), versions::CODEX.len(), versions::AGY_USER_VERSION), (24, 28, 1));
     assert!(versions::AGY_STEPS.starts_with("CREATE TABLE `steps`"));
+}
+
+/// Everything from `next` on, in pages of `bytes`: the sayings, and where the last page ended.
+fn all_after(program: &str, path: &std::path::Path, next: u64, bytes: usize) -> (Vec<(bool, String)>, Page) {
+    let mut record = After::open(program, path, next, 0).unwrap().expect("the place is there");
+    let mut told = Vec::new();
+    loop {
+        let page = record.page(bytes, true).unwrap();
+        told.extend(page.said.iter().map(|(_, one)| (one.user, one.text.clone())));
+        if !page.more {
+            return (told, page);
+        }
+    }
+}
+
+#[test]
+fn a_record_is_read_on_from_any_place_a_page_ended_at_and_each_saying_comes_once() {
+    let lines: Vec<String> = (0..9).map(|n| claude(if n % 2 == 0 { "user" } else { "assistant" }, "9.9.9", AT, json!(format!("saying {n} {}", "x".repeat(n * 7))))).collect();
+    let body: String = lines.iter().map(|l| format!("{l}\n")).collect();
+    let codex: String = [meta("9.9.9"), message("user", "input_text", "fix it", AT), message("assistant", "output_text", "fixed", AT)].iter().map(|l| format!("{l}\n")).collect();
+    let scratch = Scratch::new("contract-after");
+    for (program, path, count) in [
+        ("claude", put(&scratch.0, "a.jsonl", body.as_bytes()), 9),
+        ("codex", put(&scratch.0, "c.jsonl", codex.as_bytes()), 2),
+        ("codex", put(&scratch.0, "c.jsonl.zst", &lico_zstd::testing::raw_frame(codex.as_bytes())), 2),
+        ("agy", put(&scratch.0, "a.db", PAGED), 0),
+    ] {
+        let (whole, end) = all_after(program, &path, 0, usize::MAX);
+        assert!(if count == 0 { !whole.is_empty() } else { whole.len() == count }, "{program}: {whole:?}");
+        for bytes in [1, 200, 1000] {
+            let (mut parts, mut next) = (Vec::new(), 0);
+            let mut mark = 0;
+            loop {
+                let page = After::open(program, &path, next, mark).unwrap().unwrap().page(bytes, true).unwrap(); // opened anew for each page
+                parts.extend(page.said.iter().map(|(_, one)| (one.user, one.text.clone())));
+                (next, mark) = (page.next, page.mark);
+                if !page.more {
+                    break;
+                }
+            }
+            assert_eq!((&parts, next, mark), (&whole, end.next, end.mark), "{program}, pages of {bytes}");
+        }
+        assert_eq!(all_after(program, &path, end.next, 1000).0, [], "{program}: nothing after the end");
+    }
+}
+
+#[test]
+fn a_line_that_is_not_ended_is_read_whole_later_and_a_place_that_is_not_in_the_record_is_none() {
+    let scratch = Scratch::new("contract-growing");
+    let (first, second) = (format!("{}\n", claude("user", "2.1.330", AT, json!("a question"))), format!("{}\n", claude("assistant", "2.1.330", AT, json!("an answer"))));
+    let path = put(&scratch.0, "a.jsonl", format!("{first}{}", &second[..20]).as_bytes());
+    let (said, page) = all_after("claude", &path, 0, usize::MAX);
+    assert_eq!((said.len(), page.next, page.unfinished), (1, first.len() as u64, true));
+    put(&scratch.0, "a.jsonl", format!("{first}{second}").as_bytes());
+    assert_eq!(all_after("claude", &path, page.next, usize::MAX).0, [(false, "an answer".to_string())]);
+
+    for next in [5, (first.len() + second.len()) as u64 + 1] {
+        assert!(After::open("claude", &path, next, 0).unwrap().is_none(), "{next}: inside a line, and past the end");
+    }
+    assert!(After::open("agy", &put(&scratch.0, "a.db", PAGED), 1 << 40, 0).unwrap().is_none());
+    assert_eq!(After::open("gemini", &path, 0, 0).err(), Some(Refusal::NotFound));
+    let link = scratch.0.join("link.jsonl");
+    std::os::unix::fs::symlink(&path, &link).unwrap();
+    assert!(After::open("claude", &link, 0, 0).is_err(), "never through a link");
+}
+
+#[test]
+fn a_saying_of_agy_that_is_being_written_holds_the_page_until_it_is_taken_as_it_is() {
+    let scratch = Scratch::new("contract-running");
+    let path = put(&scratch.0, "r.db", lico_agy_store::testing::RUNNING);
+    let mut record = After::open("agy", &path, 0, 0).unwrap().unwrap();
+    let page = record.page(1 << 20, true).unwrap();
+    assert_eq!((page.said.len(), page.next, page.unfinished, page.more), (3, 4, true, false));
+    assert!(record.holds(), "the store that is kept open still has the place");
+    let taken = record.page(1 << 20, false).unwrap();
+    assert_eq!((taken.said.len(), taken.said[0].1.text.as_str(), taken.unfinished, taken.running, page.running), (1, "second answer, half of it", false, true, false));
+    put(&scratch.0, "r.db", PAGED);
+    let mut far = After::open("agy", &path, 0, 0).unwrap().unwrap();
+    while far.page(1 << 20, true).unwrap().more {}
+    put(&scratch.0, "r.db", lico_agy_store::testing::RUNNING);
+    assert!(!far.holds(), "another store with fewer steps is in its place");
+}
+
+#[test]
+fn what_codex_tells_as_events_stands_apart_from_its_messages() {
+    let scratch = Scratch::new("contract-events");
+    let lines: String = [meta("0.172.0"), event("user_message", "fix it", AT), message("user", "input_text", "fix it", AT)].iter().map(|l| format!("{l}\n")).collect();
+    let page = After::open("codex", &put(&scratch.0, "c.jsonl", lines.as_bytes()), 0, 0).unwrap().unwrap().page(1 << 20, true).unwrap();
+    assert_eq!((page.said.len(), page.told.len()), (1, 1));
+    assert_eq!((page.said[0].1.text.as_str(), page.told[0].1.text.as_str()), ("fix it", "fix it"));
+}
+
+#[test]
+fn a_last_line_without_its_end_is_taken_when_it_is_whole_and_the_place_after_it_is_none() {
+    let scratch = Scratch::new("contract-unended");
+    let (first, second) = (format!("{}\n", claude("user", "2.1.330", AT, json!("a question"))), claude("assistant", "2.1.330", AT, json!("an answer")));
+    let page_of = |path: &std::path::Path, hold: bool| After::open("claude", path, 0, 0).unwrap().unwrap().page(usize::MAX, hold).unwrap();
+    let path = put(&scratch.0, "a.jsonl", format!("{first}{second}").as_bytes());
+    let held = page_of(&path, true);
+    assert_eq!((held.said.len(), held.next, held.unfinished), (1, first.len() as u64, true));
+    let taken = page_of(&path, false);
+    assert_eq!((taken.said.len(), taken.said[1].0, taken.next, taken.unfinished, taken.more, taken.mark), (2, first.len() as u64, (first.len() + second.len()) as u64, false, false, 0));
+    put(&scratch.0, "a.jsonl", format!("{first}{second}\n{first}").as_bytes());
+    assert!(After::open("claude", &path, taken.next, 0).unwrap().is_none(), "the record went on: it is read from its start, where the line comes once");
+    assert_eq!(page_of(&path, false).said.len(), 3);
+
+    let cut = page_of(&put(&scratch.0, "b.jsonl", format!("{first}{}", &second[..20]).as_bytes()), false);
+    assert_eq!((cut.said.len(), cut.next, cut.mark), (1, first.len() as u64, held.mark), "half a line says nothing, and its place is kept");
+}
+
+const THREAD: &str = "0f3a9c52-1111-4222-8333-aaaaaaaaaaaa";
+
+#[test]
+fn every_record_of_the_three_programs_is_named_once_and_no_link_nor_copy_nor_journal_is() {
+    let scratch = Scratch::new("contract-every");
+    let at = |rel: &str| put(&scratch.0, rel, b"");
+    let main = |id: &str, path: std::path::PathBuf| Place { id: id.into(), path, sub: false, parent: None };
+    let agent = |stem: &str, path: std::path::PathBuf| Place { id: format!("{ID}/{stem}"), path, sub: true, parent: Some(ID.into()) };
+    // an old version of Claude put the record of a sub-agent beside the conversations, under a name that tells no conversation
+    let beside = |stem: &str, path: std::path::PathBuf| Place { id: stem.into(), path, sub: true, parent: None };
+    let claudes = [
+        main(ID, at(&format!("projects/p/{ID}.jsonl"))),
+        agent("agent-a1", at(&format!("projects/p/{ID}/subagents/agent-a1.jsonl"))),
+        agent("agent-b2", at(&format!("projects/p/{ID}/subagents/workflows/wf_1/agent-b2.jsonl"))),
+        main(THREAD, at(&format!("projects/q/{THREAD}.jsonl"))),
+        beside("agent-c3", at("projects/p/agent-c3.jsonl")),
+    ];
+    for none in ["projects/p/agent-c3.jsonl.prev-1", "projects/top.jsonl", &format!("projects/p/{ID}.jsonl.prev-1"), &format!("projects/p/{ID}/subagents/workflows/wf_1/journal.jsonl"), &format!("projects/p/{ID}/subagents/agent-a1.meta.json"), &format!("projects/p/{ID}/tool-results/x.jsonl")] {
+        at(none);
+    }
+    std::os::unix::fs::symlink(&claudes[0].path, scratch.0.join("projects/p/linked.jsonl")).unwrap();
+    std::os::unix::fs::symlink(scratch.0.join("projects/q"), scratch.0.join("projects/r")).unwrap();
+    assert_eq!(every("claude", &scratch.0), claudes);
+
+    let rollout = |folder: &str, time: &str, id: &str, end: &str| at(&format!("{folder}/rollout-2026-11-{time}-{id}.jsonl{end}"));
+    rollout("sessions/2026/11/01", "01T10-00-00", ID, "");
+    rollout("sessions/2026/11/02", "02T10-00-00", ID, ".zst");
+    let (newest, archived) = (rollout("sessions/2026/11/02", "02T10-00-00", ID, ""), rollout("archived_sessions", "01T09-00-00", THREAD, ".zst"));
+    assert_eq!(every("codex", &scratch.0), [main(ID, newest), main(THREAD, archived)], "of two of one id the newest, and the plain one of that");
+
+    let store = at(&format!("conversations/{ID}.db"));
+    for none in [".db-wal", ".db.prev-1", ".db-wal.prev-1"] {
+        at(&format!("conversations/{ID}{none}")); // (what the archive set aside is none either)
+    }
+    assert_eq!(every("agy", &scratch.0), [main(ID, store)]);
+    assert_eq!((every("agy", &scratch.0.join("missing")), every("other", &scratch.0)), (vec![], vec![]));
+}
+
+#[test]
+fn the_head_of_a_codex_record_tells_its_title_its_folder_and_the_thread_that_started_it() {
+    let scratch = Scratch::new("contract-head-codex");
+    let first = |source: serde_json::Value| json!({"type": "session_meta", "payload": {"id": ID, "cwd": "/work/proj", "source": source}}).to_string();
+    let spawned = first(json!({"subagent": {"thread_spawn": {"parent_thread_id": THREAD, "depth": 1}}}));
+    let talk = [message("user", "input_text", "<environment_context>x", AT), message("assistant", "output_text", "hello", AT), message("user", "input_text", "/model x\n fix   it \nnow", AT)];
+    let is = |sub: bool, parent: Option<&str>| Head { sub, parent: parent.map(str::to_string), title: Some("fix it".into()), folder: Some("/work/proj".into()) };
+    for (name, head_lines, want) in [
+        ("cli", vec![first(json!("cli"))], is(false, None)),
+        ("spawned", vec![spawned.clone()], is(true, Some(THREAD))),
+        ("forked", vec![spawned.clone(), first(json!("cli"))], is(true, Some(THREAD))), // what the other thread said of itself comes with its history
+        ("review", vec![first(json!({"subagent": "review"}))], is(true, None)),
+        ("guard", vec![first(json!({"subagent": {"other": "guardian"}}))], is(true, None)),
+    ] {
+        let body: String = head_lines.iter().chain(&talk).map(|l| format!("{l}\n")).collect();
+        assert_eq!(head("codex", &put(&scratch.0, &format!("{name}.jsonl"), body.as_bytes()), &title), Some(want.clone()), "{name}");
+        assert_eq!(head("codex", &put(&scratch.0, &format!("{name}.jsonl.zst"), &lico_zstd::testing::raw_frame(body.as_bytes())), &title), Some(want), "{name}, compressed");
+    }
+    let named = first(json!({"subagent": {"thread_spawn": {"parent_thread_id": THREAD, "agent_path": "/root/count_the_plums"}}}));
+    let body: String = [&named].into_iter().chain(&talk).map(|l| format!("{l}\n")).collect();
+    assert_eq!(head("codex", &put(&scratch.0, "named.jsonl", body.as_bytes()), &title), Some(Head { title: Some("count the plums".into()), ..is(true, Some(THREAD)) }), "the name of its task comes before the words it has from another thread");
+    let events = format!("{}\n{}\n", first(json!("cli")), event("user_message", "said as an event", AT));
+    assert_eq!(head("codex", &put(&scratch.0, "events.jsonl", events.as_bytes()), &title).unwrap().title.as_deref(), Some("said as an event"));
+    let silent = head("codex", &put(&scratch.0, "silent.jsonl", format!("{spawned}\n").as_bytes()), &title).unwrap();
+    assert_eq!((silent.title, silent.sub), (None, true), "nothing was said yet");
+}
+
+#[test]
+fn a_sub_agent_of_claude_is_read_whole_and_has_the_title_it_was_started_with() {
+    let scratch = Scratch::new("contract-head-claude");
+    let beside = |kind: &str, text: &str| {
+        let mut line: serde_json::Value = serde_json::from_str(&claude(kind, "2.1.330", AT, json!(text))).unwrap();
+        line["isSidechain"] = json!(true);
+        format!("{line}\n")
+    };
+    let body = [beside("user", "look for it\nin all files"), beside("assistant", "found")].concat();
+    let path = put(&scratch.0, &format!("projects/p/{ID}/subagents/workflows/wf_1/agent-a1.jsonl"), body.as_bytes());
+    let is = |sub: bool, title: Option<&str>| Some(Head { sub, parent: sub.then(|| ID.to_string()), title: title.map(str::to_string), folder: Some("/work/proj".into()) });
+    assert_eq!(head("claude", &path, &title), is(true, Some("look for it")));
+    put(&scratch.0, &format!("projects/p/{ID}/subagents/workflows/wf_1/agent-a1.meta.json"), br#"{"agentType": "x", "description": "Search the files"}"#);
+    assert_eq!(head("claude", &path, &title), is(true, Some("Search the files")));
+    assert_eq!(all_after("claude", &path, 0, usize::MAX).0, [(true, "look for it\nin all files".to_string()), (false, "found".to_string())]);
+
+    let main = put(&scratch.0, &format!("projects/p/{ID}.jsonl"), body.as_bytes());
+    assert_eq!(head("claude", &main, &title), is(false, None));
+    assert_eq!(all_after("claude", &main, 0, usize::MAX).0, [], "in the record of the conversation such a line is not said in it");
+}
+
+#[test]
+fn the_record_of_a_sub_agent_beside_the_conversations_is_read_whole_and_its_first_line_tells_for_which_it_works() {
+    let scratch = Scratch::new("contract-head-beside");
+    let line = |session: serde_json::Value| {
+        let mut line: serde_json::Value = serde_json::from_str(&claude("user", "2.0.14", AT, json!("count the plums"))).unwrap();
+        (line["isSidechain"], line["sessionId"]) = (json!(true), session);
+        format!("{line}\n")
+    };
+    for (name, session, parent) in [("agent-1f", json!(THREAD), Some(THREAD)), ("agent-2f", json!("../x"), None), ("agent-3f", json!("agent-3f"), None), ("agent-4f", json!(null), None)] {
+        // only the first line is asked
+        let path = put(&scratch.0, &format!("projects/p/{name}.jsonl"), [line(session), line(json!(ID))].concat().as_bytes());
+        let want = Head { sub: true, parent: parent.map(str::to_string), title: Some("count the plums".into()), folder: Some("/work/proj".into()) };
+        assert_eq!(head("claude", &path, &title), Some(want), "{name}");
+        assert_eq!(all_after("claude", &path, 0, usize::MAX).0.len(), 2, "{name}: what stands in it is what the sub-agent said");
+    }
+}
+
+/// The page of a record from `next` on, or None when the place with that mark is not in it.
+fn page_at(program: &str, path: &std::path::Path, next: u64, mark: u64) -> Option<Page> {
+    After::open(program, path, next, mark).unwrap().map(|mut record| record.page(usize::MAX, true).unwrap())
+}
+
+#[test]
+fn a_record_that_is_another_one_as_long_or_longer_has_the_place_but_not_the_mark_and_is_none() {
+    let scratch = Scratch::new("contract-mark");
+    let lines = |word: &str, count: usize| -> String { (0..count).map(|n| format!("{}\n", message("user", "input_text", &format!("{word} {n} {}", "x".repeat(400)), AT))).collect() };
+    for packed in [false, true] {
+        let name = if packed { "c.jsonl.zst" } else { "c.jsonl" };
+        let write = |text: String| if packed { put(&scratch.0, name, &lico_zstd::testing::raw_frame(text.as_bytes())) } else { put(&scratch.0, name, text.as_bytes()) };
+        let path = write(lines("one", 3));
+        let read = page_at("codex", &path, 0, 0).unwrap();
+        assert_ne!(read.mark, 0);
+        write(lines("one", 5));
+        assert_eq!(page_at("codex", &path, read.next, read.mark).unwrap().said.len(), 2, "{name}: the same record that went on");
+        // the last line is of the same length and says something else within the bytes that are looked at
+        write(lines("one", 5).replace(&format!("one 2 {}", "x".repeat(400)), &format!("one 2 {}y", "x".repeat(399))));
+        assert!(page_at("codex", &path, read.next, read.mark).is_none(), "{name}: written anew");
+        assert_eq!(page_at("codex", &path, read.next, 0).unwrap().said.len(), 2, "{name}: without a mark only the place is asked");
+    }
+
+    let store = |word: &str, steps: usize| lico_agy_store::testing::store(&(0..steps).map(|n| (if n % 2 == 0 { 14 } else { 15 }, 3, word)).collect::<Vec<_>>());
+    let path = put(&scratch.0, "a.db", &store("one", 4));
+    let mut record = After::open("agy", &path, 0, 0).unwrap().unwrap();
+    let read = record.page(1 << 20, true).unwrap();
+    assert!(read.mark != 0 && record.holds());
+    put(&scratch.0, "a.db", &store("one", 6));
+    assert!(record.holds());
+    assert_eq!(page_at("agy", &path, read.next, read.mark).unwrap().said.len(), 2);
+    put(&scratch.0, "a.db", &store("two", 6));
+    assert!(!record.holds(), "a store that is kept open is asked for the same");
+    assert!(page_at("agy", &path, read.next, read.mark).is_none());
+    assert_eq!(page_at("agy", &path, read.next, 0).unwrap().said.len(), 2);
+}
+
+#[test]
+fn the_end_of_a_plain_record_is_read_however_long_it_is() {
+    let scratch = Scratch::new("contract-long");
+    let path = put(&scratch.0, "a.jsonl", b"");
+    let mut file = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
+    // a hole, which takes no room on the disk
+    file.seek(SeekFrom::Start(MAX_RECORD + 100)).unwrap();
+    file.write_all(format!("\n{}\n", claude("user", "2.1.330", AT, json!("the newest"))).as_bytes()).unwrap();
+    assert_eq!(all_after("claude", &path, MAX_RECORD + 101, usize::MAX).0, [(true, "the newest".to_string())]);
+}
+
+#[test]
+fn a_line_too_long_to_be_kept_that_is_not_ended_yet_keeps_the_place_at_its_start() {
+    let scratch = Scratch::new("contract-long-unended");
+    let first = format!("{}\n", claude("user", "2.1.330", AT, json!("a question")));
+    // many strings, each too short to be cut
+    let long = claude("assistant", "2.1.330", AT, json!((0..1300).map(|_| json!({"type": "tool_use", "input": "x".repeat(4000)})).collect::<Vec<_>>()));
+    for (program, packed, last) in [("claude", false, claude("assistant", "2.1.330", AT, json!("an answer"))), ("codex", true, message("assistant", "output_text", "an answer", AT))] {
+        let name = if packed { "a.jsonl.zst" } else { "a.jsonl" };
+        let write = |text: &str| if packed { put(&scratch.0, name, &lico_zstd::testing::raw_frame(text.as_bytes())) } else { put(&scratch.0, name, text.as_bytes()) };
+        let whole = write(&first);
+        let mark = page_at(program, &whole, 0, 0).unwrap().mark;
+        let path = write(&format!("{first}{long}"));
+        for hold in [true, false] {
+            let page = After::open(program, &path, 0, 0).unwrap().unwrap().page(usize::MAX, hold).unwrap();
+            assert_eq!((page.next, page.mark, page.unfinished, page.cut, page.more), (first.len() as u64, mark, hold, !hold, false), "{name}, held: {hold}");
+        }
+        write(&format!("{first}{long}\n{last}\n"));
+        let page = page_at(program, &path, first.len() as u64, mark).expect("the record went on from there");
+        assert_eq!((page.next, page.unfinished, page.cut), ((first.len() + long.len() + last.len() + 2) as u64, false, true), "{name}: its end says that it is left out");
+        assert_eq!(page.said.iter().map(|(_, one)| one.text.as_str()).collect::<Vec<_>>(), ["an answer"], "{name}: what comes after it is read");
+    }
+}
+
+/// A compressed record of one line of `blocks` times 128 KiB, and `last` after it: a small file however long that is.
+fn packed_long(blocks: u32, last: &str) -> Vec<u8> {
+    let head = |ends: bool, kind: u32, size: u32| (size << 3 | kind << 1 | u32::from(ends)).to_le_bytes();
+    let mut bytes = vec![0x28, 0xb5, 0x2f, 0xfd, 0, 0x50]; // a window of 1 MiB, and no size told
+    for _ in 0..blocks {
+        bytes.extend(&head(false, 1, 128 << 10)[..3]); // one byte that is repeated
+        bytes.push(b'x');
+    }
+    bytes.extend(&head(true, 0, last.len() as u32)[..3]);
+    bytes.extend(last.as_bytes());
+    bytes
+}
+
+#[test]
+fn a_compressed_record_is_read_on_past_the_bound_of_the_other_readers() {
+    let scratch = Scratch::new("contract-long-packed");
+    let last = format!("\n{}\n", message("user", "input_text", "the newest", AT));
+    let path = put(&scratch.0, "c.jsonl.zst", &packed_long(16_385, &last));
+    let at = 16_385 * (128 << 10) + 1;
+    assert!(at > MAX_RECORD);
+    let page = page_at("codex", &path, at, 0).unwrap();
+    assert_eq!((page.said.len(), page.said[0].1.text.as_str(), page.next), (1, "the newest", at + last.len() as u64 - 1));
+}
+
+#[test]
+fn a_long_saying_is_whole_and_a_page_says_when_a_bound_took_something_of_it() {
+    let scratch = Scratch::new("contract-cut");
+    let of = |bytes: usize| {
+        let words = "word ".repeat(bytes / 5);
+        let store = put(&scratch.0, "a.db", &lico_agy_store::testing::store(&[(14, 3, "why"), (15, 3, &words)]));
+        let lines = put(&scratch.0, "a.jsonl", format!("{}\n{}\n", claude("user", "2.1.330", AT, json!("why")), claude("assistant", "2.1.330", AT, json!([{"type": "text", "text": words}]))).as_bytes());
+        [("agy", store), ("claude", lines)].map(|(program, path)| {
+            let page = page_at(program, &path, 0, 0).unwrap();
+            (page.said.len(), page.said.get(1).is_some_and(|(_, one)| one.text.trim_end() == words.trim_end()), page.cut)
+        })
+    };
+    assert_eq!(of(900_000), [(2, true, false); 2], "longer than the window shows of a step");
+    let [agy, claude] = of(17 << 20);
+    assert_eq!((agy.1, agy.2), (false, true));
+    assert_eq!((claude.1, claude.2), (false, true));
+}
+
+#[test]
+fn a_store_of_agy_with_very_many_steps_is_read_to_its_end() {
+    let scratch = Scratch::new("contract-many");
+    let path = put(&scratch.0, "a.db", &lico_agy_store::testing::store(&[(14, 3, "again"); 20_500]));
+    let (said, end) = all_after("agy", &path, 0, usize::MAX);
+    assert_eq!((said.len(), end.next), (20_500, 20_500));
+}
+
+#[test]
+fn an_old_saying_of_agy_that_was_never_finished_holds_nothing_back() {
+    let scratch = Scratch::new("contract-left");
+    let store = |status: i64, words: &str| put(&scratch.0, "a.db", &lico_agy_store::testing::store(&[(14, 3, "one"), (15, status, words), (14, 3, "two"), (15, 3, "answer")]));
+    let path = store(1, "half");
+    let page = page_at("agy", &path, 0, 0).unwrap();
+    assert_eq!((page.said.len(), page.next, page.unfinished, page.running), (4, 4, false, false));
+    assert!(page_at("agy", &path, page.next, page.mark).is_some(), "as long as it is so");
+    store(3, "half and the rest");
+    assert!(page_at("agy", &path, page.next, page.mark).is_none(), "finished after all: read once more from the start");
+}
+
+#[test]
+fn a_record_that_cannot_be_read_or_has_no_line_yet_and_a_store_of_agy_have_no_head() {
+    let scratch = Scratch::new("contract-headless");
+    assert_eq!(head("claude", &scratch.0.join("missing.jsonl"), &title), None);
+    assert_eq!(head("claude", &put(&scratch.0, "empty.jsonl", b""), &title), None);
+    assert_eq!(head("codex", &put(&scratch.0, "bad.jsonl.zst", b"not compressed"), &title), None);
+    assert_eq!(head("agy", &put(&scratch.0, "a.db", PAGED), &title), None);
 }

@@ -1,6 +1,6 @@
 [package]
 name = "lico-records"
-version = "0.0.2"
+version = "0.0.3"
 edition = "2021"
 description = "The conversations that began outside Lico, read from the programs' own records: Claude Code's JSONL, Codex's rollouts (plain or compressed) and agy's store, each pinned to the versions that were measured, turned into what was said, by whom and when, with a refusal by name for what was not measured."
 publish = false

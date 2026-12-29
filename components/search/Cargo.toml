@@ -1,6 +1,6 @@
 [package]
 name = "lico-search"
-version = "0.0.2"
+version = "0.0.3"
 edition = "2021"
 description = "Words search of a Bot's folder and of the conversations of this machine: the reading rules, the FM-index corpora (manifests, segments, units), and the build of an index on a thread of its own."
 publish = false

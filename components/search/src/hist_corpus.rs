@@ -264,8 +264,7 @@ pub fn store(dir: &Path, manifest: &Manifest) -> Result<(), &'static str> {
     write_private(dir, MANIFEST, manifest.render().ok_or("handle_not_plain")?.as_bytes())
 }
 
-/// Take the index out of the state folder: none is left, and an index that was not there is no error. The one index of the machine is never taken away by the host (no Bot owns it); the tests make a fresh one.
-#[cfg(any(test, feature = "testing"))]
+/// Take the index out of the state folder: none is left, and an index that was not there is no error. The host does it when its store of what was said has every conversation (`lico-said`, M33-P52).
 pub fn forget(state: &Path) {
     let dir = dir(state);
     locked().retain(|(key, _)| key.0 != dir);

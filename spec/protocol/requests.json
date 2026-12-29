@@ -78,9 +78,10 @@
   "bot.memory": {"bot": {"type": "string", "min_length": 12, "max_length": 40}, "previous?": {"type": "boolean"}},
   "bot.refresh": {"bot": {"type": "string", "min_length": 12, "max_length": 40}},
   "find.words": {
-    "//": ["the word search (M25-P28e): `query` is one to eight words (at most 64 characters each, 200 in all), `limit` how many hits to show, `after` the name a reply gave as `next`"],
+    "//": ["the word search (M25-P28e): `query` is one to eight words (at most 64 characters each, 200 in all), `limit` how many hits to show, `after` the name a reply gave as `next`,",
+      "`sorts` whose conversations to look at, each once (M33-P52: without it all; not with `ssh_host`): `main` of the person and an agent, `between` of agents among each other, `sub` of sub-agents"],
     "query": {"type": "string", "min_length": 1, "max_length": 200}, "limit?": {"type": "integer", "minimum": 1, "maximum": 30},
-    "after?": {"type": "string", "min_length": 1, "max_length": 160}, "ssh_host?": {"is": "ssh_host"}
+    "after?": {"type": "string", "min_length": 1, "max_length": 160}, "sorts?": {"type": "array", "max_items": 3, "items": {"type": "string", "enum": ["main", "between", "sub"]}}, "ssh_host?": {"is": "ssh_host"}
   },
   "numbers.read": {
     "//": ["`after_rev`: wait (at most `hold_ms`) for a number other than this one; a request without it also begins to count what was added since the last count"],

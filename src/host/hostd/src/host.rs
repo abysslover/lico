@@ -195,6 +195,7 @@ fn serve(args: Vec<String>) {
         socket
     });
     crate::earlier::find_again(&shared); // the conversations sessions went on from before they were remembered
+    crate::ipc::said_live::start(&shared); // what is said in every conversation is kept to be found at once (M33-P52)
     chats::prewarm(&shared, std::sync::Arc::new(crate::chats_port::HostAccountsPort)); // the chat indexes of the homes that exist are built in the background, so the first list is ready
     if let Some(state) = shared.cfg.registry_dir.parent() { chats::archived::open(state); crate::quota::open(state); } // before any session is listed or resumed
     chats::follow::start(shared.clone(), std::sync::Arc::new(crate::chats_port::HostAccountsPort)); // what another process says in a conversation that Lico shows is added to the tab (M25-P32)

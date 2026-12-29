@@ -14,7 +14,7 @@ const PAGE: Limits = Limits { said: 5000, bytes: 1 << 20, rows: 200_000 };
 const MAX_PAGES: usize = 100_000;
 
 /// A refusal of the reader of the store, as the one of the adapter.
-fn refusal(refused: Refused) -> Refusal {
+pub(super) fn refusal(refused: Refused) -> Refusal {
     match refused.0 {
         "being_written" | "changing" => Refusal::Busy,
         "not_a_file" | "open" => Refusal::NotFound,

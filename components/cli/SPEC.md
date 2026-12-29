@@ -1,4 +1,4 @@
-# lico-cli 0.0.30: the specification
+# lico-cli 0.0.32: the specification
 
 **Purpose.** Implement the `lico` CLI command dispatch and socket request builders (`cli`, `session_cli`, `board_cli`, `choices_cli`, `continue_cli`, `decision_cli`, `find_cli`, `login_cli`, `real_screen_cli`, `sandbox_cli`, `settings_cli`, `terminal_cli`, `archive_cli`, `wait_cli`) plus the `mcp-stdio` JSON-RPC relay (`mcp_stdio`), with `browser_cli` injected via `BrowserCliPort` and zero dependency on `lico-host`.
 
@@ -23,7 +23,7 @@ The code was extracted from `src/host/hostd/src/` without changing behaviour.
 | `choices_cli` | `request(verb, session, args, generation)`. |
 | `continue_cli` | `request(session, args)`. |
 | `decision_cli` | `request`, `answer_target`, `typed_card`, `answer_request`. |
-| `find_cli` | `request(args)`: `find WORDS [--limit N] [--after NAME] [--ssh-host HOST]`; with `--ssh-host` the words are searched in the chats kept on that computer (M30-P03: the Local LLM chats; M30-P09: also the Claude and Codex conversations of the person's accounts there). `--after` takes the place the last answer gave as `next`, as it is. |
+| `find_cli` | `request(args)`: `find WORDS [--sort main\|between\|sub]... [--limit N] [--after NAME] [--ssh-host HOST]`; `--sort` names the conversations looked in (sent as `sorts`, a list, each once; any other word is a usage error; without it nothing is sent and all are looked in); with `--ssh-host` the words are searched in the chats kept on that computer (M30-P03: the Local LLM chats; M30-P09: also the Claude and Codex conversations of the person's accounts there). `--after` takes the place the last answer gave as `next`, as it is. |
 | `login_cli` | `NO_CODE`, `code_of`, `end_earlier`, `read_code`. |
 | `mcp_stdio` | `run(args)` — bounded loopback JSON-RPC stdio-to-HTTP relay for `lico mcp-stdio FILE`. |
 | `real_screen_cli` | `parse_request(args)`, `cli(args, socket)`. |
@@ -58,6 +58,8 @@ Request builders return `Result<Value, &'static str>` (`Err("usage")` or `Err("n
 Unit tests across `src/*.rs` and `src/mcp_stdio/tests.rs`, plus public contract tests (`tests/contract.rs`).
 
 ## Changes
+
+0.0.32: `find --sort main|between|sub`, more than once if wanted (M33-P52).
 
 0.0.31: `settings --claude-ai on|off` (M33-P58).
 

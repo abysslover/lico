@@ -747,7 +747,7 @@ impl App {
                     let names: Vec<String> = affected["sessions"].as_array().into_iter().flatten().filter_map(|s| s.as_str().map(|s| s.chars().take(7).collect())).collect();
                     if let Some(p) = self.ui.panel.as_mut() {
                         p.confirm = Some(key);
-                        p.notice = format!("Sessions bound to it: {}. Press {} again to {}.", if names.is_empty() { "none".to_string() } else { names.join(", ") }, key.to_ascii_uppercase(), if key == 'd' { "remove it (they stay, unbound)" } else { "remove it and end them" });
+                        p.notice = format!("Sessions bound to it: {}. Press {} again to {}.{}", if names.is_empty() { "none".to_string() } else { names.join(", ") }, key.to_ascii_uppercase(), if key == 'd' { "remove it (they stay, unbound)" } else { "remove it and end them" }, if self.ui.ssh_hosts.contains_key(&account) { "" /* of another computer nothing is kept here */ } else { " What was said stays searchable." });
                     }
                     return;
                 }

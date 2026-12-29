@@ -14,6 +14,7 @@
 
 use serde_json::{json, Value};
 use std::borrow::Cow;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::atomic::AtomicUsize;
 use std::sync::{mpsc, Arc};
@@ -22,6 +23,8 @@ use std::time::{Duration, Instant};
 use super::bots_chats::{self, handle_of, listed, read_chat, Note as HistNote, Tuning as HistTuning, Way, BIG_FILE, SEARCH_CAP, SEARCH_FILE};
 use super::bots_pieces;
 use super::bots_ops::state_dir;
+use super::said_live::{self, Kept};
+use lico_said::{About, Sort, Sorts};
 use lico_search::bot_find::{self, Commit, Files, Terms};
 use lico_search::bot_index::{self, Note, Place};
 use lico_bots::bots::{self, Bot};
@@ -142,6 +145,39 @@ pub(super) struct ChatHit {
     pub(super) open: Option<String>,
     /// The newest saying that holds every word (who, and the line around the first word); none when the title (or the folder) held them.
     pub(super) said: Option<String>,
+    /// Who speaks with whom in it (M33-P52), whether its record is gone, so that only the store has what was said, and for one of a sub-agent the conversation that started it.
+    pub(super) sort: Sort,
+    pub(super) gone: bool,
+    pub(super) parent: Option<String>,
+    pub(super) parent_gone: bool,
+}
+
+/// Which sorts of sayings a search looks in, and what the conversations are that no list has beside the store (M33-P52), by their name.
+#[derive(Clone, Copy)]
+pub(super) struct Wanted<'a> {
+    pub(super) sorts: Sorts,
+    pub(super) others: Option<&'a HashMap<String, About>>,
+    /// The conversations another agent began: their titles are what that one said.
+    pub(super) begun: Option<&'a HashSet<String>>,
+    /// The sub-agents of `others` whose starter is gone too: the window has nothing to open for them.
+    pub(super) orphans: Option<&'a HashSet<String>>,
+}
+
+impl Wanted<'_> {
+    pub(super) const ALL: Wanted<'static> = Wanted { sorts: Sorts::ALL, others: None, begun: None, orphans: None };
+
+    fn about(&self, item: &ChatItem) -> Option<&About> {
+        self.others?.get(&handle_of(item))
+    }
+
+    /// Of which sort a title is: that of the conversation, by who began it.
+    fn of_title(&self, item: &ChatItem) -> Sort {
+        match self.about(item) {
+            Some(about) if about.sub => Sort::Sub,
+            _ if self.begun.is_some_and(|begun| begun.contains(&handle_of(item))) => Sort::Between,
+            _ => Sort::Main,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -153,7 +189,7 @@ pub(super) struct Chats {
     pub(super) passed: usize,
     /// Conversations the index ruled out (they were not read), ones whose record the index knows to be longer than a search opens (they were not tried), and ones that only their title was looked at (the index
     /// told nothing of them and the newest `CHATS_READ` had been read).
-    ruled_out: usize,
+    pub(super) ruled_out: usize,
     too_long: usize,
     titles_only: usize,
     /// Records longer than a search opens that the index named and the search read in depth (they are in `read` too), ones it named and left, the budget of the call being used up, and the pieces of the ones it
@@ -166,11 +202,15 @@ pub(super) struct Chats {
     pub(super) history: Option<HistNote>,
 }
 
-/// The newest saying of a conversation that holds every word, as one line.
-fn said_with(found: &Found, terms: &Terms) -> Option<String> {
-    found.said.iter().rev().find_map(|said| {
+/// The newest saying of a conversation that holds every word and is of one of the sorts, as one line. `of` is the sort of all of them when that is known; else each is judged by what began its turn, and what is
+/// said before the first beginning in `found` counts as said to the person.
+fn said_with(found: &Found, terms: &Terms, sorts: Sorts, of: Option<Sort>) -> Option<(String, Sort)> {
+    let mut turn = false;
+    let judge = |said: &lico_records::Said| if said_live::is_between(said.user, &said.text, &mut turn) { Sort::Between } else { Sort::Main };
+    let judged: Vec<Sort> = found.said.iter().map(judge).collect();
+    found.said.iter().zip(judged).rev().map(|(said, sort)| (said, of.unwrap_or(sort))).filter(|(_, sort)| sorts.has(*sort)).find_map(|(said, sort)| {
         let text = bot_find::redact(&said.text);
-        terms.in_all(&text).then(|| format!("{}: {}", if said.user { "person" } else { "agent" }, bot_find::snippet(&text, terms, SAID_CHARS)))
+        terms.in_all(&text).then(|| (format!("{}: {}", if said.user { "person" } else { "agent" }, bot_find::snippet(&text, terms, SAID_CHARS)), sort))
     })
 }
 
@@ -181,15 +221,21 @@ fn search_chats(items: &[ChatItem], terms: &Terms, limit: usize, deadline: Insta
 }
 
 /// Optional dynamic piece-reading source for `search_chats_in_with`: reads FM-index-named pieces newest-first against `budget`, stopping as soon as one piece yields a matching saying (`M33-P32`).
-struct PieceSource<'a> {
+pub(super) struct PieceSource<'a> {
     masks: &'a [u64],
     budget: u64,
     read_piece: &'a dyn Fn(&ChatItem, u64) -> Result<Found, Refusal>,
 }
 
 /// Search `items` (newest first) as `search_chats_in_with` without dynamic piece reading (used by unit tests with explicit `ways` and by hosts without a state folder).
+#[cfg(test)]
 fn search_chats_in(items: &[ChatItem], terms: &Terms, limit: usize, deadline: Instant, ways: &[Way], read: &dyn Fn(&ChatItem, Way) -> Result<Found, Refusal>, whole: bool) -> Chats {
-    search_chats_in_with(items, terms, limit, deadline, ways, read, whole, None)
+    search_sorts_in(items, terms, limit, deadline, ways, read, whole, None, Wanted::ALL, None)
+}
+
+#[cfg(test)]
+fn search_chats_in_with(items: &[ChatItem], terms: &Terms, limit: usize, deadline: Instant, ways: &[Way], read: &dyn Fn(&ChatItem, Way) -> Result<Found, Refusal>, whole: bool, pieces: Option<PieceSource<'_>>) -> Chats {
+    search_sorts_in(items, terms, limit, deadline, ways, read, whole, pieces, Wanted::ALL, None)
 }
 
 /// The conversations of `items` (newest first) whose title, or one saying, holds every word. `ways` says how each is read (a shorter list leaves the rest `Plain`): the ones the index rules out are not read, the
@@ -201,9 +247,13 @@ fn search_chats_in(items: &[ChatItem], terms: &Terms, limit: usize, deadline: In
 /// would hold any word of the Bot's address. And it is read in pages: the page ends before the first long record that the budget of the call could not pay for in full (`cut` says `budget`, once something has been
 /// found or read from the budget on this page), so that the page that follows starts at that record with a budget of its own and no record is passed over for good (a Bot's search has no page to go on from: it leaves
 /// such a record, counted, and goes on).
-fn search_chats_in_with(items: &[ChatItem], terms: &Terms, limit: usize, deadline: Instant, ways: &[Way], read: &dyn Fn(&ChatItem, Way) -> Result<Found, Refusal>, whole: bool, mut pieces: Option<PieceSource<'_>>) -> Chats {
+///
+/// `wanted` says which sorts of sayings are looked for. The title speaks for the conversation of the person, or for that of a sub-agent: a search that asks for neither does not judge it. `kept` is what the store
+/// found, which knows the sort of each saying it gives.
+#[allow(clippy::too_many_arguments)] // the parts of one search, which the tests give one by one
+pub(super) fn search_sorts_in(items: &[ChatItem], terms: &Terms, limit: usize, deadline: Instant, ways: &[Way], read: &dyn Fn(&ChatItem, Way) -> Result<Found, Refusal>, whole: bool, mut pieces: Option<PieceSource<'_>>, wanted: Wanted, kept: Option<&Kept>) -> Chats {
     let mut out = Chats::default();
-    let mut plain = 0usize;
+    let (mut plain, mut undecided) = (0usize, false);
     'items: for (k, item) in items.iter().enumerate() {
         if Instant::now() >= deadline {
             out.cut = Some("time");
@@ -217,14 +267,18 @@ fn search_chats_in_with(items: &[ChatItem], terms: &Terms, limit: usize, deadlin
             Some(f) => Cow::Owned(format!("{title}\n{f}")),
             None => title.clone(),
         };
+        let about = wanted.about(item);
+        let of = about.is_some_and(|about| about.sub).then_some(Sort::Sub);
+        let of_title = wanted.of_title(item);
+        let by_title = wanted.sorts.has(of_title) && terms.in_all(&head);
         let dynamic_mask = pieces.as_ref().and_then(|ps| ps.masks.get(k).copied()).unwrap_or(0);
         // the page ends here, once this page already has hits or spent huge budget, when the budget could not pay in full for a long record that its title does not find: the page that follows starts at it
-        if dynamic_mask == 0 && whole && out.looked > 1 && (out.huge > 0 || !out.hits.is_empty()) && !terms.in_all(&head) && matches!(way, Way::Spent | Way::Huge { left: 1.., .. }) {
+        if dynamic_mask == 0 && whole && out.looked > 1 && (out.huge > 0 || !out.hits.is_empty()) && !by_title && matches!(way, Way::Spent | Way::Huge { left: 1.., .. }) {
             out.looked -= 1;
             out.cut = Some("budget");
             break;
         }
-        let said = if terms.in_all(&head) {
+        let said = if by_title {
             Some(None)
         } else if dynamic_mask != 0 {
             if whole && out.hits.len() >= limit && out.matched > out.hits.len() {
@@ -264,7 +318,7 @@ fn search_chats_in_with(items: &[ChatItem], terms: &Terms, limit: usize, deadlin
                     }
                     Ok(found) => {
                         read_any = true;
-                        if let Some(line) = said_with(&found, terms) {
+                        if let Some(line) = said_with(&found, terms, wanted.sorts, of) {
                             found_said = Some(line);
                             break;
                         }
@@ -288,6 +342,19 @@ fn search_chats_in_with(items: &[ChatItem], terms: &Terms, limit: usize, deadlin
                 out.spent += 1;
             }
             found_said.map(Some)
+        } else if way == Way::Kept {
+            // it costs nothing, so a full page still counts how many there are
+            match read(item, way) {
+                Ok(found) => said_with(&found, terms, wanted.sorts, kept.and_then(|kept| kept.sort(item)).or(of)).map(Some),
+                Err(_) if kept.is_some_and(Kept::is_cut) => {
+                    undecided = true; // only the store has it, and the time was up before it was looked through: the answer says so
+                    None
+                }
+                Err(_) => {
+                    out.ruled_out += 1;
+                    None
+                }
+            }
         } else if way == Way::Skip {
             out.ruled_out += 1;
             None
@@ -335,7 +402,7 @@ fn search_chats_in_with(items: &[ChatItem], terms: &Terms, limit: usize, deadlin
                     match result {
                         Ok(found) => {
                             plain += usize::from(way == Way::Plain);
-                            said_with(&found, terms).map(Some)
+                            said_with(&found, terms, wanted.sorts, of).map(Some)
                         }
                         Err(_) => {
                             out.passed += 1;
@@ -348,9 +415,18 @@ fn search_chats_in_with(items: &[ChatItem], terms: &Terms, limit: usize, deadlin
         if let Some(said) = said {
             out.matched += 1;
             if out.hits.len() < limit {
-                out.hits.push(ChatHit { handle: handle_of(item), at: item.updated_at, title: bot_find::clean(&title, 80).replace('"', "'"), folder: folder.as_deref().map(|f| bot_find::clean(f, 200)), account: item.account.clone(), open: item.open_session.clone(), said });
+                let (said, sort) = said.map_or((None, of_title), |(line, sort)| (Some(line), sort));
+                let parent = about.map(|about| about.parent.clone()).filter(|parent| !parent.is_empty());
+                out.hits.push(ChatHit {
+                    handle: handle_of(item), at: item.updated_at, title: bot_find::clean(&title, 80).replace('"', "'"), folder: folder.as_deref().map(|f| bot_find::clean(f, 200)), account: item.account.clone(),
+                    open: item.open_session.clone(), said, sort, gone: about.is_some_and(|about| about.gone), parent,
+                    parent_gone: wanted.orphans.is_some_and(|orphans| orphans.contains(&handle_of(item))),
+                });
             }
         }
+    }
+    if undecided {
+        out.cut.get_or_insert("time");
     }
     out
 }
@@ -363,6 +439,7 @@ pub(super) struct Ask<'a> {
     pub(super) terms: &'a Terms,
     pub(super) limit: usize,
     pub(super) deadline: Instant,
+    pub(super) wanted: Wanted<'a>,
 }
 
 /// When the narrowing by the index must stop, for a call that ends at `deadline`: halfway. A word that has thousands of places in each unit costs a walk of them in every unit (some 0.2 s a unit, measured
@@ -374,10 +451,12 @@ fn narrowing_time(now: Instant, deadline: Instant) -> Instant {
 /// The conversations of the Bot's folder among `items` (the whole list, newest first), searched with what the index tells of them when this host keeps one (it has a state folder): the index is asked for the
 /// words of the query, a search that finds it missing or old starts a build in the background, and one that could not reach every unit in time has them opened for the next. `now_ms` is the time for the rules of a build.
 pub(super) fn search_in_folder(shared: &Arc<Shared>, items: &[ChatItem], ask: &Ask, tune: &HistTuning, now_ms: u64) -> Chats {
-    let Ask { dir, former, from, terms, limit, deadline } = *ask;
+    let Ask { dir, former, from, terms, limit, deadline, wanted } = *ask;
     let whole = dir.is_none();
     let from = from.min(items.len());
+    let kept = said_live::ask(terms, wanted.sorts, narrowing_time(Instant::now(), deadline));
     let read = |item: &ChatItem, way: Way| match way {
+        Way::Kept => kept.as_ref().map_or(Err(Refusal::Empty), |kept| kept.read(item)),
         Way::Huge { pieces, .. } => bots_pieces::read(shared, item, pieces),
         _ => read_chat(shared, item, if way == Way::Deep { lico_search::hist_corpus::READ_BYTES } else { SEARCH_CAP }, SEARCH_FILE),
     };
@@ -386,19 +465,26 @@ pub(super) fn search_in_folder(shared: &Arc<Shared>, items: &[ChatItem], ask: &A
             Some(dir) => below(items.to_vec(), dir, former),
             None => items[from..].to_vec(),
         };
-        return search_chats_in(&kept, terms, limit, deadline, &[], &read, whole);
+        return search_sorts_in(&kept, terms, limit, deadline, &[], &read, whole, None, wanted, None);
     };
     let stamps: Vec<_> = items.iter().map(|item| bots_chats::stamp_of(shared, item)).collect();
     let mine = match dir {
         Some(dir) => indices_below(items, dir, former),
         None => (from..items.len()).collect(),
     };
-    let plan = bots_chats::plan(state, &stamps, &mine, terms, narrowing_time(Instant::now(), deadline), tune, now_ms);
     let mine_items: Vec<ChatItem> = mine.iter().map(|&k| items[k].clone()).collect();
+    let stamp = |k: usize| stamps[k].as_ref().map(|s| (s.size, s.mtime_ns)).or_else(|| bots_chats::record_stamp(shared, &items[k]));
+    let known: Vec<bool> = mine.iter().map(|&k| kept.as_ref().is_some_and(|kept| kept.knows(&items[k], || stamp(k)))).collect();
+    let unknown: Vec<usize> = mine.iter().zip(&known).filter(|(_, known)| !**known).map(|(k, _)| *k).collect();
+    let mut plan = bots_chats::plan(state, &stamps, &unknown, terms, narrowing_time(Instant::now(), deadline), tune, now_ms);
+    if let Some(kept) = &kept {
+        kept.join(&mut plan, &mine_items, &known);
+    }
     let read_piece = |item: &ChatItem, k: u64| bots_pieces::read_piece(shared, item, k);
     let pieces = PieceSource { masks: &plan.piece_masks, budget: tune.huge_bytes, read_piece: &read_piece };
-    let mut out = search_chats_in_with(&mine_items, terms, limit, deadline, &plan.ways, &read, whole, Some(pieces));
-    let (build_started, _) = bots_chats::follow(shared, state, tune, now_ms, &plan, || bots_chats::candidates(items, &stamps));
+    let mut out = search_sorts_in(&mine_items, terms, limit, deadline, &plan.ways, &read, whole, Some(pieces), wanted, kept.as_ref());
+    // with a store the index of the records is made no more: it only helps while the store is filled for the first time
+    let build_started = !said_live::is_here() && bots_chats::follow(shared, state, tune, now_ms, &plan, || bots_chats::candidates(items, &stamps)).0;
     let mut note = plan.note;
     if build_started {
         note.state = "building";
@@ -418,7 +504,7 @@ fn chats_apart(shared: &Arc<Shared>, bot: &Bot, terms: &Terms, limit: usize, dea
     let former = former_of(&shared, bot);
     let spawned = std::thread::Builder::new().name("bot-find-chats".into()).spawn(move || {
         let answer = match listed(&shared) {
-            Ok(items) => search_in_folder(&shared, &items, &Ask { dir: Some(&dir), former: &former, from: 0, terms: &terms, limit, deadline }, &HistTuning::host(), bots_chats::now_ms()),
+            Ok(items) => search_in_folder(&shared, &items, &Ask { dir: Some(&dir), former: &former, from: 0, terms: &terms, limit, deadline, wanted: Wanted::ALL }, &HistTuning::host(), bots_chats::now_ms()),
             Err(_) => Chats { cut: Some("list"), ..Chats::default() },
         };
         drop(reading); // before the answer goes out: the next search may come at once (`find_words::within`)
@@ -451,7 +537,9 @@ pub(super) fn chats_text(chats: &Chats, offset: i64, text: &mut String, cut: &mu
     for hit in &chats.hits {
         let said = hit.said.as_ref().map(|s| format!(" - {s}")).unwrap_or_default();
         let folder = hit.folder.as_ref().map(|f| format!(" ({f})")).unwrap_or_default();
-        text.push_str(&format!("  {} {} \"{}\"{folder}{said}\n", hit.handle, when(hit.at as i64, offset), hit.title));
+        let sort = match hit.sort { Sort::Main => "", Sort::Between => " [between agents]", Sort::Sub => " [sub-agent]" };
+        let gone = if hit.gone { " [its record is gone]" } else { "" };
+        text.push_str(&format!("  {} {}{sort}{gone} \"{}\"{folder}{said}\n", hit.handle, when(hit.at as i64, offset), hit.title));
     }
     cut.extend(chats.cut.map(|why| format!("chats: {why}")));
     if chats.spent > 0 {

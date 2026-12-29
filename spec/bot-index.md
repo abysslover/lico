@@ -1,6 +1,6 @@
 # Bot index: what a pinned Bot searches, what its two indexes keep, and what they give back
 
-Version: 2.1.3
+Version: 3.0.0
 
 Kind: a general specification of a part of the product. It is not a dated artifact (it follows no `YYYYMM/YYYYMMDD/NNNNN_title` path) and it is changed in place; the `Version` line moves with every change (section 15).
 
@@ -23,6 +23,8 @@ Without an index every call lists the files and reads the ones it may, and reads
 > The index never answers. It only rules out. Whatever it leaves in is read and judged exactly as it is without an index.
 
 So the hits of a search with an index are the hits of the search without it. For the conversations there is one addition, said in section 8.1: with the index a search may also find older conversations that the plain search, which reads the newest 40 only, does not reach. It never finds less.
+
+Since 0.11.0 most of what the conversations say does not come from their records any more, but from the store of the host (`lico-said`, `components/said/SPEC.md`, section 6.4), for `bot.find` and `find.words` alike. The conversation index described here is made and asked only while there is no such store, and asked while the store is being filled.
 
 The commits are searched by `git log`; they have no index and are not described further than in section 4.
 
@@ -118,6 +120,8 @@ A build leaves a file out and counts it (`left`) when its name has a control cha
 
 ### 4.4 What the conversation index reads
 
+Since 0.11.0 a host makes this index only when it has no store of what was said (section 6.4): this section and sections 8.4 and 8.5 describe such a host, and the reading of the conversations the store does not have to their end yet.
+
 The conversations are the ones of the Chats list of this machine: Claude, Codex and agy, every account of Lico and the programs' own homes (`chats::collect` with `all`, `recorded` and `agy`). A conversation is put in the index when it is held in a folder (`cwd`), has a record on this machine (it is not a remote one), is not deleted, and has a handle that a line of a manifest can hold (not empty, at most 200 bytes, no white space or control character).
 
 Its text is what the programs' own readers (`records`) give for it: the newest 7 MiB of its sayings (`READ_BYTES`), each saying redacted and folded as section 8.3 says, one to a line. Rules of the read:
@@ -165,7 +169,7 @@ A program writes one record per conversation, in its own format. Lico does not c
 
 | Program | Where | Format | Notes |
 |---|---|---|---|
-| Claude | `~/.claude/projects/<folder>/<id>.jsonl`, and sub-agent logs beside them | one JSON object a line | the sub-agent logs (`<id>/subagents/*.jsonl`) are not conversations of their own and are not read |
+| Claude | `~/.claude/projects/<folder>/<id>.jsonl`, and sub-agent logs beside them | one JSON object a line | the sub-agent logs (`<id>/subagents/*.jsonl`) are not conversations of their own and are not in this index; since 0.11.0 what was said in them is read into the store of `said/` (section 6.4) |
 | Codex | `~/.codex/sessions/YYYY/MM/DD/rollout-<time>-<id>.jsonl`, or `.jsonl.zst` | one JSON object a line | Codex compresses a record that has been cold for seven days; `lico-zstd` decodes it as a stream |
 | agy | `<home>/.gemini/antigravity-cli/conversations/<id>.db` (the list of prompts that agy keeps, `history.jsonl`, is in the folder above) | an SQLite database, read by `lico-agy-store` without an SQLite library, read-only | the program writes no version into it; its layout is its version (`user_version` and the text that made the table of steps are checked against the measured ones) |
 
@@ -173,7 +177,7 @@ What is a saying, for each program (the rules are in the components `lico-record
 
 | Program | A saying is | Not a saying |
 |---|---|---|
-| Claude | the `text` blocks of the `user` and `assistant` lines of a conversation file | a sub-agent log, a sidechain turn, a record marked `isMeta`, an empty text, markup the program injected (commands, notifications, wake-ups), thinking, tool calls, tool results, images |
+| Claude | the `text` blocks of the `user` and `assistant` lines of a conversation file | a sub-agent log (for this index; the store of `said/` has it, as the conversation of a sub-agent), a sidechain turn, a record marked `isMeta`, an empty text, markup the program injected (commands, notifications, wake-ups), thinking, tool calls, tool results, images |
 | Codex | the messages of the record (role user or assistant, without the context the program injected); the events of the record only when it holds no message of its own | reasoning, tool calls and output, images, compaction, token counters |
 | agy | the words of the person (step type 14) and of the program (step type 15) | every other step (a tool's step is never read), the logs under `brain/` |
 
@@ -213,7 +217,7 @@ A conversation file of Claude is 7.63 GiB over 120 files. Each line is one recor
 | images | base64 pictures | 2.7 MiB | 0.03 % | 16 |
 | other | | 0.5 MiB | 0.01 % | 1 |
 
-The 2,207 sub-agent logs hold 24.35 GiB, of which 42.43 % are tool results, 41.78 % API request records, 10.28 % attachments, 2.58 % reasoning, and 0.19 % text blocks of their messages (47.3 MiB). The host does not read them: a sub-agent log is not a conversation of a person with a program.
+The 2,207 sub-agent logs hold 24.35 GiB, of which 42.43 % are tool results, 41.78 % API request records, 10.28 % attachments, 2.58 % reasoning, and 0.19 % text blocks of their messages (47.3 MiB). They are not in this index: a sub-agent log is not a conversation of a person with a program. Since 0.11.0 the host reads what was said in them into the store of `said/`, where they are found as conversations of the sort `sub` (section 6.4).
 
 The said text counts 109.9 MiB by the bytes of the JSON and 108.8 MiB by the rule of the host (the difference is the JSON escaping).
 
@@ -375,26 +379,39 @@ then, in this order and only when true: `; N parts of it could not be used` (fil
 
 ### 6.4 The reply of `find.words`
 
-The request is `{"op": "find.words", "query": "<words>", "limit": N, "after": "<name>"}`. The query follows section 4.2 (one to eight words, at most 200 characters, each word at most 64). `limit` is 1 to 30 (`MAX_LIMIT`) and 10 when it is left out (`DEFAULT_LIMIT`). `after` is the name of the conversation that ended the page before (a name is `program:id`, or `program:id@account` for a conversation of an account of Lico); the page asked for starts after it in the Chats list, and a name that is not in the list any more is the error `record_not_found`. The call is the search of the conversations of section 8.5 with no Bot: the list is every conversation of the Chats list of this machine, newest first, the judge is the one of section 8.3 with the folder in the head, the conversation index narrows it as for a Bot, and the call takes at most 8 seconds (`TIME` of `find_words.rs`; a call of `bot.find` takes 3). It shares the two searches at once (`FINDERS`) and the two readers at once (`READERS`) with `bot.find`, so a third call at once answers `busy`. The search runs on a thread of its own, as that of `bot.find` does, and the call waits for it until its deadline and 100 milliseconds more: a read of a record that a cold disk does not give back is in the kernel and cannot be called back at a deadline that is looked at between reads (the real archive showed it: a first call that took 45 seconds, 8 conversations read), so when the thread has not answered then, the call answers with what a search that had ended at once would say: no hit, `looked` 0, no `next`, the line `chats: time` in `cut` and the text `no evidence yet: the search ended before the end of the list`; the thread keeps its place of the two readers until its read ends, so a call made at once after it may answer `busy`.
+The request is `{"op": "find.words", "query": "<words>", "limit": N, "after": "<name>", "sorts": ["main", "between", "sub"]}`. The query follows section 4.2 (one to eight words, at most 200 characters, each word at most 64). `limit` is 1 to 30 (`MAX_LIMIT`) and 10 when it is left out (`DEFAULT_LIMIT`). `after` is the name of the conversation that ended the page before (a name is `program:id`, or `program:id@account` for a conversation of an account of Lico); the page asked for starts after it in the list below, and a name that is not in the list any more is the error `record_not_found`. `sorts` (since 0.11.0) names whose sayings are looked at, each sort once, in any order: `main` (the person and an agent), `between` (agents among each other) and `sub` (a sub-agent); without it all three. It is not sent together with `ssh_host`: another computer does not know the sorts.
+
+The list (since 0.11.0) is every conversation of this machine: those of the Chats list, those of agy that nobody typed at its own prompt, those whose record is gone, and those of sub-agents. **Its order**: first the conversations of the person and of agents among each other, by the time they were last written, the newest first; after all of them those of sub-agents, by time again. So a newer sub-agent stands after an older main conversation, and `hits` is newest first only within each of the two parts. A search for `sub` alone has only the second part, one without `sub` only the first.
+
+What was said comes from the store of the host (`said/` in the state folder, the component `lico-said`, `components/said/SPEC.md`), which the host fills from the records while their programs write them and which keeps what was said when a record is gone. A conversation whose record the store has to its end, one in which it finds the words, and one of which only the store has anything left are answered from it, and no record is opened. Only of the others (the store is still being filled, or could not be looked through in time) the record is read, as section 8.5 says, narrowed by the conversation index where there still is one. A host with a store makes that index no more, and removes it when the store has every record; a host with none (`LICO_SAID=off`, or a store that cannot be opened) searches the Chats list with the index as before 0.11.0. `bot.find` asks the same store for the conversations of its folder.
+
+The judge is the one of section 8.3 with the folder in the head; a title counts for the sort of its conversation, by who began it. The call takes at most 8 seconds (`TIME` of `find_words.rs`; a call of `bot.find` takes 3). It shares the two searches at once (`FINDERS`) and the two readers at once (`READERS`) with `bot.find`, so a third call at once answers `busy`.
+
+The search runs on a thread of its own, as that of `bot.find` does, and the call waits for it until its deadline and 100 milliseconds more: a read of a record that a cold disk does not give back is in the kernel and cannot be called back at a deadline that is looked at between reads (the real archive showed it: a first call that took 45 seconds, 8 conversations read), so when the thread has not answered then, the call answers with what a search that had ended at once would say: no hit, `looked` 0, no `next`, the line `chats: time` in `cut` and the text `no evidence yet: the search ended before the end of the list`; the thread keeps its place of the two readers until its read ends, so a call made at once after it may answer `busy`.
 
 The reply is an object:
 
 | Key | Meaning |
 |---|---|
 | `words` | the words searched for, as folded |
-| `hits` | at most `limit` hits, newest first: `handle`, `program`, `at` (the time the conversation was last written, in seconds since the epoch), `title`, `folder` (the folder it was held in, redacted, at most 200 characters; none when unknown), `account`, `session` (the session of Lico that holds it open, or none) and `said` (the saying around the first word, or none when the head, the title with the folder, held every word) |
+| `hits` | at most `limit` hits in the order of the list (newest first, those of sub-agents after all others): `handle`, `program`, `at` (the time the conversation was last written, in seconds since the epoch), `title`, `folder` (the folder it was held in, redacted, at most 200 characters; none when unknown; of a sub-agent the folder of its `parent`, where that is known), `account`, `session` (the session of Lico that holds it, also when its record is gone, or none), `said` (the saying around the first word, or none when the head, the title with the folder, held every word) and, since 0.11.0, the four fields below |
+| `hits[].sort` | `main`, `between` or `sub`: of the saying that is shown, or of the title when that held the words |
+| `hits[].gone` | the record of the conversation is gone, and only what was said in it is kept |
+| `hits[].parent` | of a sub-agent the conversation at the root of those that started it, by its name: the one a person can go on with; none when it is not known, and for every other conversation |
+| `hits[].parent_gone` | the record of that one is gone too |
 | `matched` | how many of the conversations looked at held every word |
 | `looked` | how many conversations were looked at |
+| `unreadable` | how many of them have a record that could not be read |
 | `next` | the name to ask the next page with: the last hit of this page when there are more hits than the page holds, or the last conversation looked at when the time, or the budget of the call for long records (section 8.5), ended the page before the end of the list; none when this is the last page |
 | `cut` | the lines of what was left out, as in section 6.1 |
 | `history` | the note of the conversation index (section 6.3) |
-| `text` | the same as lines: `find: <words>`, the `chats:` line, the `history:` line, the hits as in section 6.1 with the folder under each, `no evidence: no conversation of this machine holds every word`, `limits: <cut>`, and, when a page follows, `next page: --after <next>` as its last line (since 0.10.8) |
+| `text` | the same as lines: `find: <words>`, the `chats:` line, the `history:` line, the hits as in section 6.1 with the folder of each and, where it applies, `[between agents]` or `[sub-agent]` and `[its record is gone]`, `no evidence: no conversation of this machine holds every word`, `limits: <cut>`, and, when a page follows, `next page: --after <next>` as its last line (since 0.10.8) |
 
-Errors: `bad_request` (no word, too many, too long), `busy`, `record_not_found`. A search that ran out of time, or of the budget for long records, is not an error: `cut` says it (`chats: time`, `chats: budget`) and `next` names where to go on.
+Errors: `bad_request` (no word, too many, too long; an empty `sorts`, one with another word or the same word twice, or one together with `ssh_host`), `busy` (also for a page after a conversation that only the store knows, while the store is being opened), `record_not_found`. A search that ran out of time, or of the budget for long records, is not an error: `cut` says it (`chats: time`, `chats: budget`) and `next` names where to go on.
 
-The command is `lico find WORDS [--limit N] [--after NAME] [--ssh-host HOST]`; it prints `text`, whose last line, when there is a next page, gives the `--after` to ask it with (`next page: --after PLACE`; until 0.10.7 this paragraph said so and no such line was printed). With `ssh_host` (`--ssh-host`, since 0.10.2) the operation does not ask the index of this machine: the words are searched on that computer, in the Local LLM chats kept in its home and, since 0.10.8, in the Claude and Codex conversations written there under the accounts of that computer this host knows (`lico-ssh`, `ssh_kept_find`: no index there, the three kinds of record are one list, the newest first, read at each call within 3 s and 64 MiB; the words and the names of the accounts go on the standard input), what comes back is judged again by the judge of this section after the values of secrets are hidden (and what a program wrote on the side of the person is no saying, as in the lists of this machine), and the answer has the same shape with `ssh_host` on the answer and on each hit: the program `local` and the handle `local:NAME`, or the program `claude` or `codex`, the handle `PROGRAM:SESSION@ACCOUNT` and the fields `account` and `session`. `next` there is the place the far end stopped at: the key of a record (`local:NAME`, `claude:ID@ACCOUNT`, `codex:ID@ACCOUNT`) or `KEY+BYTE`, the byte inside a record too long for one call, so the page that follows goes on inside it. The operation is on the person's own connection (the socket of the host and the command line): the tool `bot` has no action for it, so no program in a Bot's place can ask it, and the bar of a Bot's tools stays what 0.9.30 made it.
+The command is `lico find WORDS [--sort main|between|sub] [--limit N] [--after NAME] [--ssh-host HOST]` (`--sort` may be given more than once); it prints `text`, whose last line, when there is a next page, gives the `--after` to ask it with (`next page: --after PLACE`; until 0.10.7 this paragraph said so and no such line was printed). With `ssh_host` (`--ssh-host`, since 0.10.2) the operation does not ask the index of this machine: the words are searched on that computer, in the Local LLM chats kept in its home and, since 0.10.8, in the Claude and Codex conversations written there under the accounts of that computer this host knows (`lico-ssh`, `ssh_kept_find`: no index there, the three kinds of record are one list, the newest first, read at each call within 3 s and 64 MiB; the words and the names of the accounts go on the standard input), what comes back is judged again by the judge of this section after the values of secrets are hidden (and what a program wrote on the side of the person is no saying, as in the lists of this machine), and the answer has the same shape, without the four fields of 0.11.0, with `ssh_host` on the answer and on each hit: the program `local` and the handle `local:NAME`, or the program `claude` or `codex`, the handle `PROGRAM:SESSION@ACCOUNT` and the fields `account` and `session`. `next` there is the place the far end stopped at: the key of a record (`local:NAME`, `claude:ID@ACCOUNT`, `codex:ID@ACCOUNT`) or `KEY+BYTE`, the byte inside a record too long for one call, so the page that follows goes on inside it. The operation is on the person's own connection (the socket of the host and the command line): the tool `bot` has no action for it, so no program in a Bot's place can ask it, and the bar of a Bot's tools stays what 0.9.30 made it.
 
-The window shows it. The sixth button of the bar, a magnifying glass, opens the screen "Search words": one input line for the words, Enter asks (the window waits at most 10 seconds), and the conversations found are listed six to a page, each with the time, the program and the title, then the folder it was held in (the end of a long path), then, when only a saying held the words, the saying in quotes. Down and Up choose a hit, Enter or a click on it opens it as a click on its card in Chats does (a conversation that is open in Lico is switched to; any other is resumed in its folder), Page Down or the line `More` shows the next page and Page Up or the line `Back` the one before, a letter typed takes the keys back to the input line, and Esc or the same button closes the screen. A refusal of the host is a sentence on the screen, never a code.
+The window shows it. The sixth button of the bar, a magnifying glass, opens the screen "Search words": one input line for the words, Enter asks (the window waits at most 10 seconds), and the conversations found are listed six to a page, each with the time, the program and the title, then the folder it was held in (the end of a long path), then, when only a saying held the words, the saying in quotes. The first line is the choice of the sort (all, main, between agents, sub-agents; not for another computer): a click on it, or Left and Right while the keys are not on the input line, asks the same words again for another sort; while the host is asked the window only remembers the choice, and asks once more, for the last one, when the answer came. Down and Up choose a hit, Enter or a click on it opens it as a click on its card in Chats does (a conversation that is open in Lico is switched to; any other is resumed in its folder). A sub-agent opens the conversation that started it (`parent`), also when its own record is gone. One whose record is gone is only shown, in the tab of the `session` that holds it, and nothing is resumed; without such a session, or for a sub-agent whose `parent` is gone or not known, the screen says under the hit why it cannot be opened. Page Down or the line `More` shows the next page and Page Up or the line `Back` the one before, a letter typed, a text pasted or written by an input method, Space, Backspace, Delete, Home, End and a press of the mouse in the input line take the keys back to the input line, and Esc or the same button closes the screen. A refusal of the host is a sentence on the screen, never a code.
 
 ## 7. Stored data
 
@@ -503,6 +520,8 @@ The text of a file in the index is `corpus_text` (4.3). The text of a conversati
 
 ### 8.4 When an index is built
 
+The conversation index is built only in a host without a store of what was said (section 6.4); one with a store asks the index that is there until it has read every record once, and then removes it. The files index is built in every host.
+
 | Rule | Value | Where |
 |---|---|---|
 | no index and something to index | build | files: at least one file in the list; conversations: at least one conversation of the machine that has a stamp |
@@ -521,6 +540,8 @@ A build: it first sweeps the files the manifest does not name (what an earlier b
 The sealed units of the conversation index are kept as they are while they are whole. A unit that cannot be used (missing, cut, changed) is made again by reading its conversations.
 
 ### 8.5 How a conversation search runs
+
+Before these steps, since 0.11.0, the store of what was said is asked (section 6.4). What it answers for is not read again; the steps are for the other conversations, and for all of them in a host without a store.
 
 1. `listed`: the Chats list of the machine, newest first; remote and deleted conversations are dropped.
 2. The conversations held in the Bot's folder or below it (by whole names: `/a/bc` is not inside `/a/b`).

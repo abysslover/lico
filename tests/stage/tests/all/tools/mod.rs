@@ -13,6 +13,7 @@ mod leads;
 mod llm;
 mod pane;
 mod picture_input;
+mod said_at_once;
 mod send;
 mod send_card;
 mod transfer;

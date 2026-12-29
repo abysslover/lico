@@ -40,7 +40,7 @@ impl Read for Stream {
 
 impl Stream {
     /// Why a compressed record stopped decoding, when it did (a window or a dictionary Lico does not decode, a record that decoded too long).
-    fn refusal(&self) -> Option<Refusal> {
+    pub(super) fn refusal(&self) -> Option<Refusal> {
         match self {
             Stream::File(_) => None,
             Stream::Frames(frames) => frames.fault().map(Refusal::from),

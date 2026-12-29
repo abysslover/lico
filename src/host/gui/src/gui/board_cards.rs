@@ -217,14 +217,16 @@ impl App {
                 Look::Tabs(tabs) => {
                     let words: Vec<String> = tabs.iter().map(|t| if t.count > 0 { format!("{}  {}", t.name, t.count) } else { t.name.clone() }).collect();
                     let widths: Vec<f32> = words.iter().map(|w| controls.width(fs, w)).collect();
-                    let (bottom, ty) = (y1 + room, ty + room * 0.5); // (the title is right above, so all the room is below)
+                    let (bottom, ty) = if words_board { (y1 - air, ty) } else { (y1 + room, ty + room * 0.5) }; // (the title is right above, so all the room is below)
                     let cross = [x1 - controls.width(fs, "\u{d7}") - 2.0 * pad, y0 + air, x1, bottom];
-                    let Some(boxes) = tab_boxes(x0, cross[0] - pad, &widths, pad, pad) else { continue };
+                    let Some(boxes) = tab_boxes(x0, if words_board { x1 } else { cross[0] - pad }, &widths, pad, pad) else { continue };
                     controls::fill(buf, width, height, line, ground);
-                    controls::fill(buf, width, height, cross, if over(&cross) { LIT } else { FILL });
-                    controls.text(fs, swash, buf, width, height, cross[0] + pad, ty, cross[2] as i32, "\u{d7}", Color(INK));
-                    controls.target(cross, Action::BoardTab(CLOSE));
-                    geom.push(("close", 0, cross));
+                    if !words_board { // (the word search is closed by its own button, and a press on it is a press on its line: `words_click`)
+                        controls::fill(buf, width, height, cross, if over(&cross) { LIT } else { FILL });
+                        controls.text(fs, swash, buf, width, height, cross[0] + pad, ty, cross[2] as i32, "\u{d7}", Color(INK));
+                        controls.target(cross, Action::BoardTab(CLOSE));
+                        geom.push(("close", 0, cross));
+                    }
                     for ((t, words), (l, r)) in tabs.iter().zip(&words).zip(&boxes) {
                         let rect = [*l, y0 + air, *r, bottom];
                         if t.focused {
@@ -235,7 +237,9 @@ impl App {
                             controls::fill(buf, width, height, [rect[0], rect[3] - 2.0 * air, rect[2], rect[3]], RING);
                         }
                         controls.text(fs, swash, buf, width, height, rect[0] + pad, ty, rect[2] as i32, words, Color(INK));
-                        controls.target(rect, Action::BoardTab(t.at));
+                        if !words_board {
+                            controls.target(rect, Action::BoardTab(t.at));
+                        }
                         geom.push(("tab", t.at, rect));
                     }
                 }
@@ -254,7 +258,10 @@ impl App {
                     }
                     for (k, (word, span)) in words.iter().zip(&spans).enumerate() {
                         let mut x = x0 + (INDENT + span.0) as f32 * cw;
-                        let clip = (x0 + (INDENT + span.1) as f32 * cw) as i32;
+                        let end = x0 + (INDENT + span.1) as f32 * cw;
+                        // what a hit is stands after its title and is always seen: the title gives it the room, down to its own first cells
+                        let what = words_board && k == 1 && !tail.is_empty();
+                        let clip = if what { (end - controls.width(fs, tail) - 2.0 * cw).max(x + 8.0 * cw) } else { end } as i32;
                         if k == 0 {
                             let r = h * 0.22;
                             disc(buf, width, height, (x + r, y0 + (y1 - y0) * 0.5), r, mark_colour(*mark));
@@ -264,6 +271,12 @@ impl App {
                         let word = if words_board { word.clone() } else { one_row(word, span.1 - span.0 + usize::from(k == 0)) };
                         let w = controls.text(fs, swash, buf, width, height, x, ty, clip, &word, Color(if k == 1 { INK } else { DIM }));
                         drop(own);
+                        if what {
+                            let x = (x + w).min(clip as f32) + 2.0 * cw;
+                            let said = if x + controls.width(fs, tail) <= end + 1.0 { tail.clone() } else { one_row(&lico_gui_primitives::lang::say(tail), ((end - x) / cw) as usize) };
+                            controls.text(fs, swash, buf, width, height, x, ty, end as i32, &said, Color(DIM));
+                            continue;
+                        }
                         let left = ((clip as f32 - x - w) / cw) as usize;
                         if k == 1 && !tail.is_empty() && left > 14 {
                             controls.text(fs, swash, buf, width, height, x + w + 2.0 * cw, ty, clip, &one_row(&lico_gui_primitives::lang::say(tail), left - 2), Color(DIM));

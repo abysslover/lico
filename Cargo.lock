@@ -686,7 +686,7 @@ dependencies = [
 
 [[package]]
 name = "lico-agy-store"
-version = "0.0.3"
+version = "0.0.4"
 dependencies = [
  "lico-agy-store",
  "lico-os",
@@ -696,7 +696,7 @@ dependencies = [
 
 [[package]]
 name = "lico-archive"
-version = "0.0.5"
+version = "0.0.6"
 dependencies = [
  "lico-os",
  "lico-util",
@@ -817,7 +817,7 @@ dependencies = [
 
 [[package]]
 name = "lico-cli"
-version = "0.0.31"
+version = "0.0.32"
 dependencies = [
  "lico-archive",
  "lico-bots",
@@ -973,7 +973,7 @@ dependencies = [
 
 [[package]]
 name = "lico-gui-primitives"
-version = "0.0.35"
+version = "0.0.36"
 dependencies = [
  "cosmic-text",
 ]
@@ -1036,6 +1036,7 @@ dependencies = [
  "lico-procs",
  "lico-reach",
  "lico-records",
+ "lico-said",
  "lico-sandbox-runner",
  "lico-sayings",
  "lico-screen",
@@ -1176,7 +1177,7 @@ dependencies = [
 
 [[package]]
 name = "lico-records"
-version = "0.0.2"
+version = "0.0.3"
 dependencies = [
  "lico-agy-store",
  "lico-claude-record",
@@ -1187,6 +1188,16 @@ dependencies = [
  "lico-util",
  "lico-zstd",
  "serde_json",
+]
+
+[[package]]
+name = "lico-said"
+version = "0.0.1"
+dependencies = [
+ "lico-fmindex",
+ "lico-os",
+ "lico-search",
+ "rusqlite",
 ]
 
 [[package]]
@@ -1252,7 +1263,7 @@ dependencies = [
 
 [[package]]
 name = "lico-search"
-version = "0.0.2"
+version = "0.0.3"
 dependencies = [
  "lico-fmindex",
  "lico-os",

@@ -114,7 +114,7 @@ fn the_newest_page_reads_a_few_pages_of_the_file_and_not_the_file() {
     let scratch = Scratch::new("agy-store-cost");
     let path = put(&scratch, "a.db", PAGED);
     let total = (std::fs::metadata(&path).unwrap().len() / 512) as usize;
-    let db = Db::open(open(&path).unwrap().file).unwrap();
+    let db = Db::open(open(&path, true).unwrap().file).unwrap();
     let page = page_of(&db, None, Limits { said: 5, ..BIG }).unwrap();
     assert_eq!(page.said.len(), 5);
     assert!(db.reads.get() * 8 < total, "read {} of {} pages", db.reads.get(), total);
@@ -128,7 +128,7 @@ fn the_newest_page_reads_a_few_pages_of_the_file_and_not_the_file() {
 #[test]
 fn a_row_longer_than_the_bound_is_not_read_in_full_and_a_row_that_overflows_is_put_together() {
     let scratch = Scratch::new("agy-store-overflow");
-    let db = Db::open(open(&put(&scratch, "a.db", PAGED)).unwrap().file).unwrap();
+    let db = Db::open(open(&put(&scratch, "a.db", PAGED), true).unwrap().file).unwrap();
     let (root, _) = db.table("steps").unwrap();
     let mut longest = None;
     db.rows_before(root, i64::MAX, &mut |row| {
@@ -164,7 +164,7 @@ fn a_file_that_is_not_sqlite_or_not_utf8_or_of_a_page_size_that_cannot_be_is_ref
 #[test]
 fn a_file_cut_in_the_middle_of_the_tree_or_a_tree_that_points_back_is_refused_and_ends() {
     let scratch = Scratch::new("agy-store-damaged");
-    let root = Db::open(open(&put(&scratch, "ok.db", PAGED)).unwrap().file).unwrap().table("steps").unwrap().0 as usize;
+    let root = Db::open(open(&put(&scratch, "ok.db", PAGED), true).unwrap().file).unwrap().table("steps").unwrap().0 as usize;
     let mut cut = PAGED.to_vec();
     cut.truncate(512 * (root + 4)); // the tree's pages beyond the first few are gone
     assert!(read_page(&put(&scratch, "cut.db", &cut), None, BIG).is_err());
@@ -336,10 +336,10 @@ fn the_note_of_the_host_is_cut_out_of_the_words_of_the_person_and_nothing_else_i
 #[test]
 fn a_text_over_the_bound_is_cut_at_a_character_and_says_it_was_cut() {
     let long = "가".repeat(MAX_TEXT); // three bytes each
-    let (cut, was) = clip(&long);
+    let (cut, was) = clip(&long, MAX_TEXT);
     assert!(was && cut.len() <= MAX_TEXT && cut.len() > MAX_TEXT - 3 && cut.chars().all(|c| c == '가'));
-    assert_eq!(clip("short"), ("short".to_string(), false));
-    let (plain, was) = clip(&"a".repeat(MAX_TEXT + 10));
+    assert_eq!(clip("short", MAX_TEXT), ("short".to_string(), false));
+    let (plain, was) = clip(&"a".repeat(MAX_TEXT + 10), MAX_TEXT);
     assert!(was && plain.len() == MAX_TEXT);
 }
 
@@ -425,4 +425,16 @@ fn the_times_of_the_steps_asked_for_are_the_times_the_store_holds_and_only_from_
     assert_eq!(inside.first().map(|t| t.0), Some(lo));
     assert_eq!(times(&path, lo, lo).unwrap(), []);
     assert_eq!(times(&put(&scratch, "b.db", &[b'x'; 200]), 0, 9), Err(Refused("not_sqlite"))); // what the page reader refuses, this refuses
+}
+
+/// Counts of the list of this computer, no word of it: `LICO_AGY_FOLDER=<the program's own folder> cargo test -p lico-agy-store -- --ignored --nocapture measure`.
+#[test]
+#[ignore = "reads the list of the program on this computer"]
+fn measure_the_summaries_of_a_folder() {
+    let folder = PathBuf::from(std::env::var("LICO_AGY_FOLDER").expect("LICO_AGY_FOLDER"));
+    let begun = std::time::Instant::now();
+    let found = summaries(&folder).unwrap();
+    let count = |is: &dyn Fn(&Summary) -> bool| found.values().filter(|s| is(s)).count();
+    let known = count(&|s| s.parent.as_ref().is_some_and(|p| found.contains_key(p)));
+    println!("rows {}, sub {}, parent {} (in the list {known}), title {}, folder {}, {:?}", found.len(), count(&|s| s.sub), count(&|s| s.parent.is_some()), count(&|s| !s.title.is_empty()), count(&|s| s.folder.is_some()), begun.elapsed());
 }

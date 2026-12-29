@@ -36,7 +36,7 @@ fn later() -> Instant {
 }
 
 fn ask(items: &[ChatItem], query: &str, limit: Option<usize>, after: Option<&str>) -> Reply {
-    find_in(&world(&[]).shared, items, &Terms::parse(query).unwrap(), limit, after, later())
+    find_in(&world(&[]).shared, items, &Terms::parse(query).unwrap(), limit, after, later(), Wanted::ALL)
 }
 
 fn handles(reply: &serde_json::Map<String, Value>) -> Vec<&str> {
@@ -93,14 +93,14 @@ fn a_page_holds_one_to_thirty_hits_and_a_query_that_is_no_search_is_refused_befo
     assert_eq!((handles(&big).len(), big["matched"].clone()), (lico_search::bot_find::MAX_LIMIT, json!(40)), "a limit over the most is the most");
     let shared = world(&[]).shared;
     for bad in ["", "   ", "a b c d e f g h i", "bad\u{7}word"] {
-        assert_eq!(find(&shared, bad, None, None).err(), Some("bad_request"), "{bad:?}");
+        assert_eq!(find(&shared, bad, None, None, Sorts::ALL).err(), Some("bad_request"), "{bad:?}");
     }
 }
 
 #[test]
 fn a_search_that_ran_out_of_time_says_so_and_a_page_that_follows_starts_after_the_last_conversation_it_looked_at() {
     let items = five();
-    let reply = find_in(&world(&[]).shared, &items, &Terms::parse("needle").unwrap(), None, None, Instant::now()).unwrap();
+    let reply = find_in(&world(&[]).shared, &items, &Terms::parse("needle").unwrap(), None, None, Instant::now(), Wanted::ALL).unwrap();
     assert_eq!((reply["cut"].clone(), reply["looked"].clone(), reply["next"].clone()), (json!(["chats: time"]), json!(0), Value::Null), "a call that looked at nothing names no place to go on from");
     assert!(reply["text"].as_str().unwrap().contains("limits: chats: time") && !reply["text"].as_str().unwrap().contains("next page"), "{}", reply["text"]);
     let (mut text, terms) = (String::new(), Terms::parse("needle").unwrap());
@@ -111,7 +111,7 @@ fn a_search_that_ran_out_of_time_says_so_and_a_page_that_follows_starts_after_th
     let said = answer(&terms, &ended, Some("claude:c3".into())).unwrap();
     assert!(said["text"].as_str().unwrap().ends_with("limits: chats: time\nnext page: --after claude:c3\n"), "the command line prints the text, so the text names the place the page that follows starts after: {}", said["text"]);
     let cut = |matched, looked, hits: usize| {
-        let hit = |n: usize| bots_read::ChatHit { handle: handle_of(&items[n]), at: T0, title: String::new(), folder: None, account: None, open: None, said: None };
+        let hit = |n: usize| bots_read::ChatHit { handle: handle_of(&items[n]), at: T0, title: String::new(), folder: None, account: None, open: None, said: None, sort: Sort::Main, gone: false, parent: None, parent_gone: false };
         let mut out = Chats::default();
         (out.cut, out.matched, out.looked, out.hits) = (Some("time"), matched, looked, (0..hits).map(hit).collect());
         out
@@ -194,4 +194,116 @@ fn a_late_answer_says_time_has_found_nothing_looked_at_nothing_and_names_no_page
     let text = reply["text"].as_str().unwrap();
     assert!(text.starts_with("find: needle 17_lico\n") && text.contains("limits: chats: time"), "{text}");
     assert!(text.contains("no evidence yet") && !text.contains("holds every word"), "a search that did not end does not say that no conversation holds the words: {text}");
+}
+
+#[test]
+fn a_search_names_the_sorts_it_wants_and_anything_else_is_no_request() {
+    let of = |named: Value| sorts_of(Some(&named)).map(|s| (s.main, s.between, s.sub));
+    assert_eq!(sorts_of(None), Some(Sorts::ALL));
+    assert_eq!((of(json!(["main"])), of(json!(["sub", "between"]))), (Some((true, false, false)), Some((false, true, true))));
+    for wrong in [json!([]), json!(["main", "main"]), json!(["other"]), json!("main"), json!([1]), Value::Null] {
+        assert_eq!(of(wrong.clone()), None, "{wrong}");
+    }
+}
+
+#[test]
+fn the_sub_agents_come_after_all_others_and_only_the_sorts_that_are_wanted_are_looked_at() {
+    let listed = vec![chat("a", None, "needle", T0 + 9), chat("b", None, "needle", T0)];
+    let other = |id: &str, at: u64, sub: bool| (ChatItem { recorded: false, ..chat(id, None, "needle", at) }, About { sub, gone: !sub, parent: if sub { "claude:a".into() } else { String::new() }, ..About::default() });
+    let others = vec![other("a/agent-1", T0 + 20, true), other("g", T0 + 5, false), other("a/agent-2", T0 + 30, true)];
+    let order = |sorts: Sorts| in_order(listed.clone(), others.clone(), sorts).items.iter().map(|item| item.provider_session.clone()).collect::<Vec<_>>();
+    assert_eq!(order(Sorts::ALL), ["a", "g", "b", "a/agent-2", "a/agent-1"]);
+    let started = |cwd: &str| in_order(vec![ChatItem { cwd: Some(cwd.into()), ..chat("a", None, "needle", T0) }], others.clone(), Sorts::ALL).items.pop().unwrap().cwd;
+    assert_eq!(started("/work/parent").as_deref(), Some("/work/parent"), "a sub-agent is opened where the conversation that started it was held");
+    let none = Sorts { main: false, between: false, sub: false };
+    assert_eq!((order(Sorts { sub: true, ..none }), order(Sorts { main: true, ..none }), order(Sorts { between: true, ..none })), (vec!["a/agent-2".into(), "a/agent-1".into()], vec!["a".into(), "g".into(), "b".into()], vec!["a".into(), "g".into(), "b".into()]));
+    // no list has a record of these here, and no store is asked: the titles are judged, those of sub-agents for a search of sub-agents
+    let hits = |sorts: Sorts, limit, after| {
+        let found = in_order(listed.clone(), others.clone(), sorts);
+        let wanted = Wanted { sorts, others: Some(&found.abouts), begun: Some(&HashSet::from(["claude:b".to_string()])), orphans: Some(&found.orphans) };
+        let reply = find_in(&world(&[]).shared, &found.items, &Terms::parse("needle").unwrap(), Some(limit), after, later(), wanted).unwrap();
+        reply["hits"].as_array().unwrap().iter().map(|hit| (hit["handle"].as_str().unwrap().to_string(), hit["sort"].as_str().unwrap().to_string(), hit["gone"] == json!(true), hit["parent"].as_str().map(str::to_string))).collect::<Vec<_>>()
+    };
+    let of = |id: &str, sort: &str, gone: bool, parent: Option<&str>| (format!("claude:{id}"), sort.to_string(), gone, parent.map(str::to_string));
+    let (agent_2, agent_1) = (of("a/agent-2", "sub", false, Some("claude:a")), of("a/agent-1", "sub", false, Some("claude:a")));
+    assert_eq!(hits(Sorts::ALL, 9, None), [of("a", "main", false, None), of("g", "main", true, None), of("b", "between", false, None), agent_2.clone(), agent_1.clone()]);
+    assert_eq!(hits(Sorts::ALL, 9, Some("claude:a/agent-2")), [agent_1.clone()], "a page goes on after a sub-agent too");
+    assert_eq!(hits(Sorts { sub: true, ..none }, 9, None), [agent_2, agent_1]);
+    assert_eq!(hits(Sorts { between: true, ..none }, 9, None), [of("b", "between", false, None)], "a title is of the sort of the one that began the conversation");
+    assert_eq!(hits(Sorts { main: true, ..none }, 9, None), [of("a", "main", false, None), of("g", "main", true, None)]);
+}
+
+#[test]
+fn a_sub_agent_names_the_conversation_at_its_root_and_says_when_that_one_is_gone() {
+    let other = |id: &str, parent: &str, gone: bool| {
+        let parent = if parent.is_empty() { String::new() } else { format!("claude:{parent}") };
+        (ChatItem { recorded: false, ..chat(id, None, "needle", T0) }, About { sub: id.starts_with("agent"), parent, gone, ..About::default() })
+    };
+    let listed = vec![ChatItem { cwd: Some("/work/a".into()), ..chat("a", None, "needle", T0) }];
+    let others = vec![
+        other("agent-1", "a", false),
+        other("agent-2", "agent-1", false), // started by the first
+        other("agent-3", "agent-2", true),
+        other("agent-4", "", false),
+        other("agent-5", "agent-4", false),
+        other("agent-6", "agent-7", false), // a ring
+        other("agent-7", "agent-6", false),
+        other("agent-8", "g", false),
+        other("agent-9", "nobody", false),
+        other("g", "", true),
+    ];
+    let found = in_order(listed.clone(), others, Sorts::ALL);
+    let of = |id: &str| (found.abouts[&format!("claude:{id}")].parent.clone(), found.orphans.contains(&format!("claude:{id}")));
+    for id in ["agent-1", "agent-2", "agent-3"] {
+        assert_eq!(of(id), ("claude:a".to_string(), false), "{id}");
+        assert_eq!(found.items.iter().find(|item| item.provider_session == id).unwrap().cwd.as_deref(), Some("/work/a"), "{id}");
+    }
+    for id in ["agent-4", "agent-5", "agent-6", "agent-7"] {
+        assert_eq!(of(id), (String::new(), false), "{id}: nobody knows whose it is");
+    }
+    assert_eq!((of("agent-8"), of("agent-9")), (("claude:g".to_string(), true), ("claude:nobody".to_string(), true)));
+    let wanted = Wanted { sorts: Sorts::ALL, others: Some(&found.abouts), begun: None, orphans: Some(&found.orphans) };
+    let reply = find_in(&world(&[]).shared, &found.items, &Terms::parse("needle").unwrap(), Some(20), None, later(), wanted).unwrap();
+    let hit = |id: &str| reply["hits"].as_array().unwrap().iter().find(|hit| hit["handle"] == json!(format!("claude:{id}"))).cloned().unwrap();
+    assert_eq!((hit("agent-2")["parent"].clone(), hit("agent-2")["parent_gone"].clone()), (json!("claude:a"), json!(false)));
+    assert_eq!((hit("agent-8")["parent"].clone(), hit("agent-8")["parent_gone"].clone()), (json!("claude:g"), json!(true)));
+}
+
+#[test]
+fn a_conversation_that_the_list_still_names_and_whose_record_is_gone_is_there_once() {
+    let listed = vec![ChatItem { cwd: Some("/work/a".into()), ..chat("a", None, "The needle", T0) }];
+    let gone = (ChatItem { recorded: false, ..chat("a", None, "older", T0) }, About { gone: true, ..About::default() });
+    let found = in_order(listed, vec![gone], Sorts::ALL);
+    assert_eq!(found.items.len(), 1);
+    assert_eq!((found.items[0].recorded, found.items[0].title.as_str(), found.items[0].cwd.as_deref()), (false, "The needle", Some("/work/a")), "what the list says of it stays");
+    let wanted = Wanted { sorts: Sorts::ALL, others: Some(&found.abouts), begun: None, orphans: None };
+    let reply = find_in(&world(&[]).shared, &found.items, &Terms::parse("needle").unwrap(), None, None, later(), wanted).unwrap();
+    assert_eq!((reply["matched"].clone(), reply["hits"][0]["gone"].clone()), (json!(1), json!(true)));
+}
+
+#[test]
+fn a_sub_agent_that_the_list_names_as_a_conversation_is_looked_at_as_a_sub_agent() {
+    let listed = vec![chat("agent-1", None, "needle", T0 + 9), ChatItem { cwd: Some("/work/a".into()), ..chat("a", None, "needle", T0) }];
+    let others = vec![(ChatItem { recorded: false, ..chat("agent-1", None, "older", T0) }, About { sub: true, parent: "claude:a".into(), ..About::default() })];
+    let order = |sorts: Sorts| in_order(listed.clone(), others.clone(), sorts).items.iter().map(|item| (item.provider_session.clone(), item.recorded)).collect::<Vec<_>>();
+    let (a, agent) = (("a".to_string(), true), ("agent-1".to_string(), true));
+    let none = Sorts { main: false, between: false, sub: false };
+    assert_eq!((order(Sorts::ALL), order(Sorts { main: true, ..none }), order(Sorts { sub: true, ..none })), (vec![a.clone(), agent.clone()], vec![a], vec![agent]));
+    let found = in_order(listed, others, Sorts::ALL);
+    let wanted = Wanted { sorts: Sorts::ALL, others: Some(&found.abouts), begun: None, orphans: Some(&found.orphans) };
+    let reply = find_in(&world(&[]).shared, &found.items, &Terms::parse("needle").unwrap(), None, None, later(), wanted).unwrap();
+    let hit = &reply["hits"][1];
+    assert_eq!((&hit["sort"], &hit["parent"], &hit["gone"], &hit["folder"]), (&json!("sub"), &json!("claude:a"), &json!(false), &json!("/work/a")));
+}
+
+#[test]
+fn a_conversation_without_a_record_names_the_session_that_holds_it() {
+    let (one, two) = ("s00000000000000b1", "s00000000000000b2");
+    let w = world(&[one, two]);
+    w.with(one, |s| (s.provider, s.codex_thread, s.state) = ("agy", Some("x".into()), State::Disconnected));
+    w.with(two, |s| (s.provider, s.codex_thread, s.state, s.purged) = ("agy", Some("y".into()), State::Disconnected, true));
+    let item = |id: &str, recorded: bool| ChatItem { provider: "agy".into(), account: Some("removed".into()), recorded, ..chat(id, None, "needle", T0) };
+    let mut items = vec![item("x", false), item("y", false), item("x", true)];
+    held_by_sessions(&w.shared, &mut items);
+    assert_eq!(items.iter().map(|item| (item.open_session.as_deref(), item.open_state)).collect::<Vec<_>>(), [(Some(one), Some("disconnected")), (None, None), (None, None)]);
 }

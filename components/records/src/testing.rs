@@ -36,6 +36,11 @@ pub fn event(kind: &str, text: &str, at: &str) -> String {
     json!({"timestamp": at, "type": "event_msg", "payload": {"type": kind, "message": text}}).to_string()
 }
 
+/// A plain rule for a title: the first line that shows something and is of the person, with one blank between its words.
+pub fn title(text: &str) -> Option<String> {
+    text.lines().map(|line| line.split_whitespace().collect::<Vec<_>>().join(" ")).find(|line| !line.is_empty() && !lico_sayings::injected::not_a_title_line(line))
+}
+
 /// What a conversation says, as whose and what.
 pub fn said(found: &Found) -> Vec<(bool, &str)> {
     found.said.iter().map(|s| (s.user, s.text.as_str())).collect()

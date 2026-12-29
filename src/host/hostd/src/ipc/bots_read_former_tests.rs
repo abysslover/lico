@@ -61,7 +61,7 @@ fn the_search_of_a_moved_bot_reaches_the_conversations_of_the_former_folders_and
     let items = chats();
     let tune = HistTuning::host();
     let former = ["/work/old".to_string()];
-    let ask = |former: &[String]| search_in_folder(&world.shared, &items, &Ask { dir: Some("/work/new"), former, from: 0, terms: &terms("needle"), limit: 20, deadline: later() }, &tune, 0);
+    let ask = |former: &[String]| search_in_folder(&world.shared, &items, &Ask { dir: Some("/work/new"), former, from: 0, terms: &terms("needle"), limit: 20, deadline: later(), wanted: Wanted::ALL }, &tune, 0);
     let moved = ask(&former);
     let mut found: Vec<&str> = moved.hits.iter().map(|h| h.handle.as_str()).collect();
     found.sort();

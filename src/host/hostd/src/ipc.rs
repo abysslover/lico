@@ -26,6 +26,8 @@ mod bots_ops; // `bot.pin`, `bot.unpin`, `bot.list` and the keep-alive of the pi
 mod bots_refresh; // the listener of slash commands that asks a pinned Bot to bring its note up to date, and `bot.refresh` (`ipc/bots_refresh.rs`, M25-P28c-3): a part of this module too
 mod bots_chats; // the index of the conversations of this machine as the host uses it: the plan of a search and the build in the background (`ipc/bots_chats.rs`, M25-P28c-4b): a part of this module too
 mod find_words; // `find.words`: the search of the conversations of this machine, for the window's word search and `lico find` (`ipc/find_words.rs`, M25-P28e)
+mod said_sources; // every record of a conversation of this machine, for the store of what was said (`ipc/said_sources.rs`, M33-P52)
+pub(crate) mod said_live; // what is said in every conversation, kept in the store of `lico-said` while it is said (`ipc/said_live.rs`, M33-P52)
 mod numbers; // `numbers.read`: the tokens of the days, the sessions and the search index in numbers, for the Dashboard (`ipc/numbers.rs`, M33-P21)
 mod bots_read; // `bot.find` and `bot.session`: what a pinned Bot reads of its folder (`ipc/bots_read.rs`, M25-P28c): a part of this module too
 mod bots_pieces; // the long records read in pieces as the host uses them: what the build reads of a record, what a search reads of the pieces the index names, and what that costs (`ipc/bots_pieces.rs`, M25-P28e): a part of this module too
@@ -156,6 +158,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("find.words", "query") => matches!(value, Value::String(s) if !s.is_empty() && s.chars().count() <= lico_search::bot_find::MAX_QUERY),
             ("find.words", "limit") => in_range(value, 1, lico_search::bot_find::MAX_LIMIT as i64),
             ("find.words", "after") => matches!(value, Value::String(s) if !s.is_empty() && s.chars().count() <= 160),
+            ("find.words", "sorts") => find_words::sorts_of(Some(value)).is_some() && !request.contains_key("ssh_host"), // (another computer does not know them)
             ("find.words", "ssh_host") => matches!(value, Value::String(s) if crate::ssh_port::valid_ssh_host(s)),
             ("bot.session", "chat") => valid_str(value, 160),
             ("bot.session", "before") => in_range(value, 0, i64::MAX),
@@ -503,7 +506,7 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
         "bot.find" => bots_read::bot_of(shared, text(request, "bot")).and_then(|bot| bots_read::find(shared, &bot, text(request, "query"), request.get("kind").and_then(Value::as_str), int(request, "limit").map(|n| n as usize))),
         "find.words" => match (request.get("ssh_host").and_then(Value::as_str), int(request, "limit").map(|n| n as usize), request.get("after").and_then(Value::as_str)) {
             (Some(host), limit, after) => find_words::there::find(shared, host, text(request, "query"), limit, after), // the chats kept on that computer (M30-P03)
-            (None, limit, after) => find_words::find(shared, text(request, "query"), limit, after),
+            (None, limit, after) => find_words::sorts_of(request.get("sorts")).ok_or("bad_request").and_then(|sorts| find_words::find(shared, text(request, "query"), limit, after, sorts)),
         },
         "bot.memory" => bots_ops::memory(shared, text(request, "bot"), request.get("previous").and_then(Value::as_bool).unwrap_or(false)),
         "bot.refresh" => bots_refresh::refresh(shared, text(request, "bot")),

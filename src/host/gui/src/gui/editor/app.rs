@@ -48,6 +48,7 @@ impl App {
             self.preedit.clear();
         } else {
             emit_ime("commit", text);
+            self.words_focus(None); // the word search: the keys follow the text to the input line, as they do for a letter that comes as a key
             self.ed.put(text);
             self.preedit.clear();
             emit_ime("text", self.ed.text());
@@ -72,6 +73,9 @@ impl App {
             let _ = self.ed.prompt(NOTE_COLS, 1, ""); // one row, however long the note is
             line(" ".into()) // the note is typed in its own box on the card
         } else if self.text_mode() {
+            if !self.preedit.is_empty() {
+                self.words_focus(None); // the word search: the mark leaves the sorts or the hit as soon as a syllable is begun, before anything is committed
+            }
             self.ed.prompt(cols, (area_rows.saturating_sub(6) / 2).clamp(1, MAX_ROWS), &self.preedit) // the text entry of a panel is edited as the box of a session is, and shows where the cursor stands
         } else if self.ui.panel.is_some() || !self.has_prompt_target() {
             line(format!("> {}[{}]", self.ed.text(), self.preedit)) // one line, with the composition in it
@@ -145,6 +149,7 @@ impl App {
         self.ui.dragging = false;
         self.ui.drag_origin = None;
         self.ui.drag_moved = false;
+        self.words_focus(None); // the word search: the press puts the cursor into the words, so the keys go there
         if self.ed.mouse_press(x, y, self.ui.mods.shift_key()) {
             self.dirty = true;
         }
@@ -222,6 +227,7 @@ impl App {
                 if line.is_empty() {
                     self.paste_notice("Nothing to paste.");
                 } else {
+                    self.words_focus(None); // the word search: the keys follow the text, as in `ime_commit_text`
                     self.ed.put(&line);
                 }
             }

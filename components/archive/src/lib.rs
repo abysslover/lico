@@ -4,10 +4,13 @@
 //!
 //! `lico archive [--once | --every SECONDS] [--dry-run] [--dir PATH] [--rate MIB] [--min-free GIB] [--quiet SECONDS]`, `lico archive --status`, `lico archive --set-dir PATH`.
 
+mod copies;
 mod copy;
+mod making;
 mod manifest;
 mod pass;
 mod schedule;
+pub use copies::{copies, Copy};
 pub use lico_util::sha256;
 mod sources;
 #[cfg(test)]
@@ -185,7 +188,7 @@ fn status_lines(dir: &Path) -> Vec<String> {
         newest: i64,
     }
     let mut rows: std::collections::BTreeMap<String, Row> = std::collections::BTreeMap::new();
-    for ((agent, path), e) in &state {
+    for ((agent, path), e) in state.iter() {
         let row = rows.entry(agent.clone()).or_default();
         if path.contains(".prev-") {
             row.prev += 1;

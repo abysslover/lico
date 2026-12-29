@@ -1,4 +1,4 @@
-//! What a Bot finds in the conversations once the host has an index of them: the same as without it, and more of what was said long ago. The index is made in the background, `history` in the
+//! What a Bot finds in the conversations on a host that has no store of what was said (it could not open it; `tools/said_at_once.rs` has the usual one) once it has an index of the records: the same as without it, and more of what was said long ago. The index is made in the background, `history` in the
 //! reply says how it stood, and it only rules out: a conversation written after it is read as it is, a long record piece by piece and only up to a budget.
 
 use lico_stage::{flows, host, seeds, wait_upto, Conn, Folder, Host, Start};
@@ -17,10 +17,10 @@ const SECRET_ID: &str = "7c1d2e3f-0000-4000-8000-0000000000c1";
 const LONG_ID: &str = "7c1d2e3f-0000-4000-8000-0000000000d1";
 const PRIVATE_NOTE: &str = "hunter2-is-not-for-a-reader";
 
-/// A host that makes the index as soon as it is wanted: a record is old enough at once, a build may follow a build at once, and one new conversation or an index of any age asks for one.
+/// A host without the store of what was said, which is the one that searches by this index, and makes it as soon as it is wanted: a record is old enough at once, a build may follow a build at once, and one new conversation or an index of any age asks for one.
 #[track_caller]
 fn hist_host(folder: &Folder, more: &[(&str, &str)]) -> Host {
-    let usual = [("LICO_HIST_INDEX_YOUNG_MS", "0"), ("LICO_HIST_INDEX_SPACING_MS", "0"), ("LICO_HIST_INDEX_MIN_NEW", "1"), ("LICO_HIST_INDEX_AGE_SECS", "0")];
+    let usual = [("LICO_SAID", "off"), ("LICO_HIST_INDEX_YOUNG_MS", "0"), ("LICO_HIST_INDEX_SPACING_MS", "0"), ("LICO_HIST_INDEX_MIN_NEW", "1"), ("LICO_HIST_INDEX_AGE_SECS", "0")];
     host(folder, usual.iter().chain(more).fold(Start::default().args(flows::three_programs(folder, "yes")), |start, (name, value)| start.env(name, *value)))
 }
 

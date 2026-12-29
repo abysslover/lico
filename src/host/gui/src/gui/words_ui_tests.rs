@@ -11,17 +11,24 @@ use super::super::ui::Row as UiRow;
 use super::*;
 use lico_host::handoff::Scratch;
 
-const NOW: u64 = 1_800_000_000;
+pub(super) const NOW: u64 = 1_800_000_000;
+pub(super) const GROUND: u32 = 0xFF12_3456;
 
-fn hit_json(handle: &str, title: &str, folder: Option<&str>, said: Option<&str>) -> Value {
+pub(super) fn of_sort(handle: &str, sort: &str, gone: bool, parent: Option<&str>) -> Value {
+    let mut found = hit_json(handle, "A title", Some("/work/proj"), Some("agent: alpha"));
+    (found["sort"], found["gone"], found["parent"]) = (json!(sort), json!(gone), json!(parent));
+    found
+}
+
+pub(super) fn hit_json(handle: &str, title: &str, folder: Option<&str>, said: Option<&str>) -> Value {
     json!({"handle": handle, "program": handle.split(':').next().unwrap(), "at": NOW - 7200, "title": title, "folder": folder, "account": null, "session": null, "said": said})
 }
 
-fn page(hits: Vec<Value>, matched: u64, next: Option<&str>) -> Value {
+pub(super) fn page(hits: Vec<Value>, matched: u64, next: Option<&str>) -> Value {
     json!({"ok": 1, "words": ["alpha"], "cut": [], "text": "alpha", "hits": hits, "matched": matched, "looked": hits.len(), "next": next, "history": {}})
 }
 
-fn open_window(socket: &str) -> App {
+pub(super) fn open_window(socket: &str) -> App {
     let mut a = app(1.0, false);
     a.socket = socket.into();
     a.ui.fixed_now = Some(NOW);
@@ -29,15 +36,15 @@ fn open_window(socket: &str) -> App {
     a
 }
 
-fn words(a: &App) -> &Words {
+pub(super) fn words(a: &App) -> &Words {
     a.words_ref().expect("the window is open")
 }
 
-fn body(a: &App) -> Vec<String> {
+pub(super) fn body(a: &App) -> Vec<String> {
     a.panel_view().expect("the window is open").1
 }
 
-fn hit(handle: &str, folder: Option<&str>, said: Option<&str>) -> Hit {
+pub(super) fn hit(handle: &str, folder: Option<&str>, said: Option<&str>) -> Hit {
     Hit::from_json(&hit_json(handle, "A title", folder, said)).unwrap()
 }
 
@@ -114,8 +121,11 @@ fn each_word_of_the_host_has_a_sentence_and_an_unknown_one_is_told_as_it_is() {
 
 // the lines
 
-fn rows_of(w: &Words) -> Vec<(String, Row)> {
-    w.rows(NOW)
+/// The lines under the line of the sorts, which is the first of every screen of this machine.
+pub(super) fn rows_of(w: &Words) -> Vec<(String, Row)> {
+    let mut rows = w.rows(NOW);
+    assert_eq!(rows.remove(0), ("  [ All ]  Main  Between agents  Sub-agents".to_string(), Row::Sorts));
+    rows
 }
 
 #[test]
@@ -374,7 +384,7 @@ fn a_refusal_of_the_host_is_a_sentence_and_takes_the_hits_off_the_screen() {
     host.join().unwrap();
     let w = words(&a);
     assert_eq!((w.hits.len(), w.matched, w.failure.as_deref()), (0, 0, Some(refusal("busy").as_str())));
-    assert_eq!(body(&a)[0], refusal("busy"));
+    assert_eq!(body(&a)[1], refusal("busy"), "under the line of the sorts");
 }
 
 #[test]
@@ -411,7 +421,7 @@ fn a_hit_the_host_names_without_a_handle_is_left_out_and_a_cut_page_says_so() {
 
 // the keys
 
-fn shown_hits(a: &mut App, n: usize) {
+pub(super) fn shown_hits(a: &mut App, n: usize) {
     let hits: Vec<Value> = (0..n).map(|i| hit_json(&format!("claude:h{i}"), &format!("Title {i}"), None, None)).collect();
     a.words_toggle();
     a.on_words_async(0, page(hits, n as u64, None));
@@ -482,6 +492,65 @@ fn space_and_backspace_while_the_arrows_are_on_a_hit_go_to_the_input_line_too() 
     }
 }
 
+/// The window after a search, with words on the input line and the keys on the line of the sorts or on the second hit, which cannot be opened and says so.
+pub(super) fn keys_away(on_sorts: bool) -> App {
+    let mut a = app(1.0, false);
+    shown_hits(&mut a, 2);
+    a.ed.set("alpha".into());
+    let w = a.words_mut().unwrap();
+    (w.on_sorts, w.focus, w.stuck) = (on_sorts, (!on_sorts).then_some(1), (!on_sorts).then_some(1));
+    a
+}
+
+pub(super) fn keys_are_on_the_input_line(a: &mut App) {
+    assert_eq!((words(a).on_sorts, words(a).focus, words(a).stuck), (false, None, None));
+    assert!(!a.words_press(&Key::Named(NamedKey::ArrowLeft), false), "Left moves in the words");
+    assert!(!a.words_press(&Key::Named(NamedKey::Enter), false), "Enter searches, and opens no hit");
+    assert_eq!(words(a).sort, None);
+}
+
+#[test]
+fn home_end_and_delete_are_for_the_input_line_and_take_the_keys_there() {
+    for on_sorts in [true, false] {
+        for key in [NamedKey::Home, NamedKey::End, NamedKey::Delete] {
+            let mut a = keys_away(on_sorts);
+            a.dirty = false;
+            assert!(!a.words_press(&Key::Named(key), false), "{key:?} is for the input line");
+            assert!(a.dirty, "{key:?}: the mark is drawn anew, also when the input line has nothing to do");
+            keys_are_on_the_input_line(&mut a);
+        }
+    }
+}
+
+#[test]
+fn pasted_text_takes_the_keys_back_to_the_input_line_and_a_paste_of_nothing_does_not() {
+    for on_sorts in [true, false] {
+        let mut a = keys_away(on_sorts);
+        for nothing in [Ok("\n".to_string()), Err("timeout")] {
+            a.on_paste(nothing);
+            assert_eq!((words(&a).on_sorts, words(&a).focus, a.ed.text()), (on_sorts, (!on_sorts).then_some(1), "alpha"));
+        }
+        a.on_paste(Ok(" beta".into()));
+        assert_eq!(a.ed.text(), "alpha beta");
+        keys_are_on_the_input_line(&mut a);
+    }
+}
+
+#[test]
+fn a_press_of_the_mouse_in_the_input_line_takes_the_keys_there_and_one_beside_it_does_not() {
+    for on_sorts in [true, false] {
+        let mut a = keys_away(on_sorts);
+        let (width, height) = (1000, 500);
+        let mut buf = vec![GROUND; width * height];
+        assert!(a.compose(&mut buf, width, height, 0).is_some());
+        let r = a.ed.rect.expect("the input line is on the screen");
+        assert!(!a.ed_mouse_press(r[0] + 1.0, r[1] - 40.0));
+        assert_eq!((words(&a).on_sorts, words(&a).focus), (on_sorts, (!on_sorts).then_some(1)));
+        assert!(a.ed_mouse_press((r[0] + r[2]) * 0.5, (r[1] + r[3]) * 0.5));
+        keys_are_on_the_input_line(&mut a);
+    }
+}
+
 #[test]
 fn a_key_with_control_or_alt_held_is_not_the_screens() {
     for mods in [ModifiersState::CONTROL, ModifiersState::ALT] {
@@ -535,13 +604,47 @@ fn a_hit_that_is_open_in_a_session_switches_to_it() {
 }
 
 #[test]
+fn a_conversation_whose_record_is_gone_is_shown_in_the_tab_that_holds_it_and_nothing_is_resumed_or_begun() {
+    for (state, sort) in [("running", "main"), ("disconnected", "main"), ("disconnected", "between"), ("disconnected", "sub")] {
+        let dir = Scratch::new("words-held");
+        let mut held = of_sort("claude:abc", sort, true, None);
+        held["session"] = json!("session-s1");
+        let (socket, host) = fake_host(&dir, vec![page(vec![held], 1, None)]);
+        let mut a = open_window(&socket);
+        a.ui.rows = vec![UiRow { session: "session-s1".into(), provider: "claude".into(), state: state.into(), generation: 1, tab_closed: true, ..Default::default() }];
+        a.words_ask("alpha");
+        a.words_press(&Key::Named(NamedKey::ArrowDown), false);
+        assert!(a.words_press(&Key::Named(NamedKey::Enter), false));
+        assert!(a.ui.panel.is_none(), "{state} {sort}");
+        assert_eq!(a.pending_show, Some(("session-s1".to_string(), None)), "{state} {sort}: its tab is in front");
+        assert!(!a.ui.rows[0].tab_closed, "a tab that was dismissed is one again");
+        assert_eq!(a.ui.flash.as_deref(), Some("Switched to open session."), "{state} {sort}: and the session is not resumed");
+        assert_eq!(host.join().unwrap().len(), 1, "{state} {sort}: no session is asked for");
+    }
+}
+
+#[test]
+fn when_the_session_that_held_a_gone_conversation_went_after_the_search_the_screen_says_that_it_cannot_be_opened() {
+    let dir = Scratch::new("words-held-no-more");
+    let mut held = of_sort("claude:abc", "main", true, None);
+    held["session"] = json!("session-s1");
+    let (socket, host) = fake_host(&dir, vec![page(vec![held], 1, None)]);
+    let mut a = open_window(&socket);
+    a.words_ask("alpha");
+    a.words_press(&Key::Named(NamedKey::ArrowDown), false);
+    a.words_press(&Key::Named(NamedKey::Enter), false);
+    assert!(a.pending_show.is_none() && body(&a).iter().any(|l| l == RECORD_GONE), "{:?}", body(&a));
+    assert_eq!(host.join().unwrap().len(), 1);
+}
+
+#[test]
 fn a_click_on_a_line_of_no_hit_is_not_taken_and_a_click_on_more_turns_the_page() {
     let dir = Scratch::new("words-click");
     let first = page(vec![hit_json("claude:a", "One", None, None)], 2, Some("claude:a"));
     let (socket, host) = fake_host(&dir, vec![first, page(vec![hit_json("claude:b", "Two", None, None)], 1, None)]);
     let mut a = open_window(&socket);
     a.words_ask("alpha");
-    assert!(!a.words_click(0), "the heading is no button");
+    assert!(!a.words_click(1), "the heading is no button");
     assert!(!a.words_click(99), "nor is a line past the end");
     let more = a.ui.panel.as_ref().map(|_| words(&a).rows(NOW)).unwrap().iter().position(|r| r.1 == Row::More).expect("a More line");
     assert!(a.words_click(more));
@@ -589,8 +692,9 @@ fn every_line_has_a_look_and_a_hit_is_a_row_with_its_folder_and_saying_dim_under
         focus: Some(1),
         ..Default::default()
     };
-    let (rows, looks) = (w.rows(NOW), w.looks(NOW));
+    let (rows, mut looks) = (w.rows(NOW), w.looks(NOW));
     assert_eq!(rows.len(), looks.len(), "one look for each line of the text");
+    assert!(matches!(looks.remove(0), Look::Tabs(tabs) if tabs.len() == 4), "the sorts are tabs");
     let kinds: Vec<&str> = looks.iter().map(|l| match l { Look::Plain => "plain", Look::Row { .. } => "row", Look::Said(_) => "said", Look::Pager { .. } => "pager", _ => "other" }).collect();
     assert_eq!(kinds[1..], ["row", "said", "said", "row", "pager", "pager", "plain", "plain"], "{kinds:?} {rows:?}");
     let Look::Row { cells, focused, .. } = &looks[1] else { panic!() };
@@ -601,7 +705,7 @@ fn every_line_has_a_look_and_a_hit_is_a_row_with_its_folder_and_saying_dim_under
 
 // another computer (M30-P03)
 
-fn kept_hit() -> Value {
+pub(super) fn kept_hit() -> Value {
     let mut found = hit_json("local:s00000000000000aa", "Numbers", Some("/srv/work"), Some("person: the kiwi number"));
     found["ssh_host"] = json!("gpu-box");
     found

@@ -183,3 +183,18 @@ fn the_sha256_is_the_published_vectors_and_the_same_in_any_pieces() {
         assert_eq!(hash.finish_hex(), hex_of(&whole), "pieces of {cut}");
     }
 }
+
+#[test]
+fn a_reader_is_told_where_the_copies_of_each_program_are_the_persons_own_first() {
+    let w = World::new("copies");
+    assert_eq!(lico_archive::copies(), [], "no archive is set");
+    three_programs(&w);
+    assert_eq!(w.run(&[]), 0);
+    let account = w.arch.join("claude/acct-1f2e/projects");
+    fs::create_dir_all(&account).unwrap();
+    assert_eq!(lico_archive::run(&["--set-dir".to_string(), w.arch.to_str().unwrap().to_string()]), 0);
+    let copies: Vec<(&str, Option<String>, PathBuf)> = lico_archive::copies().into_iter().map(|copy| (copy.program, copy.account, copy.at)).collect();
+    let of = |program, account: Option<&str>, at: &str| (program, account.map(str::to_string), w.arch.join(at));
+    assert_eq!(copies, [of("claude", None, "claude/main"), of("codex", None, "codex/main"), of("agy", None, "agy/main"), of("claude", Some("1f2e"), "claude/acct-1f2e")]);
+    assert!(copies[0].2.join("projects/-proj/abc.jsonl").is_file(), "arranged as the folder of the program is");
+}

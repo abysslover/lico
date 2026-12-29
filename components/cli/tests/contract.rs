@@ -30,6 +30,8 @@ fn request_builders_cover_board_decision_find_continue_choices_settings_and_real
         find_cli::request(&["cache", "--limit", "3"]).unwrap(),
         json!({"op": "find.words", "query": "cache", "limit": 3})
     );
+    assert_eq!(find_cli::request(&["cache", "--sort", "between"]).unwrap(), json!({"op": "find.words", "query": "cache", "sorts": ["between"]}));
+    assert_eq!(find_cli::request(&["cache", "--sort", "all"]), Err("usage"));
     assert_eq!(
         continue_cli::request("s1", &["codex"]).unwrap(),
         json!({"op": "session.continue", "session": "s1", "kind": "codex"})

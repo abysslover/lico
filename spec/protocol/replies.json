@@ -276,8 +276,9 @@
   },
   "find.words": {
     "//": [
-      "the word search of the window (M25-P28e): the conversations of this machine whose title, folder or one saying holds every word; `hits` newest first, `matched` how many held them in the part of the list looked at, `looked` how many were looked at,",
-      "`next` the name to send as `after` for the page that follows (null: no more), `cut` what ended the search early, `history` how the index stood (as in `bot.find`)"
+      "the word search of the window (M25-P28e): the conversations of this machine whose title, folder or one saying holds every word; `hits` newest first, those of sub-agents after all others, `matched` how many held them in the part of the list looked at, `looked` how many were looked at,",
+      "`next` the name to send as `after` for the page that follows (null: no more), `cut` what ended the search early, `history` how the index stood (as in `bot.find`); of a hit (M33-P52, not from another computer) `sort` is whose conversation it is, `gone` that its record is gone and",
+      "only what was said in it is kept, `parent` of a sub-agent the conversation at the root of those that started it, the one a person can go on with (null: not known), `parent_gone` that the record of that one is gone"
     ],
     "words": {"type": "array", "max_items": 8, "items": {"type": "string", "min_length": 1, "max_length": 64}}, "cut": {"type": "array", "items": {"type": "string"}},
     "text": {"type": "string"},
@@ -287,7 +288,8 @@
         "fields": {
           "handle": {"type": "string", "max_length": 160}, "program": {"type": "string", "enum": ["claude", "codex", "agy", "local"]}, "at": {"type": "integer", "minimum": 0},
           "title": {"type": "string", "max_length": 200}, "folder": {"type": ["string", "null"], "max_length": 1024}, "account": {"type": ["string", "null"], "max_length": 64},
-          "session": {"type": ["string", "null"], "max_length": 64}, "said": {"type": ["string", "null"], "max_length": 400}, "ssh_host?": {"is": "ssh_host"}
+          "session": {"type": ["string", "null"], "max_length": 64}, "said": {"type": ["string", "null"], "max_length": 400}, "ssh_host?": {"is": "ssh_host"},
+          "sort?": {"type": "string", "enum": ["main", "between", "sub"]}, "gone?": {"type": "boolean"}, "parent?": {"type": ["string", "null"], "max_length": 160}, "parent_gone?": {"type": "boolean"}
         }
       }
     },

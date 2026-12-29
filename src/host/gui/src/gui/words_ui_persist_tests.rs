@@ -49,7 +49,7 @@ fn updating_and_late_index_show_updating_banner_not_not_ready() {
         a.words_mut().unwrap().trail = vec![None];
         a.on_words_async(0, reply_with(vec![], 0, None, cut.clone(), history.clone(), 0));
         let lines = body(&a);
-        assert_eq!(lines, vec!["Nothing found for \"stage8\" yet.", INDEX_UPDATING], "{history}: {lines:?}");
+        assert_eq!(lines[1..], ["Nothing found for \"stage8\" yet.", INDEX_UPDATING], "{history}: {lines:?}");
         assert!(lines.iter().all(|l| l != INDEX_NOT_READY), "{history}: must not show not-ready");
         assert_eq!(a.words_ref().unwrap().retry_at, Some(a.ui.ticks + RETRY_TICKS), "{history}");
     }
@@ -67,7 +67,7 @@ fn updating_and_late_index_show_banner_and_auto_retry_even_when_cut_is_empty() {
         let (socket, host) = fake_host(&dir, vec![first, second]);
         let mut a = open_window(&socket);
         a.words_ask("stage8");
-        assert_eq!(body(&a), vec!["Nothing found for \"stage8\" yet.", INDEX_UPDATING], "{history}");
+        assert_eq!(body(&a)[1..], ["Nothing found for \"stage8\" yet.", INDEX_UPDATING], "{history}");
         assert_eq!(a.words_ref().unwrap().retry_at, Some(RETRY_TICKS), "{history}");
         for _ in 0..RETRY_TICKS {
             a.ui.ticks += 1;
@@ -93,7 +93,7 @@ fn genuinely_missing_index_shows_not_ready_and_does_not_auto_retry() {
         a.words_mut().unwrap().trail = vec![None];
         a.on_words_async(0, reply_with(vec![], 0, None, cut.clone(), history.clone(), 0));
         let lines = body(&a);
-        assert_eq!(lines, vec!["Nothing found for \"stage8\" yet.", INDEX_NOT_READY], "{history}: {lines:?}");
+        assert_eq!(lines[1..], ["Nothing found for \"stage8\" yet.", INDEX_NOT_READY], "{history}: {lines:?}");
         assert_eq!(a.words_ref().unwrap().retry_at, None, "first-time missing index must not auto-retry");
     }
 }
@@ -321,4 +321,28 @@ fn search_state_is_isolated_per_target_computer() {
     assert_eq!(a.words_ref().unwrap().asked, "stage8");
     assert_eq!(a.words_ref().unwrap().hits[0].handle, "claude:local");
     assert_eq!(host.join().unwrap().len(), 1);
+}
+
+#[test]
+fn the_sort_that_was_chosen_is_kept_for_each_computer_and_the_automatic_second_question_asks_for_it_too() {
+    let dir = Scratch::new("words-sort-kept");
+    let updating = reply_with(vec![], 0, None, json!([]), json!({"state": "building", "ready": true, "covered": 50}), 0);
+    let fresh = reply_with(vec![hit_json("claude:a", "Stage8")], 1, None, json!([]), json!({"state": "fresh", "ready": true}), 0);
+    let (socket, host) = fake_host(&dir, vec![updating, fresh]);
+    let mut a = open_window(&socket);
+    a.words_sort(Some(Sort::Between), false);
+    a.words_ask("stage8");
+    a.words_toggle();
+    a.ui.sidebar.ssh_host = Some("gpu-box".into());
+    a.words_toggle();
+    assert_eq!(a.words_json()["sort"], "all", "another computer has a state of its own");
+    a.words_toggle();
+    for _ in 0..RETRY_TICKS {
+        a.ui.ticks += 1;
+        a.words_tick();
+    }
+    a.ui.sidebar.ssh_host = None;
+    a.words_toggle();
+    assert_eq!((a.words_json()["sort"].as_str(), a.words_ref().unwrap().hits.len(), body(&a)[0].as_str()), (Some("between"), 1, "  All  Main  [ Between agents ]  Sub-agents"));
+    assert!(host.join().unwrap().iter().all(|r| r["sorts"] == json!(["between"])));
 }
