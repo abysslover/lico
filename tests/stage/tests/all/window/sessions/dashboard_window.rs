@@ -180,7 +180,7 @@ fn the_dashboard_lists_the_cards_of_the_folder_and_one_send_answers_a_card_and_a
     click_line(&w, "Ship the build?");
     wait_until(|| dashboard(&w)["expanded"] == first);
     let body: Vec<String> = w.ui()["panel"]["body"].as_array().unwrap().iter().filter_map(|l| l.as_str().map(str::to_string)).collect();
-    assert!(body.iter().any(|l| l.contains("(*) A") && l.contains("Your answer")) && body.iter().any(|l| l.trim() == "soon"), "{body:?}");
+    assert!(body.iter().any(|l| l.contains("(*) A") && l.to_lowercase().contains("your answer")) && body.iter().any(|l| l.contains("( ) B")) && body.iter().any(|l| l.trim() == "soon"), "{body:?}");
     shot(&w, "dashboard_3c_answer.png");
 
     click_line(&w, "[ Change answer ]");
@@ -444,7 +444,7 @@ fn the_person_keeps_or_changes_each_automatic_decision_afterwards() {
     says("Automatic: ship it");
     shot(&w, "automatic_4_tab.png");
     click_line(&w, "Ship the build?");
-    says("Decided automatically");
+    says("decided automatically");
     says("[ Keep it ]");
     shot(&w, "automatic_5_card.png");
     click_line(&w, "[ Keep it ]");
@@ -503,5 +503,20 @@ fn a_card_with_a_long_background_is_answered_on_its_first_page() {
     wait_until(|| dashboard(&w)["chosen"] == "B");
     assert_eq!(dashboard(&w)["scroll"]["above"], 0, "nothing had to be scrolled");
     click_line(&w, "[ Send ]");
-    wait_until(|| dashboard(&w)["chosen"].is_null());
+    w.until(|u| u["panel"].is_null()); // (it was the last open card: the window goes to the conversation that asked)
+
+    // answered, it has the form it was asked in: every option on the first page, the answer marked (the owner's words of 2026-12-29, `M33-P55`)
+    open_dashboard(&w);
+    click_tab(&w, "decided");
+    wait_until(|| titles(&w).iter().any(|t| t == "Which one first?"));
+    click_line(&w, "Which one first?");
+    wait_until(|| dashboard(&w)["scroll"]["below"].as_u64() > Some(20));
+    let marks = |w: &Window| body(w).iter().filter_map(|l| l.trim_start().get(..5).filter(|m| m.starts_with('(')).map(str::to_string)).collect::<Vec<_>>();
+    assert_eq!(marks(&w), ["( ) A", "(*) B", "( ) C", "( ) O"], "{:?}", body(&w));
+    assert!(body(&w).iter().any(|l| l.contains("[ Change answer ]")));
+    shot(&w, "first_page_answered.png");
+    click_line(&w, "ARM64 first");
+    wait_until(|| dashboard(&w)["changing"] == true && dashboard(&w)["chosen"] == "A");
+    assert!(body(&w).iter().any(|l| l.contains("[ Save change ]")) && marks(&w)[0] == "(*) A", "{:?}", body(&w));
+    shot(&w, "first_page_changing.png");
 }

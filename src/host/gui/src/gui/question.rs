@@ -70,12 +70,10 @@ impl Dashboard {
                 head.push(plain(" ".into()));
                 text.extend(card.body.lines().map(str::trim_end).filter(|l| !l.is_empty()).flat_map(|l| wrapped("  ", l, cols)).map(plain));
                 let mut choices = Vec::new();
-                if self.takes_a_note() {
+                if card.state != "withdrawn" {
                     text.push(plain(" ".into()));
                     remarks(&mut text, [("If nobody decides", &card.if_undecided), ("Not approved", &card.not_approved)], cols);
                     self.choices(&mut choices, card, cols);
-                } else if card.state != "withdrawn" {
-                    self.standing(&mut choices, card, cols);
                 }
                 for part in [&mut text, &mut choices] {
                     while part.last().is_some_and(|l| l.text == " ") {
@@ -147,58 +145,37 @@ impl Dashboard {
         lines
     }
 
-    /// The answer that stands: the option (or the person's own words), the note that went with it and what speaks for and against it. Under it, only to be read, the options that were not chosen, and
-    /// what the asker recommended.
-    fn standing(&self, lines: &mut Vec<Line>, card: &CardView, cols: usize) {
-        let Some(id) = self.earlier.as_deref() else { return };
-        let option = card.options.iter().find(|o| o.id == id);
-        let (label, note) = option.map_or_else(|| (self.earlier_note.clone(), ""), |o| (labelled(&o.id, &o.text), self.earlier_note.as_str()));
-        let mut words = wrap_cols(&super::clean_line(&label), cols.saturating_sub(32)).into_iter();
-        let first = words.next().unwrap_or_default();
-        let tag = if card.automatic { "Decided automatically" } else { "Your answer" };
-        lines.push(Line { text: format!("      (*) {first}   {tag}"), row: Row::Nothing, look: Look::Radio { on: true, label: first, tag: tag.into(), focused: false } });
-        for row in words.flat_map(|w| rows_of("", &w, cols)).chain(rows_of("", note, cols)) {
-            lines.push(read(row));
-        }
-        lines.extend(option.into_iter().flat_map(|o| for_and_against(o, cols)).map(read));
-        lines.push(plain(" ".into()));
-        let others: Vec<&Opt> = card.options.iter().filter(|o| o.id != id).collect();
-        if !others.is_empty() {
-            lines.push(dim("Not chosen".into()));
-        }
-        for o in others {
-            let mut words = wrap_cols(&super::clean_line(&labelled(&o.id, &o.text)), cols.saturating_sub(16)).into_iter();
-            lines.push(plain(format!("          {}", words.next().unwrap_or_default())));
-            lines.extend(words.flat_map(|w| rows_of("", &w, cols)).chain(for_and_against(o, cols)).map(read));
-            lines.push(plain(" ".into()));
-        }
-        remarks(lines, [("Recommended", &card.recommendation), ("Not approved", &card.not_approved)], cols);
-    }
-
-    /// The choices of a card with what speaks for and against each, what the asker recommends, and the person's own words.
+    /// The choices of a card with what speaks for and against each, what the asker recommends, and the person's own words. An answered card has them in the same form (the owner's words of 2026-12-29: the form
+    /// it had when it was asked), with the answer marked and the note that went with it under its words: a press on another choice begins a change.
     fn choices(&self, lines: &mut Vec<Line>, card: &CardView, cols: usize) {
+        let stands = !self.takes_a_note();
+        let marked = if stands { self.earlier.as_deref() } else { self.chosen.as_deref() };
+        let had = |id: &str| (stands || self.changing) && self.earlier.as_deref() == Some(id);
+        let given = |id: &str, cols: usize| if stands && had(id) { rows_of("", &self.earlier_note, cols) } else { Vec::new() };
         let named = card.options.iter().any(|o| card.recommends(&o.id));
         for o in &card.options {
-            let on = self.chosen.as_deref() == Some(o.id.as_str());
+            let on = marked == Some(o.id.as_str());
             let best = card.recommends(&o.id);
-            let had = self.changing && self.earlier.as_deref() == Some(o.id.as_str());
             let mut words = wrap_cols(&super::clean_line(&labelled(&o.id, &o.text)), cols.saturating_sub(32)).into_iter();
             let label = words.next().unwrap_or_default();
-            let tag = match (best, had) {
+            let tag = match (best, had(&o.id)) {
                 (true, true) if card.automatic => "Recommended, decided automatically",
                 (true, true) => "Recommended, your answer now",
                 (true, false) => "Recommended",
+                (false, true) if card.automatic => "Decided automatically",
                 (false, true) => "Your answer now",
                 _ => "",
             };
             lines.push(Line { text: format!("      ({}) {label}   {tag}", if on { "*" } else { " " }), row: Row::Option(o.id.clone()), look: Look::Radio { on, label, tag: tag.into(), focused: false } });
-            let more = words.flat_map(|w| rows_of("", &w, cols)).chain(for_and_against(o, cols));
+            let more = words.flat_map(|w| rows_of("", &w, cols)).chain(given(&o.id, cols)).chain(for_and_against(o, cols));
             let why = if best { rows_of("", card.reason(), cols) } else { Vec::new() };
-            lines.extend(more.chain(why).map(|row| part(o, true, row)));
+            lines.extend(more.chain(why).map(|row| part(&o.id, row)));
         }
-        let on = self.chosen.as_deref() == Some(super::dashboard_ui::OTHER);
+        let other = super::dashboard_ui::OTHER;
+        let (on, tag) = (marked == Some(other), if had(other) { "Your answer now" } else { "" });
         let label = "Other (your own words)".to_string();
-        lines.push(Line { text: format!("      ({}) {label}", if on { "*" } else { " " }), row: Row::Option(super::dashboard_ui::OTHER.into()), look: Look::Radio { on, label, tag: String::new(), focused: false } });
+        lines.push(Line { text: format!("      ({}) {label}   {tag}", if on { "*" } else { " " }), row: Row::Option(other.into()), look: Look::Radio { on, label, tag: tag.into(), focused: false } });
+        lines.extend(given(other, cols).into_iter().map(|row| part(other, row)));
         lines.push(plain(" ".into()));
         remarks(lines, [("Recommended", if named { "" } else { &card.recommendation })], cols);
     }
@@ -215,11 +192,6 @@ fn remarks<const N: usize>(lines: &mut Vec<Line>, said: [(&str, &str); N], cols:
 /// What speaks for an option and what against it.
 fn for_and_against(o: &Opt, cols: usize) -> Vec<String> {
     [rows_of("+ ", &o.pro, cols), rows_of("\u{2212} ", &o.con, cols)].concat()
-}
-
-/// A further line of an option that is only to be read.
-fn read(row: String) -> Line {
-    Line { text: row.clone(), row: Row::Nothing, look: Look::More(row) }
 }
 
 fn plain(text: String) -> Line {

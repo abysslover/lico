@@ -105,7 +105,7 @@ fn the_picture_opens_the_decisions_nobody_looked_at_and_one_is_kept_without_tell
     assert!(rows.iter().any(|r| r.0.contains("Which engine?   Automatic: ARM64 first")), "{rows:?}");
     a.dashboard_expand(0);
     let rows = a.dashboard_rows();
-    assert!(rows.iter().any(|r| r.0.contains("(*) A  ARM64 first   Decided automatically")) && !rows.iter().any(|r| r.0.contains("Your answer")), "{rows:?}");
+    assert!(rows.iter().any(|r| r.0.contains("(*) A  ARM64 first   Recommended, decided automatically")) && !rows.iter().any(|r| r.0.to_lowercase().contains("your answer")), "{rows:?}");
     let keep = rows.iter().position(|r| r.1 == Row::Keep).expect("a way to keep it");
     assert!(rows[keep + 1].1 == Row::Nothing && rows[keep + 2].1 == Row::Change, "and one to change it, with a line between the two boxes: {rows:?}");
     assert!(a.dashboard_click(keep));
@@ -125,7 +125,7 @@ fn a_card_the_person_decided_after_an_automatic_decision_says_both() {
     said["revision"] = json!(2);
     let d = Dashboard { cards: CardView::from_json(&said).into_iter().collect(), expanded: Some(7), earlier: Some("b".into()), ..Dashboard::default() };
     let text: Vec<String> = d.card_lines(2_000, &|_| "Planner".into(), (60, 100)).into_iter().map(|l| l.text).collect();
-    assert!(text.contains(&"  Planner, 16m ago, first decided automatically".to_string()) && text.iter().any(|t| t.contains("(*) B  Metal first   Your answer")), "{text:?}");
+    assert!(text.contains(&"  Planner, 16m ago, first decided automatically".to_string()) && text.iter().any(|t| t.contains("(*) B  Metal first   Your answer now")), "{text:?}");
     assert!(!text.iter().any(|t| t.contains("Keep it")));
 }
 

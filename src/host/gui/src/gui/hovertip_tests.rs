@@ -1,4 +1,5 @@
 use super::*;
+use crate::gui::browser_view::BTab;
 use crate::gui::scroll_oracle::app;
 use crate::gui::sidebar_chats::ChatEntry;
 use crate::gui::ui::Row;
@@ -161,4 +162,79 @@ fn the_box_stands_whole_inside_the_window_and_beside_its_thing() {
     assert_eq!(place([100.0, 570.0, 130.0, 600.0], Side::Under, (150.0, 40.0), 3.0, window), [100.0, 527.0, 250.0, 567.0], "at the bottom: over it");
     let narrow = place([0.0, 100.0, 700.0, 140.0], Side::Right, (150.0, 40.0), 3.0, window);
     assert!(narrow[2] <= 800.0 && apart(narrow, [0.0, 100.0, 700.0, 140.0]), "no room at the right: under it");
+}
+
+const LONG: &str = "Project-Critique 대화 검색을 거의 실시간으로 만드는 일과 그 시험, 그리고 탭의 전체 이름을 보이는 일";
+
+/// The title of the tab `session`: right of its picture and left of its cross.
+fn title_of(a: &App, session: &str) -> (f32, f32) {
+    let t = a.ui.tabs_geom.items.iter().find(|t| t.session == session).expect("the tab is on the strip");
+    ((t.picture_rect[2] + t.close_rect[0]) * 0.5, (t.rect[1] + t.rect[3]) * 0.5)
+}
+
+#[test]
+fn a_tab_says_its_whole_name_anywhere_on_it_under_the_tab_and_inside_the_window() {
+    let _korean = lang::scoped(Lang::Korean); // a name stays as it was given
+    for scale in [1.0f32, 1.5, 2.0] {
+        for name in ["Terminal", LONG] {
+            let (mut a, mut buf) = window(scale);
+            a.ui.rows[0].name = name.into();
+            assert!(a.compose(&mut buf, W, H, 1).is_some());
+            let tab = a.ui.tabs_geom.items[0].clone();
+            assert_eq!(tab.label == name, name != LONG, "the strip cuts only the long one: {}", tab.label);
+            for (x, y) in [title_of(&a, "s1"), middle(tab.picture_rect)] {
+                let (lines, tip) = at(&mut a, &mut buf, x, y);
+                let named = lines.iter().position(|l| l == "Claude").expect("the program stands under the name");
+                assert_eq!(lines[..named].join(" "), name, "scale {scale}: {lines:?}");
+                assert_eq!(lines.len(), named + 3, "and then the memory and the context: {lines:?}");
+                let tip = tip.unwrap();
+                assert!(apart(tip, tab.rect) && tip[1] >= tab.rect[3] && tip[0] >= 0.0 && tip[2] <= W as f32 && tip[3] <= H as f32, "{tip:?} against {:?}", tab.rect);
+            }
+            let (x, y) = middle(tab.close_rect);
+            assert_eq!(at(&mut a, &mut buf, x, y).0.len(), 2, "the cross says what the cross does");
+        }
+    }
+}
+
+#[test]
+fn a_name_of_many_lines_ends_after_three_with_an_ellipsis() {
+    let (mut a, mut buf) = window(1.0);
+    a.ui.rows[0].name = "one two three ".repeat(40);
+    assert!(a.compose(&mut buf, W, H, 1).is_some());
+    let (x, y) = title_of(&a, "s1");
+    let lines = at(&mut a, &mut buf, x, y).0;
+    assert_eq!(lines.iter().position(|l| l == "Claude"), Some(3), "{lines:?}");
+    assert!(lines[2].ends_with('…'));
+}
+
+#[test]
+fn a_pressed_tab_says_nothing_until_the_pointer_has_left_it_and_a_dragged_one_nothing_at_all() {
+    let (mut a, mut buf) = window(1.0);
+    let (x, y) = title_of(&a, "s1");
+    assert!(at(&mut a, &mut buf, x, y).1.is_some());
+    assert!(a.hover_tip_pressed() && !a.hover_tip_pressed(), "the box goes with the press");
+    assert_eq!(at(&mut a, &mut buf, x + 2.0, y), (Vec::new(), None), "still on the tab");
+    at(&mut a, &mut buf, W as f32 - 300.0, 500.0);
+    assert!(at(&mut a, &mut buf, x, y).1.is_some(), "it came back");
+    a.ui.numbered = vec!["s1".into(), "s2".into()]; // the only tab is not dragged
+    a.tab_drag_arm("s1", x, y);
+    a.ui.tab_drag.as_mut().expect("a press on a tab holds it").moving = true;
+    assert_eq!(at(&mut a, &mut buf, x, y), (Vec::new(), None), "dragged");
+}
+
+#[test]
+fn the_tab_of_a_page_and_of_a_terminal_say_their_whole_title_and_what_they_are() {
+    let (mut a, mut buf) = window(1.0);
+    let title = "A page with a title that is much longer than its tab";
+    a.ui.browser.tabs.push(BTab { id: "b1".into(), local: false, row: json!({"title": title}), seq: 0, frame_seq: 0, png: Vec::new(), image: None, decoded_seq: 0, watching: false, rearm: false, sent: None, inflight: false, inbox: Default::default(), painted: 0, put_url: String::new(), waiting: false });
+    assert_eq!(a.lines_of_tab(&Action::BrowserTab("b1".into())), [(Mark::Name, title.to_string()), (Mark::None, "Web page".to_string())]);
+    a.ui.browser.tabs[0].row = json!({"title": "", "url": "https://example.org/a/long/address/of/a/page"});
+    assert_eq!(a.lines_of_tab(&Action::BrowserTab("b1".into()))[0].1, "https://example.org/a/long/address/of/a/page");
+    assert_eq!(a.lines_of_tab(&Action::BrowserTab("the empty one".into())), words(&["Web page"]));
+    assert!(a.compose(&mut buf, W, H, 1).is_some());
+    let r = a.ui.controls.hits.iter().find(|h| h.action == Action::BrowserTab("b1".into())).expect("its tab is drawn").rect;
+    assert_eq!(at(&mut a, &mut buf, r[0] + 30.0, (r[1] + r[3]) * 0.5).0.last().map(String::as_str), Some("Web page"));
+    a.on_terminal_async(lico_gui_terminal::TermJob::Open, json!({"ok": 1, "tab": "t1", "cwd": "/work/me/a-folder-with-a-long-name", "cols": 80, "rows": 24}));
+    a.ui.terminal.tabs[0].screen.title = title.into();
+    assert_eq!(a.lines_of_tab(&Action::TerminalTab("t1".into())), [(Mark::Name, title.to_string()), (Mark::Name, "/work/me/a-folder-with-a-long-name".to_string()), (Mark::None, "Terminal".to_string())]);
 }

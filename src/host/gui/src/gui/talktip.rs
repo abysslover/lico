@@ -34,7 +34,7 @@ pub(super) fn name_of(it: &ChatEntry) -> String {
 }
 
 /// `text` in at most `most` lines, the last with an ellipsis when there is more.
-fn rows(text: &str, most: usize) -> Vec<String> {
+pub(super) fn rows(text: &str, most: usize) -> Vec<String> {
     let mut rows = wrap_cols(text, COLS);
     if rows.len() > most {
         rows.truncate(most);

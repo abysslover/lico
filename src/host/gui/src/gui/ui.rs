@@ -415,6 +415,7 @@ impl App {
                 let (x, y) = (self.ui.mouse.0 as f32, self.ui.mouse.1 as f32);
                 if *state == ElementState::Pressed {
                     self.ui.flash = None;
+                    self.dirty |= self.hover_tip_pressed();
                     let hit = self.ui.controls.hit_at(x, y);
                     if !matches!(&hit, Some(Action::Session(_) | Action::Tab(_))) { self.ui.clicked = None; }
                     if !matches!(hit, Some(Action::Item(..) | Action::Menu(_) | Action::Toolbar("copy"))) && (self.ui.menu_open.is_some() || hit.is_some() || !self.ed.contains(x, y)) { self.ed.clear_selection(); } // the menus and the Copy button act on the selection (Copy, Cut): a click on them keeps it (M22-P04a, M28-P09)
@@ -469,7 +470,7 @@ impl App {
                 }
                 true
             }
-            WindowEvent::MouseInput { state, button, .. } if *button != MouseButton::Left => self.dirmenu_button(*state, *button) || self.chatmenu_button(*state, *button) || self.browser_other_button(*state, *button) || self.middle_press(*state, *button), // the middle button over the box pastes the primary selection
+            WindowEvent::MouseInput { state, button, .. } if *button != MouseButton::Left => { self.dirty |= *state == ElementState::Pressed && self.hover_tip_pressed(); self.dirmenu_button(*state, *button) || self.chatmenu_button(*state, *button) || self.browser_other_button(*state, *button) || self.middle_press(*state, *button) } // the middle button over the box pastes the primary selection
             WindowEvent::MouseWheel { delta, .. } => {
                 let lines = self.wheel_lines(delta);
                 if self.mention_wheel(lines) || self.helpers_wheel(lines) || self.tasks_wheel(lines) || self.browser_wheel(delta) || self.terminal_wheel(delta) || self.llm_wheel(lines) || self.wizard_host_popup_wheel(lines) { return true; }

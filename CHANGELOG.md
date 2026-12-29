@@ -9,8 +9,10 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`cargo xtask accept`).
 
-## 0.11.0, not released yet — 2026-12-29 (`M34`, `M33-P32`, `M33-P33`, `M33-P48`, `M33-P49`, `M33-P50`, `M33-P51`)
+## 0.11.0, not released yet — 2026-12-29 (`M34`, `M33-P32`, `M33-P33`, `M33-P48`, `M33-P49`, `M33-P50`, `M33-P51`, `M33-P54`, `M33-P55`)
 
+- **An answered card looks as it did when it was asked.** Every option stands in its place, the answer is marked and its note is under it. A press on another option begins the change; nothing is sent before `Save change` (`M33-P55`).
+- **A tab shows its whole name.** Put the pointer anywhere on a tab, not only on its small picture: a box under it says the full name, also of a web page and a terminal, and then the program, its memory and its context. A press on the tab takes the box away (`M33-P54`).
 - **A session is called what it was asked to be called.** When an agent opens a session, Lico no longer puts `- made by ...` behind its name. And a name means one session of a folder: when a session of that name is there but off, the work goes on in it. What was said before stands above one line `[new context]`, the program is told the last turns together with the new work, and it begins at once. No second one is made. When it runs, the agent is told its id. Before, the work of a session that was off went on in a new one with a longer name, without its conversation. And the conversation before a `[new context]` no longer comes up in Chats as a chat of its own when Lico was started again in the wrong moment. For agy, `resume` alone is refused with the reason and the way that works (`M33-P51`).
 - **A question is answered on its first page.** A long background no longer pushes the choices of a Dashboard card out of the window: it is scrolled in an area of its own, and the choices, the note and `Send` are there from the first moment (`M33-P50`).
 - **Every scroll bar can be taken and dragged, and all behave the same**: the conversation, a card, the list of files, and a Markdown file that is read (there it was only a picture). The thumb lights up under the pointer, a press beside it brings it there, and the wheel moves what the pointer is on.

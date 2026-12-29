@@ -12,3 +12,4 @@ mod send_to_session_window;
 mod session_actions;
 mod session_comms_and_ux_fixes;
 mod session_tabs_and_telemetry;
+mod tab_names;

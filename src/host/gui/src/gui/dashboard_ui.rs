@@ -9,7 +9,6 @@ use winit::event::KeyEvent;
 use winit::keyboard::{Key, NamedKey};
 
 use super::board_ui::{Look, Mark, TabLook};
-use super::cardscroll::CHOICES;
 use super::chatcard::age_label;
 use super::controls::wrap_cols;
 use super::numbers_ui::{Numbers, NUMBERS, TITLE};
@@ -324,9 +323,9 @@ impl Dashboard {
     }
 }
 
-/// A further line of the option `o`: a press on it is a press on the option while a choice can be made.
-pub(super) fn part(o: &Opt, choosing: bool, text: String) -> Line {
-    Line { row: if choosing { Row::Part(o.id.clone()) } else { Row::Nothing }, look: Look::More(text.clone()), text }
+/// A further line of the option `id`: a press on it is a press on the option.
+pub(super) fn part(id: &str, text: String) -> Line {
+    Line { row: Row::Part(id.to_string()), look: Look::More(text.clone()), text }
 }
 
 impl CardView {
@@ -430,17 +429,12 @@ impl App {
         match row {
             Row::Nothing => return false,
             Row::Card(i) => self.dashboard_expand(i),
-            Row::Option(id) | Row::Part(id) => {
-                if let Some(d) = self.dashboard_mut() {
-                    d.chosen = Some(id);
-                }
-            }
+            Row::Option(id) | Row::Part(id) => return self.dashboard_choose(id),
             Row::Send => self.dashboard_send(""),
             Row::Change => {
                 if let Some(d) = self.dashboard_mut() {
                     d.changing = true;
                     d.chosen = None;
-                    d.scroll[CHOICES] = 0; // (the choices come where the answer stood)
                 }
             }
             Row::Keep => self.dashboard_keep(),
@@ -458,6 +452,22 @@ impl App {
                 let next = self.dashboard_ref().map_or(0, |d| d.tab_beside(1, true));
                 self.dashboard_tab(next);
             }
+        }
+        self.dirty = true;
+        true
+    }
+
+    /// An option is pressed: it is the choice. On an answered card a press on another option than the answer begins the change with it (nothing is changed before `Save change`).
+    fn dashboard_choose(&mut self, id: String) -> bool {
+        let Some(d) = self.dashboard_mut() else { return false };
+        let begins = !d.takes_a_note();
+        if begins && d.earlier.as_deref() == Some(id.as_str()) {
+            return false;
+        }
+        d.changing |= begins;
+        d.chosen = Some(id.clone());
+        if begins {
+            self.card_bring_choice(&id); // (the note and the buttons of the change take lines from the choices)
         }
         self.dirty = true;
         true

@@ -12,6 +12,8 @@ pub(super) enum Mark {
     Context(Level),
     /// A line of what was said last, by the person or the agent (`talktip.rs`).
     Said { person: bool },
+    /// A name that was given: it is shown whole and as it is, in no other language (`M33-P54`).
+    Name,
     None,
 }
 

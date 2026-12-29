@@ -163,6 +163,14 @@ impl App {
         self.card_scroll_to(CHOICES, card.reach(whole));
     }
 
+    /// The choices move until the option `id` is in sight.
+    pub(super) fn card_bring_choice(&mut self, id: &str) {
+        let Some(card) = self.card_sheet() else { return };
+        if let Some(whole) = card.rows().iter().position(|(_, row)| matches!(row, Row::Option(of) if of == id)) {
+            self.card_bring(&card, whole);
+        }
+    }
+
     /// The area the wheel moves: the one that goes on; when both do, the one the pointer is on (what stands still belongs to the area beside it).
     fn card_area(&self, card: &Sheet) -> usize {
         match card.areas.map(|a| a.most() > 0) {

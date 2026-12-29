@@ -12,8 +12,11 @@ use super::talktip::{self, Talk};
 use super::ui::ctxrow;
 use super::App;
 use lico_gui_primitives::lang;
+use lico_gui_terminal::screen;
 
 const GROUND: u32 = 0xFF16_202D;
+/// A name takes at most this many lines of the box.
+const NAME: usize = 3;
 
 /// Which side of the thing the box stands on: beside a card of the list, so that the cards under it stay in sight; under (or over) anything else.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -41,6 +44,8 @@ impl Said {
 #[derive(Default)]
 pub(crate) struct Tip {
     now: Option<Said>,
+    /// The tab that was pressed: it says nothing more until the pointer has left it, as the box would lie over what the press opened.
+    pressed: Option<Rect>,
     rect: Option<Rect>,
     lines: Vec<String>,
     pub(super) talk: Talk,
@@ -152,20 +157,25 @@ impl App {
         Some(Said::new(g.rect, Side::Right, lines))
     }
 
-    /// The picture at the left of a tab.
-    fn said_of_picture(&self, action: &Action, x: f32, y: f32) -> Option<Said> {
-        let tabs = &self.ui.tabs_geom;
-        let (at, lines) = match action {
-            Action::Tab(id) => {
-                let picture = tabs.items.iter().find(|t| t.session == *id)?.picture_rect;
-                let row = self.ui.rows.iter().find(|r| r.session == *id)?;
-                (picture, words(&[program(&row.provider)]).into_iter().chain(self.marks_of(id)).collect())
+    /// A tab says its whole name, however short the strip has cut it, and then what it is: the program with its marks, a web page, or a terminal and its folder. Nothing while a tab is dragged.
+    fn lines_of_tab(&self, action: &Action) -> Vec<(Mark, String)> {
+        if self.ui.tab_drag.as_ref().is_some_and(|d| d.moving) {
+            return Vec::new();
+        }
+        let named = |name: &str| -> Vec<(Mark, String)> { talktip::rows(name.trim(), NAME).into_iter().filter(|row| !row.is_empty()).map(|row| (Mark::Name, row)).collect() };
+        match action {
+            Action::Tab(id) => self.ui.rows.iter().find(|r| r.session == *id).map_or_else(Vec::new, |row| [named(&row.name()), words(&[program(&row.provider)]), self.marks_of(id)].concat()),
+            Action::BrowserTab(id) => {
+                let row = self.ui.browser.tabs.iter().find(|t| t.id == *id).map(|t| &t.row);
+                let name = row.and_then(|row| ["title", "url"].into_iter().find_map(|key| row[key].as_str().filter(|text| !text.is_empty())));
+                [named(name.unwrap_or("")), words(&["Web page"])].concat()
             }
-            Action::BrowserTab(id) => (tabs.browser_items.iter().find(|t| t.0 == *id)?.3, words(&["Web page"])),
-            Action::TerminalTab(id) => (self.ui.terminal.tab_geom.iter().find(|t| t.0 == *id)?.3?, words(&["Terminal"])),
-            _ => return None,
-        };
-        inside(at, x, y).then_some(Said::new(at, Side::Under, lines))
+            Action::TerminalTab(id) => self.ui.terminal.tabs.iter().find(|t| t.id == *id).map_or_else(Vec::new, |tab| {
+                let title = if tab.screen.title.trim().is_empty() { &tab.title } else { &tab.screen.title };
+                [named(title), named(&screen::ssh_place(tab.ssh_host.as_deref(), &tab.cwd)), words(&["Terminal"])].concat()
+            }),
+            _ => Vec::new(),
+        }
     }
 
     /// What is under the pointer and has something to say.
@@ -184,7 +194,7 @@ impl App {
             Action::SidebarChatEntry(_) => self.said_of_card(x, y),
             Action::Context(_) if self.ui.sidebar.chats.entries_geom.iter().any(|g| inside(g.rect, x, y)) => self.said_of_card(x, y),
             Action::Context(id) => under(self.marks_of(id)), // the `Ctx` of the line at the bottom
-            Action::Tab(_) | Action::BrowserTab(_) | Action::TerminalTab(_) => self.said_of_picture(&hit.action, x, y),
+            Action::Tab(_) | Action::BrowserTab(_) | Action::TerminalTab(_) => under(self.lines_of_tab(&hit.action)),
             action => under(words(&word_of(action, self.window_is_maximized()))),
         };
         said.filter(|s| !s.lines.is_empty())
@@ -192,7 +202,8 @@ impl App {
 
     /// The pointer moved: true when it came to something else that is said, or left it.
     pub(crate) fn hover_tip_moved(&mut self) -> bool {
-        let now = self.said_under_pointer();
+        self.ui.tip.pressed = self.ui.tip.pressed.filter(|r| inside(*r, self.ui.mouse.0 as f32, self.ui.mouse.1 as f32));
+        let now = if self.ui.tip.pressed.is_some() { None } else { self.said_under_pointer() };
         let changed = now != self.ui.tip.now;
         let came = now.as_ref().and_then(|s| s.talk.as_ref()).is_some_and(|talk| self.talk_under_pointer() != Some(talk));
         self.ui.tip.now = now;
@@ -207,8 +218,16 @@ impl App {
         self.ui.tip.now.as_ref()?.talk.as_deref()
     }
 
+    /// A button of the mouse went down: on a tab, its box goes. True when there was one.
+    pub(crate) fn hover_tip_pressed(&mut self) -> bool {
+        let hit = self.ui.controls.hit_box_at(self.ui.mouse.0 as f32, self.ui.mouse.1 as f32);
+        self.ui.tip.pressed = hit.filter(|h| matches!(h.action, Action::Tab(_) | Action::BrowserTab(_) | Action::TerminalTab(_))).map(|h| h.rect);
+        self.ui.tip.pressed.is_some() && self.ui.tip.now.take().is_some()
+    }
+
     /// The pointer left the window: true when a box has to go.
     pub(crate) fn hover_tip_gone(&mut self) -> bool {
+        self.ui.tip.pressed = None;
         self.ui.tip.now.take().is_some()
     }
 
@@ -229,7 +248,7 @@ impl App {
         let (Some(said), Some(fs)) = (self.ui.tip.now.as_ref(), self.font_system.as_mut()) else { return };
         let swash = self.ui.list_swash.get_or_insert_with(SwashCache::new);
         let controls = &mut self.ui.controls;
-        let texts: Vec<String> = said.lines.iter().map(|(_, text)| if said.talk.is_some() { text.clone() } else { lang::say(text).into_owned() }).collect(); // (what was said is shown as it is)
+        let texts: Vec<String> = said.lines.iter().map(|(mark, text)| if said.talk.is_some() || *mark == Mark::Name { text.clone() } else { lang::say(text).into_owned() }).collect(); // (what was said, and a name, is shown as it is)
         let _own = lang::as_is(); // said already
         let pad = 7.0 * s;
         let side = if said.lines.iter().any(|(m, _)| matches!(m, Mark::Memory(_) | Mark::Context(_))) { (lh * 0.6).round() + pad } else { 0.0 }; // the pictures stand in a column of their own
@@ -244,11 +263,11 @@ impl App {
             match mark {
                 Mark::Memory(state) => chatcard::draw_glyph(buf, width, height, *state, picture, GROUND),
                 Mark::Context(level) => ctxrow::draw(buf, width, height, picture, *level),
-                Mark::Said { .. } | Mark::None => {}
+                Mark::Said { .. } | Mark::Name | Mark::None => {}
             }
             let ink = if let Mark::Said { person } = mark {
                 if *person { Color::rgb(0xF2, 0xC0, 0x8A) } else { Color::rgb(0xC9, 0xD6, 0xE2) }
-            } else if i == 0 || side > 0.0 { Color::rgb(0xEC, 0xF2, 0xF8) } else { Color::rgb(0x9A, 0xA4, 0xB0) };
+            } else if i == 0 || side > 0.0 || *mark == Mark::Name { Color::rgb(0xEC, 0xF2, 0xF8) } else { Color::rgb(0x9A, 0xA4, 0xB0) };
             controls.text(fs, swash, buf, width, height, rect[0] + pad + side, y, rect[2] as i32, text, ink);
         }
         (self.ui.tip.rect, self.ui.tip.lines) = (Some(rect), texts);
