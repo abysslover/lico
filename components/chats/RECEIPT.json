@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 118.1,
-    "peak_mib": 60.9,
-    "wall_s": 2.29
+    "compile_s": 2.2,
+    "peak_mib": 77.3,
+    "wall_s": 1.97
   },
-  "date": "2026-12-28",
-  "hash": "7e38cf8572e88e7d9f751a28eda35c674c99e4cc8be826f27713038efd83a2ba",
+  "date": "2026-12-29",
+  "hash": "82ae81ce023fb7aef01f3db6945a7a6104ff0a373d0b770faae98cdd4a68774f",
   "inputs": {
     "dependencies": [
       {
@@ -66,7 +66,7 @@
         "name": "lico-zstd"
       },
       {
-        "hash": "2a34c7ba2fb3b9e7130f71219d8ef3de1dd58f6961520fd6e147e6eca3f8ca3e",
+        "hash": "a0a3a5810347de3b1e44cb503bddc5098a7b284783c38b24a8b47ad55d206282",
         "name": "lico-archive (dev)"
       },
       {
@@ -78,11 +78,11 @@
     "files": [
       [
         "Cargo.toml",
-        "dc11e2fea38a6724220683abd3fbbeea860c0bf7efdfe7fcbae0aed730981eb5"
+        "bef8af8f08c60a6f8482a8d4e092a49bf77f0901145aef3224dfa5b884e6b2a3"
       ],
       [
         "SPEC.md",
-        "c2d0bc405e2b03ebf4c728f5a82fc0b486e200d7a48a7965b0213c6c7ec13f31"
+        "900923d50ab2abfabfa5b7188b6cc35566c1b92d8b3625b040dbeab517affb5e"
       ],
       [
         "src/chats/agy.rs",
@@ -178,7 +178,7 @@
       ],
       [
         "src/claude_home.rs",
-        "46b9f053f036446eac0467560cb832d3a9e13feea0856a20aaca119b690a0694"
+        "0fda2edfb0bb2f7abed25d303e83171b3e4ad5c8a1acb2a7203c12a9609bf1a0"
       ],
       [
         "src/lib.rs",
@@ -225,12 +225,12 @@
     "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
   },
   "result": {
-    "count": 97,
+    "count": 98,
     "failed": 0,
     "ignored": 0,
-    "passed": 97
+    "passed": 98
   },
-  "surface_hash": "8fc56d540f47c11ecc64ab35c2004db9a9c3ec9c466a045e0e7dea869c0a3519",
+  "surface_hash": "d552eddb6a7a3070aecf46013b5eae14bdd476967dd285ac3ce401ffab53d4a2",
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.25"
+  "version": "0.0.26"
 }

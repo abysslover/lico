@@ -14,7 +14,7 @@ fn claude_works_on_another_computer_asks_there_changes_its_mode_and_goes_on_afte
     let folder = Folder::new();
     let bench = bench(&folder);
     let own = folder.folder("own-claude");
-    std::fs::write(own.join("settings.json"), json!({"autoCompactWindow": 300_000, "model": "canary"}).to_string()).unwrap();
+    std::fs::write(own.join("settings.json"), json!({"autoCompactWindow": 300_000, "cleanupPeriodDays": 3650, "model": "canary"}).to_string()).unwrap();
     let host = host(&folder, Start::default().args(bench.computers.args()).env("CLAUDE_CONFIG_DIR", &own));
     let mut conn = host.conn();
     let account = account_there(&mut conn, "claude", "GPUClaude", BOX);
@@ -28,7 +28,7 @@ fn claude_works_on_another_computer_asks_there_changes_its_mode_and_goes_on_afte
     let runs = bench.computers.runs(BOX, "claude");
     assert!(runs.len() == 1 && runs[0]["cwd"] == text(&bench.project) && !runs[0]["env_keys"].as_array().unwrap().contains(&json!("DISPLAY")), "{runs:?}");
     let settings: Value = serde_json::from_str(after(&runs[0], "--settings").unwrap()).unwrap();
-    assert_eq!(settings, json!({"autoCompactWindow": 300_000}), "the length of a conversation the person chose goes with it, and nothing else of the settings here");
+    assert_eq!(settings, json!({"autoCompactWindow": 300_000, "cleanupPeriodDays": 3650}), "the length of a conversation the person chose goes with it and how long it is kept, and nothing else of the settings here");
     let there = bench.home.join(".local/state/lico/accounts").join(&account);
     assert_eq!([&there, &there.join("home"), &there.join("claude")].map(|at| mode(at)), [0o700; 3]);
 

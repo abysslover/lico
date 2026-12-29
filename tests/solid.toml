@@ -109,7 +109,7 @@ changes = 13
 [[solid]]
 file = "components/chats/src/chats/kin.rs"
 source = "cc787650dd62627e24762a44ab86c46981ae4316be5473aa99030f27d53cb0e5"
-tests = "faef82804601d25c7a5117183e7891d7824a09fd539e016a5bbe585ab25a87fb"
+tests = "c5de62afde2ec1af20dafe54edc65407b7ea3b76bdacc78fa3d44b187938b2cf"
 changes = 9
 
 [[solid]]

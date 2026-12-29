@@ -2,6 +2,7 @@ use super::manifest::{self, Entry};
 use super::sources::{self, Limits};
 use super::*;
 use std::fs;
+use std::path::PathBuf;
 use lico_os::unix::fs::{symlink, PermissionsExt};
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -537,6 +538,18 @@ fn a_pass_the_host_starts_is_this_program_once_and_in_a_capped_scope_only_when_t
     assert!(scoped.contains(&"--user".to_string()) && scoped.contains(&"--scope".to_string()) && scoped.iter().any(|a| a.starts_with("MemoryHigh=")) && scoped.iter().any(|a| a.starts_with("MemoryMax=")), "{scoped:?}");
     assert_eq!(scoped[scoped.len() - 3..], ["/the/lico", "archive", "--once"], "the program and its arguments come after `--`: {scoped:?}");
     assert!(scoped.iter().any(|a| a == "--"));
+}
+
+#[test]
+fn a_program_that_was_replaced_while_the_host_ran_is_the_one_in_its_place() {
+    let t = tree();
+    let at = t.home.0.join("lico");
+    fs::write(&at, b"new").unwrap();
+    let gone = PathBuf::from(format!("{} (deleted)", at.display()));
+    assert_eq!(schedule::in_its_place(gone.clone()), at, "what the system says after an install");
+    assert_eq!(schedule::in_its_place(at.clone()), at);
+    fs::write(&gone, b"a file with that name").unwrap();
+    assert_eq!(schedule::in_its_place(gone.clone()), gone, "a program that is really named so");
 }
 
 #[test]

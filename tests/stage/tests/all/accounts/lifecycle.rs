@@ -21,6 +21,21 @@ fn count(log: &Path, session: &str, line: &str) -> usize {
     lines(log, session).iter().filter(|l| *l == line).count()
 }
 
+#[test]
+fn what_is_said_in_an_account_is_kept_as_long_as_the_person_said_for_their_own() {
+    let (folder, keyring) = (Folder::new(), Keyring::new(Keys::Open));
+    let own = folder.folder("own-claude");
+    std::fs::write(own.join("settings.json"), json!({"cleanupPeriodDays": 3650}).to_string()).unwrap();
+    let host = host(&folder, reaching(&keyring, Start::default().args(claude_args(&folder)).env("CLAUDE_CONFIG_DIR", &own)));
+    let mut conn = host.conn();
+    let work = account(&mut conn, "claude", "Work");
+    give_key(&mut conn, &keyring, &folder, &work, "canary-key-work-9d02");
+    new_session(&mut conn, "claude", json!({"account": work}));
+    let given = wait_for(|| argv(&folder, "claude").pop());
+    let at = given.iter().position(|word| word == "--settings").unwrap_or_else(|| panic!("no settings in {given:?}"));
+    assert_eq!(serde_json::from_str::<Value>(&given[at + 1]).unwrap()["cleanupPeriodDays"], 3650, "or the program deletes it after 30 days");
+}
+
 /// The command by which a program asks for its key. The name of the door is new for each process.
 fn key_command(argv: &[String]) -> String {
     let at = argv.iter().position(|word| word == "--settings").unwrap_or_else(|| panic!("no settings in {argv:?}"));

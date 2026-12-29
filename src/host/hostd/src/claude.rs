@@ -297,7 +297,7 @@ fn spawn(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<Str
             resume.as_deref(),
             model_opt.as_deref(),
             effort_opt.as_deref(),
-            &with_ultracode(crate::claude_home::own_compaction(), ultracode), // the person's settings file is not on that computer
+            &with_ultracode(crate::claude_home::own_compaction().into_iter().chain(crate::claude_home::own_retention()).collect(), ultracode), // the person's settings file is not on that computer
         )?;
         cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
         (cmd, None)
@@ -347,6 +347,7 @@ fn spawn(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<Str
                     (accounts.homes(&account).ok_or("busy")?, accounts.credential_ref(&account))
                 };
                 let mut given = with_ultracode(crate::claude_home::compaction_for(&homes.provider_home), ultracode); // measured with 2.1.358: `--settings` counts as a setting of the person (`autocompactSource`)
+                given.extend(crate::claude_home::retention_for(&homes.provider_home)); // or the program deletes what was said there after 30 days (M33-P56)
                 command.env_home(&homes.home).env(homes.variable, homes.provider_home).envs(crate::account_keys::given(shared, &account));
                 if let Some(reference) = credential {
                     // the key reaches the provider only through a helper that asks this session's broker: the command names a

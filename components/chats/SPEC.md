@@ -1,4 +1,4 @@
-# lico-chats 0.0.25: the specification
+# lico-chats 0.0.26: the specification
 
 **Purpose.** Discover and index Claude, Codex, and agy chats across local and SSH accounts or native provider homes, seed and follow resumed transcripts, serve session history/stamps readback, expose native account entries, and run provider record checks without depending on `lico-host`.
 
@@ -58,9 +58,11 @@ Operations return `Result<_, &'static str>` (`"bad_request"`, `"unknown_account"
 
 ## Tests
 
-77 unit tests across `claude_home`, `native`, `native_entries_tests`, `records::tests`, `chats::{mod, agy, held, index, kept_tests, kin_tests, latest, live, model, others, seed, turns}` plus public contract tests in `tests/contract.rs`. `kept_tests` lists the records of a stand-in for `ssh` (written by `lico_testkit::stand_in`).
+78 unit tests across `claude_home`, `native`, `native_entries_tests`, `records::tests`, `chats::{mod, agy, held, index, kept_tests, kin_tests, latest, live, model, others, seed, turns}` plus public contract tests in `tests/contract.rs`. `kept_tests` lists the records of a stand-in for `ssh` (written by `lico_testkit::stand_in`).
 
 ## Changes
+
+0.0.26: `claude_home::retention_for`: how many days the person has their own Claude Code keep a conversation, for a session of an account whose home does not say it; `own_retention` for one on another computer (M33-P56).
 
 0.0.24: `chats::swarm_of`: the swarm that an agy conversation of this machine coordinates, its goal, its workers with their work and their last words, and its board (M33-P40).
 

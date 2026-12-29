@@ -39,6 +39,28 @@ pub fn own_compaction() -> Map<String, Value> {
     compaction_of(default_home().as_deref(), None)
 }
 
+/// For how many days Claude Code keeps the record of a conversation. Without the setting it deletes, when it starts, every record that nobody wrote for 30 days.
+const RETENTION: &str = "cleanupPeriodDays";
+
+/// How long the person has their own Claude Code keep a conversation, for a session that is bound to an account whose home does not say it itself (M33-P56): the conversations held there would be deleted
+/// after 30 days, whatever the person set. Measured with 2.1.358: the program follows what `--settings` says of it.
+pub fn retention_for(account_home: &Path) -> Map<String, Value> {
+    retention_of(default_home().as_deref(), Some(account_home))
+}
+
+/// The same for an account whose home is on another computer, where the host reads no file.
+pub fn own_retention() -> Map<String, Value> {
+    retention_of(default_home().as_deref(), None)
+}
+
+fn retention_of(own: Option<&Path>, account_home: Option<&Path>) -> Map<String, Value> {
+    let days = |home: &Path| settings_of(home)[RETENTION].as_u64().filter(|days| *days > 0);
+    if account_home.and_then(days).is_some() {
+        return Map::new();
+    }
+    own.and_then(days).map(|days| (RETENTION.to_string(), json!(days))).into_iter().collect()
+}
+
 fn compaction_of(own: Option<&Path>, account_home: Option<&Path>) -> Map<String, Value> {
     if !account_home.map(said_in).unwrap_or_default().is_empty() {
         return Map::new(); // the account has its own word about it
@@ -46,11 +68,16 @@ fn compaction_of(own: Option<&Path>, account_home: Option<&Path>) -> Map<String,
     own.map(said_in).unwrap_or_default()
 }
 
-/// What the settings file of a home says of it: the two settings, and the window of a model (`/autocompact` writes it there, and the help of 2.1.358 says that it goes before the general one).
-fn said_in(home: &Path) -> Map<String, Value> {
+/// The settings file of a home; null for one that is not there or cannot be read.
+fn settings_of(home: &Path) -> Value {
     let path = home.join("settings.json");
     let usable = std::fs::metadata(&path).is_ok_and(|m| m.is_file() && m.len() <= MAX_SETTINGS);
-    let file: Value = usable.then(|| std::fs::read(&path).ok()).flatten().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default();
+    usable.then(|| std::fs::read(&path).ok()).flatten().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default()
+}
+
+/// What the settings file of a home says of it: the two settings, and the window of a model (`/autocompact` writes it there, and the help of 2.1.358 says that it goes before the general one).
+fn said_in(home: &Path) -> Map<String, Value> {
+    let file = settings_of(home);
     let mut said: Map<String, Value> = COMPACTION.iter().filter(|key| file[**key].is_boolean() || file[**key].is_u64()).map(|key| (key.to_string(), file[*key].clone())).collect();
     let of_models: Map<String, Value> = file["modelSettings"].as_object().into_iter().flatten().filter(|(_, of)| of[WINDOW].is_u64()).map(|(model, of)| (model.clone(), json!({WINDOW: of[WINDOW]}))).collect();
     if !of_models.is_empty() {
@@ -81,6 +108,28 @@ mod tests {
         assert_eq!(host_home(var("cfg"), var("/users/p")), None, "a relative CLAUDE_CONFIG_DIR is no home, and the other variable is not tried instead");
         assert_eq!(host_home(None, var("home/p")), None);
         assert_eq!(host_home(None, None), None);
+    }
+
+    #[test]
+    fn an_account_keeps_its_conversations_as_long_as_the_person_said_for_their_own() {
+        let root = std::env::temp_dir().join(format!("lico-retention-{}", std::process::id()));
+        let (own, account) = (root.join("own"), root.join("account"));
+        for dir in [&own, &account] { std::fs::create_dir_all(dir).unwrap(); }
+        let given = |to: Option<&Path>| serde_json::to_string(&retention_of(Some(&own), to)).unwrap();
+        assert_eq!(given(Some(&account)), "{}", "the person said nothing");
+        std::fs::write(own.join("settings.json"), r#"{"cleanupPeriodDays": 3650, "model": "m"}"#).unwrap();
+        assert_eq!(given(Some(&account)), r#"{"cleanupPeriodDays":3650}"#);
+        assert_eq!(given(None), r#"{"cleanupPeriodDays":3650}"#, "a home on another computer is not read");
+        std::fs::write(account.join("settings.json"), r#"{"autoCompactWindow": 150000}"#).unwrap();
+        assert_eq!(given(Some(&account)), r#"{"cleanupPeriodDays":3650}"#, "a word about something else is none about this");
+        std::fs::write(account.join("settings.json"), r#"{"cleanupPeriodDays": 90}"#).unwrap();
+        assert_eq!(given(Some(&account)), "{}", "the account has its own word");
+        std::fs::write(account.join("settings.json"), "{}").unwrap();
+        for wrong in ["0", "-1", "\"3650\"", "1.5"] {
+            std::fs::write(own.join("settings.json"), format!(r#"{{"cleanupPeriodDays": {wrong}}}"#)).unwrap();
+            assert_eq!(given(Some(&account)), "{}", "{wrong} is no number of days");
+        }
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
