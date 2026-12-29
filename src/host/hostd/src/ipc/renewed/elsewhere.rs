@@ -93,6 +93,7 @@ pub(super) fn elsewhere(shared: &Arc<Shared>, session: &str, generation: i64, ki
     }
     super::super::decisions::hand_over(shared, &source.id, &new);
     crate::call_room::goes_on_in(shared, &source.id, &new);
+    crate::agent_answers::go_along(shared, &source.id, &new);
     let (now, name) = {
         let mut s = begun.lock().unwrap();
         s.closes = false; // (closed in this very moment: it has no program, and all of it is for its next start)

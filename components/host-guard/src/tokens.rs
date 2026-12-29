@@ -32,8 +32,8 @@ struct TokenEntry {
     anon_seq: u64,
     codex_base_in: u64,
     codex_base_out: u64,
-    codex_thread_in: u64,
-    codex_thread_out: u64,
+    /// What each thread of the Codex program that runs has used so far: the main one and every agent count for themselves (M36-P05).
+    codex_threads: HashMap<String, (u64, u64)>,
     agy_turn: (u64, u64, u64),
     /// What the conversation holds now and the size of its window (0: not known), and the model of the last answer (Claude Code names the window by the model).
     fill: (u64, u64),
@@ -49,19 +49,23 @@ impl TokenEntry {
         self.open_claude_msgs.values().fold((0, 0), |(ai, ao), &(i, o)| (ai.saturating_add(i), ao.saturating_add(o)))
     }
 
+    fn codex_sum(&self) -> (u64, u64) {
+        self.codex_threads.values().fold((0, 0), |(ai, ao), &(i, o)| (ai.saturating_add(i), ao.saturating_add(o)))
+    }
+
     fn totals(&self) -> (u64, u64) {
-        let (ci, co) = self.open_claude_sum();
+        let ((ci, co), (ti, to)) = (self.open_claude_sum(), self.codex_sum());
         let inp = self
             .completed_in
             .saturating_add(ci)
             .saturating_add(self.codex_base_in)
-            .saturating_add(self.codex_thread_in)
+            .saturating_add(ti)
             .saturating_add(self.agy_turn.0);
         let out = self
             .completed_out
             .saturating_add(co)
             .saturating_add(self.codex_base_out)
-            .saturating_add(self.codex_thread_out)
+            .saturating_add(to)
             .saturating_add(self.agy_turn.1);
         (inp, out)
     }
@@ -261,32 +265,36 @@ pub fn on_codex_spawn(session: &str) {
     }
     let mut guard = store().lock().unwrap_or_else(|e| e.into_inner());
     if let Some(entry) = guard.get_mut(session) {
-        if entry.codex_thread_in > 0 || entry.codex_thread_out > 0 {
-            entry.codex_base_in = entry.codex_base_in.saturating_add(entry.codex_thread_in);
-            entry.codex_base_out = entry.codex_base_out.saturating_add(entry.codex_thread_out);
-            entry.codex_thread_in = 0;
-            entry.codex_thread_out = 0;
-        }
+        let (inp, out) = entry.codex_sum();
+        entry.codex_base_in = entry.codex_base_in.saturating_add(inp);
+        entry.codex_base_out = entry.codex_base_out.saturating_add(out);
+        entry.codex_threads.clear();
     }
 }
 
-/// Observe Codex `"thread/tokenUsage/updated"` or `"turn/completed"` notifications.
-pub fn observe_codex(session: &str, method: &str, params: &Value) {
+/// The most threads of one program that are counted: an agent more is counted nowhere.
+const THREADS: usize = 256;
+
+/// Observe Codex `"thread/tokenUsage/updated"` or `"turn/completed"` notifications. `main`: they are of the main thread, which alone says how full the conversation is (M36-P05).
+pub fn observe_codex(session: &str, method: &str, params: &Value, main: bool) {
     if session.is_empty() {
         return;
     }
+    let thread = params["threadId"].as_str().unwrap_or("");
     if method == "thread/tokenUsage/updated" {
         let total_obj = params
             .pointer("/tokenUsage/total")
             .or_else(|| params.pointer("/token_usage/total"))
             .unwrap_or(&params["tokenUsage"]);
         let said = |at: &str| params.pointer(at).and_then(Value::as_u64).unwrap_or(0);
-        observe_fill(session, said("/tokenUsage/last/totalTokens"), said("/tokenUsage/modelContextWindow"));
+        if main { observe_fill(session, said("/tokenUsage/last/totalTokens"), said("/tokenUsage/modelContextWindow")); }
         if let Some((inp, out)) = extract_usage_pair(total_obj) {
             let mut guard = store().lock().unwrap_or_else(|e| e.into_inner());
             let entry = guard.entry(session.to_string()).or_default();
-            entry.codex_thread_in = entry.codex_thread_in.max(inp);
-            entry.codex_thread_out = entry.codex_thread_out.max(out);
+            if entry.codex_threads.len() < THREADS || entry.codex_threads.contains_key(thread) {
+                let of = entry.codex_threads.entry(thread.to_string()).or_default();
+                *of = (of.0.max(inp), of.1.max(out));
+            }
             entry.seen = true;
             lico_core::flags::mark_dirty();
         }
@@ -298,7 +306,7 @@ pub fn observe_codex(session: &str, method: &str, params: &Value) {
             if let Some((inp, out)) = extract_usage_pair(u) {
                 let mut guard = store().lock().unwrap_or_else(|e| e.into_inner());
                 let entry = guard.entry(session.to_string()).or_default();
-                if entry.codex_thread_in == 0 && entry.codex_thread_out == 0 {
+                if !entry.codex_threads.contains_key(thread) {
                     entry.completed_in = entry.completed_in.saturating_add(inp);
                     entry.completed_out = entry.completed_out.saturating_add(out);
                 }
@@ -433,7 +441,7 @@ mod tests {
 
         let codex = "s_fill_codex_test";
         forget(codex);
-        observe_codex(codex, "thread/tokenUsage/updated", &json!({"tokenUsage": {"total": {"inputTokens": 900_000, "outputTokens": 10}, "last": {"totalTokens": 136_000}, "modelContextWindow": 272_000}}));
+        observe_codex(codex, "thread/tokenUsage/updated", &json!({"tokenUsage": {"total": {"inputTokens": 900_000, "outputTokens": 10}, "last": {"totalTokens": 136_000}, "modelContextWindow": 272_000}}), true);
         assert_eq!(fill(codex), Some((136_000, Some(272_000))), "the last request, not the sum of all");
         observe_fill(codex, 0, 0);
         assert_eq!(fill(codex), Some((136_000, Some(272_000))), "nothing said changes nothing");
@@ -448,6 +456,7 @@ mod tests {
             sid,
             "thread/tokenUsage/updated",
             &json!({"tokenUsage": {"total": {"inputTokens": 4500, "cachedInputTokens": 3000, "outputTokens": 620}}}),
+            true,
         );
         assert_eq!(persisted_pair(sid), Some((4500, 620)));
 
@@ -456,8 +465,27 @@ mod tests {
             sid,
             "thread/tokenUsage/updated",
             &json!({"tokenUsage": {"total": {"inputTokens": 1500, "outputTokens": 180}}}),
+            true,
         );
         assert_eq!(persisted_pair(sid), Some((6000, 800)));
+        forget(sid);
+    }
+
+    #[test]
+    fn each_thread_counts_for_itself_and_the_main_one_says_how_full_it_is() {
+        let sid = "s_tok_codex_threads_test";
+        forget(sid);
+        let said = |thread: &str, input: u64, last: u64| json!({"threadId": thread, "tokenUsage": {"total": {"inputTokens": input, "outputTokens": 10}, "last": {"totalTokens": last}, "modelContextWindow": 272_000}});
+        let used = "thread/tokenUsage/updated";
+        observe_codex(sid, used, &said("main", 1_000, 900), true);
+        observe_codex(sid, used, &said("agent", 50_000, 48_000), false);
+        assert_eq!((persisted_pair(sid), fill(sid)), (Some((51_000, 20)), Some((900, Some(272_000)))), "an agent is counted, and fills a conversation of its own");
+        observe_codex(sid, used, &said("agent", 60_000, 9_000), false);
+        observe_codex(sid, used, &said("new", 2_000, 1_900), true);
+        assert_eq!((persisted_pair(sid), fill(sid)), (Some((63_000, 30)), Some((1_900, Some(272_000)))), "another main thread of the same program begins at nothing and adds to what was used");
+        on_codex_spawn(sid);
+        observe_codex(sid, used, &said("new", 100, 100), true);
+        assert_eq!(persisted_pair(sid), Some((63_100, 40)), "the next program counts anew");
         forget(sid);
     }
 }

@@ -2,7 +2,7 @@
 //! the client alone (`item/completed`): the model is not called again, so an agent that waits for its own command waits for ever, or asks again and again. Here the host counts them, and tells the
 //! agent the end of a command that it cannot have heard. Pure: what is told, and when, is decided from the messages of the program; nothing here waits or reads a clock.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 
 use serde_json::{json, Value};
 
@@ -10,6 +10,8 @@ use crate::session::tasks::Task;
 
 /// The most commands followed at once, and the most ends told in one message.
 const MOST: usize = 64;
+/// The inputs with an end in them that are remembered, to be told again when they are lost.
+const TOLD: usize = 16;
 /// The end of a command's output that is told: the last lines, up to these many characters.
 const TAIL: usize = 1_500;
 const COMMAND: usize = 300;
@@ -37,6 +39,8 @@ pub(super) struct Commands {
     open: HashMap<String, Open>,
     ended: Vec<End>,
     tell: Vec<String>,
+    /// The last inputs that told an end, with their words: one that the program took and the model never had is told again.
+    told: VecDeque<(String, String)>,
 }
 
 impl Commands {
@@ -47,6 +51,7 @@ impl Commands {
             "since": self.open.iter().map(|(id, o)| (id.as_str(), o.since)).collect::<HashMap<_, _>>(), // (a word of its own: a build before this one said the five above)
             "ended": self.ended.iter().map(|end| (&end.text, end.answers)).collect::<Vec<_>>(),
             "tell": self.tell,
+            "told": self.told,
         })
     }
 
@@ -58,6 +63,7 @@ impl Commands {
             open: open.into_iter().map(|(id, command, outlived, left, quiet)| { let since = since.get(&id).copied().unwrap_or(0); (id, Open { command, since, outlived, left, quiet }) }).collect(),
             ended: ended.into_iter().map(|(text, answers)| End { text, answers }).collect(),
             tell: serde_json::from_value(said["tell"].clone()).ok()?,
+            told: serde_json::from_value(said["told"].clone()).unwrap_or_default(), // (a build before M36-P05 does not say it)
         })
     }
 
@@ -67,7 +73,7 @@ impl Commands {
         }
     }
 
-    /// A command ended; `turn`: a turn runs.
+    /// A command ended; `turn`: a turn of the thread that began it runs.
     pub(super) fn ended(&mut self, id: &str, exit: Option<i64>, output: &str, turn: bool) {
         let Some(open) = self.open.remove(id) else { return };
         if open.quiet || (turn && !open.outlived) {
@@ -90,11 +96,16 @@ impl Commands {
         self.ended.retain(|end| end.answers < 2);
     }
 
+    /// The conversation was made shorter: what its model knows of an end is not known any more.
+    pub(super) fn shorter(&mut self) {
+        self.ended.iter_mut().for_each(|end| end.answers = 0);
+    }
+
     /// The turn is over; `whole`: it came to its own end.
     pub(super) fn turn_over(&mut self, whole: bool) {
         for open in self.open.values_mut() {
+            open.quiet |= !whole && !open.left; // (one that an earlier turn left is not of the turn that was stopped)
             open.left = true;
-            open.quiet |= !whole;
         }
         let ended = std::mem::take(&mut self.ended);
         if whole {
@@ -109,15 +120,29 @@ impl Commands {
         left
     }
 
-    /// What the agent is to be told now, once.
-    pub(super) fn to_tell(&mut self) -> Option<String> {
+    /// What the agent is to be told now, once, in the input `request`.
+    pub(super) fn to_tell(&mut self, request: impl FnOnce() -> String) -> Option<(String, String)> {
         let mut told = std::mem::take(&mut self.tell);
         let more = told.len().saturating_sub(MOST);
         told.truncate(MOST);
         if more > 0 {
             told.push(format!("({more} more ended.)"));
         }
-        (!told.is_empty()).then(|| told.join("\n"))
+        if told.is_empty() {
+            return None;
+        }
+        let one = (request(), told.join("\n"));
+        self.told.push_back(one.clone());
+        self.told.drain(..self.told.len().saturating_sub(TOLD));
+        Some(one)
+    }
+
+    /// The program took the input `request` into a turn that was stopped before the model had it: what it told is told again. (Only the end of a command that an earlier turn or an earlier conversation left
+    /// running is told in a turn, and a stop of that turn does not silence it.)
+    pub(super) fn lost(&mut self, request: &str) {
+        if let Some(at) = self.told.iter().position(|(told, _)| told == request) {
+            self.tell.extend(self.told.remove(at).map(|(_, words)| words));
+        }
     }
 }
 
@@ -143,6 +168,10 @@ fn words(command: &str, exit: Option<i64>, output: &str) -> String {
 mod tests {
     use super::*;
 
+    fn tell(c: &mut Commands) -> Option<String> {
+        c.to_tell(|| "b".into()).map(|(_, words)| words)
+    }
+
     #[test]
     fn a_command_that_ends_after_the_turn_is_told_once_and_counted_until_then() {
         let mut c = Commands::default();
@@ -151,7 +180,7 @@ mod tests {
         c.answered();
         c.answered();
         c.turn_over(true);
-        assert_eq!((c.left().len(), c.to_tell()), (1, None));
+        assert_eq!((c.left().len(), tell(&mut c)), (1, None));
         let left = |c: &Commands| c.left().into_iter().map(|t| (t.what, t.since)).collect::<Vec<_>>();
         assert_eq!(left(&c), [("sleep 5; echo DONE".to_string(), 7)]);
         let mut said = c.said();
@@ -160,10 +189,10 @@ mod tests {
         assert_eq!(left(&Commands::of(&said).unwrap()), [("sleep 5; echo DONE".to_string(), 0)], "a build of before says no start");
         c.ended("c0", Some(4), "BEGIN\nDONE\n", false);
         assert_eq!(c.left().len(), 0);
-        assert_eq!(c.to_tell().as_deref(), Some("The command you left running has ended: exit 4.\nCommand: sleep 5; echo DONE\nIts output:\n    BEGIN\n    DONE"));
-        assert_eq!(c.to_tell(), None);
+        assert_eq!(tell(&mut c).as_deref(), Some("The command you left running has ended: exit 4.\nCommand: sleep 5; echo DONE\nIts output:\n    BEGIN\n    DONE"));
+        assert_eq!(tell(&mut c), None);
         c.ended("c0", Some(0), "", false);
-        assert_eq!(c.to_tell(), None, "an end that has no beginning");
+        assert_eq!(tell(&mut c), None, "an end that has no beginning");
     }
 
     #[test]
@@ -174,26 +203,26 @@ mod tests {
         c.ended("c0", Some(0), "a", true);
         c.answered();
         c.turn_over(true);
-        assert_eq!(c.to_tell(), None, "it ended within its call, however often the program counts");
+        assert_eq!(tell(&mut c), None, "it ended within its call, however often the program counts");
         c.started("c0", "make", 7);
         c.answered();
         c.ended("c0", Some(0), "a", true);
         c.answered();
         c.answered();
         c.turn_over(true);
-        assert_eq!(c.to_tell(), None, "the agent asked for it once more and was told");
+        assert_eq!(tell(&mut c), None, "the agent asked for it once more and was told");
         // it ended while the last answer was on its way
         c.started("c1", "make", 7);
         c.answered();
         c.ended("c1", Some(0), "", true);
         c.answered();
         c.turn_over(true);
-        assert!(c.to_tell().is_some_and(|t| t.contains("Command: make")));
+        assert!(tell(&mut c).is_some_and(|t| t.contains("Command: make")));
         // a program that counts no tokens says nothing of it: no guess
         c.started("c2", "ls", 7);
         c.ended("c2", Some(0), "", true);
         c.turn_over(true);
-        assert_eq!(c.to_tell(), None);
+        assert_eq!(tell(&mut c), None);
     }
 
     #[test]
@@ -204,9 +233,27 @@ mod tests {
         c.answered();
         c.ended("c1", Some(0), "", true);
         c.turn_over(false);
-        assert_eq!((c.left().len(), c.to_tell()), (1, None));
+        assert_eq!((c.left().len(), tell(&mut c)), (1, None));
         c.ended("c0", Some(0), "", false);
-        assert_eq!((c.left().len(), c.to_tell()), (0, None));
+        assert_eq!((c.left().len(), tell(&mut c)), (0, None));
+    }
+
+    #[test]
+    fn a_command_of_the_conversation_before_is_told_by_the_host_alone() {
+        let mut c = Commands::default();
+        for id in ["c0", "c1"] {
+            c.started(id, "make", 7);
+        }
+        c.answered();
+        c.turn_over(true);
+        // the conversation goes on in another thread: its turn runs, and however often its model answers, it knows nothing of the command
+        c.answered();
+        c.ended("c0", Some(0), "", false);
+        assert!(tell(&mut c).is_some_and(|words| words.contains("exit 0")), "told at once, not at the end of a long turn");
+        // the person stops that turn: what an earlier one left is not of it
+        c.turn_over(false);
+        c.ended("c1", Some(0), "", false);
+        assert!(tell(&mut c).is_some());
     }
 
     #[test]
@@ -216,5 +263,35 @@ mod tests {
         assert!(text.starts_with("The command you left running has ended: its exit is not known.\nCommand: run\nThe end of its output:\n    줄 "), "{text}");
         assert!(text.ends_with("    줄 1999") && text.chars().count() < 2 * TAIL, "{}", text.len());
         assert!(words("run", Some(0), &"x".repeat(9_000)).len() < TAIL + 200, "one long line is cut");
+    }
+
+    #[test]
+    fn an_end_that_was_lost_with_a_stopped_turn_is_told_again() {
+        let mut c = Commands::default();
+        c.started("c0", "make", 7);
+        c.answered();
+        c.turn_over(true);
+        c.ended("c0", Some(4), "", false);
+        let (request, words) = c.to_tell(|| "b-1".into()).unwrap();
+        let mut c = Commands::of(&c.said()).unwrap(); // (the host that goes on with the program knows it too)
+        c.lost("b-0");
+        assert_eq!(tell(&mut c), None, "another input");
+        c.lost(&request);
+        assert_eq!(tell(&mut c), Some(words));
+        c.lost(&request);
+        assert_eq!(tell(&mut c), None, "once for each loss");
+    }
+
+    #[test]
+    fn a_shorter_conversation_has_read_no_end() {
+        let mut c = Commands::default();
+        c.started("c0", "make", 7);
+        c.answered();
+        c.ended("c0", Some(0), "", true);
+        c.answered();
+        c.shorter();
+        c.answered();
+        c.turn_over(true);
+        assert!(tell(&mut c).is_some(), "one count of before and one of after are no reading");
     }
 }

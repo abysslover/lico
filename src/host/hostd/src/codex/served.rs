@@ -12,7 +12,8 @@ use lico_procs::{Input, Output, Pipes};
 use lico_text::lines::{self, Line};
 use serde_json::{json, Value};
 
-use super::{anew, codex_ref, goal, handle_message, kill, left_running, omitted, record, Link, Pending, MAX_PROVIDER_LINE};
+use super::messages::{handle_message, omitted};
+use super::{anew, codex_ref, goal, kill, left_running, record, threads, Link, Pending, MAX_PROVIDER_LINE};
 use crate::core::Shared;
 use crate::program::{hand_over_link, taken_pipes, write_out, Out};
 use crate::session::{Session, State};
@@ -32,11 +33,13 @@ pub(super) fn link(tx: SyncSender<Out>, pipes: Pipes, key: Option<String>, cwd: 
         compacting: false,
         held: Vec::new(),
         held_pictures: HashMap::new(),
+        steered: Vec::new(),
         next_rpc: 0,
         pending: HashMap::new(),
         approval_map: HashMap::new(),
         buffers: HashMap::new(),
         commands: left_running::Commands::default(),
+        threads: threads::Threads::default(),
         ready: false,
         goal_waits: false,
         refused: false,
@@ -95,7 +98,7 @@ fn said(link: &Link) -> Value {
     json!({
         "key": link.key, "cwd": link.cwd, "turn": link.active_turn, "shorten": link.shorten, "compacting": link.compacting, "held": link.held, "held_pictures": link.held_pictures, "next": link.next_rpc,
         "pending": link.pending.iter().map(|(id, asked)| (id, words(asked))).collect::<Vec<_>>(),
-        "approvals": link.approval_map.iter().collect::<Vec<_>>(), "buffers": link.buffers, "commands": link.commands.said(), "goal_waits": link.goal_waits,
+        "approvals": link.approval_map.iter().collect::<Vec<_>>(), "buffers": link.buffers, "commands": link.commands.said(), "goal_waits": link.goal_waits, "threads": link.threads.said(), "steered": link.steered,
     })
 }
 
@@ -149,6 +152,8 @@ fn of(said: &Value, tx: SyncSender<Out>, pipes: Pipes) -> Option<Link> {
     link.approval_map = approvals.into_iter().collect();
     link.buffers = serde_json::from_value(said["buffers"].clone()).ok()?;
     link.commands = left_running::Commands::of(&said["commands"])?;
+    link.threads = threads::Threads::of(&said["threads"]); // (nor a build before M36-P05 this)
+    link.steered = serde_json::from_value(said["steered"].clone()).unwrap_or_default(); // (nor this)
     link.goal_waits = said["goal_waits"].as_bool().unwrap_or(false); // a build before 0.10.68 does not say it
     link.ready = true;
     Some(link)
@@ -189,6 +194,9 @@ mod tests {
         one.commands.started("c", "sleep 100", 5);
         one.commands.answered();
         one.commands.turn_over(true);
+        one.steered = vec![("r9".into(), "words on their way".into())];
+        one.threads.names(Some("main"), |_| false, &json!({"threadId": "main", "item": {"type": "subAgentActivity", "agentThreadId": "one", "agentPath": "/root/one"}}), 5);
+        one.threads.hears("turn/started", &json!({"threadId": "one", "turn": {"id": "t2"}}), Some("main"), 6);
         let words = said(&one);
         let two = of(&words, mpsc::sync_channel(1).0, pipes()).unwrap();
         let sorted = |mut v: Value| {
@@ -196,7 +204,10 @@ mod tests {
             v
         };
         assert_eq!(sorted(said(&two)), sorted(words.clone()));
-        assert_eq!((two.ready, two.commands.left().len(), two.goal_waits), (true, 1, true));
+        assert_eq!((two.ready, two.commands.left().len(), two.goal_waits, two.threads.at_work().len()), (true, 1, true, 1));
+        let mut before = words.clone();
+        before.as_object_mut().unwrap().remove("threads");
+        assert!(of(&before, mpsc::sync_channel(1).0, pipes()).unwrap().threads.at_work().is_empty(), "a build that knew no agents is gone on with");
         let mut unknown = words;
         unknown["pending"] = json!([[1, ["other"]]]);
         assert!(of(&unknown, mpsc::sync_channel(1).0, pipes()).is_none(), "a request this build does not know is not taken for another");

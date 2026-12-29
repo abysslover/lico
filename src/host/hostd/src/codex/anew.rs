@@ -34,7 +34,9 @@ pub(super) fn begin(s: &mut Session, then: Then) -> Result<Receiver<Emptied>, &'
 pub(super) fn opened(s: &mut Session, asked: Asked, message: &Value) {
     let thread = message.pointer("/result/thread/id").and_then(Value::as_str);
     if let Some(thread) = thread {
+        super::messages::flush_all(s); // (of commands that go on: what they print from now on is not of this conversation)
         s.holds(thread);
+        if let Some(link) = codex_mut(&mut s.codex) { link.threads.goes_on_elsewhere(); }
         let goal = s.offered.said.goal.take(); // (of the earlier thread: one that is paused or stopped, `smooth::rests`)
         (asked.then)(s, false);
         if let Some(goal) = goal {

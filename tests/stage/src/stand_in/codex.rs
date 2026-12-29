@@ -7,7 +7,8 @@
 //! | `slow:N` | N lines, one every 100 ms |
 //! | `stall` | "stalling", then nothing until the file `<received>.end` is there |
 //! | `hang` | "at work", then nothing until the host sends `turn/interrupt` |
-//! | `left[:hang]` | a command that outlives the turn; its end (the file `<received>.end`) only the client is told |
+//! | `left[:hang][:part]` | a command that outlives the turn (`part`: it has printed a line without an end); its end (the file `<received>.end`) only the client is told |
+//! | `agent:NAME[:hang][:early][:unknown][:asks][:sub]` | an agent, a thread of its own, that works until the file `<received>.NAME_end` holds how it ends; `hang`: the turn goes on until the file `<received>.turn_end` says after how many answers of the model it ends (`N`, or `N:HELD` with what the conversation then holds); `early`: it speaks before it is named; `unknown`: nobody names it; `asks`: it asks for a permission; `sub`: it starts an agent of its own, `NAME/sub`, that works until `<received>.NAME_sub_end` |
 //! | `linger:N[:inject]` | as the stand-in of Claude: a helper outside the process group keeps the output open |
 //! | `say:J` | the texts of the JSON list J, each one delta of the same item |
 //! | `escape`, `bad`, `endless`, `bigask`, `hostile` | terminal escapes; output that is no JSON; 40 MB of one line; a request over what the host holds; thousands of items and requests |
@@ -18,7 +19,7 @@
 //! | anything else | the words back |
 //!
 //! Files beside `--received`: `.die` ends it at its start, `.refuse_resume` and `.held_thread` refuse a `thread/resume`, `.refuse_new` a `thread/start`, `.hold` keeps the first answer back while it is there, `.goal` holds the goal of the conversation (it outlives the program),
-//! `.goal_end` ends the turn of a goal with the state written in it, `.slow_compact` keeps the turn that makes the conversation shorter going.
+//! `.goal_end` ends the turn of a goal with the state written in it, `.slow_compact` keeps the turn that makes the conversation shorter going, `.slow_steer` keeps words for a turn that runs out of the conversation (a stop then loses them).
 //! Options: `--survive-eof`, `--grandchild FILE`, `--resume-delay S`, `--persistent` (a model with that effort), `--refuse-thread`, `--own-numbers` (no two processes give a conversation the same number, as the real program).
 
 use serde_json::{json, Value};
@@ -39,6 +40,70 @@ enum Later {
     /// The command of a turn that has ended: the turn, the command, the conversation.
     Left(String, Value, String),
     Goal(String),
+    Agent(Agent),
+    /// The turn `.0`, which goes on beside an agent.
+    Turn(String),
+    /// Words the host gave to the turn that runs.
+    Steered(String),
+}
+
+/// An agent (a thread of its own in the same program, 0.180.0).
+struct Agent {
+    name: String,
+    thread: String,
+    turn: String,
+    /// The thread and the turn that started it.
+    parent: (String, String),
+    /// Nobody says that it is an agent.
+    unknown: bool,
+    asks: bool,
+}
+
+impl Agent {
+    /// The thread and the turn of the agent, with what is said of them.
+    fn says(&self, method: &str, more: Value) {
+        about(method, &self.thread, &self.turn, more);
+    }
+
+    fn item(&self, method: &str, item: Value) {
+        self.says(method, json!({"item": item}));
+    }
+
+    /// The parent says in its own thread what became of the agent: the number of the item, and its kind.
+    fn named(&self, methods: &[&str], id: &str, kind: &str) {
+        let item = json!({"type": "subAgentActivity", "id": id, "kind": kind, "agentThreadId": self.thread, "agentPath": format!("/root/{}", self.name), "model": "sim-large", "reasoningEffort": "medium"});
+        methods.iter().filter(|_| !self.unknown).for_each(|method| about(method, &self.parent.0, &self.parent.1, json!({"item": item})));
+    }
+
+    fn status(&self, status: &str) {
+        notify("thread/status/changed", json!({"threadId": self.thread, "status": {"type": status}}));
+    }
+
+    /// The file that holds how it ends.
+    fn end(&self) -> String {
+        format!("{}_end", self.name.replace('/', "_"))
+    }
+
+    fn begins(&self) {
+        self.status("active");
+        notify("turn/started", json!({"threadId": self.thread, "turn": {"id": self.turn, "items": [], "status": "inProgress"}}));
+    }
+
+    /// As it was measured: its last words, the word of the parent around the end of its turn.
+    fn ends(&self, status: &str) {
+        let (words, done) = (json!({"id": "last", "type": "agentMessage", "text": format!("the answer of {}\nin two lines", self.name)}), format!("subagent-completed-{}", self.turn));
+        self.item("item/completed", words);
+        self.named(&["item/started"], &done, "completed");
+        self.status("idle");
+        notify("turn/completed", json!({"threadId": self.thread, "turn": {"id": self.turn, "items": [], "status": status, "error": null}}));
+        self.named(&["item/completed"], &done, "completed");
+    }
+}
+
+fn about(method: &str, thread: &str, turn: &str, more: Value) {
+    let mut params = json!({"threadId": thread, "turnId": turn});
+    params.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+    notify(method, params);
 }
 
 struct Codex {
@@ -166,6 +231,13 @@ impl Codex {
         notify("item/completed", self.of_turn(json!({"completedAtMs": 2, "item": item})));
     }
 
+    /// The words of the person, or of the host, stand in the conversation: only from here on the model has them (0.180.0).
+    fn hears(&self, words: &str) {
+        let item = json!({"id": format!("user-{}", self.turns), "type": "userMessage", "content": [{"type": "text", "text": words, "text_elements": []}]});
+        self.started(item.clone());
+        self.completed(item);
+    }
+
     fn begin(&mut self) -> String {
         self.turns += 1;
         let turn = format!("tu-{}", self.turns);
@@ -226,10 +298,15 @@ impl Codex {
                         self.end("completed");
                     }
                 }
+                Later::Steered(_) if exists(&self.beside("slow_steer")) => self.soon(20, what),
+                Later::Steered(words) => {
+                    self.hears(&words);
+                    self.delta("steer", &format!("steer: {words}\n"));
+                }
                 Later::Shorter(_) if exists(&self.beside("slow_compact")) => self.soon(20, what),
                 Later::Shorter(turn) => {
                     self.turn = Some(turn);
-                    self.tokens(1, 1, 5600, Some(272_000));
+                    (0..3).for_each(|_| self.tokens(1, 1, 5600, Some(272_000))); // (as measured, all of them within the item)
                     self.completed(json!({"id": "shorter", "type": "contextCompaction"}));
                     self.end("completed");
                     self.shorter = false;
@@ -239,6 +316,23 @@ impl Codex {
                     item.as_object_mut().unwrap().extend(json!({"source": "unifiedExecStartup", "status": "completed", "exitCode": 3, "aggregatedOutput": "one\nall made\n"}).as_object().unwrap().clone());
                     notify("item/completed", json!({"threadId": thread, "turnId": turn, "completedAtMs": 2, "item": item}));
                 }
+                Later::Turn(turn) if self.turn.as_ref() == Some(&turn) => match std::fs::read_to_string(self.beside("turn_end")) {
+                    Err(_) => self.soon(20, Later::Turn(turn)),
+                    Ok(answers) => {
+                        std::fs::remove_file(self.beside("turn_end")).unwrap();
+                        let (count, held) = answers.split_once(':').unwrap_or((&answers, "2"));
+                        (0..count.parse().unwrap()).for_each(|_| self.tokens(1, 1, held.parse().unwrap(), Some(1_050_000)));
+                        self.end("completed");
+                    }
+                },
+                Later::Turn(_) => {}
+                Later::Agent(agent) => match std::fs::read_to_string(self.beside(&agent.end())) {
+                    Ok(status) if !agent.asks => {
+                        std::fs::remove_file(self.beside(&agent.end())).unwrap();
+                        agent.ends(&status);
+                    }
+                    _ => self.soon(20, Later::Agent(agent)),
+                },
                 Later::Goal(turn) if self.turn.as_ref() != Some(&turn) => self.goal_turn(), // it was stopped
                 Later::Goal(_) => match std::fs::read_to_string(self.beside("goal_end")) {
                     Err(_) => self.soon(20, what),
@@ -280,6 +374,14 @@ impl Codex {
         let Some(method) = message["method"].as_str() else {
             if self.waiting.remove(&id.to_string()) {
                 self.advance();
+            }
+            for (_, later) in &mut self.later {
+                if let Later::Agent(agent) = later {
+                    if *id == *agent.turn && std::mem::take(&mut agent.asks) {
+                        notify("serverRequest/resolved", json!({"threadId": agent.thread, "requestId": id}));
+                        about("item/agentMessage/delta", &agent.parent.0, &agent.parent.1, json!({"itemId": "answered", "delta": format!("{} was told: {}\n", agent.name, message["result"]["decision"])}));
+                    }
+                }
             }
             return;
         };
@@ -336,6 +438,7 @@ impl Codex {
                 let turn = self.begin();
                 self.says_begun();
                 self.shorter = true;
+                self.started(json!({"id": "shorter", "type": "contextCompaction"}));
                 self.soon(0, Later::Shorter(turn));
             }
             // 0.180.0 (the words are the program's): it takes nothing into that turn
@@ -345,19 +448,29 @@ impl Codex {
                 self.takes(params);
                 self.reply(id, json!({"turn": {"id": turn, "items": [], "status": "inProgress"}}));
                 self.says_begun();
+                self.hears(&words_of(params));
                 if self.does(&words_of(params)) {
                     self.end("completed");
                 }
             }
             "turn/steer" if params["expectedTurnId"].as_str() == self.turn.as_deref() => {
                 self.reply(id, json!({"turnId": self.turn}));
-                self.delta("steer", &format!("steer: {}\n", words_of(params)));
+                match words_of(params) {
+                    words if exists(&self.beside("slow_steer")) => self.soon(20, Later::Steered(words)),
+                    words => {
+                        self.hears(&words);
+                        self.delta("steer", &format!("steer: {words}\n"));
+                    }
+                }
             }
             "turn/steer" => out(&json!({"id": id, "error": {"code": -32000, "message": "no matching active turn"}})),
             "turn/interrupt" => {
                 self.reply(id, json!({}));
+                if self.later.iter().any(|(_, what)| matches!(what, Later::Turn(turn) if self.turn.as_ref() == Some(turn))) {
+                    self.tokens(1, 1, 2, Some(1_050_000)); // (what was asked is counted, just before the end: measured)
+                }
                 self.end("interrupted");
-                self.later.retain(|(_, what)| matches!(what, Later::Left(..) | Later::Goal(_))); // a stopped turn does not end the command it left running
+                self.later.retain(|(_, what)| matches!(what, Later::Left(..) | Later::Goal(_) | Later::Agent(_))); // a stopped turn does not end the command it left running, nor its agents
             }
             "account/rateLimits/read" => self.reply(id, json!({"rateLimits": self.limits})),
             _ if !id.is_null() => out(&json!({"id": id, "error": {"code": -32601, "message": "unknown method"}})),
@@ -426,6 +539,8 @@ impl Codex {
 
     /// Does what the words ask for; true when the turn is then over.
     fn does(&mut self, text: &str) -> bool {
+        // (another session asks: its words stand under a line of the host)
+        let text = text.lines().find(|line| text.starts_with('[') && line.starts_with("agent:")).unwrap_or(text);
         let (word, rest) = text.split_once(':').unwrap_or((text, ""));
         let number = |at: usize| rest.split(':').nth(at).filter(|p| !p.is_empty()).map(|p| p.parse::<i64>().expect("a number"));
         let turn = self.turn.clone().unwrap();
@@ -464,8 +579,57 @@ impl Codex {
                 self.tokens(1, 1, 2, Some(272_000));
                 self.delta("left", "it runs\n");
                 self.tokens(1, 1, 2, Some(272_000));
+                if rest.contains("part") {
+                    notify("item/commandExecution/outputDelta", self.of_turn(json!({"itemId": item["id"], "delta": "all of it\nno end yet"})));
+                }
                 self.soon(0, Later::Left(turn, item, self.thread.clone()));
-                return rest != "hang";
+                return !rest.contains("hang");
+            }
+            "agent" => {
+                let mut options = rest.split(':');
+                let name = options.next().unwrap().to_string();
+                let options: Vec<&str> = options.collect();
+                let agent = Agent {
+                    thread: format!("{}-{name}", self.thread),
+                    turn: format!("tu-{name}-{}", self.turns),
+                    name,
+                    parent: (self.thread.clone(), turn.clone()),
+                    unknown: options.contains(&"unknown"),
+                    asks: options.contains(&"asks"),
+                };
+                let named = || agent.named(&["item/started", "item/completed"], "c0", "started");
+                if !options.contains(&"early") {
+                    named();
+                }
+                agent.begins();
+                if options.contains(&"early") {
+                    named();
+                }
+                // all that would be of the conversation if it were its own
+                let command = json!({"id": "look", "type": "commandExecution", "command": "look around"});
+                agent.item("item/started", command.clone());
+                agent.says("item/commandExecution/outputDelta", json!({"itemId": "look", "delta": "what it saw\n"}));
+                agent.item("item/completed", command);
+                agent.says("item/agentMessage/delta", json!({"itemId": "way", "delta": "words of the agent\n"}));
+                agent.item("item/completed", json!({"id": "way", "type": "agentMessage", "text": "words of the agent", "phase": "commentary"}));
+                agent.says("thread/tokenUsage/updated", json!({"tokenUsage": {"total": {"inputTokens": 260_000, "cachedInputTokens": 0, "outputTokens": 10}, "last": {"totalTokens": 260_000}, "modelContextWindow": 272_000}}));
+                agent.says("thread/goal/updated", json!({"goal": {"threadId": agent.thread, "objective": "of the agent", "status": "active"}}));
+                agent.says("error", json!({"willRetry": true, "error": {"message": "trouble of the agent"}}));
+                if agent.asks {
+                    out(&json!({"id": agent.turn, "method": "item/commandExecution/requestApproval", "params": {"threadId": agent.thread, "turnId": agent.turn, "itemId": "asks", "command": "make it"}}));
+                    out(&json!({"id": 9200, "method": "item/tool/requestUserInput", "params": {"threadId": agent.thread, "turnId": agent.turn, "itemId": "asks"}}));
+                }
+                self.delta("agent", &format!("{} works\n", agent.name));
+                if options.contains(&"sub") {
+                    let (name, parent) = (format!("{}/sub", agent.name), (agent.thread.clone(), agent.turn.clone()));
+                    let sub = Agent { thread: format!("{}-sub", agent.thread), turn: format!("{}-sub", agent.turn), name, parent, unknown: false, asks: false };
+                    sub.named(&["item/started", "item/completed"], "c1", "started");
+                    sub.begins();
+                    self.soon(0, Later::Agent(sub));
+                }
+                self.soon(0, Later::Agent(agent));
+                self.soon(0, Later::Turn(turn));
+                return !options.contains(&"hang");
             }
             _ if text == "hang" => {
                 self.delta("hang", "at work\n");

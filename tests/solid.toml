@@ -295,19 +295,19 @@ changes = 8
 [[solid]]
 file = "components/host-guard/src/account_issue.rs"
 source = "3a978ff323d56b0d4f391a98e2566ef2e9e23f6561523bf2aba8ac8be6c5eba5"
-tests = "8147990567c9c26321004bd139348155a3914a6681a1de1ed9d7d438fcfdcd13"
+tests = "a79fc85b4c0cf443bd357b51221c33a48a49af1622591d9e4a8cd81d6be26a13"
 changes = 3
 
 [[solid]]
 file = "components/host-guard/src/project_file.rs"
 source = "af40745ee60b4af80761e541f0eb959a5ea6a76562a1577f4ff403ac58f6a4cd"
-tests = "8147990567c9c26321004bd139348155a3914a6681a1de1ed9d7d438fcfdcd13"
+tests = "a79fc85b4c0cf443bd357b51221c33a48a49af1622591d9e4a8cd81d6be26a13"
 changes = 31
 
 [[solid]]
 file = "components/host-guard/src/slash.rs"
 source = "dc21cec5a5fa98c622f8fd5ff7554ee806667822d134885378ef969d0770d18b"
-tests = "8147990567c9c26321004bd139348155a3914a6681a1de1ed9d7d438fcfdcd13"
+tests = "a79fc85b4c0cf443bd357b51221c33a48a49af1622591d9e4a8cd81d6be26a13"
 changes = 10
 
 [[solid]]

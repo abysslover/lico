@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 16.1,
-    "peak_mib": 10.0,
-    "wall_s": 0.33
+    "compile_s": 19.8,
+    "peak_mib": 37.8,
+    "wall_s": 0.32
   },
   "date": "2026-12-29",
-  "hash": "3868ea008f07f5950e631bc1b3925e7a2a5dfd8044d11b03611cc6b4d5fed06c",
+  "hash": "97833c94b77d246cf2c7996a3b09d49c9ec51874a9ea0e6e89323e09ea42b1c7",
   "inputs": {
     "dependencies": [
       {
@@ -26,7 +26,7 @@
         "name": "lico-driver"
       },
       {
-        "hash": "2055ad2436eb485a5cbfcef7298f0e4398e42f78850c59a57db16dd91baebfa5",
+        "hash": "507dfb165ae7e30ec70944fde9397631fdca1910d6f811115c727e0a29b9b5a2",
         "name": "lico-host-guard"
       },
       {
@@ -42,7 +42,7 @@
         "name": "lico-util"
       },
       {
-        "hash": "002ddeddb6391018c7647adf53c5ea34c34c6c545708296f0a903aeab6f94ec1",
+        "hash": "6b0f1b0355293e57871d709a70f2bdc52a160ae03cd8adefea3ccc6d8e1af184",
         "name": "lico-chats (dev)"
       }
     ],
@@ -162,7 +162,7 @@
     "ignored": 0,
     "passed": 160
   },
-  "surface_hash": "e04f13b4bc0e918c64bf70247b623f5270988136a4187a5727bafab49548f563",
+  "surface_hash": "37a1a36a8becc6602a4e6ed6dec2c2bf144c618bc2b206c141dafeb837412e8e",
   "tool": "lico-xtask 0.1.0",
   "version": "0.0.34"
 }

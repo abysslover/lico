@@ -1,4 +1,4 @@
-# lico-host-guard 0.0.15: the specification
+# lico-host-guard 0.0.16: the specification
 
 **Purpose.** Host guardrails, telemetry, handoff storage, and local client/probe helpers extracted from `hostd`: memory guard (`guard`), per-account quota (`quota`), per-session token telemetry (`tokens`), slash command listener (`slash`), per-session call rate limits and refusal text (`call_limits`), Claude account issue classification (`account_issue`), abstract-socket credential key broker (`broker`), local host socket client (`client`), external conversation holder scanner (`held`), private handoff inbox storage and retention (`handoff`), bounded handoff reader (`inbox_read`), and isolated provider model probe (`offered_probe`).
 
@@ -8,7 +8,7 @@
 |---|---|
 | `guard` | Memory guard host side: `record`, `clear`, `closed_by`, `parse_config`, `limits`, `context_limits`, `over_limit`, `stall_secs`, `step`, `closed_ok`, `warn_failed`, `resume_failed`, `auto_note`, `take_note`, `note_input`, `machine_memory`, `Config`, `Step`. |
 | `quota` | Per-account provider rate-limit snapshots: `QuotaEntry`, `session_key`, `forget`, `usage_json`, `observe_codex`, `observe_claude`, `observe_claude_usage`, `observe_agy`, `open`, `keep`. |
-| `tokens` | Per-session provider token telemetry: `observe_claude_assistant`, `observe_claude_result`, `on_codex_spawn`, `observe_codex`, `observe_agy`, `agy_turn_ended` (0.0.2, M31-P07d; since 0.0.11 it answers what the turn read for the first time, what came from the cache and what it wrote), `observe_fill`, `fill`, `forget_fill`, `COMPACTED`, `fill_json`, `observe_claude_compacted`, `compacted_to` (0.0.3, M31-P07f: how full the conversation is, the tokens of its last request and what the model holds), `restore`, `persisted_pair`, `annotate`, `forget`. |
+| `tokens` | Per-session provider token telemetry: `observe_claude_assistant`, `observe_claude_result`, `on_codex_spawn`, `observe_codex` (since 0.0.16 it is told whether the message is of the main thread; each thread counts for itself, and the main one alone says how full the conversation is), `observe_agy`, `agy_turn_ended` (0.0.2, M31-P07d; since 0.0.11 it answers what the turn read for the first time, what came from the cache and what it wrote), `observe_fill`, `fill`, `forget_fill`, `COMPACTED`, `fill_json`, `observe_claude_compacted`, `compacted_to` (0.0.3, M31-P07f: how full the conversation is, the tokens of its last request and what the model holds), `restore`, `persisted_pair`, `annotate`, `forget`. |
 | `slash` | Slash command detection and Bot refresh pacing: `NAME_MAX`, `Pace`, `Ask`, `Why`, `command`, `pace`, `now_ms`, `take_turn`, `seconds`, `give_back`, `queue`, `waiting`, `settle`, `ask_text`. |
 | `call_limits` | Per-session sliding call window and card/refusal helpers: `PER_MINUTE`, `CARD_CHARS`, `Window`, `window`, `counted`, `line_count`, `lines_word`, `card_tail`, `card_line`, `takes_part`, `mention_hint`, `refusal`. |
 | `account_issue` | Account error categorization: `ACCOUNT_ISSUES`, `named`, `of_result`, `failed_word`. |
@@ -41,6 +41,8 @@
 Unit tests live inside each module (`guard`, `quota`, `tokens`, `slash_tests`, `call_limits_tests`, `account_issue/tests`, `client_tests`, `held/tests`, `handoff`, `inbox_read/tests`, `offered_probe/tests`). Contract tests in `tests/contract.rs` verify public API surfaces across modules including `handoff::Scratch`, `call_limits`, `guard`, `quota`, `tokens`, `account_issue`, `slash`, `inbox_read`, and `offered_probe`.
 
 ## Changes
+
+0.0.16: `tokens::observe_codex` takes whether the message is of the main thread. The tokens of each thread of a Codex program are counted for themselves and added up; an agent no longer says how full the conversation is (M36-P05).
 
 0.0.14: `project_file`: a file that is handed over is kept in the project it came from, out of Git, and `read_handoff` reads the ones its caller was given (M33-P30).
 

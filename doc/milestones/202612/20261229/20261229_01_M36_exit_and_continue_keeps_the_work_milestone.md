@@ -244,10 +244,11 @@ Each can be installed and looked at alone. New rules get a stage test with the s
 - Files: `claude.rs`, a new `claude/keeps.rs`, `handoff.rs`, `components/core/src/session.rs`, the registry.
 - Tests: goal goes on; the list is the same; a timer is named after a restart.
 
-**P05 - codex knows its threads.** A repair of today, useful alone.
+**P05 - codex knows its threads.** A repair of today, useful alone. Built, not installed: `20261229_13_M36-P05_codex_knows_its_threads_plan.md`.
 - Sort by `threadId`. Follow agents, count them as work, write their answers to disk.
-- Files: `hostd/src/codex.rs`, new `codex/threads.rs`, `codex/{left_running,after_turn,served,goal}.rs`, `components/host-guard/src/tokens.rs`.
+- Files: `hostd/src/codex.rs`, new `codex/{threads,messages}.rs`, `agent_answers.rs`, `codex/{left_running,after_turn,served,anew}.rs`, `components/host-guard/src/tokens.rs`.
 - Tests: `programs/codex_turns.rs`: the end of an agent's turn does not end the main turn and does not answer another session. The stand-in codex learns agents.
+- For P06: `Whose::Holder` is the place of a holder. An answer of an agent that ended before the renewal is told to the new conversation, so the hand-over need not hold it. Words of the person that were put into a turn just before it was stopped are lost in the program; the sign is the missing `userMessage` item (`codex/after_turn.rs`, `heard`).
 
 **P06 - codex stays in its program, pressed and automatic.**
 - Holders, closing them, hand-over then goal with the budget left, renewal with an active goal, stop gently by steer, open questions named. A command that ended while over the limit is told after the renewal.

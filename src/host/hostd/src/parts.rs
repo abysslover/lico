@@ -14,6 +14,7 @@ impl Part for Folders {
     }
     fn removed(&self, shared: &Shared, session: &str, scratch: bool) {
         crate::ipc::smooth::removed(shared, session);
+        crate::agent_answers::removed(shared, session);
         crate::folders::remove_own(shared, session, scratch); // a folder the person chose is never touched
     }
 }

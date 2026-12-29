@@ -1070,7 +1070,7 @@ dependencies = [
 
 [[package]]
 name = "lico-host-guard"
-version = "0.0.15"
+version = "0.0.16"
 dependencies = [
  "lico-core",
  "lico-host-guard",
