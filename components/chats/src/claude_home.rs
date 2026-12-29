@@ -68,11 +68,55 @@ fn compaction_of(own: Option<&Path>, account_home: Option<&Path>) -> Map<String,
     own.map(said_in).unwrap_or_default()
 }
 
+/// The prefix Claude Code gives the name of a skill of Anthropic that it copied from the claude.ai account.
+const SYNCED: &str = "anthropic-skills:";
+/// More skills than an account has; more words than this would only make the command of the start longer.
+const MAX_SYNCED: usize = 200;
+
+/// What keeps the skills and the connectors of claude.ai out of a session (M33-P58): their descriptions stand in every context, about 6,000 tokens, before the first word. A skill is switched off by its
+/// name and no file is touched: the names are those the program wrote beside its copies in `home`, so they are read at each start. The skills the person made themselves stay, and so does each one that
+/// the settings of the home name. A home where the program has copied nothing yet gets the names of the host's own home, for it copies them while its first session runs. Measured with 2.1.358: 30,360 tokens at
+/// the first request became 24,106, and a name the program does not know does no harm.
+pub fn without_claude_ai(home: Option<&Path>) -> Map<String, Value> {
+    without_of(home, default_home().as_deref())
+}
+
+fn without_of(home: Option<&Path>, own: Option<&Path>) -> Map<String, Value> {
+    let mut said: Map<String, Value> = [("disableClaudeAiConnectors".to_string(), json!(true))].into_iter().collect();
+    said.extend(home.map(|home| skills_off(home, own)).unwrap_or_default());
+    said
+}
+
+/// The skills among it.
+fn skills_off(home: &Path, own: Option<&Path>) -> Map<String, Value> {
+    let named = &settings_of(home)["skillOverrides"];
+    let copied = synced_in(home).into_iter().chain(own.map(synced_in).unwrap_or_default());
+    let mut names: Vec<String> = copied.map(|name| format!("{SYNCED}{name}")).filter(|name| named.get(name).is_none()).collect();
+    names.sort();
+    names.dedup();
+    let off: Map<String, Value> = names.into_iter().take(MAX_SYNCED).map(|name| (name, json!("off"))).collect();
+    if off.is_empty() { Map::new() } else { [("skillOverrides".to_string(), Value::Object(off))].into_iter().collect() }
+}
+
+/// The skills of Anthropic that the program copied into a home: the lists it keeps in `skills/synced/ACCOUNT/manifest.json`.
+fn synced_in(home: &Path) -> Vec<String> {
+    let plain = |name: &&str| !name.is_empty() && name.len() <= 64 && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    let of = |list: Value| -> Vec<String> {
+        let skills = list["skills"].as_array().into_iter().flatten().filter(|s| s["source"].as_str().is_some_and(|from| from.starts_with("anthropic")));
+        skills.filter_map(|s| s["name"].as_str().filter(plain).map(String::from)).collect()
+    };
+    std::fs::read_dir(home.join("skills/synced")).into_iter().flatten().flatten().flat_map(|bucket| of(object_in(&bucket.path().join("manifest.json")))).collect()
+}
+
 /// The settings file of a home; null for one that is not there or cannot be read.
 fn settings_of(home: &Path) -> Value {
-    let path = home.join("settings.json");
-    let usable = std::fs::metadata(&path).is_ok_and(|m| m.is_file() && m.len() <= MAX_SETTINGS);
-    usable.then(|| std::fs::read(&path).ok()).flatten().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default()
+    object_in(&home.join("settings.json"))
+}
+
+/// A file that holds one JSON value; null for one that is not there, cannot be read or is too large.
+fn object_in(path: &Path) -> Value {
+    let usable = std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() <= MAX_SETTINGS);
+    usable.then(|| std::fs::read(path).ok()).flatten().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default()
 }
 
 /// What the settings file of a home says of it: the two settings, and the window of a model (`/autocompact` writes it there, and the help of 2.1.358 says that it goes before the general one).
@@ -151,5 +195,29 @@ mod tests {
         std::fs::write(own.join("settings.json"), r#"{"autoCompactWindow": {"a": 1}}"#).unwrap();
         assert!(compaction_of(Some(&own), Some(&account)).is_empty(), "a value of another kind is not passed on");
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn the_skills_that_came_from_claude_ai_are_off_by_name_and_those_of_the_person_and_their_own_word_stay() {
+        let home = std::env::temp_dir().join(format!("lico-synced-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        assert_eq!(Value::Object(without_of(None, None)), json!({"disableClaudeAiConnectors": true}), "a home nobody can name");
+        assert_eq!(Value::Object(without_of(Some(&home), None)), json!({"disableClaudeAiConnectors": true}), "a home where nothing was copied yet");
+        let bucket = home.join("skills/synced/one_two");
+        std::fs::create_dir_all(bucket.join("pdf")).unwrap();
+        std::fs::write(home.join("skills/synced/.bucket-one_two"), "").unwrap();
+        let skill = |name: &str, source: &str| json!({"name": name, "skillId": name, "source": source});
+        let list = json!({"lastUpdated": 1, "skills": [skill("pdf", "anthropic"), skill("docs", "anthropic-example"), skill("xlsx", "anthropic"), skill("my-own", "user"), skill("a b\"", "anthropic"), {"name": "nameless"}]});
+        std::fs::write(bucket.join("manifest.json"), list.to_string()).unwrap();
+        std::fs::write(home.join("settings.json"), r#"{"skillOverrides": {"anthropic-skills:xlsx": "name-only"}}"#).unwrap();
+        let off = json!({"anthropic-skills:docs": "off", "anthropic-skills:pdf": "off"});
+        assert_eq!(Value::Object(without_of(Some(&home), None)), json!({"disableClaudeAiConnectors": true, "skillOverrides": off}));
+        assert_eq!(Value::Object(skills_off(&home, None)), json!({"skillOverrides": off}));
+        let fresh = home.join("fresh");
+        assert_eq!(Value::Object(skills_off(&fresh, Some(&home))), json!({"skillOverrides": {"anthropic-skills:docs": "off", "anthropic-skills:pdf": "off", "anthropic-skills:xlsx": "off"}}), "the first session of an account: the names of the host's own home, and not its settings");
+        assert!(bucket.join("pdf").is_dir() && bucket.join("manifest.json").is_file(), "no file is touched");
+        std::fs::write(bucket.join("manifest.json"), "[1, ").unwrap();
+        assert!(skills_off(&home, None).is_empty(), "a list that cannot be read switches nothing off");
+        let _ = std::fs::remove_dir_all(&home);
     }
 }

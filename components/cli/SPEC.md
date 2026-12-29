@@ -59,6 +59,8 @@ Unit tests across `src/*.rs` and `src/mcp_stdio/tests.rs`, plus public contract 
 
 ## Changes
 
+0.0.31: `settings --claude-ai on|off` (M33-P58).
+
 0.0.30: `settings --global-rules on|off` (M33-P49).
 
 0.0.28: `account keys ID entries NAME`. The skill `lico` says how a picture is named in a card and where a key is renewed (M33-P29).

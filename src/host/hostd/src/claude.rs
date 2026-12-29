@@ -85,6 +85,12 @@ fn with_ultracode(mut settings: serde_json::Map<String, Value>, on: bool) -> ser
     settings
 }
 
+/// What keeps the skills and connectors of the claude.ai account out of a session whose program lives in `home` (M33-P58); nothing when the person wants them.
+fn quiet(shared: &Shared, home: Option<&std::path::Path>) -> serde_json::Map<String, Value> {
+    let wanted = crate::host_settings::claude_given(&crate::host_settings::settings_path(&shared.cfg.handoff_dir), "claude_ai");
+    if wanted { serde_json::Map::new() } else { crate::claude_home::without_claude_ai(home) }
+}
+
 fn request_usage(link: &mut Link) {
     link.usage_seq = link.usage_seq.wrapping_add(1);
     let req_id = format!("lico-usage-{}", link.usage_seq);
@@ -297,7 +303,7 @@ fn spawn(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<Str
             resume.as_deref(),
             model_opt.as_deref(),
             effort_opt.as_deref(),
-            &with_ultracode(crate::claude_home::own_compaction().into_iter().chain(crate::claude_home::own_retention()).collect(), ultracode), // the person's settings file is not on that computer
+            &with_ultracode(crate::claude_home::own_compaction().into_iter().chain(crate::claude_home::own_retention()).chain(quiet(shared, crate::claude_home::default_home().as_deref())).collect(), ultracode), // the person's settings file is not on that computer
         )?;
         cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
         (cmd, None)
@@ -348,6 +354,7 @@ fn spawn(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<Str
                 };
                 let mut given = with_ultracode(crate::claude_home::compaction_for(&homes.provider_home), ultracode); // measured with 2.1.358: `--settings` counts as a setting of the person (`autocompactSource`)
                 given.extend(crate::claude_home::retention_for(&homes.provider_home)); // or the program deletes what was said there after 30 days (M33-P56)
+                given.extend(quiet(shared, Some(&homes.provider_home)));
                 command.env_home(&homes.home).env(homes.variable, homes.provider_home).envs(crate::account_keys::given(shared, &account));
                 if let Some(reference) = credential {
                     // the key reaches the provider only through a helper that asks this session's broker: the command names a
@@ -367,7 +374,10 @@ fn spawn(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<Str
             // with it, when the host has them (`M31-P01`): the runtime folder of the login, the session bus (the keyring and the user services are behind it) and the
             // socket of the ssh agent, as a Terminal tab has them. A session bound to an account (above) gets none of them, and nothing else of the host is passed.
             None => {
-                if ultracode { command.args(["--settings", r#"{"ultracode":true}"#]); }
+                let given = with_ultracode(quiet(shared, crate::claude_home::default_home().as_deref()), ultracode);
+                if !given.is_empty() {
+                    command.arg("--settings").arg(Value::Object(given).to_string());
+                }
                 for key in ["HOME", "CLAUDE_CONFIG_DIR", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "SSH_AUTH_SOCK"] {
                     if let Some(value) = std::env::var_os(key) {
                         command.env(key, value);

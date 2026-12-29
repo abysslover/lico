@@ -9,8 +9,10 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`cargo xtask accept`).
 
-## 0.11.0, not released yet — 2026-12-29 (`M34`, `M33-P32`, `M33-P33`, `M33-P48`, `M33-P49`, `M33-P50`, `M33-P51`, `M33-P54`, `M33-P55`, `M33-P56`, `M33-P57`)
+## 0.11.0, not released yet — 2026-12-29 (`M34`, `M33-P32`, `M33-P33`, `M33-P48`, `M33-P49`, `M33-P50`, `M33-P51`, `M33-P54`, `M33-P55`, `M33-P56`, `M33-P57`, `M33-P58`)
 
+- **Claude begins without the skills and connectors of claude.ai.** Their descriptions stood in every context, about 6,000 tokens, before the first word: Word, Excel and PDF, widgets for phones, Gmail, Claude Docs. No skill is deleted and no connection of your claude.ai account changes. Skills you made yourself stay. On again: More, Settings, `Claude has my claude.ai skills and connectors`, or `lico settings --claude-ai on`; it counts for conversations that start after it (`M33-P58`, card 56).
+- **The list of folders comes back where you left it.** Each step in it was saved by itself, and two quick ones could reach the host in the wrong order, so that an older place was kept. They are saved one after the other now, and a save that was refused is tried again (`M33-P58`).
 - **A conversation that goes on in a new context begins small.** It is told the newest things that were said, and always your own last words, not the last hours: the folder still holds the work, and the whole record can be searched. It began with about 87,000 tokens on average, more than half of them the earlier conversation (`M33-P57`, `lico-calls 0.0.33`).
 - **`Model and effort` works for a model by its full name.** A session on `claude-opus-5-6`, where Claude lists `opus`, had no model marked and refused every effort (`M33-P57`).
 - **Conversations are not lost after 30 days.** Claude Code deletes the record of a conversation that nobody wrote for 30 days, unless told otherwise; what you set for your own (`cleanupPeriodDays`) now holds for the sessions of an account too. And the copy of all conversations (`lico archive`), made every half hour, goes on after Lico was installed anew: until now it stood still, and said nothing, until the window was opened again (`M33-P56`).

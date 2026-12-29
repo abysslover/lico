@@ -89,6 +89,8 @@ pub enum Cmd {
     ToggleNativeClaude,
     /// The conversations of Claude may work in the person's own Chrome (`M33-P16`).
     ToggleClaudeChrome,
+    /// The conversations of Claude have the skills and connectors of the claude.ai account (`M33-P58`).
+    ToggleClaudeAi,
     ToggleGoesOn,
     ToggleGlobalRules,
     ToggleNativeCodex,
@@ -136,7 +138,7 @@ pub(crate) fn group_of(cmd: Cmd) -> Option<&'static str> {
         Cmd::FindLlm | Cmd::SandboxRunner | Cmd::ToggleVirtualDisplay => "Tools",
         Cmd::FontLarger | Cmd::FontSmaller | Cmd::FontReset => "Text size",
         Cmd::ToggleGroupBy | Cmd::ToggleChatVerbosity | Cmd::ToggleCallTab | Cmd::ToggleEvents => "Show",
-        Cmd::ToggleClipWrite | Cmd::TogglePanes | Cmd::ToggleTalk | Cmd::ToggleNotifications | Cmd::ToggleFoldAnswers | Cmd::CycleLanguage | Cmd::ToggleClaudeChrome | Cmd::ToggleGoesOn | Cmd::ToggleGlobalRules | Cmd::ToggleNativeClaude | Cmd::ToggleNativeCodex => "Settings",
+        Cmd::ToggleClipWrite | Cmd::TogglePanes | Cmd::ToggleTalk | Cmd::ToggleNotifications | Cmd::ToggleFoldAnswers | Cmd::CycleLanguage | Cmd::ToggleClaudeChrome | Cmd::ToggleClaudeAi | Cmd::ToggleGoesOn | Cmd::ToggleGlobalRules | Cmd::ToggleNativeClaude | Cmd::ToggleNativeCodex => "Settings",
         _ => return None,
     })
 }
@@ -343,6 +345,7 @@ impl App {
                     },
                     Entry { label: super::lang_host::label(self.ui.language), key: "", cmd: Cmd::CycleLanguage, reason: None },
                     Entry { label: format!("Claude may use my Chrome: {}", if self.ui.claude_chrome { "on" } else { "off" }), key: "", cmd: Cmd::ToggleClaudeChrome, reason: panel_reason },
+                    Entry { label: format!("Claude has my claude.ai skills and connectors: {}", if self.ui.claude_ai { "on" } else { "off" }), key: "", cmd: Cmd::ToggleClaudeAi, reason: panel_reason },
                     Entry { label: format!("Long conversations go on by themselves: {}", if self.ui.compacts_instead { "off" } else { "on" }), key: "", cmd: Cmd::ToggleGoesOn, reason: panel_reason },
                     Entry { label: format!("Accounts read my global rules: {}", if self.ui.rules_stay_out { "off" } else { "on" }), key: "", cmd: Cmd::ToggleGlobalRules, reason: panel_reason },
                     Entry { label: self.native_menu_label("claude"), key: "", cmd: Cmd::ToggleNativeClaude, reason: panel_reason },
@@ -497,6 +500,7 @@ impl App {
             Cmd::FindLlm => self.llm_find_open(),
             Cmd::SandboxRunner => self.sandbox_open(),
             Cmd::ToggleClaudeChrome => self.toggle_claude_chrome(),
+            Cmd::ToggleClaudeAi => self.toggle_claude_ai(),
             Cmd::ToggleGoesOn => self.toggle_goes_on(),
             Cmd::ToggleGlobalRules => self.toggle_global_rules(),
             Cmd::ToggleNativeClaude => self.toggle_native("claude"),
@@ -630,6 +634,18 @@ impl App {
             self.ui.flash = Some(said.into());
         } else {
             self.ui.flash = Some("Could not change the Chrome setting.".into());
+        }
+    }
+
+    fn toggle_claude_ai(&mut self) {
+        let reply = self.host_call(serde_json::json!({"op": "settings.set", "claude_ai": !self.ui.claude_ai}));
+        if reply["ok"] == serde_json::json!(1) {
+            self.ui.claude_ai = reply["settings"]["claude_ai"] == serde_json::json!(true);
+            self.send("{\"op\":\"status\"}");
+            let said = if self.ui.claude_ai { "Conversations of Claude that start from now on have the skills and connectors of your claude.ai account." } else { "Conversations of Claude that start from now on begin without the connectors of your claude.ai account and the skills of Anthropic there." };
+            self.ui.flash = Some(said.into());
+        } else {
+            self.ui.flash = Some("Could not change the setting.".into());
         }
     }
 

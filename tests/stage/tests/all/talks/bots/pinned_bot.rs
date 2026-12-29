@@ -230,6 +230,7 @@ fn a_folder_that_is_gone_leaves_the_bot_and_its_address_and_says_so_and_the_host
     say(&mut conn, &h.log, &sid, "hello");
     let g = conn.session(&sid)["generation"].as_i64().unwrap();
     conn.ok(json!({"op": "session.close", "session": &sid, "generation": g}));
+    wait_upto(Duration::from_secs(15), || (conn.session(&sid)["state"] == "disconnected").then_some(())); // (its program may still be ending)
     let g = conn.session(&sid)["generation"].as_i64().unwrap();
     conn.ok(json!({"op": "session.resume", "session": &sid, "generation": g}));
 

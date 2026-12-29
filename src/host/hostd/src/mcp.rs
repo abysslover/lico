@@ -221,7 +221,7 @@ const WAIT_PART: &str = "Never wait with `sleep` or by looking again and again. 
 
 /// Whether a session of Claude gets the tools of the Chrome of the person (`--chrome`, `M33-P16`), which `WEB_PART` tells it to look for.
 pub(crate) fn claude_in_chrome(handoff_dir: &std::path::Path) -> bool {
-    crate::host_settings::claude_chrome_enabled(&crate::host_settings::settings_path(handoff_dir))
+    crate::host_settings::claude_given(&crate::host_settings::settings_path(handoff_dir), "claude_chrome")
 }
 
 /// What "browser" means here, said to every agent (M33-P16): the words of the person name a tool of another program, and an agent that has no tool of that name said it could not.

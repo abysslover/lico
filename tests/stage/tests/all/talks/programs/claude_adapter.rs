@@ -174,12 +174,13 @@ fn an_account_goes_by_the_length_of_a_conversation_the_person_set_and_by_no_othe
     let mut conn = run.conn();
     let (mine, my_generation) = new_session(&mut conn, "claude", json!({}));
     let first = wait_for(|| argv(&folder, "claude").pop());
-    assert!(!first.iter().any(|arg| arg == "--settings"), "a session of the person's own home reads the file itself: {first:?}");
+    let given: Value = serde_json::from_str(crate::talks::common::after(&first, "--settings").unwrap()).unwrap();
+    assert_eq!(given, json!({"disableClaudeAiConnectors": true}), "a session of the person's own home reads the file itself");
     let work = lico_stage::accounts::account(&mut conn, "claude", "Work");
     let (session, generation) = new_session(&mut conn, "claude", json!({"account": work}));
     let second = wait_for(|| argv(&folder, "claude").into_iter().nth(1));
     let given: Value = serde_json::from_str(crate::talks::common::after(&second, "--settings").unwrap()).unwrap();
-    assert_eq!(given, json!({"autoCompactEnabled": true, "autoCompactWindow": 300_000}));
+    assert_eq!(given, json!({"autoCompactEnabled": true, "autoCompactWindow": 300_000, "disableClaudeAiConnectors": true}));
 
     conn.ok(input(&session, generation, "r1", "tokens:1000:10"));
     wait_until(|| conn.session(&session)["context"]["compacts_at"] == 267_000);
@@ -190,6 +191,31 @@ fn an_account_goes_by_the_length_of_a_conversation_the_person_set_and_by_no_othe
     set(json!({"autoCompactEnabled": false}));
     conn.ok(input(&mine, my_generation, "m2", "tokens:1000:10"));
     wait_until(|| conn.session(&mine)["context"].as_object().is_some_and(|c| !c.contains_key("compacts_at")));
+    crate::talks::common::valid(&mut conn, json!({"op": "status"}));
+}
+
+#[test]
+fn claude_begins_without_the_skills_and_connectors_of_claude_ai_until_the_person_wants_them() {
+    let folder = Folder::new();
+    let own = folder.folder("own-home");
+    let bucket = own.join("skills/synced/one_two");
+    std::fs::create_dir_all(&bucket).unwrap();
+    std::fs::write(bucket.join("manifest.json"), json!({"skills": [{"name": "pdf", "source": "anthropic"}, {"name": "mine", "source": "user"}]}).to_string()).unwrap();
+    let run = host(&folder, Start::default().args(claude_args(&folder)).env("CLAUDE_CONFIG_DIR", &own));
+    let mut conn = run.conn();
+    assert_eq!(conn.refused(json!({"op": "settings.set", "claude_ai": "on"})), "bad_request");
+    let start = |conn: &mut Conn, nth: usize| -> Vec<String> {
+        new_session(conn, "claude", json!({}));
+        wait_for(|| argv(&folder, "claude").into_iter().nth(nth))
+    };
+    let first = start(&mut conn, 0);
+    let given: Value = serde_json::from_str(crate::talks::common::after(&first, "--settings").unwrap()).unwrap();
+    assert_eq!(given, json!({"disableClaudeAiConnectors": true, "skillOverrides": {"anthropic-skills:pdf": "off"}}));
+    conn.ok(json!({"op": "settings.set", "claude_ai": true}));
+    assert!(!start(&mut conn, 1).iter().any(|arg| arg == "--settings"), "the person wants them");
+    conn.ok(json!({"op": "settings.set", "claude_ai": false}));
+    assert!(start(&mut conn, 2).iter().any(|arg| arg == "--settings"));
+    assert!(bucket.join("manifest.json").is_file(), "no file is touched");
     crate::talks::common::valid(&mut conn, json!({"op": "status"}));
 }
 

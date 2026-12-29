@@ -38,6 +38,8 @@
 
 ## Changes
 
+0.0.35: words for the setting of the skills and connectors of claude.ai (M33-P58).
+
 0.0.33: words for the install of a program, the index of conversations and what Windows does not have (M34).
 
 0.0.32: words for the options of an answered card that were not chosen (M33-P46).

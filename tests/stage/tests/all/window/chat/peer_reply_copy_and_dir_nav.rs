@@ -7,6 +7,7 @@ use lico_stage::{centre, lines, protocol, wait_until, Conn, Desk, Programs};
 use serde_json::{json, Value};
 use std::ffi::OsString;
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 fn dual_args(desk: &Desk) -> (Vec<OsString>, PathBuf) {
     let log_dir = desk.state().join("log");
@@ -343,12 +344,17 @@ fn directory_sidebar_history_back_forward_and_bookmarks_persist_across_gui_and_h
         window.key("alt+Right");
         window.until(|u| u["sidebar"]["page"] == 2);
 
-        let st = lico_stage::wait_for(|| {
+        let end = Instant::now() + Duration::from_secs(10);
+        let st = loop {
             let s = conn.ok(json!({"op": "status"}));
-            (s["settings"].get("dir_history").is_some()
-                && s["settings"]["dir_bookmarks"].as_array().is_some_and(|b| b.len() == 2))
-                .then_some(s)
-        });
+            let set = &s["settings"];
+            let place = &set["dir_history"][set["dir_history_idx"].as_u64().unwrap_or(0) as usize];
+            if place["cwd"] == beta_s.as_str() && place["page"] == 1 && set["dir_bookmarks"].as_array().is_some_and(|b| b.len() == 2) {
+                break s; // (the last step, page 2, and not one before it)
+            }
+            assert!(Instant::now() < end, "the host keeps another place than the window shows: {set}");
+            std::thread::sleep(Duration::from_millis(20));
+        };
         assert_eq!(protocol::reply("status", &st), Vec::<String>::new());
     }
 

@@ -37,6 +37,8 @@ Unit tests across all 9 modules plus `tests/contract.rs` covering public contrac
 
 ## Changes
 
+0.0.17: `claude_ai` in the settings: true when the person wants the skills and connectors of their claude.ai account in the sessions of Claude; off is no field. `claude_given` says it, and `claude_chrome`, in the place of `claude_chrome_enabled` (M33-P58).
+
 0.0.16: `global_rules` in the settings: false when the sessions of an account do not read the global rules of the person; on is no field (M33-P49).
 
 0.0.14: `goes_on` in the settings: false when a long conversation is left to the compaction of its program; on is no field (M33-P17).

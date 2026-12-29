@@ -28,7 +28,7 @@ fn claude_works_on_another_computer_asks_there_changes_its_mode_and_goes_on_afte
     let runs = bench.computers.runs(BOX, "claude");
     assert!(runs.len() == 1 && runs[0]["cwd"] == text(&bench.project) && !runs[0]["env_keys"].as_array().unwrap().contains(&json!("DISPLAY")), "{runs:?}");
     let settings: Value = serde_json::from_str(after(&runs[0], "--settings").unwrap()).unwrap();
-    assert_eq!(settings, json!({"autoCompactWindow": 300_000, "cleanupPeriodDays": 3650}), "the length of a conversation the person chose goes with it and how long it is kept, and nothing else of the settings here");
+    assert_eq!(settings, json!({"autoCompactWindow": 300_000, "cleanupPeriodDays": 3650, "disableClaudeAiConnectors": true}), "the length of a conversation the person chose goes with it, how long it is kept and what stays out of it, and nothing else of the settings here");
     let there = bench.home.join(".local/state/lico/accounts").join(&account);
     assert_eq!([&there, &there.join("home"), &there.join("claude")].map(|at| mode(at)), [0o700; 3]);
 

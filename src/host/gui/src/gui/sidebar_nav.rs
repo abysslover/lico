@@ -51,6 +51,12 @@ pub struct DirNavState {
     pub popup_top: usize,
     pub loaded: bool,
     pub dirty: bool,
+    /// A save is on its way, and what is to go with the next one (the history, the place in it, the bookmarks): one at a time, for two at once may reach the host in any order and the older one would stay.
+    pub saving: bool,
+    pub wants: [bool; 3],
+    pub sent: [bool; 3],
+    /// The save before was refused: it is tried once more, and after that with the next change or when the window closes.
+    pub refused: bool,
     pub stepping: bool,
     pub target_page: Option<usize>,
     pub suppress_session_sync: bool,
@@ -312,16 +318,37 @@ impl App {
     }
 
     fn save_sidebar_nav_async(&mut self, inc_hist: bool, inc_idx: bool, inc_bm: bool) {
-        let Some(req) = self.build_sidebar_nav_patch(inc_hist, inc_idx, inc_bm) else {
+        let nav = &mut self.ui.sidebar.nav;
+        nav.wants = [nav.wants[0] || inc_hist, nav.wants[1] || inc_idx, nav.wants[2] || inc_bm];
+        if !nav.saving {
+            self.send_sidebar_nav();
+        }
+    }
+
+    fn send_sidebar_nav(&mut self) {
+        let sent @ [history, place, bookmarks] = std::mem::take(&mut self.ui.sidebar.nav.wants);
+        let Some(req) = self.build_sidebar_nav_patch(history, place, bookmarks) else {
             return;
         };
-        self.ui.sidebar.nav.dirty = true;
+        let nav = &mut self.ui.sidebar.nav;
+        (nav.dirty, nav.saving, nav.sent) = (true, true, sent);
         self.spawn_host_call(req, 3, |_| AsyncJob::SidebarNavSave);
     }
 
     pub(crate) fn on_sidebar_nav_saved(&mut self, reply: Value) {
+        let nav = &mut self.ui.sidebar.nav;
+        nav.saving = false;
+        let more = nav.wants != [false; 3];
         if reply["ok"] == json!(1) {
-            self.ui.sidebar.nav.dirty = false;
+            (nav.dirty, nav.refused) = (more, false);
+            if more {
+                self.send_sidebar_nav();
+            }
+            return;
+        }
+        nav.wants = std::array::from_fn(|i| nav.wants[i] || nav.sent[i]);
+        if more || !std::mem::replace(&mut nav.refused, true) {
+            self.send_sidebar_nav();
         }
     }
 

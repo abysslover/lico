@@ -22,7 +22,7 @@ pub fn request(args: &[String], flag: fn(&[String], &str) -> Option<String>) -> 
     let flag = |name: &str| flag(args, name);
     let mut request = json!({"op": "settings.set"});
     let mut any = false;
-    for (name, key) in [("--clipboard-write", "clipboard_write"), ("--agent-panes", "agent_panes"), ("--agent-talk", "agent_talk"), ("--notifications", "notifications"), ("--claude-chrome", "claude_chrome"), ("--go-on", "goes_on"), ("--global-rules", "global_rules")] {
+    for (name, key) in [("--clipboard-write", "clipboard_write"), ("--agent-panes", "agent_panes"), ("--agent-talk", "agent_talk"), ("--notifications", "notifications"), ("--claude-chrome", "claude_chrome"), ("--go-on", "goes_on"), ("--global-rules", "global_rules"), ("--claude-ai", "claude_ai")] {
         if let Some(v) = flag(name) {
             request[key] = json!(on_off(v)?);
             any = true;

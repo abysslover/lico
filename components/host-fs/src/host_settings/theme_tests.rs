@@ -1,6 +1,6 @@
 //! The setting `theme` (`M24-P11d`): the window's look, `dark` (the look it has always had, and the default), `light`, or `system` (the desktop's). The host only keeps the word; the window draws.
 
-use super::{claude_chrome_enabled, global_rules, settings_path, status_json, theme_value, update_settings, Patch};
+use super::{claude_given, global_rules, settings_path, status_json, theme_value, update_settings, Patch};
 use serde_json::{json, Map, Value};
 use lico_os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
@@ -114,11 +114,22 @@ fn chat_verbosity_defaults_to_chat_persists_detail_and_clears_back_to_default() 
 #[test]
 fn claude_reaches_the_chrome_of_the_person_only_when_they_said_so() {
     let (root, handoff, file) = state();
-    assert!(!claude_chrome_enabled(&file) && status_json(&handoff).get("claude_chrome").is_none(), "off, and nothing is said");
+    assert!(!claude_given(&file, "claude_chrome") && status_json(&handoff).get("claude_chrome").is_none(), "off, and nothing is said");
     let on = update_settings(&handoff, Patch { claude_chrome: Some(true), ..Default::default() }).unwrap();
-    assert!(claude_chrome_enabled(&file) && on["settings"]["claude_chrome"] == json!(true));
+    assert!(claude_given(&file, "claude_chrome") && on["settings"]["claude_chrome"] == json!(true));
     update_settings(&handoff, Patch { claude_chrome: Some(false), ..Default::default() }).unwrap();
-    assert!(!claude_chrome_enabled(&file) && !std::fs::read_to_string(&file).unwrap_or_default().contains("claude_chrome"));
+    assert!(!claude_given(&file, "claude_chrome") && !std::fs::read_to_string(&file).unwrap_or_default().contains("claude_chrome"));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn claude_has_the_skills_and_connectors_of_claude_ai_only_when_the_person_said_so() {
+    let (root, handoff, file) = state();
+    assert!(!claude_given(&file, "claude_ai") && status_json(&handoff).get("claude_ai").is_none(), "off, and nothing is said");
+    let on = update_settings(&handoff, Patch { claude_ai: Some(true), ..Default::default() }).unwrap();
+    assert!(claude_given(&file, "claude_ai") && !claude_given(&file, "claude_chrome") && on["settings"]["claude_ai"] == json!(true));
+    update_settings(&handoff, Patch { claude_ai: Some(false), ..Default::default() }).unwrap();
+    assert!(!claude_given(&file, "claude_ai") && !std::fs::read_to_string(&file).unwrap_or_default().contains("claude_ai"));
     let _ = std::fs::remove_dir_all(&root);
 }
 

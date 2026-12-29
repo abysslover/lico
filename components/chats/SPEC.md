@@ -62,6 +62,8 @@ Operations return `Result<_, &'static str>` (`"bad_request"`, `"unknown_account"
 
 ## Changes
 
+0.0.27: `claude_home::without_claude_ai`: the settings that keep the skills and the connectors of claude.ai out of a session, by the names that Claude Code wrote beside its copies (M33-P58).
+
 0.0.26: `claude_home::retention_for`: how many days the person has their own Claude Code keep a conversation, for a session of an account whose home does not say it; `own_retention` for one on another computer (M33-P56).
 
 0.0.24: `chats::swarm_of`: the swarm that an agy conversation of this machine coordinates, its goal, its workers with their work and their last words, and its board (M33-P40).

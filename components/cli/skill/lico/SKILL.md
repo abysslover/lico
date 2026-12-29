@@ -50,6 +50,8 @@ When a sign-in is needed and you have no tools of Chrome:
 - Codex, agy, a local model: ask a session of Claude to do it (`sessions`, then `send`), or make one with `create` (`kind` `claude`) and give it the task as `prompt`.
 - Claude: the switch is off, or this conversation began before it was turned on. Say so in one sentence: "Claude may use my Chrome" under More, Settings (or `lico settings --claude-chrome on`), then close and open this conversation again. The Chrome of the person needs the extension "Claude" and must be open. Turn the switch on yourself only when the person told you to use their Chrome.
 
+**Gmail, Claude Docs and other connectors of claude.ai, and its skills for Word, Excel or PDF, are missing in a session of Claude:** Lico leaves them out, because their descriptions fill every context. Connecting them again at claude.ai changes nothing. Say so in one sentence: "Claude has my claude.ai skills and connectors" under More, Settings (or `lico settings --claude-ai on`), then close and open this conversation again.
+
 **A command-line tool that signs in with the browser** (`gcloud auth login`, `gh auth login` and others): you have no display of the person, on purpose, so the tool says `could not locate runnable browser` or waits for ever. Do not look for a `DISPLAY` and do not set one.
 
 1. Start it in the background with the person's browser named in front: `BROWSER="lico browser own %s" TOOL auth login`. The page comes up in the person's own browser.

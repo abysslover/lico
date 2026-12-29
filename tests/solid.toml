@@ -109,7 +109,7 @@ changes = 13
 [[solid]]
 file = "components/chats/src/chats/kin.rs"
 source = "cc787650dd62627e24762a44ab86c46981ae4316be5473aa99030f27d53cb0e5"
-tests = "c5de62afde2ec1af20dafe54edc65407b7ea3b76bdacc78fa3d44b187938b2cf"
+tests = "f93d590d27bf56ac8e8115cc584ed311b9e5a5bd8522cd7c665b7dc20f2793fd"
 changes = 9
 
 [[solid]]
@@ -283,13 +283,13 @@ changes = 29
 [[solid]]
 file = "components/host-fs/src/folder_check.rs"
 source = "60673ddbeda474c5fe2b5f81fc98eb5d7c03c5f3206a690fd69e87ab3691a81c"
-tests = "da3eb6e2c3db769789e0e0848f31201366e52a0b2ae4de1f2c8eba5fa07921c0"
+tests = "8e887338cede6e653afc0b92208326539143b2d1da3d0c92e0e9f0c37c537046"
 changes = 6
 
 [[solid]]
 file = "components/host-fs/src/png_head.rs"
 source = "70a06c079be8d7756faebebd292523ef9418c279e1675dfbbe369929fb237b52"
-tests = "da3eb6e2c3db769789e0e0848f31201366e52a0b2ae4de1f2c8eba5fa07921c0"
+tests = "8e887338cede6e653afc0b92208326539143b2d1da3d0c92e0e9f0c37c537046"
 changes = 8
 
 [[solid]]
