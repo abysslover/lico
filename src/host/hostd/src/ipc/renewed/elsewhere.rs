@@ -50,8 +50,9 @@ pub(super) fn elsewhere(shared: &Arc<Shared>, session: &str, generation: i64, ki
     let name = begun.lock().unwrap().settings.name.clone();
     opens_up(&begun, OPEN_WAIT, &|| still_wanted(&found.lock().unwrap())).map_err(undo)?;
     let first = (found.lock().unwrap().next_seq == line).then_some((first, seen)); // (a turn that runs went on while the program came)
-    let (Told { source, name: _, mut end, path, held, mut documents, tasks, swarm, swarm_works }, mut s) = told_now(shared, &found, generation, false, first).map_err(undo)?;
+    let (Told { source, name: _, mut end, path, held, mut documents, tasks, swarm, swarm_works, unfinished }, mut s) = told_now(shared, &found, generation, false, first).map_err(undo)?;
     let (goal, ran) = (s.offered.said.goal.clone(), s.state == State::Running);
+    let failed = unfinished_since(unfinished, &s.window_after(source.last)).any() || swarm_works && !ran;
     if !ran && !ran_at_first && !s.keeps_waiting {
         s.drop_waiting(); // (as in every start of a session that was closed)
     }
@@ -74,7 +75,7 @@ pub(super) fn elsewhere(shared: &Arc<Shared>, session: &str, generation: i64, ki
         record = None; // it opens no file
     }
     let label = name.as_deref().unwrap_or(&source.label);
-    let text = words(&crate::transfer_words::hhmm_now(), &Handoff { name: label, provider: source.provider, moved: Some(kind), folder: source.folder.as_deref(), held, documents: &documents, record, cut, tasks: &[], ended: &tasks, goal: goal.as_ref().map(|goal| (goal.whole.as_str(), goal.active())), swarm: swarm.as_ref().filter(|_| kind != "local"), way: Way::Press, same: false, lost: false }, &end);
+    let text = words(&crate::transfer_words::hhmm_now(), &Handoff { name: label, provider: source.provider, moved: Some(kind), folder: source.folder.as_deref(), held, documents: &documents, record, cut, failed, tasks: &[], ended: &tasks, goal: goal.as_ref().map(|goal| (goal.whole.as_str(), goal.active())), swarm: swarm.as_ref().filter(|_| kind != "local"), way: Way::Press, same: false, lost: false }, &end);
     let (above, last) = lines_above(shared, source_of(shared, &source.id).as_ref().unwrap_or(&source));
     {
         let mut s = begun.lock().unwrap();

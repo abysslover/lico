@@ -116,17 +116,63 @@ impl App {
     pub(crate) fn terminal_open(&mut self, cwd: Option<String>) { view::open(self, cwd); }
     pub(crate) fn terminal_open_and_run(&mut self, cwd: Option<String>, command: String) { view::open_and_run(self, cwd, command); }
     pub(crate) fn terminal_open_ssh(&mut self, ssh_host: String, cwd: Option<String>) { view::open_ssh(self, ssh_host, cwd); }
+    fn files_terminal_target(&self) -> Option<(Option<String>, Option<String>)> {
+        let ex = self.files_ref().filter(|ex| !ex.unreachable)?;
+        let dir = ex
+            .preview
+            .as_ref()
+            .and_then(|pv| std::path::Path::new(&pv.path).parent().and_then(|p| p.to_str()).filter(|s| !s.is_empty()))
+            .unwrap_or(&ex.cwd);
+        let cwd = (!dir.is_empty()).then(|| dir.to_string());
+        if ex.ssh_host.is_none() && cwd.is_none() {
+            return None;
+        }
+        Some((ex.ssh_host.clone(), cwd))
+    }
+
+    fn sync_workspace_to_terminal(&mut self, ws: &str, cwd: Option<&str>, ssh_host: Option<String>) {
+        if self.ui.sidebar.workspace.as_deref() == Some(ws) {
+            return;
+        }
+        self.ui.sidebar.workspace = Some(ws.to_string());
+        self.ui.sidebar.global_scope = false;
+        self.ui.folder_tabs.front_wanted = None;
+        if let Some(dir) = cwd {
+            self.ui.sidebar.cwd = dir.to_string();
+            self.ui.sidebar.ssh_host = ssh_host.clone();
+            if self.sidebar_shown() && !self.socket.is_empty() {
+                let fallback = ssh_host.is_some() && dir != "~";
+                self.sidebar_start_dir(ssh_host, dir, false, false, fallback);
+            }
+        }
+        self.workspace_follow();
+    }
+
     pub(crate) fn terminal_start_target(&self) -> (Option<String>, Option<String>) { view::start_target(&self.terminal_start_context()) }
     pub(crate) fn terminal_open_here(&mut self) {
-        let (host, cwd) = self.terminal_start_target();
+        let (host, cwd) = self.files_terminal_target().unwrap_or_else(|| self.terminal_start_target());
+        if self.ui.panel.is_some() {
+            self.panel_close();
+        }
         match host { Some(h) => view::open_ssh(self, h, cwd), None => view::open(self, cwd) }
     }
     pub(crate) fn terminal_start_dir(&self) -> Option<String> { view::start_dir(&self.terminal_start_context()) }
     pub(crate) fn terminal_activate(&mut self, id: &str) { view::activate(self, id); }
     pub(crate) fn terminal_close_ui(&mut self, id: &str) { view::close_ui(self, id); }
     pub(crate) fn on_terminal_async(&mut self, job: TermJob, reply: Value) {
+        let opened = matches!(job, TermJob::Open | TermJob::OpenAndRun { .. }) && reply["ok"] == serde_json::json!(1);
+        let sync = opened.then(|| {
+            (
+                reply["workspace"].as_str().filter(|w| !w.is_empty()).map(str::to_string),
+                reply["cwd"].as_str().filter(|c| !c.is_empty()).map(str::to_string),
+                reply["ssh_host"].as_str().filter(|h| !h.is_empty()).map(str::to_string),
+            )
+        });
         self.note_terminal_workspaces(&reply);
         view::on_async(self, job, reply);
+        if let Some((Some(ws), cwd, ssh_host)) = sync {
+            self.sync_workspace_to_terminal(&ws, cwd.as_deref(), ssh_host);
+        }
         self.forget_terminal_workspaces();
     }
     pub(crate) fn terminal_after_paint(&mut self) { view::after_paint(self); }

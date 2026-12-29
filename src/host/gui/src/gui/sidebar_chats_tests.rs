@@ -111,3 +111,43 @@ fn sidebar_chat_click_is_safely_ignored_when_clicked_chat_disappears_from_refres
     assert!(a.sidebar_click(&hit));
     assert!(a.ui.flash.is_none(), "evicted card click must be a safe no-op and never open cl-replacement");
 }
+
+#[test]
+fn busy_reply_from_put_away_opens_archive_confirmation_and_force_busy_does_not_loop() {
+    let dir = Scratch::new("put-away-busy-confirm");
+    let (socket, host) = fake_host(
+        &dir,
+        vec![
+            json!({"ok": 0, "error": "busy"}),
+            json!({"ok": 1, "provider": "agy", "provider_session": "conv-1", "archived": true}),
+        ],
+    );
+    let mut a = app(1.0, false);
+    a.socket = socket;
+
+    // Initial archive without force hits busy -> opens confirmation modal instead of silently flashing.
+    a.put_away("agy".into(), "conv-1".into(), "worker-1".into(), true, false);
+    let panel = a.ui.panel.as_ref().expect("confirmation modal opened on busy");
+    assert_eq!(panel.step, crate::gui::panel::Step::Confirm);
+    let ask = panel.ask.as_ref().expect("ask populated");
+    assert_eq!(ask.act, crate::gui::panel::confirm::Act::Archive);
+    assert_eq!(ask.title, "worker-1");
+
+    // Confirming Y sends session.archive with force=true.
+    a.confirm_key('y');
+    assert!(a.ui.panel.is_none());
+    assert_eq!(a.ui.flash.as_deref(), Some("Archived: a click opens it to be read, and nothing is started."));
+    let asked = host.join().unwrap();
+    assert_eq!(
+        asked,
+        vec![
+            json!({"op": "session.archive", "provider": "agy", "provider_session": "conv-1", "archived": true}),
+            json!({"op": "session.archive", "provider": "agy", "provider_session": "conv-1", "archived": true, "force": true}),
+        ]
+    );
+
+    // If a forced call still gets busy (e.g. archive limit), show flash instead of looping modal.
+    a.on_put_away("agy".into(), "conv-1".into(), "worker-1".into(), true, true, &json!({"ok": 0, "error": "busy"}));
+    assert!(a.ui.panel.is_none());
+    assert_eq!(a.ui.flash.as_deref(), Some("It is at work now. Archive it when the answer is done."));
+}

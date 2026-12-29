@@ -50,7 +50,7 @@ impl Explorer {
 }
 
 impl App {
-    pub(super) fn files_ref(&self) -> Option<&Explorer> {
+    pub(crate) fn files_ref(&self) -> Option<&Explorer> {
         self.ui.panel.as_ref().filter(|p| p.step == Step::Files).and_then(|p| p.files.as_ref())
     }
 
@@ -356,7 +356,7 @@ impl App {
         if kind == "file" {
             lines.push(line(Kind::Look, "Show as text", None));
         }
-        if kind == "dir" {
+        if matches!(kind.as_str(), "dir" | "file") {
             lines.push(line(Kind::OpenTerminal, "Open terminal here", None));
         }
         lines.extend([line(Kind::CopyPath, "Copy path", None), line(Kind::Rename, "Rename", held), line(Kind::Delete, "Delete", held)]);

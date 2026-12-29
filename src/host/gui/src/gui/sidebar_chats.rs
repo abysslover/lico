@@ -386,13 +386,22 @@ impl App {
     }
 
     /// The line `Archive` or `Take out of the archive` of a card's menu (`M31-P07o`).
-    pub(crate) fn put_away(&mut self, (provider, conversation, archived): (String, String, bool)) {
-        let request = json!({"op": "session.archive", "provider": provider, "provider_session": conversation, "archived": !archived});
-        self.spawn_host_call(request, 15, move |_| AsyncJob::PutAway { archived: !archived });
+    pub(crate) fn put_away(&mut self, provider: String, conversation: String, title: String, archived: bool, force: bool) {
+        let mut request = json!({"op": "session.archive", "provider": provider, "provider_session": conversation, "archived": archived});
+        if force {
+            request["force"] = json!(true);
+        }
+        self.spawn_host_call(request, 15, move |_| AsyncJob::PutAway { provider, conversation, title, archived, force });
     }
 
-    /// The host's answer to `session.archive`: said in a line, and the list and the tabs are read again.
-    pub(crate) fn on_put_away(&mut self, archived: bool, reply: &Value) {
+    /// The host's answer to `session.archive`: if archiving was refused as `busy`, opens confirmation to stop the work and archive; otherwise updates flash, status and the Chats list.
+    pub(crate) fn on_put_away(&mut self, provider: String, conversation: String, title: String, archived: bool, force: bool, reply: &Value) {
+        if reply["ok"] != json!(1) && archived && !force && reply["error"].as_str() == Some("busy") {
+            self.archive_confirm_open(provider, conversation, title);
+            self.send("{\"op\":\"status\"}");
+            self.dirty = true;
+            return;
+        }
         self.ui.flash = Some(match reply["ok"] == json!(1) {
             true if archived => "Archived: a click opens it to be read, and nothing is started.".into(),
             true => "Taken out of the archive.".into(),

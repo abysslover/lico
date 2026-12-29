@@ -291,6 +291,7 @@ impl App {
                 cmd,
                 Cmd::NewSession
                     | Cmd::NewGlobalSession
+                    | Cmd::NewTerminal
                     | Cmd::BotHere
                     | Cmd::Dashboard
                     | Cmd::Accounts

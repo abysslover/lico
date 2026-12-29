@@ -1,4 +1,4 @@
-# lico-gui-primitives 0.0.40: the specification
+# lico-gui-primitives 0.0.41: the specification
 
 **Purpose.** Provide the Layer-0 rendering primitives for the Lico window: software pixel blitting and clipping, dark/light/system theme colour mapping, scroll-step shift planning, cached `cosmic-text` labels/buttons/hitboxes, and drawn pixel icons, with no dependency on the window state (`App`, `UiState`), host, or OS windowing crates.
 
@@ -37,6 +37,8 @@
 - 0.0.6 (M31-P07r): `Action::StopTurn`.
 
 ## Changes
+
+0.0.41: Korean translations for stopping a working session to archive it (`Archive (stops current work)`, `Archive session`, `Stop the work of {} and archive it?`, `Y  stop and archive`, and the read-only note) (M33-P62).
 
 0.0.40: The Korean of the context of a session in the box of a tab and of a card (with or without `since`), and of a hit in a sub-agent of it (M33-P59). A fill that is not known is said as such (`Context fill not known yet`).
 

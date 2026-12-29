@@ -242,11 +242,34 @@ fn the_rename_line_opens_the_field_window_of_f2_for_the_session_with_the_name_it
 
 #[test]
 fn the_menu_of_a_card_says_what_archiving_does_and_offers_nothing_of_it_where_it_cannot_be_done() {
-    let labels = |archived, runs| card_items(archived, runs).into_iter().map(|i| i.label).collect::<Vec<_>>();
-    assert_eq!(labels(None, false), ["Continue in..."], "a record on another computer, or one that is gone");
-    assert_eq!(labels(Some(false), false), ["Continue in...", "Archive (read only)"]);
-    assert_eq!(labels(Some(false), true), ["Continue in...", "Archive (ends its program)"]);
-    assert_eq!(labels(Some(true), false), ["Continue in...", "Take out of the archive"]);
+    let labels = |archived, runs, busy| card_items(archived, runs, busy).into_iter().map(|i| i.label).collect::<Vec<_>>();
+    assert_eq!(labels(None, false, false), ["Continue in..."], "a record on another computer, or one that is gone");
+    assert_eq!(labels(Some(false), false, false), ["Continue in...", "Archive (read only)"]);
+    assert_eq!(labels(Some(false), true, false), ["Continue in...", "Archive (ends its program)"]);
+    assert_eq!(labels(Some(false), true, true), ["Continue in...", "Archive (stops current work)"]);
+    assert_eq!(labels(Some(true), false, false), ["Continue in...", "Take out of the archive"]);
+}
+
+#[test]
+fn archiving_a_busy_card_from_its_menu_opens_confirmation_instead_of_sending_immediately() {
+    let mut a = chat("agy", "running");
+    a.ui.rows[0].activity = "working".into();
+    a.ui.rows[0].name = "worker-1".into();
+    a.socket = "/nonexistent/must-not-connect.sock".into();
+    a.ui.chatmenu = Some(ChatMenu {
+        at: (40.0, 40.0),
+        items: card_items(Some(false), true, true),
+        card: Some("session-s0".into()),
+        filed: Some(("agy".into(), "conv-1".into(), false, "worker-1".into())),
+        ..ChatMenu::default()
+    });
+    a.chatmenu_run(1);
+    assert!(a.ui.chatmenu.is_none());
+    let panel = a.ui.panel.as_ref().expect("confirmation modal opened");
+    assert_eq!(panel.step, crate::gui::panel::Step::Confirm);
+    let ask = panel.ask.as_ref().expect("ask populated");
+    assert_eq!(ask.act, crate::gui::panel::confirm::Act::Archive);
+    assert_eq!((ask.detail.as_str(), ask.session.as_str(), ask.title.as_str()), ("agy", "conv-1", "worker-1"));
 }
 
 #[test]

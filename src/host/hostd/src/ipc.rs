@@ -138,7 +138,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("session.place", "before") => valid_str(value, 64),
             ("session.archive", "provider") => matches!(value.as_str(), Some("claude" | "codex" | "agy")),
             ("session.archive", "provider_session") => matches!(value, Value::String(s) if lico_util::shape::valid_provider_session(s)),
-            ("session.archive", "archived") | ("session.choose", "ultracode") => value.is_boolean(),
+            ("session.archive", "archived" | "force") | ("session.choose", "ultracode") => value.is_boolean(),
             ("snapshot" | "subscribe" | "input" | "approval.answer" | "approval.text" | "view.attach" | "session.resume" | "session.purge" | "session.close" | "session.rebind" | "session.mode" | "session.interrupt" | "session.renew" | "session.choose", "generation") => in_range(value, 1, i64::MAX),
             ("subscribe", "snapshot") => value.is_boolean(),
             ("session.create" | "session.mode", "mode") => matches!(value.as_str(), Some("auto" | "default")),
@@ -487,7 +487,13 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
             r
         }
         "session.rename" => crate::folders::rename(shared, session, text(request, "name")),
-        "session.archive" => crate::put_away::archive(shared, text(request, "provider"), text(request, "provider_session"), request.get("archived") == Some(&json!(true))),
+        "session.archive" => crate::put_away::archive(
+            shared,
+            text(request, "provider"),
+            text(request, "provider_session"),
+            request.get("archived") == Some(&json!(true)),
+            request.get("force") == Some(&json!(true)),
+        ),
         "session.place" => crate::place::place(shared, session, request.get("before").and_then(Value::as_str)),
         "session.interrupt" => crate::input::interrupt(shared, session, generation.unwrap_or(0)),
         "session.mode" => crate::admin::session_mode(shared, session, generation.unwrap_or(0), text(request, "mode")),

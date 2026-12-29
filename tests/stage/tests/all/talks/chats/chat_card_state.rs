@@ -349,3 +349,102 @@ fn a_chat_is_put_away_from_its_card_opened_only_to_be_read_and_taken_out_again()
     let bad = conn.call(json!({"op": "session.archive", "provider": "claude", "provider_session": "../x", "archived": true}));
     assert_eq!(bad["ok"], 0, "{bad}");
 }
+
+#[test]
+fn a_busy_chat_refuses_archive_without_force_confirms_in_gui_and_stops_cleanly_with_force() {
+    let desk = Desk::new();
+    let proj = place(&desk.folder, "proj-busy-archive");
+    let logs = desk.folder.join("logs");
+    let mut args = claude_args(&desk.folder);
+    args.extend(["--log-dir".into(), logs.clone().into()]);
+    desk.host(0, &args);
+
+    let mut conn = desk.conn();
+    let acc = accounts::account(&mut conn, "claude", "Work");
+
+    // 1. Direct IPC: busy session refuses without force, stops cleanly with force: true.
+    let (api_sid, api_gen) = new_session(&mut conn, "claude", json!({"account": acc, "mode": "auto", "name": "api-busy", "cwd": proj}));
+    begin(&mut conn, &api_sid, api_gen, "hello", "r-init-1");
+    wait_until(|| conn.session(&api_sid)["activity"] == "idle" && lines(&logs, &api_sid).iter().any(|l| l.contains("[turn completed]")));
+    let api_conv = conn.ok(json!({"op": "session.chats", "all": true}))["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["open_session"] == api_sid)
+        .unwrap()["provider_session"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let api_pid = conn.agent_pid(&api_sid);
+
+    begin(&mut conn, &api_sid, api_gen, "slow:200", "r-slow-1");
+    wait_until(|| conn.session(&api_sid)["activity"] == "working");
+
+    let req_no_force = json!({"op": "session.archive", "provider": "claude", "provider_session": api_conv, "archived": true});
+    assert_eq!(protocol::request(&req_no_force), [""; 0]);
+    assert_eq!(conn.refused(req_no_force), "busy");
+    assert_eq!(conn.session(&api_sid)["state"], "running");
+    assert_eq!(conn.session(&api_sid)["activity"], "working");
+
+    let req_force = json!({"op": "session.archive", "provider": "claude", "provider_session": api_conv, "archived": true, "force": true});
+    assert_eq!(protocol::request(&req_force), [""; 0]);
+    let reply = conn.ok(req_force);
+    assert_eq!(protocol::reply("session.archive", &reply), [""; 0], "{reply}");
+    wait_until(|| !std::path::Path::new(&format!("/proc/{api_pid}")).exists());
+    wait_until(|| {
+        let s = conn.session(&api_sid);
+        s["state"] == "disconnected" && s["archived"] == true && s["tab_closed"] == true
+    });
+
+    // 2. GUI flow: right-click on busy card shows stop warning, opens confirmation modal, N cancels, Y force-archives.
+    let (gui_sid, gui_gen) = new_session(&mut conn, "claude", json!({"account": acc, "mode": "auto", "name": "gui-busy", "cwd": proj}));
+    begin(&mut conn, &gui_sid, gui_gen, "hello", "r-init-2");
+    wait_until(|| conn.session(&gui_sid)["activity"] == "idle" && lines(&logs, &gui_sid).iter().any(|l| l.contains("[turn completed]")));
+    let gui_pid = conn.agent_pid(&gui_sid);
+
+    begin(&mut conn, &gui_sid, gui_gen, "slow:200", "r-slow-2");
+    wait_until(|| conn.session(&gui_sid)["activity"] == "working");
+
+    let w = desk.open();
+    w.send("load");
+    let chats_tab = wait_for(|| {
+        let r = w.ui()["sidebar"]["chats_tab_rect"].clone();
+        r.is_array().then_some(r)
+    });
+    w.click(centre(&chats_tab));
+    wait_for(|| {
+        let c = shown_card(&w, &gui_sid);
+        (c["archived"] == false).then_some(c)
+    });
+    // Wait until window status has observed the working activity.
+    w.until(|u| {
+        u["rows"]
+            .as_array()
+            .is_some_and(|rows| rows.iter().any(|r| r["session"] == gui_sid && r["activity"] == "working"))
+    });
+
+    // First attempt: open modal, press N to cancel.
+    pick_line(&w, &gui_sid, "Archive (stops current work)");
+    let modal = w.until(|u| u["panel"]["open"] == true && u["panel"]["title"] == "Archive session");
+    let body = modal["panel"]["body"].as_array().unwrap();
+    assert!(body.iter().any(|l| l.as_str().is_some_and(|s| s.contains("Stop the work of \"gui-busy\" and archive it?"))), "{modal}");
+    w.keys(&["n"]);
+    w.until(|u| u["panel"].is_null());
+    assert_eq!(conn.session(&gui_sid)["state"], "running");
+    assert_eq!(conn.session(&gui_sid)["activity"], "working");
+
+    // Second attempt: open modal, press Y to stop and archive.
+    pick_line(&w, &gui_sid, "Archive (stops current work)");
+    w.until(|u| u["panel"]["open"] == true && u["panel"]["title"] == "Archive session");
+    w.keys(&["y"]);
+    w.until(|u| u["panel"].is_null());
+    wait_until(|| !std::path::Path::new(&format!("/proc/{gui_pid}")).exists());
+    wait_until(|| {
+        let s = conn.session(&gui_sid);
+        s["state"] == "disconnected" && s["archived"] == true && s["tab_closed"] == true
+    });
+    wait_for(|| {
+        let c = shown_card(&w, &gui_sid);
+        (c["archived"] == true).then_some(c)
+    });
+}

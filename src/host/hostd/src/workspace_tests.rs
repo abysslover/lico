@@ -138,3 +138,60 @@ fn the_host_keeps_the_workspace_of_a_tab_beside_it_and_says_it_on_every_line_of_
     tabs.call(&shared, "terminal.list", &map(json!({"op": "terminal.list"}))).unwrap();
     assert_eq!(tabs.kept.lock().unwrap().keys().collect::<Vec<_>>(), ["t2"], "a tab that is gone is forgotten at the next listing");
 }
+
+/// Fake terminal ops that echo `cwd` (defaulting to a given home dir) and optional `ssh_host` like real `Terminals::open`.
+struct EchoTerm {
+    home: String,
+    next: AtomicUsize,
+}
+
+impl Ops for EchoTerm {
+    fn names(&self) -> &'static [&'static str] {
+        &["terminal.open", "terminal.list"]
+    }
+    fn valid(&self, _: &str, request: &Map<String, Value>) -> bool {
+        !request.contains_key("workspace")
+    }
+    fn call(&self, _: &Opaque, op: &str, request: &Map<String, Value>) -> Result<Map<String, Value>, &'static str> {
+        let id = format!("t{}", self.next.fetch_add(1, Ordering::SeqCst) + 1);
+        match op {
+            "terminal.open" => {
+                let cwd = request.get("cwd").and_then(Value::as_str).unwrap_or(&self.home);
+                let mut reply = map(json!({"tab": id, "cwd": cwd}));
+                if let Some(host) = request.get("ssh_host").and_then(Value::as_str) {
+                    reply.insert("ssh_host".into(), json!(host));
+                }
+                Ok(reply)
+            }
+            _ => Ok(map(json!({"terminals": []}))),
+        }
+    }
+    fn stop(&self) {}
+}
+
+#[test]
+fn terminal_open_derives_workspace_from_actual_cwd_not_empty_or_stale_sidebar() {
+    let w = world(&[]);
+    let home = made(&w, "home");
+    let repo_a = made(&w, "repo_a");
+    std::fs::create_dir_all(format!("{repo_a}/.git")).unwrap();
+    let sub_a = made(&w, "repo_a/sub/deep");
+    let repo_b = made(&w, "repo_b");
+    let tabs = Tagged::around(Arc::new(EchoTerm { home: home.clone(), next: AtomicUsize::new(0) }));
+    let shared: Opaque = Arc::new(());
+
+    let no_ws = tabs.call(&shared, "terminal.open", &map(json!({"op": "terminal.open", "cwd": sub_a}))).unwrap();
+    assert_eq!(no_ws["workspace"], json!(repo_a), "explicit cwd without workspace derives the repo root");
+
+    let stale_ws = tabs.call(&shared, "terminal.open", &map(json!({"op": "terminal.open", "cwd": sub_a, "workspace": repo_b}))).unwrap();
+    assert_eq!(stale_ws["workspace"], json!(repo_a), "explicit cwd overrides a stale unrelated sidebar workspace");
+
+    let empty_ws = tabs.call(&shared, "terminal.open", &map(json!({"op": "terminal.open", "cwd": sub_a, "workspace": ""}))).unwrap();
+    assert_eq!(empty_ws["workspace"], json!(repo_a), "empty workspace derives from cwd instead of leaking globally");
+
+    let cli_default = tabs.call(&shared, "terminal.open", &map(json!({"op": "terminal.open"}))).unwrap();
+    assert_eq!(cli_default["workspace"], json!(home), "omitted workspace and cwd still derive from reply cwd (never empty wildcard)");
+
+    let ssh = tabs.call(&shared, "terminal.open", &map(json!({"op": "terminal.open", "ssh_host": "box.example", "cwd": "/srv/work", "workspace": repo_b}))).unwrap();
+    assert_eq!(ssh["workspace"], json!("box.example:"), "ssh terminal derives its host workspace instead of a local sidebar workspace");
+}

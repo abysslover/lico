@@ -200,8 +200,8 @@ fn came_meanwhile(s: &Session, given: &Given) -> Option<String> {
 /// A press that did not end in the program: what a new one needs.
 pub(super) enum Pressed<'a> {
     Done(serde_json::Map<String, serde_json::Value>),
-    /// (the hand-over stands on the disk; true: the program ran when it was asked, and has ended for it)
-    Anew(Told, MutexGuard<'a, Session>, bool),
+    /// (the hand-over stands on the disk; true: the program ran when it was asked, and has ended for it; true: the earlier conversation left unfinished work)
+    Anew(Told, MutexGuard<'a, Session>, bool, bool),
 }
 
 /// `session.renew` for Claude: the session stays in its program when that can be and something would be lost otherwise; else, and when the program ends meanwhile, it is for a new one.
@@ -209,23 +209,23 @@ pub(super) fn pressed<'a>(shared: &Arc<Shared>, found: &'a Arc<Mutex<Session>>, 
     let until = Instant::now() + BEGINS_ON_IT;
     while { let s = found.lock().unwrap(); !s.busy && input::unseen(&s) > 0 } && Instant::now() < until { std::thread::sleep(Duration::from_millis(10)); }
     let mut left = TIMES;
-    let (all, mut s, text) = loop {
+    let (all, mut s, text, failed) = loop {
         let (all, s) = told_now(shared, found, generation, true, None)?;
-        let how = |s: &Session| (stays(s), works(s), s.last_input());
-        let seen = how(&s);
+        let how = |s: &Session, all: &Told| (stays(s), works(s), failed_now(all, s), s.last_input());
+        let seen = how(&s, &all);
         drop(s);
-        let text = spoken(&all, Way::Pressed, seen.1, seen.0);
-        let words = crate::ipc::smooth::made(shared, session, all.source.last, &if seen.0 { for_a_later_one(&all, Way::Pressed, seen.1) } else { text.clone() })?;
+        let text = spoken(&all, Way::Pressed, seen.1, seen.2, seen.0);
+        let words = crate::ipc::smooth::made(shared, session, all.source.last, &if seen.0 { for_a_later_one(&all, Way::Pressed, seen.1, seen.2) } else { text.clone() })?;
         let s = found.lock().unwrap();
         still_wanted(&s).and_then(|()| may_go(&s, generation))?;
         left -= 1;
-        if left == 0 || how(&s) == seen {
+        if left == 0 || how(&s, &all) == seen {
             words.stands(&s)?;
-            break (all, s, text);
+            break (all, s, text, seen.2);
         }
         drop(s); // (the words are made once more)
     };
-    if !stays(&s) { return Ok(Pressed::Anew(all, s, false)); }
+    if !stays(&s) { return Ok(Pressed::Anew(all, s, false, failed)); }
     let (hidden, began, runs) = (s.tab_closed, Instant::now(), s.background);
     s.cut = works(&s);
     let cut = s.cut;
@@ -240,14 +240,18 @@ pub(super) fn pressed<'a>(shared: &Arc<Shared>, found: &'a Arc<Mutex<Session>>, 
         }
         done => done,
     };
-    eprintln!("lico-host: renewed in its program session={session} background={runs} cut={cut} chars={} ms={} done={}", text.chars().count(), began.elapsed().as_millis(), matches!(done, Ok(Done::Emptied)));
+    eprintln!("lico-host: renewed in its program session={session} background={runs} cut={cut} failed={failed} chars={} ms={} done={}", text.chars().count(), began.elapsed().as_millis(), matches!(done, Ok(Done::Emptied)));
     let done = done?;
     if done == Done::Ended {
-        return ended(shared, found, all);
+        return ended(shared, found, all, failed);
     }
     let (generation, name) = {
         let mut s = found.lock().unwrap();
         named(&mut s, &all);
+        if done == Done::Emptied && !cut && failed && !s.busy && s.waiting.is_empty() && input::unseen(&s) == 0 {
+            goes_on(&mut s);
+            input::changed(&mut s);
+        }
         (s.generation, s.settings.name.clone())
     };
     if hidden {
@@ -271,11 +275,11 @@ fn may_go(s: &Session, generation: i64) -> Result<(), &'static str> {
 
 /// The program ended before it said a word: a new one goes on with the words that stand on the disk, and with what was said since; unless the person closed the session, which is then closed on the conversation
 /// it was in.
-fn ended<'a>(shared: &Shared, found: &'a Arc<Mutex<Session>>, all: Told) -> Result<Pressed<'a>, &'static str> {
+fn ended<'a>(shared: &Shared, found: &'a Arc<Mutex<Session>>, all: Told, failed: bool) -> Result<Pressed<'a>, &'static str> {
     let mut s = found.lock().unwrap();
     let Err(code) = still_wanted(&s) else {
         s.keeps_waiting = true; // (what waits is for the new program)
-        return Ok(Pressed::Anew(all, s, true));
+        return Ok(Pressed::Anew(all, s, true, failed));
     };
     crate::ipc::smooth::put_back(shared, &s);
     if s.cut && !s.closes { goes_on_first(&mut s); }

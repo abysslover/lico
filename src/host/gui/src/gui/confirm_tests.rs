@@ -282,3 +282,36 @@ fn after_a_deletion_the_card_of_a_removed_conversation_is_gone_and_the_card_of_o
     app.chats_forget("s9", true); // a session of no card changes nothing
     assert_eq!((shown(&app).len(), app.ui.sidebar.chats.total), (2, 2));
 }
+
+#[test]
+fn archive_confirmation_cancels_cleanly_on_n_and_sends_force_true_on_y() {
+    use super::super::sendto::tests::fake_host;
+    use lico_host::handoff::Scratch;
+
+    let mut app = open("running", "working", "/work/demo");
+    app.archive_confirm_open("agy".into(), "conv-1".into(), "worker-1".into());
+    assert_eq!(step(&app), Some(Step::Confirm));
+    let (title, body) = app.panel_view().unwrap();
+    assert_eq!(title, "Archive session");
+    assert!(body.iter().any(|l| l == "Stop the work of \"worker-1\" and archive it?"), "{body:?}");
+    assert!(body.iter().any(|l| l == "Y  stop and archive") && body.iter().any(|l| l == "N  keep it running"), "{body:?}");
+
+    // N cancels cleanly and restores the parked draft.
+    app.confirm_key('n');
+    assert!(app.ui.panel.is_none() && app.ed.text() == "my draft");
+
+    // Y when host is unreachable keeps the confirmation open with notice.
+    app.archive_confirm_open("agy".into(), "conv-1".into(), "worker-1".into());
+    app.confirm_key('y');
+    assert!(step(&app) == Some(Step::Confirm) && notice(&app).contains("Not done: the host did not answer"), "{}", notice(&app));
+
+    // Y when host succeeds sends session.archive with force=true, closes panel, and sets flash.
+    let dir = Scratch::new("confirm-archive-force");
+    let (socket, host) = fake_host(&dir, vec![json!({"ok": 1, "provider": "agy", "provider_session": "conv-1", "archived": true})]);
+    app.socket = socket;
+    app.confirm_key('y');
+    assert!(app.ui.panel.is_none() && app.ed.text() == "my draft");
+    assert_eq!(app.ui.flash.as_deref(), Some("Archived: a click opens it to be read, and nothing is started."));
+    let asked = host.join().unwrap();
+    assert_eq!(asked, vec![json!({"op": "session.archive", "provider": "agy", "provider_session": "conv-1", "archived": true, "force": true})]);
+}

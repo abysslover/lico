@@ -115,3 +115,16 @@ fn via_telemetry_tag_is_optional_allowlisted_on_resume_and_create_only() {
     }
     assert!(!crate::ipc::valid_request("session.close", &map(json!({"op": "session.close", "session": "s1", "generation": 1, "via": "cli"}))), "other ops reject via");
 }
+
+#[test]
+fn session_archive_takes_optional_boolean_force_and_other_ops_reject_it() {
+    let map = |v: Value| v.as_object().cloned().unwrap();
+    let ok = |v: Value| crate::ipc::valid_request("session.archive", &map(v));
+    assert!(ok(json!({"op": "session.archive", "provider": "agy", "provider_session": "c-1", "archived": true})));
+    assert!(ok(json!({"op": "session.archive", "provider": "agy", "provider_session": "c-1", "archived": true, "force": true})));
+    assert!(ok(json!({"op": "session.archive", "provider": "claude", "provider_session": "c-1", "archived": false, "force": false})));
+    for bad in [json!("true"), json!(1), json!(null), json!([])] {
+        assert!(!ok(json!({"op": "session.archive", "provider": "agy", "provider_session": "c-1", "archived": true, "force": bad})), "non-bool force rejected");
+    }
+    assert!(!crate::ipc::valid_request("session.rename", &map(json!({"op": "session.rename", "session": "s1", "name": "n", "force": true}))));
+}

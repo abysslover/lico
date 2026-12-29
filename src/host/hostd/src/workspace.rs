@@ -156,6 +156,19 @@ fn tag(row: &mut Value, kept: &HashMap<String, String>) {
     }
 }
 
+fn terminal_workspace(request: &Map<String, Value>, reply: &Map<String, Value>) -> String {
+    let asked = request.get("workspace").and_then(Value::as_str).unwrap_or("");
+    let has_place = request.get("cwd").and_then(Value::as_str).is_some_and(|c| !c.is_empty())
+        || request.get("ssh_host").and_then(Value::as_str).is_some_and(|h| !h.is_empty());
+    let ssh = reply.get("ssh_host").or_else(|| request.get("ssh_host")).and_then(Value::as_str);
+    if let Some(dir) = reply.get("cwd").and_then(Value::as_str).filter(|d| !d.is_empty()) {
+        if has_place || asked.is_empty() {
+            return of(ssh, dir);
+        }
+    }
+    asked.to_string()
+}
+
 impl Ops for Tagged {
     fn names(&self) -> &'static [&'static str] {
         self.inner.names()
@@ -171,7 +184,11 @@ impl Ops for Tagged {
             // the table is held while the tab is made, so a listing never shows the new tab without its workspace
             let mut kept = self.kept.lock().unwrap_or_else(|e| e.into_inner());
             let mut reply = self.inner.call(shared, op, &without(request))?;
-            let said = request.get("workspace").and_then(Value::as_str).unwrap_or("").to_string();
+            let said = if op == "terminal.open" {
+                terminal_workspace(request, &reply)
+            } else {
+                request.get("workspace").and_then(Value::as_str).unwrap_or("").to_string()
+            };
             if let Some(id) = reply.get("tab").and_then(Value::as_str) {
                 kept.insert(id.to_string(), said.clone());
                 reply.insert("workspace".into(), json!(said));

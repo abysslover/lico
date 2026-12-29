@@ -103,7 +103,7 @@ changes = 9
 [[solid]]
 file = "components/calls/src/transfer_words.rs"
 source = "735b54233ff9d6a97125a72fab204a640f347dd66d59937265d4cadd6dfdba36"
-tests = "219b12e03f96f70038715d892d743658d128b457e1bd3ae107b90203a341285d"
+tests = "c4e2492a101870b6d651217d456426d86610b54386cf71c2e22b6befeb0ded24"
 changes = 13
 
 [[solid]]
@@ -253,7 +253,7 @@ changes = 9
 [[solid]]
 file = "components/gui-primitives/src/theme.rs"
 source = "67c11e51dcfb71f106487a92899f6a8e6243bccf1d614c4bf9157f35500483e3"
-tests = "0fe5a68c6afcef799e7040d42163773bc812ce9cf8d6d10b5b0f4526d8eb8ce5"
+tests = "750c7dee27b8470471e5156e9eeba122fc3af676ded0ba1bc4f084020ce34da3"
 changes = 9
 
 [[solid]]

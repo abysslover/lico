@@ -115,3 +115,16 @@ fn sentences_are_said_together_when_two_of_them_are_one_text_of_the_table() {
     let said = say(&format!("{pair} The answer that is being written is cut.")).into_owned();
     assert!(said.starts_with(&*say(pair)) && !said.contains("The "), "{said}");
 }
+
+#[test]
+fn busy_archive_menu_and_confirmation_texts_translate_in_korean() {
+    let _korean = scoped(Lang::Korean);
+    assert_eq!(say("Archive (stops current work)"), "보관하기 (진행 중인 작업을 멈춥니다)");
+    assert_eq!(say("Archive session"), "대화 보관");
+    assert_eq!(say("Stop the work of \"worker-1\" and archive it?"), "\"worker-1\"의 작업을 멈추고 보관할까요?");
+    assert_eq!(say("Y  stop and archive"), "Y  멈추고 보관하기");
+    assert_eq!(
+        say("The conversation is archived (read only). Right-click its card in Chats to take it out."),
+        "대화는 읽기 전용으로 보관됩니다. 대화 목록에서 카드를 오른쪽 버튼으로 눌러 꺼낼 수 있습니다."
+    );
+}

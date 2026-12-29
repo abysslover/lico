@@ -285,17 +285,17 @@ fn the_host_says_the_folder_of_a_session_of_a_listed_folder_and_of_a_terminal_in
     assert_eq!(conn.ok(json!({"op": "folder.list", "cwd": sub}))["workspace"], text(&plain), "a folder is looked at again each time the person lists it");
     assert_eq!(conn.session(&in_plain)["workspace"], text(&plain), "and the session of that folder follows");
 
-    // a terminal has no folder of its own to tell it by (its shell goes where the person takes it): the one that opens it says where it stood, and the host keeps that
-    let here = conn.ok(json!({"op": "terminal.open", "cwd": deep, "shell": "/bin/sh", "workspace": project}));
-    let other = conn.ok(json!({"op": "terminal.open", "cwd": deep, "shell": "/bin/sh"}));
-    assert_eq!((&here["workspace"], &other["workspace"]), (&json!(project), &json!("")));
+    // a terminal's workspace follows the folder it opens in (never empty or an unrelated sidebar workspace)
+    let here = conn.ok(json!({"op": "terminal.open", "cwd": deep, "shell": "/bin/sh", "workspace": plain}));
+    let other = conn.ok(json!({"op": "terminal.open", "cwd": sub, "shell": "/bin/sh"}));
+    assert_eq!((&here["workspace"], &other["workspace"]), (&json!(project), &json!(plain)));
     let of_all = |conn: &mut Conn| {
         let mut all: Vec<(String, String)> = conn.ok(json!({"op": "terminal.list"}))["terminals"].as_array().unwrap().iter().map(|t| (t["tab"].to_string(), t["workspace"].as_str().unwrap().to_string())).collect();
         all.sort();
         all
     };
     let expected = |tab: &Value, workspace: &str| (tab["tab"].to_string(), workspace.to_string());
-    let mut both = vec![expected(&here, text(&project)), expected(&other, "")];
+    let mut both = vec![expected(&here, text(&project)), expected(&other, text(&plain))];
     both.sort();
     assert_eq!(of_all(&mut conn), both);
     for bad in [json!(7), json!("a\nb"), json!("x".repeat(5000))] {
@@ -303,7 +303,7 @@ fn the_host_says_the_folder_of_a_session_of_a_listed_folder_and_of_a_terminal_in
     }
     conn.refused(json!({"op": "terminal.list", "workspace": project})); // only an open takes the word
     conn.ok(json!({"op": "terminal.close", "tab": here["tab"]}));
-    assert_eq!(of_all(&mut conn), [expected(&other, "")]);
+    assert_eq!(of_all(&mut conn), [expected(&other, text(&plain))]);
     conn.ok(json!({"op": "terminal.close", "tab": other["tab"]}));
 }
 

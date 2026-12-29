@@ -69,7 +69,7 @@ fn the_menu_opens_over_an_entry_and_over_the_empty_ground() {
     let (x, y) = middle(&app, FileSpot::Entry(2));
     assert!(app.files_menu_at(x, y));
     assert_eq!(app.files_ref().unwrap().cursor, 2, "the entry under the pointer is the selected one");
-    assert_eq!(labels(&app)[..5].iter().map(|l| l.0).collect::<Vec<_>>(), ["Open", "Show as text", "Copy path", "Rename", "Delete"]);
+    assert_eq!(labels(&app)[..6].iter().map(|l| l.0).collect::<Vec<_>>(), ["Open", "Show as text", "Open terminal here", "Copy path", "Rename", "Delete"]);
 
     let mut empty = window(None, Vec::new());
     assert!(empty.files_menu_at(W as f32 * 0.6, H as f32 * 0.5), "far under the last line of an empty folder as well");
@@ -79,7 +79,7 @@ fn the_menu_opens_over_an_entry_and_over_the_empty_ground() {
     let (x, y) = middle(&far, FileSpot::Entry(1));
     assert!(far.files_menu_at(x, y));
     let usable: Vec<_> = labels(&far).into_iter().filter(|l| l.1).map(|l| l.0).collect();
-    assert_eq!(usable, ["Open", "Show as text", "Copy path"], "nothing is changed on another computer");
+    assert_eq!(usable, ["Open", "Show as text", "Open terminal here", "Copy path"], "nothing is changed on another computer");
 }
 
 #[test]
@@ -102,4 +102,41 @@ fn a_window_too_narrow_for_the_columns_shows_its_lines_and_draws_nothing_over_th
     let mut buf = vec![0u32; 420 * H];
     let _ = app.compose(&mut buf, 420, H, 0);
     assert!(app.ui.toolbar_geom.files.is_empty());
+}
+
+#[test]
+fn right_clicking_a_file_offers_open_terminal_in_its_parent_folder() {
+    use lico_os::unix::net::UnixListener;
+    use std::io::{BufRead, BufReader, Write};
+
+    let tmp = std::env::temp_dir().join(format!("lico_fp_term_{}", lico_util::random::random_hex(6)));
+    std::fs::create_dir_all(&tmp).unwrap();
+    let sock = tmp.join("s.sock");
+    let listener = UnixListener::bind(&sock).unwrap();
+    let heard = std::thread::spawn(move || {
+        let (mut conn, _) = listener.accept().unwrap();
+        let mut line = String::new();
+        BufReader::new(conn.try_clone().unwrap()).read_line(&mut line).unwrap();
+        let _ = conn.write_all(b"{\"ok\": 0, \"error\": \"refused\"}\n");
+        serde_json::from_str::<Value>(&line).unwrap()
+    });
+
+    let mut app = window(None, three());
+    app.socket = sock.to_string_lossy().into_owned();
+    app.ui.sidebar.cwd = "/unrelated/other".into();
+    app.ui.sidebar.workspace = Some("/unrelated/other".into());
+    let (x, y) = middle(&app, FileSpot::Entry(1)); // a.txt (file) in /srv/work
+    assert!(app.files_menu_at(x, y));
+    let menu = app.ui.sidebar.dirmenu.as_ref().unwrap();
+    assert_eq!(menu.target.folder, "/srv/work", "file row targets its parent folder");
+    let item = menu.items.iter().find(|i| i.kind == Kind::OpenTerminal).expect("file menu offers Open terminal here");
+    assert!(item.reason.is_none());
+    let target = menu.target.clone();
+    app.files_menu_run(Kind::OpenTerminal, &target);
+
+    let req = heard.join().unwrap();
+    assert_eq!(req["op"], json!("terminal.open"));
+    assert_eq!(req["cwd"], json!("/srv/work"));
+    assert!(req.get("workspace").is_none(), "terminal.open with explicit cwd lets hostd derive workspace: {req}");
+    let _ = std::fs::remove_dir_all(tmp);
 }

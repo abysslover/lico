@@ -110,6 +110,8 @@ fn the_conversations_of_other_folders_that_wait_are_counted_and_the_approvals_co
 fn a_new_terminal_or_browser_tab_is_told_the_folder_of_the_left_side_and_a_terminal_is_shown_by_what_the_host_said() {
     let mut a = window(Some("/one"), "one");
     assert_eq!(a.with_workspace(json!({"op": "terminal.open"}))["workspace"], json!("/one"));
+    assert!(a.with_workspace(json!({"op": "terminal.open", "cwd": "/other/sub"})).get("workspace").is_none(), "explicit cwd lets hostd derive workspace");
+    assert!(a.with_workspace(json!({"op": "terminal.open", "ssh_host": "box"})).get("workspace").is_none(), "explicit ssh_host lets hostd derive workspace");
     assert_eq!(a.with_workspace(json!({"op": "browser.open", "url": "x"}))["workspace"], json!("/one"));
     assert_eq!(a.with_workspace(json!({"op": "browser.reopen"}))["workspace"], json!("/one"));
     assert!(a.with_workspace(json!({"op": "terminal.list"})).get("workspace").is_none(), "only an open says a folder");
@@ -190,4 +192,114 @@ fn a_click_on_a_notice_is_opened_once_by_the_window_the_host_names_and_not_when_
     b.panel_open(crate::gui::panel::Step::Login);
     b.sync_opened(&click(now(), None));
     assert!(!went(&b) && b.ui.panel.is_some());
+}
+
+#[test]
+fn toolbar_new_terminal_while_files_panel_is_open_targets_files_dir_and_preview_parent() {
+    use crate::gui::panel::files_ui::{Explorer, FilePreview};
+    use crate::gui::panel::Step;
+    use lico_os::unix::net::UnixListener;
+    use std::io::{BufRead, BufReader, Write};
+
+    let capture = |setup: fn(&mut crate::gui::App)| -> Value {
+        let tmp = std::env::temp_dir().join(format!("lico_tb_term_{}", lico_util::random::random_hex(6)));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let sock = tmp.join("s.sock");
+        let listener = UnixListener::bind(&sock).unwrap();
+        let heard = std::thread::spawn(move || {
+            let (mut conn, _) = listener.accept().unwrap();
+            let mut line = String::new();
+            BufReader::new(conn.try_clone().unwrap()).read_line(&mut line).unwrap();
+            let _ = conn.write_all(b"{\"ok\": 0, \"error\": \"refused\"}\n");
+            serde_json::from_str::<Value>(&line).unwrap()
+        });
+        let mut a = window(Some("/unrelated/B"), "one");
+        a.socket = sock.to_string_lossy().into_owned();
+        a.ui.sidebar.cwd = "/unrelated/B".into();
+        a.ui.sidebar.workspace = Some("/unrelated/B".into());
+        setup(&mut a);
+        a.toolbar_click("new_terminal");
+        assert!(a.ui.panel.is_none(), "toolbar new_terminal closes the panel after reading its target");
+        let req = heard.join().unwrap();
+        let _ = std::fs::remove_dir_all(tmp);
+        req
+    };
+
+    let list_req = capture(|a| {
+        a.panel_open(Step::Files);
+        a.ui.panel.as_mut().unwrap().files = Some(Explorer::new(None, Vec::new(), "/proj/A/sub".into()));
+    });
+    assert_eq!((list_req["op"].as_str(), list_req["cwd"].as_str()), (Some("terminal.open"), Some("/proj/A/sub")));
+    assert!(list_req.get("workspace").is_none());
+
+    let preview_req = capture(|a| {
+        let mut ex = Explorer::new(None, Vec::new(), "/proj/A".into());
+        ex.preview = Some(FilePreview {
+            path: "/proj/A/sub/foo.rs".into(),
+            name: "foo.rs".into(),
+            size: 12,
+            binary: false,
+            truncated: false,
+            text: "fn main() {}\n".into(),
+            written: true,
+            shape: None,
+            lines: Vec::new(),
+            from: Vec::new(),
+            cols: 80,
+            top: 0,
+        });
+        a.panel_open(Step::Files);
+        a.ui.panel.as_mut().unwrap().files = Some(ex);
+    });
+    assert_eq!((preview_req["op"].as_str(), preview_req["cwd"].as_str()), (Some("terminal.open"), Some("/proj/A/sub")));
+    assert!(preview_req.get("workspace").is_none());
+
+    let ssh_req = capture(|a| {
+        a.panel_open(Step::Files);
+        a.ui.panel.as_mut().unwrap().files = Some(Explorer::new(Some("box".into()), Vec::new(), "/srv/app".into()));
+    });
+    assert_eq!((ssh_req["op"].as_str(), ssh_req["ssh_host"].as_str(), ssh_req["cwd"].as_str()), (Some("terminal.open"), Some("box"), Some("/srv/app")));
+    assert!(ssh_req.get("workspace").is_none());
+}
+
+#[test]
+fn opening_a_terminal_in_another_workspace_syncs_strip_so_older_terminal_from_other_workspace_is_not_shown_alongside() {
+    use lico_gui_terminal::TermJob;
+
+    let mut a = window(Some("/proj/B"), "two");
+    a.ui.rows = vec![row("one", Some("/proj/A")), row("two", Some("/proj/B"))];
+    a.ui.sidebar.cwd = "/proj/B".into();
+    a.ui.sidebar.workspace = Some("/proj/B".into());
+    a.workspace_follow();
+
+    // Existing older terminal in /proj/B (from earlier work)
+    a.on_terminal_async(
+        TermJob::List,
+        json!({"ok": 1, "terminals": [{"tab": "t_old", "cwd": "/proj/B", "workspace": "/proj/B", "running": true, "cols": 80, "rows": 24}]}),
+    );
+    let ids = |a: &crate::gui::App| a.terminal_strip().into_iter().map(|(id, ..)| id).collect::<Vec<_>>();
+    assert_eq!(ids(&a), ["t_old"]);
+
+    // User opens a new terminal from Step::Files in /proj/A/sub while sidebar was in /proj/B
+    a.on_terminal_async(
+        TermJob::Open,
+        json!({"ok": 1, "tab": "t_new", "pid": 42, "cwd": "/proj/A/sub", "workspace": "/proj/A", "shell": "/bin/sh", "cols": 80, "rows": 24}),
+    );
+    assert_eq!(a.workspace_now().as_deref(), Some("/proj/A"), "opening a terminal in /proj/A switches the strip workspace to /proj/A");
+    assert_eq!(a.ui.sidebar.cwd, "/proj/A/sub");
+    assert_eq!(ids(&a), ["t_new"], "only t_new appears in terminal_strip(), never t_old from /proj/B");
+
+    // Switching back to /proj/B restores t_old in /proj/B (and hides non-front t_new)
+    a.ui.terminal.active = Some("t_old".into());
+    a.ui.sidebar.workspace = Some("/proj/B".into());
+    a.workspace_follow();
+    assert_eq!(ids(&a), ["t_old"]);
+
+    // OpenAndRun also syncs workspace cleanly
+    a.on_terminal_async(
+        TermJob::OpenAndRun { command: "./run.sh".into() },
+        json!({"ok": 1, "tab": "t_run", "pid": 43, "cwd": "/proj/A", "workspace": "/proj/A", "shell": "/bin/sh", "cols": 80, "rows": 24}),
+    );
+    assert_eq!(a.workspace_now().as_deref(), Some("/proj/A"));
+    assert_eq!(ids(&a), ["t_new", "t_run"], "only /proj/A terminals appear, never t_old from /proj/B");
 }

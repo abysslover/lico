@@ -125,7 +125,7 @@ impl App {
             AsyncJob::SidebarNavSave => self.on_sidebar_nav_saved(done.reply),
             AsyncJob::Talk { of } => self.talk_told(&of, &done.reply),
             AsyncJob::SidebarChats { .. } | AsyncJob::ChatResume { .. } => self.on_chats_async(done.job, done.reply),
-            AsyncJob::PutAway { archived } => self.on_put_away(archived, &done.reply),
+            AsyncJob::PutAway { provider, conversation, title, archived, force } => self.on_put_away(provider, conversation, title, archived, force, &done.reply),
             AsyncJob::LlmFind { .. } | AsyncJob::LocalScan { .. } => self.on_llm_async(done.job, done.reply),
             AsyncJob::Sandbox { req_id, op } => self.on_sandbox_async(req_id, op, done.reply),
             AsyncJob::Browser(job) => self.on_browser_async(job, done.reply),

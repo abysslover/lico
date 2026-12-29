@@ -1,4 +1,4 @@
-# lico-calls 0.0.35: the specification
+# lico-calls 0.0.36: the specification
 
 **Purpose.** Implement session transfers, handoff formatting, agent `send` and `history` tools, pending human approvals, session input and mention routing, persistent Call Rooms, and continuation file builders, decoupled from `lico-host` via `CallsHost`.
 
@@ -48,6 +48,8 @@ The code was extracted from `src/host/hostd/src/` (`transfer_words.rs`, `peer_re
 Unit tests across `transfer`, `continuation`, `call_room::ops`, `calls`, `pending`, `mention`, and `history`, plus public contract tests in `tests/contract.rs`.
 
 ## Changes
+
+0.0.36: `handoff::unfinished` and `handoff::unfinished_since` (`handoff::Interrupted`) detect unfinished work at the tail of a session record (a failed or refused turn before any completed/stopped turn, or an unanswered person message, peer reply, peer turn, or non-opening host notice) while honoring explicit `[turn stopped]` / `[turn interrupted]`; `Handoff::failed` carries this into `handoff::words` so `Way::Press` and `Way::Pressed` immediately resume unfinished work (and `Way::Press` with ended background tasks resumes without contradicting itself) while clean idle sessions keep the 3-line summary and wait; `handoff::whole` filters raw host status/failure notes (`[account issue]`, `[turn failed]`, `[turn stopped]`, `[turn interrupted]`, `[error]`, `[input refused]`) and collapses consecutive identical program lines so repeated billing/auth failures do not crowd out real work context.
 
 0.0.35: `handoff::Way` says how a new context came about (pressed and begun anew, pressed in the program that stays, by itself, or given to another), and the words name only what really ended; `input::unseen` counts the inputs that the program that stayed has in its own line, and `input::hand_over` does not give it those again. While it is not known whether a program has emptied its conversation it is given one input at a time and no `/compact` (`peer_reply::one_at_a_time`), and `input::turn_ended` gives it the next. `Handoff::lost`: the words are for a program that is started later, which has nothing of the work that ran. `handoff::since_then` gives what was said after the words were made: the newest sayings of the program and those of the person each have a room of their own, message by message, and a notice of the host counts as one, but for the words that began a conversation. The words that open a new conversation are asked for (`hooks::opening`) when an input is given, not before, and count as given when it was taken (M36-P02).
 

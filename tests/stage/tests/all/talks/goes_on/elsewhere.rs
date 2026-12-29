@@ -8,7 +8,7 @@ use lico_stage::{lines, new_session, wait_until, Conn, Folder};
 use serde_json::{json, Value};
 use std::path::Path;
 
-use crate::talks::common::{answer, asked, begins_anew, code_in, generation_of, kept_of, laden, listed, mode, nothing_of_it_is_lost, place, printed, read_the_file, refused_at_both_doors, tells, text, three_with_http, until_idle, until_said, valid, waiting};
+use crate::talks::common::{answer, asked, begins_anew, code_in, generation_of, input, kept_of, laden, listed, mode, nothing_of_it_is_lost, place, printed, read_the_file, refused_at_both_doors, tells, text, three_with_http, until_idle, until_said, valid, waiting};
 
 const KINDS: [&str; 3] = ["claude", "codex", "agy"];
 
@@ -275,4 +275,62 @@ fn what_the_agent_asked_the_person_for_is_answered_in_the_session_that_goes_on_w
     let generation = generation_of(&mut conn, &new);
     conn.ok(answer(&new, generation, &there[0]["approval_id"], "allow"));
     until_said(&run.log, &helps, "look at the build");
+}
+
+#[test]
+fn a_session_whose_last_turn_failed_goes_on_without_waiting_and_an_explicit_stop_still_waits() {
+    let folder = Folder::new();
+    let project = place(&folder, "work");
+    let run = host_of_three(&folder, "yes");
+    let mut conn = run.conn();
+    // 1. Claude hits auth failure (twice) and is switched to agy and codex: resumes immediately, without failure-note spam crowding out context
+    for to in ["agy", "codex"] {
+        let (source, _) = session_with_a_turn(&mut conn, &run.log, &project, "claude", &format!("failed-{to}"));
+        until_idle(&mut conn, &source);
+        let generation = generation_of(&mut conn, &source);
+        conn.ok(input(&source, generation, &format!("auth-1-{to}"), "authfail"));
+        until_said(&run.log, &source, "[turn failed]");
+        until_idle(&mut conn, &source);
+        conn.ok(input(&source, generation, &format!("auth-2-{to}"), "authfail"));
+        wait_until(|| lines(&run.log, &source).iter().filter(|l| l.starts_with("[turn failed]")).count() == 2);
+        until_idle(&mut conn, &source);
+        let new = moved(&mut conn, &source, to, json!({}));
+        until_said(&run.log, &new, "did not finish its last turn");
+        until_idle(&mut conn, &new);
+        let record = lines(&run.log, &new);
+        let after = record[record.iter().position(begins_anew).unwrap()..].join("\n");
+        for part in ["did not finish its last turn", "without waiting to be asked", "already on disk", "  echo: fix the build"] {
+            assert!(after.contains(part), "{to}: {part} in {after}");
+        }
+        assert!(!after.contains("Then wait for the person."), "{to}: {after}");
+        assert!(!after.contains("  [account issue]") && !after.contains("  [turn failed]"), "{to}: failure spam leaked into hand-over: {after}");
+    }
+    // 2. Claude whose turn was explicitly stopped by the person still waits when switched
+    let (stopped, _) = session_with_a_turn(&mut conn, &run.log, &project, "claude", "stopped");
+    until_idle(&mut conn, &stopped);
+    tells(&mut conn, &stopped, "slow:900");
+    until_said(&run.log, &stopped, "tick 0");
+    let generation = generation_of(&mut conn, &stopped);
+    conn.ok(json!({"op": "session.interrupt", "session": stopped, "generation": generation}));
+    until_said(&run.log, &stopped, "[turn stopped]");
+    until_idle(&mut conn, &stopped);
+    let moved_stopped = moved(&mut conn, &stopped, "agy", json!({}));
+    until_said(&run.log, &moved_stopped, "Then wait for the person.");
+    let stopped_record = lines(&run.log, &moved_stopped);
+    let stopped_after = stopped_record[stopped_record.iter().position(begins_anew).unwrap()..].join("\n");
+    assert!(!stopped_after.contains("did not finish its last turn"), "{stopped_after}");
+    // 3. Claude Exit and Continue (here) after a failed turn resumes immediately without claiming Lico stopped its work
+    let (here_failed, _) = session_with_a_turn(&mut conn, &run.log, &project, "claude", "here-failed");
+    until_idle(&mut conn, &here_failed);
+    tells(&mut conn, &here_failed, "authfail");
+    until_said(&run.log, &here_failed, "[turn failed]");
+    until_idle(&mut conn, &here_failed);
+    let generation = generation_of(&mut conn, &here_failed);
+    valid(&mut conn, json!({"op": "session.renew", "session": here_failed, "generation": generation}));
+    until_said(&run.log, &here_failed, "Go on with the work from where it stopped.");
+    until_idle(&mut conn, &here_failed);
+    let here_record = lines(&run.log, &here_failed);
+    let here_after = here_record[here_record.iter().position(begins_anew).unwrap()..].join("\n");
+    assert!(here_after.contains("did not finish its last turn") && here_after.contains("without waiting to be asked"), "{here_after}");
+    assert!(!here_after.contains("Lico stopped your work"), "{here_after}");
 }

@@ -29,6 +29,8 @@ pub enum Act {
     RenameEntry,
     /// The question before a row of the Directories list is removed (`M24-P10b`); the same fields, and `Ask::detail` says what it is.
     DeleteEntry,
+    /// Confirmation before stopping a working session and archiving its conversation; `Ask::detail` holds the provider, `Ask::session` holds the provider conversation id, and `Ask::title` holds the display title.
+    Archive,
 }
 
 /// The session an action is about, as the window knew it when the action was asked for. The host checks the generation again.
@@ -76,7 +78,7 @@ impl App {
     pub(crate) fn ask_reason(&self, act: Act) -> Option<&'static str> {
         match (act, self.selected_row().map(|r| r.state.as_str())) {
             (_, None) => Some("no session is open"),
-            (Act::Close, Some("running")) | (Act::CloseTab | Act::Rename | Act::Delete | Act::NewFolder | Act::RenameEntry | Act::DeleteEntry, _) => None,
+            (Act::Close, Some("running")) | (Act::CloseTab | Act::Rename | Act::Delete | Act::NewFolder | Act::RenameEntry | Act::DeleteEntry | Act::Archive, _) => None,
             (Act::Close, Some("disconnected")) => Some("the session is already closed"),
             (Act::Close, Some(_)) => Some("the session has ended"),
             (Act::Context, Some("exited")) => Some("the session has ended"),
@@ -182,6 +184,28 @@ impl App {
         }
     }
 
+    /// Opens confirmation before stopping a running turn and archiving its conversation (`session.archive` with `force: true`).
+    pub(crate) fn archive_confirm_open(&mut self, provider: String, conversation: String, title: String) {
+        let label = if title.trim().is_empty() { conversation.clone() } else { title.trim().to_string() };
+        let ask = Ask {
+            act: Act::Archive,
+            session: conversation,
+            generation: 0,
+            title: label,
+            working: true,
+            cwd: String::new(),
+            worktree_branch: String::new(),
+            worktree_repo: String::new(),
+            worktree_exists: false,
+            dirty_confirm: false,
+            detail: provider,
+        };
+        self.panel_open(Step::Confirm);
+        if let Some(p) = self.ui.panel.as_mut() {
+            p.ask = Some(ask);
+        }
+    }
+
     /// The host does it; the window follows: a deleted session leaves the list, the screen and the draft box, a closed one stays.
     pub(super) fn ask_do(&mut self, ask: &Ask, name: &str, worktree: Option<&str>, force_dirty: bool) -> Result<String, (String, String)> {
         let mut request = match ask.act {
@@ -192,6 +216,7 @@ impl App {
             Act::Context => return Err((String::new(), "the question has its own answers".into())),
             Act::NewFolder | Act::RenameEntry => return Err((String::new(), "a folder or a file is changed by the window, not by the host".into())),
             Act::DeleteEntry => return self.delete_entry_do(ask),
+            Act::Archive => json!({"op": "session.archive", "provider": ask.detail, "provider_session": ask.session, "archived": true, "force": true}),
         };
         if let Some(policy) = worktree {
             request["worktree"] = json!(policy);
@@ -225,6 +250,8 @@ impl App {
             self.chats_forget(&ask.session, !ask.detail.is_empty() && reply.get("kept_there").is_none());
         } else if ask.act == Act::CloseTab {
             self.dismiss_tab_after(&ask.session, purged_empty);
+        } else if ask.act == Act::Archive && self.ui.sidebar.tab == 1 {
+            self.chats_start_fetch(self.ui.sidebar.chats.page, false);
         }
         self.send("{\"op\":\"status\"}");
         Ok(match (ask.act, worktree) {
@@ -240,6 +267,7 @@ impl App {
             (Act::Delete, Some("remove")) => "Session deleted and worktree removed (branch kept).".into(),
             (Act::Context, _) => String::new(),
             (Act::NewFolder | Act::RenameEntry | Act::DeleteEntry, _) => String::new(),
+            (Act::Archive, _) => "Archived: a click opens it to be read, and nothing is started.".into(),
             (Act::Delete, Some("keep")) => "Session deleted (worktree kept).".into(),
             (Act::Delete, _) => deleted(&reply),
         })
@@ -468,6 +496,17 @@ impl App {
             Act::NewFolder => crate::gui::dirmenu::new_folder_view(ask),
             Act::RenameEntry => crate::gui::dirmenu::rename_entry_view(ask),
             Act::DeleteEntry => crate::gui::dirmenu::delete_entry_view(ask),
+            Act::Archive => (
+                "Archive session".into(),
+                vec![
+                    format!("Stop the work of {named} and archive it?"),
+                    "The turn that is running ends and what it has not said yet is lost.".into(),
+                    "The conversation is archived (read only). Right-click its card in Chats to take it out.".into(),
+                    String::new(),
+                    "Y  stop and archive".into(),
+                    "N  keep it running".into(),
+                ],
+            ),
             Act::Delete => {
                 let running = if ask.working { "A turn is running: it is stopped first." } else { "Its process, if any, is stopped first." };
                 let mut lines = vec![format!("Delete {named}? This cannot be undone.")];

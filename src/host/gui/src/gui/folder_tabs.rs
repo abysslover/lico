@@ -131,8 +131,12 @@ impl App {
     }
 
     /// An open of a terminal or of a browser tab says the folder of the left side, so the host keeps the tab with that folder.
+    /// When `terminal.open` already names a `cwd` or `ssh_host`, omit `workspace` so the host derives it from the terminal's actual folder.
     pub(crate) fn with_workspace(&self, mut request: Value) -> Value {
-        if matches!(request["op"].as_str(), Some("terminal.open" | "browser.open" | "browser.reopen")) {
+        let op = request["op"].as_str();
+        let terminal_has_place = op == Some("terminal.open")
+            && (request["cwd"].as_str().is_some_and(|c| !c.is_empty()) || request["ssh_host"].as_str().is_some_and(|h| !h.is_empty()));
+        if matches!(op, Some("terminal.open" | "browser.open" | "browser.reopen")) && !terminal_has_place {
             if let Some(now) = self.workspace_of_the_side() {
                 request["workspace"] = json!(now);
             }

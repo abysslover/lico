@@ -59,8 +59,8 @@ pub struct ChatMenu {
     pub card: Option<String>,
     /// When the card's conversation is not open in Lico (`M25-P20`): what the host needs to read the program's own record of it, or why it cannot be continued from here.
     pub outside: Option<Result<super::continue_ui::Outside, &'static str>>,
-    /// The conversation of the card: its program, its name, and whether it is archived now.
-    pub filed: Option<(String, String, bool)>,
+    /// The conversation of the card: its program, its id, whether it is archived now, and its display title.
+    pub filed: Option<(String, String, bool, String)>,
     /// The file whose name was clicked, and the line the name carried: the menu is that name's.
     pub file: Option<(std::path::PathBuf, Option<u32>)>,
     /// When it opened, for the menu of a file that runs.
@@ -115,16 +115,17 @@ pub(crate) fn group_of(kind: Kind) -> Group {
 }
 
 /// A card under the pointer: the session it is open in (empty for none), how its record is read when it is not, and the conversation when it can be archived.
-type CardAt = (String, Option<Result<super::continue_ui::Outside, &'static str>>, Option<(String, String, bool)>);
+type CardAt = (String, Option<Result<super::continue_ui::Outside, &'static str>>, Option<(String, String, bool, String)>);
 
-/// The lines of the menu of a card: `archived` is none for one that cannot be put away; `runs`: its program is running, and archiving ends it, which the line says.
-pub(crate) fn card_items(archived: Option<bool>, runs: bool) -> Vec<Item> {
+/// The lines of the menu of a card: `archived` is none for one that cannot be put away; `runs`: its program is running; `busy`: a turn is at work, so archiving stops it after confirmation.
+pub(crate) fn card_items(archived: Option<bool>, runs: bool, busy: bool) -> Vec<Item> {
     let mut lines = vec![Item { kind: Kind::Continue, label: "Continue in...".into() }];
     if let Some(archived) = archived {
-        let label = match (archived, runs) {
-            (true, _) => "Take out of the archive",
-            (false, true) => "Archive (ends its program)",
-            (false, false) => "Archive (read only)",
+        let label = match (archived, runs, busy) {
+            (true, _, _) => "Take out of the archive",
+            (false, true, true) => "Archive (stops current work)",
+            (false, true, false) => "Archive (ends its program)",
+            (false, false, _) => "Archive (read only)",
         };
         lines.push(Item { kind: Kind::Archive, label: label.into() });
     }
@@ -133,7 +134,11 @@ pub(crate) fn card_items(archived: Option<bool>, runs: bool) -> Vec<Item> {
 
 impl App {
     fn card_runs(&self, open: &str) -> bool {
-        self.ui.rows.iter().any(|r| r.session == open && r.state == "running")
+        !open.is_empty() && self.ui.rows.iter().any(|r| r.session == open && r.state == "running")
+    }
+
+    fn card_busy(&self, open: &str) -> bool {
+        !open.is_empty() && self.ui.rows.iter().any(|r| r.session == open && r.holds_a_turn())
     }
 
     pub(crate) fn chatmenu_close(&mut self) -> bool {
@@ -170,7 +175,7 @@ impl App {
             if self.chatmenu_blocked() {
                 return was;
             }
-            self.ui.chatmenu = Some(ChatMenu { at: (x, y), items: card_items(filed.as_ref().map(|f| f.2), self.card_runs(&open)), card: Some(open), outside, filed, ..ChatMenu::default() });
+            self.ui.chatmenu = Some(ChatMenu { at: (x, y), items: card_items(filed.as_ref().map(|f| f.2), self.card_runs(&open), self.card_busy(&open)), card: Some(open), outside, filed, ..ChatMenu::default() });
             self.dirty = true;
             return true;
         }
@@ -214,7 +219,16 @@ impl App {
                 account: entry.account.clone(),
             }),
         });
-        let filed = (entry.ssh_host.is_none() && !entry.deleted).then(|| (entry.provider.clone(), entry.provider_session.clone(), entry.archived)); // (a record on another computer is not put away here)
+        let title = self.ui.rows
+            .iter()
+            .find(|r| !open.is_empty() && r.session == open)
+            .map(|r| r.title(40).trim_end().to_string())
+            .filter(|t| !t.is_empty())
+            .unwrap_or_else(|| {
+                let raw = entry.title.trim();
+                if raw.is_empty() { entry.provider_session.clone() } else { raw.chars().take(40).collect() }
+            });
+        let filed = (entry.ssh_host.is_none() && !entry.deleted).then(|| (entry.provider.clone(), entry.provider_session.clone(), entry.archived, title)); // (a record on another computer is not put away here)
         Some((open, outside, filed))
     }
 
@@ -275,8 +289,12 @@ impl App {
                     None => self.continue_open(&menu.card.clone().unwrap_or_default()),
                 },
                 Kind::Archive => {
-                    if let Some(filed) = menu.filed {
-                        self.put_away(filed);
+                    if let Some((provider, conversation, archived, title)) = menu.filed {
+                        if !archived && menu.card.as_deref().is_some_and(|open| self.card_busy(open)) {
+                            self.archive_confirm_open(provider, conversation, title);
+                        } else {
+                            self.put_away(provider, conversation, title, !archived, false);
+                        }
                     }
                 }
                 Kind::Rename => self.ask_open(super::panel::confirm::Act::Rename),

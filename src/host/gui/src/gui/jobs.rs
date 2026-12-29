@@ -24,7 +24,7 @@ pub(crate) enum AsyncJob {
     Talk { of: String },
     ChatResume { req_id: u64, created_cwd: Option<String>, reading: bool },
     /// The host's answer to `session.archive` (`M31-P07o`).
-    PutAway { archived: bool },
+    PutAway { provider: String, conversation: String, title: String, archived: bool, force: bool },
     CallGet { call_id: String }, CallSay { call_id: String, text: String },
     CallAction,
     /// The host's answer to the `call.start` of the page of no call; `text` is what is said in it next (`M33-P15`).

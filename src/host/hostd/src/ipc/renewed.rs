@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 use serde_json::json;
 
 use super::continued::{read_records, source_of, times_of, Source};
-use crate::continuation::handoff::{asked_for_a_swarm, last, leads, output_of, recent, words, Handoff, Last, Swarm, Way, BY_ITSELF};
+use crate::continuation::handoff::{asked_for_a_swarm, last, leads, output_of, recent, unfinished, unfinished_since, words, Handoff, Interrupted, Last, Swarm, Way, BY_ITSELF};
 use crate::continuation::naming::session_name;
 use crate::continuation::{self, Head, Times};
 use crate::contexts::{begun_by, Begins};
@@ -109,6 +109,13 @@ struct Told {
     /// The swarm that the conversation is (agy), and whether a worker of it is at work.
     swarm: Option<Swarm>,
     swarm_works: bool,
+    /// Whether the record ended with unfinished work (a failed turn or an unanswered input).
+    unfinished: Interrupted,
+}
+
+/// Whether the session left unfinished work behind, including anything appended after `all` was read.
+fn failed_now(all: &Told, s: &Session) -> bool {
+    unfinished_since(all.unfinished, &s.window_after(all.source.last)).any()
 }
 
 /// The swarm of the conversation, in the words of a hand-over.
@@ -145,6 +152,7 @@ fn told(shared: &Arc<Shared>, session: &str, short: bool) -> Result<Told, &'stat
     let tasks = running.iter().map(|task| task_line(task, output_of(&records, &task.id), offset)).collect();
     let whole = continuation::build(&head, &records, &Times { runs: &runs, approx: &approx }, FILE_CAP);
     let (swarm, swarm_works) = swarm_now(shared, session, &records);
+    let unfinished = unfinished(&records);
     drop((records, runs, approx));
     let at = lico_util::time::civil(now, offset);
     let (date, time) = (format!("{:04}{:02}{:02}", at.year, at.month, at.day), format!("{:02}{:02}{:02}", at.hour, at.minute, at.second));
@@ -157,7 +165,7 @@ fn told(shared: &Arc<Shared>, session: &str, short: bool) -> Result<Told, &'stat
     crate::handoff::sweep(&shared.cfg.handoff_dir, now as u64);
     let held = crate::tokens::fill(&source.id).map(|(used, _)| used);
     let documents = documents(source.folder.as_deref());
-    Ok(Told { name: name_for(shared, &source), source, end, path, held, documents, tasks, swarm, swarm_works })
+    Ok(Told { name: name_for(shared, &source), source, end, path, held, documents, tasks, swarm, swarm_works, unfinished })
 }
 
 fn task_line(task: &Task, output: Option<String>, offset: i64) -> String {
@@ -262,14 +270,15 @@ fn told_now<'a>(shared: &Arc<Shared>, found: &'a Arc<Mutex<Session>>, generation
 /// turn was cut: the words stand before the next message (card 59). The others read them in a turn of their own.
 fn here(shared: &Arc<Shared>, found: &Arc<Mutex<Session>>, session: &str, generation: i64) -> Reply {
     let quietly = found.lock().unwrap().provider == "claude";
-    let (all, mut s, ran) = if quietly {
+    let (all, mut s, ran, failed) = if quietly {
         match in_place::pressed(shared, found, session, generation)? {
             in_place::Pressed::Done(said) => return Ok(said),
-            in_place::Pressed::Anew(all, s, ran) => (all, s, ran),
+            in_place::Pressed::Anew(all, s, ran, failed) => (all, s, ran, failed),
         }
     } else {
         let (all, s) = told_now(shared, found, generation, false, None)?;
-        (all, s, false)
+        let failed = failed_now(&all, &s) || all.swarm_works && s.state != State::Running;
+        (all, s, false, failed)
     };
     let (hidden, mut before) = (s.tab_closed, leave(&mut s, all.swarm_works));
     before.ran |= ran;
@@ -277,10 +286,10 @@ fn here(shared: &Arc<Shared>, found: &Arc<Mutex<Session>>, session: &str, genera
         s.begins_anew = true; // (as in `by_itself`)
     } else {
         let cut = before.cut || before.goal.as_ref().is_some_and(|goal| goal.active());
-        s.told = Some((format!("c-{}", lico_util::random::random_hex(8)), spoken(&all, Way::Press, cut, false)));
+        s.told = Some((format!("c-{}", lico_util::random::random_hex(8)), spoken(&all, Way::Press, cut, failed, false)));
     }
     drop(s);
-    let generation = follows(shared, found, before, Some(&all))?;
+    let generation = follows(shared, found, before, Some(&all), failed)?;
     let Told { source, end, path, held, .. } = &all;
     let name = found.lock().unwrap().settings.name.clone();
     if hidden {
@@ -299,7 +308,7 @@ fn named(s: &mut Session, all: &Told) {
 
 /// A new program takes the place of the one that was left (`leave`), with the words that wait for it (`Session::told`, or on the disk), and with all that waited meanwhile. When none comes the session is where
 /// it was. `pressed`: what a person's press hands over.
-fn follows(shared: &Arc<Shared>, found: &Arc<Mutex<Session>>, mut before: Before, pressed: Option<&Told>) -> Result<u64, &'static str> {
+fn follows(shared: &Arc<Shared>, found: &Arc<Mutex<Session>>, mut before: Before, pressed: Option<&Told>, failed: bool) -> Result<u64, &'static str> {
     let mut s = match begins(shared, found, &before) {
         Ok(s) => s,
         Err(code) => {
@@ -317,7 +326,7 @@ fn follows(shared: &Arc<Shared>, found: &Arc<Mutex<Session>>, mut before: Before
         opens(shared, &mut s);
     } else {
         s.needs_no_compact();
-        if before.cut {
+        if before.cut || failed {
             goes_on(&mut s);
         }
         super::smooth::to_the_first_that_waits(shared, &mut s);
@@ -355,7 +364,7 @@ pub(super) fn with_work(shared: &Arc<Shared>, session: &str, give: &dyn Fn() -> 
         return Err("no_conversation_yet"); // it stands at the beginning of its new conversation already, and the words wait there
     }
     let all = told(shared, session, true)?;
-    let words = super::smooth::made(shared, session, all.source.last, &spoken(&all, Way::Given, false, false))?;
+    let words = super::smooth::made(shared, session, all.source.last, &spoken(&all, Way::Given, false, false, false))?;
     let Told { source, end, held, swarm_works, .. } = &all;
     let (mut before, hidden) = {
         let mut s = found.lock().unwrap();
@@ -528,15 +537,15 @@ fn start_again(shared: &Arc<Shared>, found: &Arc<Mutex<Session>>, provider: &str
 }
 
 /// The words of the hand-over. `same`: the program goes on, and with it what runs in the background.
-fn spoken(all: &Told, way: Way, cut: bool, same: bool) -> String { hand_over(all, way, cut, same, false) }
+fn spoken(all: &Told, way: Way, cut: bool, failed: bool, same: bool) -> String { hand_over(all, way, cut, failed, same, false) }
 
 /// The ones that stand on the disk while the program goes on: they are for one that is started later, and what ran ended with this one (M36-P02).
-fn for_a_later_one(all: &Told, way: Way, cut: bool) -> String { hand_over(all, way, cut, false, true) }
+fn for_a_later_one(all: &Told, way: Way, cut: bool, failed: bool) -> String { hand_over(all, way, cut, failed, false, true) }
 
-fn hand_over(all: &Told, way: Way, cut: bool, same: bool, lost: bool) -> String {
+fn hand_over(all: &Told, way: Way, cut: bool, failed: bool, same: bool, lost: bool) -> String {
     let Told { source, name, end, path, held, documents, tasks, swarm, .. } = all;
     let (label, held) = (name.as_deref().unwrap_or(&source.label), *held);
-    let text = words(&crate::transfer_words::hhmm_now(), &Handoff { name: label, provider: source.provider, moved: None, folder: source.folder.as_deref(), held, documents, record: path.to_str(), cut, tasks: if same { tasks } else { &[] }, ended: if same { &[] } else { tasks }, goal: None, swarm: swarm.as_ref(), way, same, lost }, end);
+    let text = words(&crate::transfer_words::hhmm_now(), &Handoff { name: label, provider: source.provider, moved: None, folder: source.folder.as_deref(), held, documents, record: path.to_str(), cut, failed, tasks: if same { tasks } else { &[] }, ended: if same { &[] } else { tasks }, goal: None, swarm: swarm.as_ref(), way, same, lost }, end);
     leads(swarm.as_ref(), source.provider).map_or(text.clone(), |lead| format!("{lead}\n{text}"))
 }
 
@@ -610,8 +619,8 @@ pub(super) fn by_itself(shared: &Arc<Shared>, found: &Arc<Mutex<Session>>, cut: 
     let began = Instant::now();
     let (Told { source, end, held, tasks, .. }, text, mut s) = loop {
         let all = told(shared, &id, true)?;
-        let text = spoken(&all, Way::ByItself, cut, same);
-        let words = super::smooth::made(shared, &id, all.source.last, &if same { for_a_later_one(&all, Way::ByItself, cut) } else { text.clone() })?;
+        let text = spoken(&all, Way::ByItself, cut, false, same);
+        let words = super::smooth::made(shared, &id, all.source.last, &if same { for_a_later_one(&all, Way::ByItself, cut, false) } else { text.clone() })?;
         let s = found.lock().unwrap();
         let rests = continuation::smooth::rests(&s) && crate::input::unseen(&s) == 0 && crate::chats::helpers::at_work(&id) == 0 && (s.next_seq, s.generation) == seen;
         let waits = cut && s.going_on && s.state == State::Running && !s.purged && s.generation == seen.1;
@@ -634,7 +643,7 @@ pub(super) fn by_itself(shared: &Arc<Shared>, found: &Arc<Mutex<Session>>, cut: 
     let before = leave(&mut s, false);
     s.begins_anew = true; // (the words stand on the disk: whatever ends here now, the next start opens the new conversation with them)
     drop(s);
-    follows(shared, found, before, None)?;
+    follows(shared, found, before, None, false)?;
     let took = began.elapsed();
     crate::registry::save(shared);
     said("");

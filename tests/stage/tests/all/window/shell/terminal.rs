@@ -241,6 +241,7 @@ fn a_terminal_of_the_host_is_taken_in_and_a_page_and_a_terminal_are_shown_in_tur
     let mut conn = desk.conn();
     assert_eq!(conn.ok(json!({"op": "terminal.open", "cwd": work, "cols": 80, "rows": 24}))["tab"], "t1"); // as `lico terminal open` does
     conn.ok(json!({"op": "terminal.input", "tab": "t1", "text": "echo of-the-host\n"}));
+    desk.last_in(&work, json!({}));
     let window = desk.open();
     let taken = when(&window, |t| t["listed"] == true && ids(t) == ["t1"] && t["tabs"][0]["rect"].is_array());
     assert!(taken["shown"] == false && taken["active"].is_null(), "its tab is there and nothing is shown: {taken}");

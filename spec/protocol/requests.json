@@ -33,7 +33,7 @@
   },
   "session.rename": {"session": {"type": "string", "max_length": 64}, "name": {"type": "string", "max_length": 60, "no_control": true, "no_hidden": true, "no_blank": "trimmed"}},
   "session.place": {"session": {"type": "string", "max_length": 64}, "before?": {"type": "string", "max_length": 64}},
-  "session.archive": {"provider": {"type": "string", "enum": ["claude", "codex", "agy"]}, "provider_session": {"type": "string", "max_length": 64}, "archived": {"type": "boolean"}},
+  "session.archive": {"provider": {"type": "string", "enum": ["claude", "codex", "agy"]}, "provider_session": {"type": "string", "max_length": 64}, "archived": {"type": "boolean"}, "force?": {"type": "boolean"}},
   "session.options": {},
   "session.choices": {"session": {"type": "string", "max_length": 64}},
   "session.choose": {
