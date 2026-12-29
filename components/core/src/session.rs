@@ -255,6 +255,9 @@ pub struct Session {
     pub keeps_waiting: bool, // the change came to no program: what waits is for the next start, whoever asks for it (M36-P01)
     pub opened: bool, // the program that runs has said that it is there and its conversation is open: a process that was started only may end at once (M36-P01; Claude and agy say it, a start of Codex returns with it)
     pub closes: bool, // the person closed the session while its program is changed: the change ends as a closed session (M36-P01)
+    pub emptying: Option<i64>, // the program was asked to empty its conversation and has not said that it did (M36-P02): the last record that the words for the new one know
+    pub gone_over: bool, // what waits was given to the program that runs after a change (M36-P02): until it has taken all of it up, a host that ends loses none of it
+    pub stopping: bool, // the person ended the turn that runs, and the program has not said that it is over: its work is not to go on (M36-P02)
     pub made_for_it: bool, // the session was made for another one that goes on in it, and is not the one that goes on yet: nobody is told of it (`core::keep_aside`) and it takes no input (M36-P01)
     pub renewing: bool, // a change of its program was asked for and is not over: a second one is not begun, and a close is told to it (`closes`); its own program may be at work until the new one is there (M36-P01)
 }
@@ -340,11 +343,12 @@ impl Session {
             tab_closed: false,
             peer_turn: Default::default(),
             offered: Default::default(),
-            waiting: Vec::new(), compacting: false, choice: Default::default(), choosing: false, going_on: false, begins_anew: false, went_on_from: 0, cut: false, told: None, keeps_waiting: false, opened: false, closes: false, made_for_it: false, renewing: false,
+            waiting: Vec::new(), compacting: false, choice: Default::default(), choosing: false, going_on: false, begins_anew: false, went_on_from: 0, cut: false, told: None, keeps_waiting: false, opened: false, closes: false, made_for_it: false, renewing: false, emptying: None, gone_over: false, stopping: false,
         }
     }
 
     pub fn mark_finished(&mut self) {
+        self.stopping = false;
         if self.last_seq() >= 0 {
             self.finished_seq = self.last_seq();
         }
@@ -360,6 +364,7 @@ impl Session {
             self.last_active_at = self.busy_since.max(self.last_active_at);
         }
         self.busy = busy;
+        self.stopping &= busy;
         self.compacting &= busy;
         self.resting = false;
     }
@@ -378,7 +383,7 @@ impl Session {
     /// Lets go of what waited for a program that is gone.
     pub fn drop_waiting(&mut self) {
         self.waiting.clear();
-        self.keeps_waiting = false;
+        (self.keeps_waiting, self.gone_over) = (false, false);
         crate::flags::mark_dirty();
     }
 
@@ -439,7 +444,8 @@ impl Session {
             if state != State::Running {
                 if state == State::Disconnected && !changes { self.keep_deferred(now); }
                 if state == State::Exited { self.choice = Default::default(); } else { self.settle_choice(); }
-                if !changes { self.peer_turn.reset_process(); }
+                if !changes { self.peer_turn.reset_process(); self.gone_over = false; }
+                if self.emptying.take().is_some() && !changes { self.cut = false; } // (nobody can say any more that the conversation is empty: the words that stand for a new one decide what the next start begins)
                 self.background = 0; // they ended with the process
                 self.tasks.clear();
             }
@@ -664,7 +670,8 @@ impl Session {
             if let Some(at) = self.waiting.iter().position(|(id, _)| id == request_id) {
                 let (_, text) = self.waiting.remove(at);
                 self.compacting = to == InputState::Observed && compacts(&text);
-                crate::flags::mark_dirty();
+                if self.gone_over { crate::flags::mark_soon() } else { crate::flags::mark_dirty() } // (the registry has it still, and a host that starts again gives it once more)
+                self.gone_over &= !self.waiting.is_empty();
             }
         }
         if to != InputState::Accepted {

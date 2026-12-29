@@ -69,9 +69,13 @@ pub(super) fn answered(s: &mut Session, response: &Value) {
     }
 }
 
-/// The program took an input up: in a turn of its own, or in the one that runs.
+/// The program took an input up: in a turn of its own, or in the one that runs. What waits behind it is in the program's own line, or here while its conversation is changed.
 pub(super) fn taken(s: &mut Session, request_id: &str) {
-    let waiting = claude_mut(&mut s.claude).map_or(0, |link| link.pending_inputs.len());
+    super::held::took(s, request_id);
+    let waiting = claude_mut(&mut s.claude).map_or(0, |link| {
+        let here = |id: &str| id != request_id && !link.pending_inputs.values().any(|with_it| with_it == id);
+        link.pending_inputs.len() + s.waiting.iter().filter(|(id, _)| here(id)).count()
+    });
     s.peer_turn.taken(waiting);
     s.advance_input(request_id, crate::session::InputState::Observed);
 }

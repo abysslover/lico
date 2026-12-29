@@ -29,6 +29,10 @@ pub(crate) const RENEW_SECONDS: u64 = 40;
 const PROGRAMS: [(&str, &str); 4] = [("claude", "Continue in Claude"), ("codex", "Continue in Codex"), ("agy", "Continue in agy"), ("local", "Continue in a local LLM")];
 const NUMBERS: [&str; 3] = ["1", "2", "3"];
 const ELSEWHERE: &str = "Or go on in another program: a new session of the same name in the same folder is told the last turns, and this one ends.";
+/// What Exit and Continue does in the program that stays, and what becomes of a turn that runs in it. (The gentle end of a turn and the goal are not built yet: M36-P03, P04.)
+const STAYS: &str = "The program stays: only its conversation is emptied, and it is told the last turns. Background tasks, sub-agents and timers go on; a goal set with /goal does not.";
+const IN_IT: &str = " A command that runs in this turn goes on, a call of an MCP tool is cut.";
+const LATE: &str = "The program was asked to empty it and has not answered yet; that may still come.";
 
 /// The other programs a conversation of `provider` can go on in, each with its key.
 fn others(provider: &str) -> impl Iterator<Item = (&'static str, &'static str, &'static str)> + '_ {
@@ -64,30 +68,40 @@ pub(crate) fn question(row: &Row, limit: u64) -> (String, Vec<Choice>) {
         "runs" => format!("{said} It is being compacted now."),
         _ => said,
     };
+    let runs_now = row.state == "running"; // (one that was closed has nothing to compact or to end)
+    let said = if row.renewal == "late" { format!("{said} {LATE}") } else { said };
+    // what Claude has under way, it goes on with in the program that stays (M36-P02); every other way ends the program
+    let (stays, late) = (runs_now && row.renewal == "stays", row.renewal == "late");
     let runs = match row.background {
+        _ if late => " What it runs in the background and its timers end with it.".to_string(),
         0 if row.provider == "claude" => String::new(),
         0 => " What it runs in the background ends with it.".to_string(), // the program does not say whether there is any
         1 => " 1 background task ends with it.".to_string(),
         n => format!(" {n} background tasks end with it."),
     };
+    let timers = if stays { " If it has timers, they end with it." } else { "" }; // (the program does not say whether there is any)
     let cut = if working { " The answer that is being written is cut" } else { "" };
     let keeps = working || row.background > 0;
     let mut choices = Vec::new();
-    let runs_now = row.state == "running"; // (one that was closed has nothing to compact or to end)
-    if runs_now && matches!(row.provider.as_str(), "claude" | "codex" | "agy") && row.compaction.is_empty() {
+    if runs_now && !late && matches!(row.provider.as_str(), "claude" | "codex" | "agy") && row.compaction.is_empty() { // (while the emptying is not confirmed a `/compact` is held back, and dropped when the word comes)
         let when = if working { "When the answer that is being written is done, the" } else { "The" };
-        choices.push(choice(COMPACT, "Compact", format!("{when} conversation is shortened to its gist and goes on. Background tasks, sub-agents and waits keep running."), keeps));
+        choices.push(choice(COMPACT, "Compact", format!("{when} conversation is shortened to its gist and goes on. Background tasks, sub-agents and waits keep running."), keeps && (working || !stays)));
     }
     if PROGRAMS.iter().any(|(kind, _)| *kind == row.provider) {
         let taken_up = if cut.is_empty() { String::new() } else { format!("{cut} and taken up again.") };
-        choices.push(choice(RENEW, "Exit and Continue", format!("The program starts again with an empty context and is told the last turns. Same name, folder and model.{runs}{taken_up}"), !keeps));
+        let means = if stays {
+            format!("{STAYS}{taken_up}{}", if working { IN_IT } else { "" })
+        } else {
+            format!("The program starts again with an empty context and is told the last turns. Same name, folder and model.{runs}{taken_up}")
+        };
+        choices.push(choice(RENEW, "Exit and Continue", means, !keeps || stays && !working)); // (card 60: nothing that runs ends with it)
         if row.bot.is_empty() {
             choices.extend(others(&row.provider).enumerate().map(|(i, (key, _, label))| Choice { over: (i == 0).then_some(ELSEWHERE), ..choice(key, label, String::new(), false) }));
         }
     }
     if runs_now && row.bot.is_empty() {
         let ends = if cut.is_empty() { String::new() } else { format!("{cut}.") };
-        choices.push(Choice { over: Some(""), ..choice(EXIT, "Exit", format!("The session ends. Its conversation stays in Chats, where a click opens it again.{runs}{ends}"), false) }); // (apart from the programs above it) // (a pinned Bot always lives)
+        choices.push(Choice { over: Some(""), ..choice(EXIT, "Exit", format!("The session ends. Its conversation stays in Chats, where a click opens it again.{runs}{timers}{ends}"), false) }); // (apart from the programs above it) // (a pinned Bot always lives)
     }
     choices.push(choice(LATER, "Not now", "Nothing changes.".into(), false));
     (said, choices)
@@ -204,6 +218,7 @@ impl App {
                 let reply = self.host_call_within(json!({"op": "session.renew", "session": ask.session, "generation": ask.generation}), RENEW_SECONDS);
                 self.panel_close();
                 self.ui.flash = Some(match reply["error"].as_str() {
+                    None if reply["late"] == json!(true) => "The program has not said yet that its conversation is empty. The session goes on, and the hand-over is kept for it.".into(),
                     None if reply["ok"] == json!(1) => "The session goes on in an empty context.".into(),
                     Some("no_conversation_yet") => "Not done: nothing was said in this session yet.".into(),
                     Some("read_only") => "Not done: another program drives this conversation.".into(),

@@ -541,6 +541,7 @@ impl Codex {
     fn does(&mut self, text: &str) -> bool {
         // (another session asks: its words stand under a line of the host)
         let text = text.lines().find(|line| text.starts_with('[') && line.starts_with("agent:")).unwrap_or(text);
+        let text = text.rsplit_once('\n').map(|(_, last)| last).filter(|last| text.starts_with("[from lico | ") && last.starts_with("slow:")).unwrap_or(text); // (behind a hand-over)
         let (word, rest) = text.split_once(':').unwrap_or((text, ""));
         let number = |at: usize| rest.split(':').nth(at).filter(|p| !p.is_empty()).map(|p| p.parse::<i64>().expect("a number"));
         let turn = self.turn.clone().unwrap();

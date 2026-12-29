@@ -220,6 +220,14 @@ fn serve(args: Vec<String>) {
             }
         });
     }
+    {
+        let shared = shared.clone();
+        std::thread::spawn(move || loop {
+            crate::flags::wait_soon();
+            let Some(_pass) = DOORS.enter() else { lico_procs::rest() };
+            registry::save(&shared); // (what went over to a new conversation and was taken up there is not given to it again, M36-P02)
+        });
+    }
     for index in 0..if left_socket.is_some() { 0 } else { sessions } {
         let live = index < producing;
         if core::start_session(&shared, live, if live { rate } else { 0 }, history, size, !live).is_err() {

@@ -309,12 +309,12 @@ pub fn nothing_of_it_is_lost(conn: &mut Conn, log: &Path, laden: &Laden, session
     let new = &record[record.iter().rposition(begins_anew).expect("it went on")..];
     let at = [begins, "the first that waits", "the second that waits", "peer reply from 'helps'"].map(|words| {
         let at = echoed(new, words);
-        // (the hand-over may hold the words too, as something that was said; the program answers them once)
-        *at.iter().find(|at| words == begins || new[**at].starts_with("echo: ")).unwrap_or_else(|| panic!("{words} in {new:?}"))
+        // (the hand-over may hold the words too, as something that was said; the program answers them once, and says them back right behind the hand-over when that stood before them)
+        *at.iter().find(|at| words == begins || new[**at] == words || new[**at].starts_with("echo: ")).unwrap_or_else(|| panic!("{words} in {new:?}"))
     });
     assert!(at.is_sorted(), "in the order it came: {at:?} {new:?}");
     for words in ["the first that waits", "the second that waits"] {
-        assert_eq!(new.iter().filter(|line| **line == format!("echo: {words}")).count(), 1, "{new:?}");
+        assert_eq!(new.iter().filter(|line| line.strip_prefix("echo: ").unwrap_or(line) == words).count(), 1, "{new:?}");
     }
     assert!(!new.iter().any(|line| line.starts_with("[compacted]")) && record.iter().any(|line| line.starts_with("[not sent] /compact")), "an empty context is not made shorter, and the record says so: {record:?}");
     wait_until(|| !replies(conn, &laden.call).is_empty());

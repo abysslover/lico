@@ -166,6 +166,23 @@ impl PeerTurn {
         self.aside = false; // the work goes on
     }
 
+    /// The conversation was emptied in the program that runs (M36-P02), which has `has` inputs in its own line; `after` more wait at the host. Before those the host gives it `more` of its own, and with
+    /// `again` they end with what the turn that ran had been given: the answer that turn owed is the last of theirs. (Without a line in the program they are the first, as `goes_over` takes it.)
+    pub fn comes_behind(&mut self, has: usize, more: usize, again: bool, after: usize) {
+        if has == 0 || more == 0 { return; }
+        let ran = self.turns.len() > has + after;
+        let mut owed = Turn::default();
+        if ran && again {
+            owed = self.turns.pop_front().unwrap_or_default();
+            owed.ask = self.active.take().filter(|asked| !asked.3).map(|(caller, call_id, round, _)| (caller, call_id, round)).or(owed.ask);
+            self.leave_turn();
+        }
+        let at = (has + usize::from(ran && !again)).min(self.turns.len());
+        self.turns.insert(at, owed);
+        for _ in 1..more { self.turns.insert(at, Turn::default()); }
+        self.enter_turn();
+    }
+
     /// Session `old` goes on as `new`: what is owed to it, or comes from it, is of that one now.
     pub fn goes_on_in(&mut self, old: &str, new: &str) {
         let turns = self.turns.iter_mut().flat_map(|turn| turn.ask.as_mut().map(|ask| &mut ask.0).into_iter().chain(turn.carried.as_mut().map(|from| &mut from.0)));

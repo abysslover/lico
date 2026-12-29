@@ -33,7 +33,7 @@ impl Session {
 
     /// How far a change of its program has come, and what waits for the new one (M36-P01). An earlier build knows none of it.
     pub fn change(&self) -> Value {
-        json!({"going_on": self.going_on, "begins_anew": self.begins_anew, "went_on_from": self.went_on_from, "cut": self.cut, "told": self.told, "keeps_waiting": self.keeps_waiting, "closes": self.going_on && self.closes, "conversation": self.codex_thread})
+        json!({"going_on": self.going_on, "begins_anew": self.begins_anew, "went_on_from": self.went_on_from, "cut": self.cut, "told": self.told, "keeps_waiting": self.keeps_waiting, "closes": self.going_on && self.closes, "emptying": self.emptying, "gone_over": self.gone_over, "stopping": self.stopping, "conversation": self.codex_thread})
     }
 
     /// The words of a session whose program is being changed and does not go over: all but what was of that program. The next build puts the session where the change can end well (`ipc::after_a_new_build`), and
@@ -70,7 +70,8 @@ impl Session {
         let change = &from["change"];
         (self.going_on, self.begins_anew, self.went_on_from) = (said!(change, "going_on"), said!(change, "begins_anew"), said!(change, "went_on_from"));
         (self.cut, self.told, self.keeps_waiting) = (said!(change, "cut"), said!(change, "told"), said!(change, "keeps_waiting"));
-        self.closes = said!(change, "closes");
+        (self.closes, self.emptying) = (said!(change, "closes"), said!(change, "emptying"));
+        (self.gone_over, self.stopping) = (said!(change, "gone_over"), said!(change, "stopping"));
         if self.going_on {
             let kept = self.codex_thread.take(); // (the registry has the one a host that starts again goes on in, `leads_back`)
             self.codex_thread = said!(change, "conversation");
@@ -195,7 +196,8 @@ mod tests {
         old.offered = Offered { ready: true, models: vec![Model { id: "a".into(), name: "A".into(), efforts: vec!["low".into()] }], model: None, effort: Some("low".into()), said: Said { commands: vec![Command { insert: "/x".into(), about: "b".into(), hint: String::new() }], ultracode: Some(false), defaults: vec![("a".into(), "low".into())], goal: lico_offered::Goal::of(&json!({"objective": "o", "status": "usageLimited"})) } };
         old.choice = lico_offered::Waits { effort: Some("low".into()), ultracode: Some(true), ..Default::default() };
         (old.going_on, old.begins_anew, old.went_on_from, old.cut, old.keeps_waiting) = (true, true, 4, true, true);
-        (old.closes, old.codex_thread) = (true, Some("new".into()));
+        (old.closes, old.codex_thread, old.emptying) = (true, Some("new".into()), Some(3));
+        (old.gone_over, old.stopping) = (true, true);
         old.told = Some(("c-1".into(), "the hand-over".into()));
         let said = old.hand_over();
         let now_held = Arc::new(AtomicUsize::new(0));
@@ -210,7 +212,7 @@ mod tests {
         assert!(new.peer_turn.is_answering("s2") && new.peer_turn.person_since_hang_up && new.peer_turn.reply_buf == "the answer so far");
         assert_eq!(now_held.load(Ordering::Relaxed), 4, "the text that waits is counted again");
         assert!(new.pending.grants.take("capture", "screen", 1001) && new.pending.keeps == vec![("history", "s3".to_string())]);
-        assert!(new.going_on && new.begins_anew && new.went_on_from == 4 && new.cut && new.keeps_waiting && new.closes && new.told.as_ref().is_some_and(|told| told.1 == "the hand-over"), "a change of the program is known to be under way");
+        assert!(new.gone_over && new.stopping && new.going_on && new.begins_anew && new.went_on_from == 4 && new.cut && new.keeps_waiting && new.closes && new.emptying == Some(3) && new.told.as_ref().is_some_and(|told| told.1 == "the hand-over"), "a change of the program is known to be under way");
         // a program that is being changed does not go over, all that the session holds does
         let mut over = session(&dir);
         over.next_seq = old.next_seq;

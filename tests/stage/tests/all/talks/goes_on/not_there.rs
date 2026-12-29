@@ -37,7 +37,9 @@ fn a_program_that_ends_as_soon_as_it_begins_is_none_and_the_next_start_gets_all_
     let all = laden(&mut conn, &run.log, &project);
     let first = known(&folder, &all.works);
     let dies = folder.join("claude_received.txt.die");
-    std::fs::write(&dies, "").unwrap();
+    // (the one that runs is asked to empty its conversation and ends, and so does the new one)
+    let ends = folder.join("claude_received.txt.die_at_clear");
+    [&dies, &ends].iter().for_each(|at| std::fs::write(at, "").unwrap());
     let generation = generation_of(&mut conn, &all.works);
     conn.refused(renew(&all.works, generation));
     assert!(conn.session(&all.works)["state"] == "disconnected" && known(&folder, &all.works) == first, "it is said to be closed, and on the conversation it was in");
@@ -69,6 +71,7 @@ fn where_no_new_conversation_begins_the_program_takes_the_earlier_one_up_again_w
     let run = host_that_goes_on(&folder);
     let mut conn = run.conn();
     let all = laden(&mut conn, &run.log, &project);
+    std::fs::write(folder.join("claude_received.txt.die_at_clear"), "").unwrap(); // (it ends when it is asked to empty its conversation, and a new one is started)
     let (painter, _) = session_with_a_turn(&mut conn, &run.log, &project, "agy", "painter");
     until_idle(&mut conn, &painter);
     for (kind, session) in [("claude", &all.works), ("agy", &painter)] {
@@ -132,7 +135,7 @@ fn a_session_that_was_closed_is_reset_without_the_words_that_waited_when_it_was_
     let generation = generation_of(&mut conn, &session);
     valid(&mut conn, renew(&session, generation));
     tells(&mut conn, &session, "a new word");
-    until_said(&run.log, &session, "echo: a new word");
+    wait_until(|| lines(&run.log, &session).iter().any(|line| line == "a new word")); // (the hand-over stood before it)
     let record = lines(&run.log, &session);
     assert!(record.iter().any(begins_anew) && !record.iter().any(|line| line == "echo: an old word"), "{record:?}");
 }

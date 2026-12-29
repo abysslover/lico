@@ -7,6 +7,7 @@
 //! after a restart, when its tab is looked at, and what a request to make a session is completed with. So no module of the host names an adapter for them.
 
 use crate::core::{Reply, Shared};
+use crate::program::Given;
 use crate::session::{Origin, Session};
 use serde_json::{Map, Value};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
@@ -101,10 +102,20 @@ pub trait Part: Send + Sync {
     fn input_text(&self, _shared: &Shared, _session: &str, _origin: Origin, _text: &str, llm: Option<String>) -> Option<String> {
         llm
     }
+    /// An input is about to be given to the program of `s` (`s` is locked by the caller): the words that open a new conversation and stand before `text`.
+    fn opening(&self, _shared: &Shared, _s: &Session, _text: &str) -> Option<String> {
+        None
+    }
+    /// The program of `s` took the input that has these words (`taken`), or said later that it does not: then they are for the next one (`s` is locked by the caller).
+    fn opening_went(&self, _shared: &Shared, _s: &mut Session, _taken: bool) {}
     /// What waited for the program of a session is about to be given to the one that was started (no lock is held).
     fn sends_again(&self, _shared: &Shared, _session: &str) {}
     /// A person's text was sent to a session (no lock is held): whoever listens for it hears it and changes nothing of it.
     fn input_sent(&self, _shared: &Shared, _session: &str, _text: &str) {}
+    /// A program is started for `s`, which has none (`s` is locked by the caller): which conversation it opens is looked at after this (`Session::to_open`).
+    fn starts_again(&self, _shared: &Shared, _s: &mut Session) {}
+    /// The program of a session has begun a turn (no lock is held).
+    fn turn_began(&self, _shared: &Shared, _session: &str) {}
     /// A turn of a session is over (no lock is held).
     fn turn_over(&self, _shared: &Shared, _session: &str) {}
     /// Asked between two steps of a turn, when `more` tokens came into the conversation since it was last counted (`s` is locked by the caller): whether the turn is to end here because the
@@ -114,6 +125,8 @@ pub trait Part: Send + Sync {
     }
     /// The turn of a session was ended between two steps, as this part asked, and the session waits (`going_on`) to go on with its work (no lock is held).
     fn turn_cut(&self, _shared: &Shared, _session: &str) {}
+    /// The program of `s` said that it has emptied its conversation, as it was asked (`Program::empties`), or, without `done`, that it does not (`s` is locked by the caller): what it was given goes on.
+    fn emptied(&self, _shared: &Shared, _s: &mut Session, _given: Given, _done: bool) {}
     /// A tool of the host that this part serves (`None`: not this part's tool).
     fn tool(&self, _shared: &Arc<Shared>, _caller: &str, _name: &str, _arguments: &Map<String, Value>) -> Option<Result<String, String>> {
         None
@@ -293,6 +306,16 @@ pub fn input_text(shared: &Shared, session: &str, origin: Origin, text: &str, ll
     parts().iter().fold(llm, |llm, p| p.input_text(shared, session, origin, text, llm))
 }
 
+/// The words that stand before the first input of a new conversation, when some wait for it: the first part that has them.
+pub fn opening(shared: &Shared, s: &Session, text: &str) -> Option<String> {
+    parts().iter().find_map(|p| p.opening(shared, s, text))
+}
+
+/// Whether the program took the input with those words: every part hears it.
+pub fn opening_went(shared: &Shared, s: &mut Session, taken: bool) {
+    parts().iter().for_each(|p| p.opening_went(shared, s, taken));
+}
+
 /// What waited is about to be sent: every part may put something before it.
 pub fn sends_again(shared: &Shared, session: &str) {
     parts().iter().for_each(|p| p.sends_again(shared, session));
@@ -301,6 +324,17 @@ pub fn sends_again(shared: &Shared, session: &str) {
 /// A person's text was sent: every part hears it.
 pub fn input_sent(shared: &Shared, session: &str, text: &str) {
     parts().iter().for_each(|p| p.input_sent(shared, session, text));
+}
+
+/// A program is started for `s`: every part hears it before the conversation that it opens is given back, none for a new one.
+pub fn to_open(shared: &Shared, s: &mut Session) -> Option<String> {
+    parts().iter().for_each(|p| p.starts_again(shared, s));
+    s.to_open()
+}
+
+/// A turn of a session has begun: every part hears it.
+pub fn turn_began(shared: &Shared, session: &str) {
+    parts().iter().for_each(|p| p.turn_began(shared, session));
 }
 
 /// A turn of a session is over: every part hears it.
@@ -316,6 +350,11 @@ pub fn ends_between_steps(shared: &Shared, s: &Session, more: u64) -> Option<boo
 /// A turn was ended between two of its steps.
 pub fn turn_cut(shared: &Shared, session: &str) {
     parts().iter().for_each(|p| p.turn_cut(shared, session));
+}
+
+/// A conversation was emptied in the program that runs, or its program refused to.
+pub fn emptied(shared: &Shared, s: &mut Session, given: Given, done: bool) {
+    parts().iter().for_each(|p| p.emptied(shared, s, given.clone(), done));
 }
 
 /// The answer of the first part that serves the tool `name`, none when no part does.

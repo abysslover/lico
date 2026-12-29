@@ -21,6 +21,7 @@
 //! | `hold:A:C:G` | A MiB of its own, C in a child and G in the child of that |
 //! | `authfail`, `loggedout`, `loggedoutcut`, `apierror` | the ways a turn fails |
 //! | `tokens:IN:OUT:CACHE:WINDOW`, `usage:7D:5H`, `ratelimit:7D:5H` | what it says of tokens and of the quota |
+//! | `cron` | a timer; it comes with the file `<received>.tick` (`claude/meanwhile.rs` names the other files that make something happen by itself) |
 //! | `/compact`, `/clear` | as the real commands |
 //! | `This is a continuation of ...` | it opens the file named there and says the code in it; not with `--reads no` |
 //! | anything else | the words back |
@@ -30,9 +31,12 @@
 use serde_json::{json, Value};
 use std::collections::VecDeque;
 use std::process::{exit, Command};
+use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
-use super::parts::{as_given, continuation, exists, held_back, holding, line, lingering, out, read, tool, touched, uuid, Args, Log};
+use super::parts::{as_given, continuation, exists, held_back, holding, line, lines_of_input, lingering, out, tool, touched, uuid, Args, Log};
+
+mod meanwhile;
 
 /// The options the host reads from `claude --help`, as 2.1.310 prints them (wrapped the same way).
 const HELP: &str = "Usage: claude [options] [command] [prompt]
@@ -57,6 +61,9 @@ struct Claude {
     received: String,
     session: String,
     started: bool,
+    /// Its input, and what came with the priority `now` while it was deaf to that (`meanwhile`).
+    lines: Receiver<String>,
+    not_heard: Vec<Value>,
     queued: VecDeque<Value>,
     /// The tool server: the real program reads the file once, at its start (the host removes it then).
     server: Option<Value>,
@@ -68,6 +75,7 @@ struct Claude {
     applied: Value,
     usage: Option<(f64, Option<f64>)>,
     tasks: Vec<Value>,
+    timer: bool,
     /// What was put into the conversation without a turn.
     put: Vec<String>,
     ends_when_told: bool,
@@ -109,6 +117,9 @@ pub fn run(args: Vec<String>) {
         usage: usage_of(&args.text("--usage")),
         applied: json!({}),
         started: false,
+        lines: lines_of_input(),
+        not_heard: Vec::new(),
+        timer: false,
         queued: VecDeque::new(),
         tasks: Vec::new(),
         put: Vec::new(),
@@ -123,11 +134,13 @@ pub fn run(args: Vec<String>) {
         server,
     };
     loop {
-        let message = claude.queued.pop_front().unwrap_or_else(|| read(&mut claude.log));
+        let Some(message) = claude.next() else {
+            claude.by_itself();
+            continue;
+        };
         match message["type"].as_str() {
             Some("user") if exists(&format!("{}.die_at_input", claude.received)) => exit(3),
             Some("user") => claude.turn(&message),
-            Some("control_request") => claude.control(&message),
             _ => {}
         }
     }
@@ -268,6 +281,7 @@ impl Claude {
                     json!({"isAutoCompactEnabled": on, "autocompactSource": "auto"})
                 });
             }
+            "cancel_async_message" => self.takes_back(id, &request["message_uuid"]),
             "background_tasks" => answer(id, json!({})), // also when there is nothing to move
             // at once, also when no turn runs, with the messages that wait
             "interrupt" => answer(id, json!({"still_queued": self.queued.iter().map(|m| m["uuid"].clone()).collect::<Vec<_>>()})),
@@ -287,19 +301,10 @@ impl Claude {
         true
     }
 
-    /// What is neither the answer nor the stop a turn waits for.
-    fn meanwhile(&mut self, reply: Value) {
-        match reply["type"].as_str() {
-            Some("control_request") => self.control(&reply),
-            Some("user") => self.queued.push_back(reply),
-            _ => {}
-        }
-    }
-
     /// The host's answer to exactly the request `id`; `None` when it stopped the turn and `stops` says that this ends the wait.
     fn answer_to(&mut self, id: &str, stops: bool) -> Option<Value> {
         loop {
-            let reply = read(&mut self.log);
+            let reply = self.read();
             if reply["type"] == "control_response" && reply["response"]["request_id"] == id {
                 return Some(reply);
             }
@@ -309,6 +314,10 @@ impl Claude {
                 return None;
             }
             self.meanwhile(reply);
+            if stops && self.ended_for_it("aborted_tools") {
+                out(&json!({"type": "control_cancel_request", "request_id": id}));
+                return None;
+            }
         }
     }
 
@@ -317,7 +326,9 @@ impl Claude {
     /// `/clear`, and words that ask for no answer (2.1.358): neither is a turn, what runs in the background goes on, and its end begins a turn in the conversation that is there then.
     fn no_turn(&mut self, message: &Value, text: &str) {
         let clears = text == "/clear";
+        if clears { self.before_it_is_empty(); }
         self.event("command_lifecycle", json!({"command_uuid": message["uuid"], "state": "started"}));
+        if clears && self.knows_no_such_command(message) { return; }
         if clears {
             self.event("conversation_reset", json!({"new_conversation_id": uuid(), "trigger": "clear", "user_message_uuid": message["uuid"]}));
             self.session = uuid();
@@ -334,6 +345,8 @@ impl Claude {
         });
         self.result(json!({"num_turns": 0}));
         self.event("command_lifecycle", json!({"command_uuid": message["uuid"], "state": "completed"}));
+        self.started = false; // (the next turn says its own `init`, as each turn of the real program does)
+        if clears { self.before_the_words(); }
         if !self.put.is_empty() && self.ends_when_told {
             self.ends_when_told = false;
             let ended = self.tasks.remove(0);
@@ -366,7 +379,7 @@ impl Claude {
     fn does(&mut self, text: &str) -> bool {
         let (word, rest) = text.split_once(':').unwrap_or((text, ""));
         let parts: Vec<&str> = rest.split(':').collect();
-        let from_a_peer = ["[from session ", "[lico call "].iter().any(|head| text.starts_with(head)) && text.contains("\nslow:");
+        let from_a_peer = ["[from session ", "[lico call ", "[from lico | "].iter().any(|head| text.starts_with(head)) && text.contains("\nslow:"); // (or behind a hand-over, whose own lines of a turn stand further in)
         match word {
             _ if text == "crash" => exit(3),
             _ if text == "fixture" => {
@@ -377,15 +390,10 @@ impl Claude {
             _ if text == "askuser" || text == "askrm" => return self.asks_in_every_mode(text),
             _ if text == "hang" => {
                 self.say("at work");
-                loop {
-                    let reply = read(&mut self.log);
-                    if self.interrupted(&reply, "aborted_streaming") {
-                        return false;
-                    }
-                    self.meanwhile(reply);
-                }
+                return !self.passes(Duration::from_secs(3600));
             }
-            _ if text == "foreground" || text == "foreground:late" => self.foreground(text == "foreground"),
+            _ if text == "foreground" || text == "foreground:late" => return self.foreground(text == "foreground"),
+            _ if text == "cron" => self.sets_a_timer(),
             "bg" => {
                 self.tasks = (0..number(&parts, 0)).map(|k| json!({"task_id": format!("b{k}"), "task_type": "local_bash", "description": "wait"})).collect();
                 self.ends_when_told = text.ends_with(":end");
@@ -394,20 +402,20 @@ impl Claude {
                 self.event("system", json!({"subtype": "background_tasks_changed", "tasks": all}));
             }
             _ if word == "slow" || from_a_peer => {
-                let count: u64 = text.split("slow:").nth(1).and_then(|r| r.split_whitespace().next()).unwrap().parse().unwrap();
+                let count: u64 = text.rsplit("slow:").next().and_then(|r| r.split_whitespace().next()).unwrap().parse().unwrap();
                 for k in 0..count {
                     self.say(&format!("tick {k}"));
-                    std::thread::sleep(Duration::from_millis(100));
+                    if self.passes(Duration::from_millis(100)) { return false; }
                 }
             }
             "quiet" => {
-                std::thread::sleep(Duration::from_millis(100 * number(&parts, 0) as u64));
+                if self.passes(Duration::from_millis(100 * number(&parts, 0) as u64)) { return false; }
                 self.say("done thinking");
             }
             _ if text == "stall" => {
                 self.say("stalling");
                 while !exists(&format!("{}.end", self.received)) {
-                    std::thread::sleep(Duration::from_millis(20));
+                    if self.passes(Duration::from_millis(20)) { return false; }
                 }
                 self.say("done thinking");
             }
@@ -580,6 +588,7 @@ impl Claude {
             out(&step);
             self.told(json!([{"type": "tool_result", "tool_use_id": id, "content": made}]));
             let said = self.between_steps(&json!([{"tool_name": "Bash", "tool_input": command, "tool_use_id": id, "tool_response": made}]));
+            if self.passes(Duration::ZERO) { return false; }
             if said["continue"] == false {
                 self.result(json!({"terminal_reason": "hook_stopped"}));
                 return false;
@@ -624,8 +633,9 @@ impl Claude {
     }
 
     /// What is written meanwhile is taken only when the command has moved.
-    fn foreground(&mut self, mut begun: bool) {
-        let task = json!({"task_id": "f1", "task_type": "local_bash", "description": "wait"});
+    fn foreground(&mut self, mut begun: bool) -> bool {
+        let id = format!("f{}", self.tasks.len() + 1);
+        let task = json!({"task_id": id, "task_type": "local_bash", "description": "wait"});
         let begins = |claude: &Claude| {
             let mut said = json!({"subtype": "task_started", "is_backgrounded": false});
             merged(&mut said, &task);
@@ -636,9 +646,10 @@ impl Claude {
             begins(self);
         }
         loop {
-            let reply = read(&mut self.log);
+            let reply = self.read();
             let moves = reply["request"]["subtype"] == "background_tasks";
             self.meanwhile(reply);
+            if !(moves && begun) && self.ended_for_it("aborted_tools") { return false; }
             if moves && begun {
                 break;
             }
@@ -647,8 +658,10 @@ impl Claude {
                 begins(self);
             }
         }
-        self.event("system", json!({"subtype": "background_tasks_changed", "tasks": [task]}));
-        self.told(json!([{"type": "tool_result", "tool_use_id": "t1", "content": "Command was manually backgrounded by user with ID: f1."}]));
+        self.tasks.push(task);
+        self.event("system", json!({"subtype": "background_tasks_changed", "tasks": self.tasks}));
+        self.told(json!([{"type": "tool_result", "tool_use_id": "t1", "content": format!("Command was manually backgrounded by user with ID: {id}.")}]));
+        !self.passes(Duration::from_millis(50)) // (what else the host sent with it)
     }
 
     fn key(&self) {

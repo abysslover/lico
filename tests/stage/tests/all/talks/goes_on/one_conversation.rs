@@ -1,5 +1,5 @@
 //! The owner's rule: **a conversation that goes on in an empty context stays one conversation.** Whichever way it goes on, by `Reset session`, by itself near its limit, by itself with work
-//! in the background, by itself between two steps of its work, in another program, or because another session gives work to one that is off:
+//! in the background, by itself between two steps of its work, inside the program that runs, whatever that does in the same moment (M36-P02), in another program, or because another session gives work to one that is off:
 //!
 //! 1. no window and no session is added: what was open is open, once;
 //! 2. what was said before stands above one line `[new context]`, and nothing of it is lost;
@@ -12,7 +12,8 @@
 use lico_stage::accounts::{account, home_of};
 use lico_stage::agy::asked_line;
 use lico_stage::agy_store::Step;
-use lico_stage::{lines, new_session, seeds, wait_for, wait_until, Conn, Folder};
+use lico_stage::flows::three_programs;
+use lico_stage::{host, lines, new_session, seeds, wait_for, wait_until, Conn, Folder, Start};
 use serde_json::{json, Value};
 use std::path::Path;
 use std::time::SystemTime;
@@ -80,10 +81,14 @@ fn is_one_conversation(conn: &mut Conn, kind: &str, folder: &Path, work: Option<
 
 /// `kind`: the program the conversation began in; `spoken`: the program begins the new conversation with the next words of the person.
 #[track_caller]
-fn stays_one_conversation(kind: &str, way: Way, spoken: bool) {
+fn stays_one_conversation(kind: &str, way: Way, spoken: bool) { stays_one(kind, way, spoken, "20000"); }
+
+/// `patience`: for how many ms the host waits for the word of the program that its conversation is empty.
+#[track_caller]
+fn stays_one(kind: &str, way: Way, spoken: bool, patience: &str) {
     let folder = Folder::new();
     let project = place(&folder, "work");
-    let run = host_that_goes_on(&folder);
+    let run = host(&folder, Start::default().args(three_programs(&folder, "yes")).args(["--codex-arg", "--own-numbers"]).env("LICO_EMPTIES_MS", patience));
     let mut conn = run.conn();
     let work = (kind != "agy").then(|| account(&mut conn, kind, "Work")); // agy runs in the home of the person, where Chats reads what it was asked
     let mut like = json!({"cwd": project, "name": "writer"});
@@ -147,7 +152,122 @@ fn stays_one_conversation(kind: &str, way: Way, spoken: bool) {
 
 #[test]
 fn a_session_that_the_person_resets_stays_one_conversation() {
-    stays_one_conversation("claude", |conn, session| renewed(conn, session, None), false);
+    stays_one_conversation("claude", |conn, session| renewed(conn, session, None), true);
+}
+
+/// The file that makes the stand-in of Claude do what the real one does by chance.
+fn sets(conn: &mut Conn, session: &str, file: &str, text: Option<&str>) {
+    let project = conn.session(session)["cwd"].as_str().unwrap().to_string();
+    let at = Path::new(&project).with_file_name(format!("claude_received.txt.{file}"));
+    match text { Some(text) => std::fs::write(at, text), None => std::fs::remove_file(at) }.unwrap();
+}
+
+fn works_in_the_background(conn: &mut Conn, session: &str) {
+    tells(conn, session, "bg:2");
+    wait_until(|| { let now = conn.session(session); now["background"] == 2 && now["activity"] == "idle" });
+}
+
+#[test]
+fn a_session_that_the_person_resets_with_work_in_the_background_stays_one_conversation() {
+    let way: Way = |conn, session| {
+        works_in_the_background(conn, session);
+        renewed(conn, session, None)
+    };
+    stays_one_conversation("claude", way, true);
+}
+
+#[test]
+fn a_session_that_the_person_resets_in_a_turn_stays_one_conversation() {
+    let way: Way = |conn, session| {
+        tells(conn, session, "slow:900");
+        wait_until(|| conn.session(session)["activity"] == "working");
+        renewed(conn, session, None)
+    };
+    stays_one_conversation("claude", way, false);
+}
+
+#[test]
+fn a_session_that_the_person_resets_while_its_program_begins_a_turn_by_itself_stays_one_conversation() {
+    let way: Way = |conn, session| {
+        works_in_the_background(conn, session);
+        sets(conn, session, "first", Some("task"));
+        renewed(conn, session, None)
+    };
+    stays_one_conversation("claude", way, false);
+}
+
+#[test]
+fn a_session_whose_program_says_late_that_it_is_empty_stays_one_conversation() {
+    let way: Way = |conn, session| {
+        works_in_the_background(conn, session);
+        sets(conn, session, "deaf", Some(""));
+        let now = renewed(conn, session, None);
+        wait_until(|| conn.session(session)["renewal"] == "late");
+        sets(conn, session, "deaf", None);
+        now
+    };
+    stays_one("claude", way, true, "600");
+}
+
+/// Closed and started again.
+fn off_and_on(conn: &mut Conn, session: &str) {
+    for op in ["session.close", "session.resume"] {
+        let generation = generation_of(conn, session);
+        conn.ok(json!({"op": op, "session": session, "generation": generation}));
+    }
+}
+
+/// The new conversation has answered nothing yet when it is taken up again, and is not begun a second time.
+#[test]
+fn a_session_whose_first_turn_after_a_reset_is_cut_by_a_close_stays_one_conversation() {
+    let way: Way = |conn, session| {
+        works_in_the_background(conn, session);
+        let now = renewed(conn, session, None);
+        tells(conn, session, "slow:40");
+        wait_until(|| conn.session(session)["activity"] == "working");
+        off_and_on(conn, session);
+        now
+    };
+    stays_one_conversation("claude", way, true);
+}
+
+#[test]
+fn a_session_that_is_closed_before_the_first_words_after_a_reset_stays_one_conversation() {
+    let way: Way = |conn, session| {
+        works_in_the_background(conn, session);
+        let now = renewed(conn, session, None);
+        off_and_on(conn, session);
+        now
+    };
+    stays_one_conversation("claude", way, true);
+}
+
+#[test]
+fn a_session_whose_program_is_changed_before_it_says_that_it_is_empty_stays_one_conversation() {
+    let way: Way = |conn, session| {
+        works_in_the_background(conn, session);
+        sets(conn, session, "deaf", Some(""));
+        let now = renewed(conn, session, None);
+        wait_until(|| conn.session(session)["renewal"] == "late");
+        let generation = generation_of(conn, session);
+        conn.ok(json!({"op": "session.mode", "session": session, "generation": generation, "mode": "default"}));
+        sets(conn, session, "deaf", None);
+        now
+    };
+    stays_one("claude", way, true, "600");
+}
+
+#[test]
+fn a_codex_session_whose_first_turn_in_the_new_context_is_cut_by_a_close_stays_one_conversation() {
+    let way: Way = |conn, session| {
+        let now = by_itself(conn, session);
+        wait_until(|| conn.session(session)["generation"] == 2 && conn.session(session)["activity"] == "idle");
+        tells(conn, session, "slow:40");
+        wait_until(|| conn.session(session)["activity"] == "working");
+        off_and_on(conn, session);
+        now
+    };
+    stays_one_conversation("codex", way, true);
 }
 
 #[test]

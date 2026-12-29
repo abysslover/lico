@@ -10,54 +10,158 @@ use std::collections::HashSet;
 use std::io::{Read, Write};
 use lico_os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use super::bots_ops::state_dir;
 use crate::continuation::smooth;
 use crate::core::{self, Shared};
-use crate::session::Session;
+use crate::session::{Session, State};
 
 /// The largest hand-over that is read back.
 const MOST: u64 = 1 << 20;
 /// The sessions whose new program did not start: not tried again by this host.
 static REFUSED: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 
-/// The hand-over went to the program `pid`: the end of its turn removes it, and another program of the session (it was closed before that turn, its mode was changed) is told again. On the disk, so that
-/// the next build of the host knows it too. A turn of a command alone (`/context`) leaves the hand-over for the next words.
-pub(super) fn given(shared: &Shared, session: &str, pid: u32) {
-    if let Some(mark) = place(shared, session).map(|p| p.with_extension("given")) {
-        let _ = std::fs::write(mark, pid.to_string());
+/// What stands beside the words of a hand-over, by its ending, and the ending under which it is kept while another hand-over is tried (`Made::stands`): the program the words went to (`given`), and other
+/// words for the one program that goes on as it is (`same`). The words themselves begin with a line of the host: the number of the last record that they know.
+/// Every writer of what stands there holds the lock of the session (`s`): a press, the word of the program and the beginning of a turn can come in one moment.
+const BESIDE: [(&str, &str); 3] = [("", "before"), ("given", "was"), ("same", "for")];
+
+fn beside(place: &Path, ending: &str) -> PathBuf {
+    if ending.is_empty() { place.to_path_buf() } else { place.with_extension(ending) }
+}
+
+/// The hand-over went to the program of `s`: the first turn that it begins removes it (`turn_began`), and another program of the session (it was closed before that turn, its mode was changed) is told again.
+/// On the disk, so that the next build of the host knows it too. A turn of a command alone (`/context`) leaves the hand-over for the next words. The words for the one program that goes on as it is (`same`) stay
+/// with it until then: it may refuse the input that had them (`refused`).
+pub(crate) fn given(shared: &Shared, s: &mut Session) {
+    let Some(place) = place(shared, &s.id).filter(|place| place.exists()) else { return };
+    let _ = std::fs::write(place.with_extension("given"), s.agent_pid.to_string());
+    the_old_are_over(&place, s);
+}
+
+/// The new conversation has come. An input that waits still and has the words of the hand-over before this one (the person pressed again before a turn of it began) goes to it without them.
+fn the_old_are_over(place: &Path, s: &mut Session) {
+    if let Some((_, old)) = stand(&place.with_extension("before")) {
+        for (_, said) in &mut s.waiting {
+            if let Some(rest) = said.strip_prefix(&old) { *said = rest.trim_start_matches('\n').to_string(); }
+        }
+    }
+    forget(place);
+}
+
+/// The program refused the input that had the words: they are given with the next one.
+pub(crate) fn refused(shared: &Shared, s: &Session) {
+    let Some(place) = place(shared, &s.id) else { return };
+    for ending in ["given", "was"] {
+        if went(&place, ending, s.agent_pid) { let _ = std::fs::remove_file(place.with_extension(ending)); }
     }
 }
 
-fn has(place: &Path, pid: u32) -> bool {
-    std::fs::read_to_string(place.with_extension("given")).is_ok_and(|said| said == pid.to_string())
+/// Whether the words under `ending` went to the program `pid`.
+fn went(place: &Path, ending: &str, pid: u32) -> bool {
+    std::fs::read_to_string(place.with_extension(ending)).is_ok_and(|said| said == pid.to_string())
+}
+
+fn has(place: &Path, pid: u32) -> bool { went(place, "given", pid) }
+
+/// What was kept for a change that comes to nothing is for nobody.
+fn forget(place: &Path) {
+    for (_, kept) in BESIDE { let _ = std::fs::remove_file(beside(place, kept)); }
 }
 
 fn remove(place: &Path) {
-    let _ = std::fs::remove_file(place);
-    let _ = std::fs::remove_file(place.with_extension("given"));
+    for (now, _) in BESIDE { let _ = std::fs::remove_file(beside(place, now)); }
+    forget(place);
 }
 
-/// Where the hand-over of `session` stands until a turn of the new conversation has ended.
+/// Where the hand-over of `session` stands until a turn of the new conversation has begun.
 pub(crate) fn place(shared: &Shared, session: &str) -> Option<PathBuf> {
     let simple = !session.is_empty() && session.bytes().all(|b| b.is_ascii_alphanumeric());
     simple.then(|| state_dir(shared).ok().map(|state| state.join("openings").join(session))).flatten()
 }
 
-fn keep(path: &std::path::Path, text: &str) -> std::io::Result<()> {
+/// The words of a hand-over that is made and stands nowhere yet: they are on the disk, under a name of their own.
+pub(super) struct Made {
+    next: PathBuf,
+    place: PathBuf,
+}
+
+/// Writes the words `text`, which know the record up to the line `known`. It takes the time of the disk, so the session is not held for it.
+pub(super) fn made(shared: &Shared, session: &str, known: i64, text: &str) -> Result<Made, &'static str> {
+    static MADE: AtomicU64 = AtomicU64::new(0);
+    let place = place(shared, session).ok_or("busy")?;
+    let made = Made { next: place.with_extension(format!("new{}", MADE.fetch_add(1, Ordering::Relaxed))), place };
+    written(&made.next, &format!("{known}\n{text}")).map_err(|_| "busy")?;
+    Ok(made)
+}
+
+impl Made {
+    /// From here on they are the words for the first message of the new conversation, which the program is about to be asked for or a new one begins. What stood there is kept beside them, for a change that comes
+    /// to nothing (`put_back`); the words of an emptying that is not confirmed are none of that: the conversation they are for did not come.
+    pub(super) fn stands(self, s: &Session) -> Result<(), &'static str> {
+        let place = &self.place;
+        if s.emptying.is_none() {
+            forget(place);
+            if place.exists() {
+                let kept = place.with_extension("before");
+                std::fs::hard_link(place, &kept).or_else(|_| std::fs::copy(place, &kept).map(drop)).map_err(|_| "busy")?;
+                for (now, kept) in &BESIDE[1..] { let _ = std::fs::rename(beside(place, now), beside(place, kept)); }
+            }
+        }
+        for (now, _) in &BESIDE[1..] { let _ = std::fs::remove_file(beside(place, now)); }
+        std::fs::rename(&self.next, place).map_err(|_| "busy")
+    }
+}
+
+impl Drop for Made {
+    fn drop(&mut self) { let _ = std::fs::remove_file(&self.next); }
+}
+
+/// The change came to nothing: what stood there before it stands there again.
+pub(super) fn put_back(shared: &Shared, s: &Session) {
+    let Some(place) = place(shared, &s.id) else { return };
+    for (now, kept) in BESIDE {
+        let _ = std::fs::remove_file(beside(&place, now));
+        let _ = std::fs::rename(beside(&place, kept), beside(&place, now));
+    }
+}
+
+/// The program of `s` goes on as it is, and reads `text` in the place of the words that stand there: those are for a program that is started later, which has nothing of the work that runs now.
+pub(super) fn for_the_same(shared: &Shared, s: &Session, text: &str) {
+    if let Some(place) = place(shared, &s.id) { let _ = written(&place.with_extension("same"), &format!("{}\n{text}", s.agent_pid)); }
+}
+
+/// The words that stand there, and the last record they know (none: a build of the host before M36-P02 wrote them).
+fn stand(place: &Path) -> Option<(Option<i64>, String)> {
+    let text = kept(place)?;
+    let known = text.split_once('\n').and_then(|(first, words)| Some((first.parse().ok()?, words.to_string())));
+    Some(known.map_or((None, text), |(known, words)| (Some(known), words)))
+}
+
+/// The words for the program of `s`. One that is started later is told what was said after they were made too, as it is when they are read: by then it is known what comes to it as an input
+/// (`Session::waiting`) and what was let go of with the program before it. When they went to that one already, what was said to it in its new conversation is gone with it, and is told as well.
+fn words_for(place: &Path, s: &Session) -> Option<String> {
+    let same = kept(&place.with_extension("same")).and_then(|said| said.split_once('\n').filter(|(of, _)| *of == s.agent_pid.to_string()).map(|(_, text)| text.to_string()));
+    let went_before = place.with_extension("given").exists() && !has(place, s.agent_pid);
+    same.or_else(|| {
+        let (known, words) = stand(place)?;
+        Some(known.and_then(|known| super::renewed::in_place::left_behind(s, known, went_before)).map_or(words.clone(), |since| format!("{words}{since}")))
+    })
+}
+
+fn written(path: &Path, text: &str) -> std::io::Result<()> {
     use lico_os::unix::fs::DirBuilderExt;
     let folder = path.parent().ok_or(std::io::ErrorKind::NotFound)?;
     match std::fs::DirBuilder::new().mode(0o700).create(folder) {
         Err(error) if error.kind() != std::io::ErrorKind::AlreadyExists => return Err(error),
         _ => {}
     }
-    let next = path.with_extension("new");
-    let _ = std::fs::remove_file(&next);
-    let mut file = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&next)?;
+    let _ = std::fs::remove_file(path);
+    let mut file = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(path)?;
     file.write_all(text.as_bytes())?;
-    file.sync_all()?;
-    std::fs::rename(&next, path)
+    file.sync_all()
 }
 
 fn kept(path: &std::path::Path) -> Option<String> {
@@ -66,20 +170,37 @@ fn kept(path: &std::path::Path) -> Option<String> {
     (!text.is_empty()).then_some(text)
 }
 
-/// A turn of `session` is over: the hand-over it was given is no longer needed, and a conversation that is near its limit goes on in an empty context.
-pub(crate) fn turn_over(shared: &Shared, session: &str) {
-    let Some(place) = place(shared, session) else { return };
+/// A turn of `session` has begun, or is over: when it is one of the conversation that some words were given to, that one has the hand-over and what was said to it, and is the one that a later start takes up. A turn
+/// that is not brought to its end is not forgotten with that (M36-P02). The words are the ones that stand, or, when another hand-over is tried just now, the ones kept beside it.
+pub(crate) fn turn_began(shared: &Shared, session: &str) {
+    let Some(place) = place(shared, session).filter(|place| place.exists()) else { return };
     let Some(found) = core::find(shared, session) else { return };
-    let pid = found.lock().unwrap().agent_pid;
-    if has(&place, pid) {
-        remove(&place);
-        found.lock().unwrap().begins_anew = false;
-    }
+    let pid = {
+        let mut s = found.lock().unwrap();
+        if !has(&place, s.agent_pid) && !went(&place, "was", s.agent_pid) { return; }
+        s.begins_anew = false;
+        s.agent_pid
+    };
+    crate::registry::save(shared); // (first: a host that ends between the two finds the number of the new conversation)
+    lets_go(&place, &found.lock().unwrap(), pid);
+}
+
+/// The words went to the program `pid`, a turn of it has begun, and the registry knows that. Nobody held the session while that was written: when it stands at the beginning of a new conversation again since (it was
+/// closed and opened, or emptied once more), the words are for that one, and stay.
+fn lets_go(place: &Path, s: &Session, pid: u32) {
+    if s.begins_anew { return; }
+    if has(place, pid) { remove(place) } else if went(place, "was", pid) { forget(place) }
+}
+
+/// A turn of `session` is over: a conversation that is near its limit goes on in an empty context.
+pub(crate) fn turn_over(shared: &Shared, session: &str) {
+    turn_began(shared, session); // (one may end with no word of its beginning)
+    let Some(found) = core::find(shared, session).filter(|found| found.lock().unwrap().emptying.is_none()) else { return };
     if !due(shared, session, &found) {
         return;
     }
     let Some(host) = crate::notify::host() else { return };
-    std::thread::spawn(move || go_on(&host, &found, &place, false)); // the thread that says the end of a turn reads the program that is to be ended
+    std::thread::spawn(move || go_on(&host, &found, false)); // the thread that says the end of a turn reads the program that is to be ended
 }
 
 /// From how many tokens on the session goes on, when it holds as many with `more`, and the person lets it.
@@ -103,14 +224,10 @@ pub(crate) fn between_steps(shared: &Shared, s: &Session, more: u64) -> Option<b
 
 /// The turn was ended between two steps: its work goes on in an empty context, and when that cannot be, in the conversation it was in. The session waits for one of the two (`going_on`).
 pub(crate) fn turn_cut(shared: &Shared, session: &str) {
-    let (Some(place), Some(found)) = (place(shared, session), core::find(shared, session)) else { return };
-    let pid = found.lock().unwrap().agent_pid;
-    if has(&place, pid) {
-        remove(&place);
-        found.lock().unwrap().begins_anew = false;
-    }
+    turn_began(shared, session);
+    let Some(found) = core::find(shared, session) else { return };
     match crate::notify::host() {
-        Some(host) => drop(std::thread::spawn(move || go_on(&host, &found, &place, true))),
+        Some(host) => drop(std::thread::spawn(move || go_on(&host, &found, true))),
         None => super::renewed::goes_on_as_it_was(&found),
     }
 }
@@ -121,8 +238,8 @@ fn due(shared: &Shared, session: &str, found: &Arc<Mutex<Session>>) -> bool {
         && { let s = found.lock().unwrap(); smooth::rests(&s) && crate::hooks::refuse_input(&s).is_ok() }
 }
 
-fn go_on(shared: &Arc<Shared>, found: &Arc<Mutex<Session>>, place: &std::path::Path, cut: bool) {
-    let done = super::renewed::by_itself(shared, found, cut, &|text| keep(place, text), &|| remove(place));
+fn go_on(shared: &Arc<Shared>, found: &Arc<Mutex<Session>>, cut: bool) {
+    let done = super::renewed::by_itself(shared, found, cut);
     if cut && !matches!(done, Ok(Some(_))) {
         super::renewed::goes_on_as_it_was(found);
     }
@@ -133,23 +250,23 @@ fn go_on(shared: &Arc<Shared>, found: &Arc<Mutex<Session>>, place: &std::path::P
     }
 }
 
-/// The hand-over stands before the first message of the new conversation. A command is one only when it begins the text, so it goes with the next words; a message into a turn that runs has it already.
-pub(crate) fn with_opening(shared: &Shared, session: &str, text: &str, llm: Option<String>) -> Option<String> {
-    let Some(place) = place(shared, session).filter(|_| !text.trim_start().starts_with('/')) else { return llm };
-    let Some(opening) = kept(&place) else { return llm };
-    let free = core::find(shared, session).and_then(|found| { let s = found.lock().unwrap(); (!s.busy && !s.going_on).then_some(s.agent_pid) });
-    let Some(pid) = free.filter(|pid| !has(&place, *pid)) else { return llm };
-    given(shared, session, pid);
-    Some(format!("{opening}\n{}", llm.as_deref().unwrap_or(text)))
+/// The hand-over stands before the first message of the new conversation (`given`, when the program took it). A command is one only when it begins the text, so it goes with the next words; a message into a turn that
+/// runs has it already.
+pub(crate) fn opening(shared: &Shared, s: &Session, text: &str) -> Option<String> {
+    if s.busy || s.going_on || s.emptying.is_some() || text.trim_start().starts_with('/') { return None; }
+    let place = place(shared, &s.id).filter(|place| place.exists() && !has(place, s.agent_pid))?;
+    words_for(&place, s)
 }
 
 /// What was written while the conversation was changed goes to the new one: the hand-over stands before the first of it, unless the program has it already.
 pub(super) fn to_the_first_that_waits(shared: &Shared, s: &mut Session) {
     let Some(place) = place(shared, &s.id).filter(|place| !has(place, s.agent_pid)) else { return };
-    let Some((_, first)) = s.waiting.iter_mut().find(|(_, said)| !said.trim_start().starts_with('/')) else { return };
-    let Some(opening) = kept(&place) else { return };
-    *first = format!("{opening}\n{first}");
-    given(shared, &s.id, s.agent_pid);
+    let Some(at) = s.waiting.iter().position(|(_, said)| !said.trim_start().starts_with('/')) else { return };
+    let (Some(opening), Some((_, words))) = (words_for(&place, s), stand(&place)) else { return };
+    the_old_are_over(&place, s);
+    let first = &mut s.waiting[at].1;
+    if !first.starts_with(&words) { *first = format!("{opening}\n{first}"); } // (it has them when a program ended that was given it and began no turn)
+    given(shared, s);
 }
 
 /// The program of `session` was started and is about to get what waited: the first of it is the first message of the new conversation, when one stands there.
@@ -159,28 +276,36 @@ pub(crate) fn opens(shared: &Shared, session: &str) {
     }
 }
 
-/// The hand-over `text` waits for the first message of `session`, whose program is about to begin an empty conversation.
-pub(super) fn waits(shared: &Shared, session: &str, text: &str) -> Result<(), &'static str> {
-    keep(&place(shared, session).ok_or("busy")?, text).map_err(|_| "busy")
-}
-
-/// Whether one waits there: the session has begun its new conversation already.
+/// Whether words stand there: the session has begun its new conversation already.
 pub(super) fn waiting(shared: &Shared, session: &str) -> bool {
     place(shared, session).is_some_and(|p| p.exists())
 }
 
-/// A session that was closed before the first message of its new conversation begins that one again, and not the full one before it.
-pub(super) fn resuming(shared: &Shared, session: &str) {
-    if place(shared, session).is_some_and(|p| p.exists()) {
-        if let Some(found) = core::find(shared, session) {
-            found.lock().unwrap().begins_anew = true;
-        }
-    }
+/// The last record that the words know which stand there.
+pub(super) fn known(shared: &Shared, session: &str) -> Option<i64> { stand(&place(shared, session)?)?.0 }
+
+/// A program is started for a session that had none (`hooks::to_open`), whichever way it lost it: it was closed, its mode was changed, its program or the host ended, or its work went on in another session. The
+/// words on the disk alone decide which conversation begins. When some stand there, no turn of the new one has begun, and it begins once more; when none do, the session goes on in the one it holds.
+pub(crate) fn starts_again(shared: &Shared, s: &mut Session) {
+    if s.state != State::Disconnected || s.going_on || s.renewing { return; }
+    s.begins_anew = waiting(shared, &s.id);
+    if !s.begins_anew { return; }
+    crate::tokens::forget_fill(&s.id); // (what the one before it held)
+    if let Some(place) = place(shared, &s.id) { forget(&place); } // (no change is open any more)
+    s.needs_no_compact();
+    super::renewed::stands_anew(shared, s); // (the host may have ended before the line stood there, or the program before it said that it is empty, M36-P02)
 }
 
 /// The session was deleted.
 pub(crate) fn removed(shared: &Shared, session: &str) {
-    if let Some(place) = place(shared, session) {
-        remove(&place);
+    let Some(place) = place(shared, session) else { return };
+    remove(&place);
+    let unfinished = |name: &str| name.strip_prefix(session).is_some_and(|rest| rest.starts_with(".new"));
+    for one in place.parent().and_then(|folder| std::fs::read_dir(folder).ok()).into_iter().flatten().flatten() {
+        if one.file_name().to_str().is_some_and(unfinished) { let _ = std::fs::remove_file(one.path()); } // (of a host that ended while it wrote them)
     }
 }
+
+#[cfg(test)]
+#[path = "smooth_tests.rs"]
+mod tests;

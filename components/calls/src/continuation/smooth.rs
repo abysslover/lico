@@ -26,14 +26,14 @@ pub fn rests(s: &Session) -> bool {
 /// Whether the turn that runs can be ended between two of its steps and its work go on in an empty context (M33-P41). Only Claude Code asks between its steps. An answer that is owed to another
 /// session stays owed.
 pub fn may_be_cut(s: &Session) -> bool {
-    s.provider == "claude" && s.peer_turn.only_this_turn() && undisturbed(s)
+    s.provider == "claude" && !s.stopping && s.peer_turn.only_this_turn() && undisturbed(s)
 }
 
 /// Under this many tokens a turn is not cut: the new conversation begins with a good part of it already, and would soon be cut again.
 pub const LEAST: u64 = 100_000;
 
 fn undisturbed(s: &Session) -> bool {
-    let quiet = s.state == State::Running && !s.purged && !s.going_on && !s.renewing && (s.background == 0 || matches!(s.provider, "claude" | "codex")) && s.approvals.is_empty();
+    let quiet = s.state == State::Running && !s.purged && !s.going_on && !s.renewing && s.emptying.is_none() && (s.background == 0 || matches!(s.provider, "claude" | "codex")) && s.approvals.is_empty();
     let nothing_waits = s.waiting.is_empty() && !s.compacting && s.choice.is_empty() && !s.choosing;
     let no_goal = !s.offered.said.goal.as_ref().is_some_and(|goal| goal.active());
     matches!(s.provider, "claude" | "codex" | "agy") && s.codex_thread.is_some() && quiet && nothing_waits && no_goal
@@ -61,13 +61,14 @@ mod tests {
             s
         };
         assert!(rests(&made()));
-        let stands_in_the_way: [(&str, fn(&mut Session)); 11] = [
+        let stands_in_the_way: [(&str, fn(&mut Session)); 12] = [
             ("a turn", |s| s.busy = true),
             ("a question", |s| s.approvals.push((1, "x".into()))),
             ("an input that waits", |s| s.waiting.push(("r".into(), "x".into()))),
             ("a compaction", |s| s.compacting = true),
             ("a change that runs", |s| s.going_on = true),
             ("a change that was asked for", |s| s.renewing = true),
+            ("a conversation that is being emptied", |s| s.emptying = Some(1)),
             ("a model that is being chosen", |s| s.choosing = true),
             ("a program that is gone", |s| s.state = State::Disconnected),
             ("a session that waits for the answer", |s| s.peer_turn.queue.push_back(("s1".into(), None, 1))),
@@ -82,6 +83,8 @@ mod tests {
         let mut s = made();
         s.busy = true;
         assert!(may_be_cut(&s), "a turn is what is cut");
+        s.stopping = true;
+        assert!(!may_be_cut(&s), "and not one that the person stops: its work would go on");
         for (what, put) in stands_in_the_way.iter().filter(|(what, _)| *what != "a turn") {
             let mut s = made();
             put(&mut s);

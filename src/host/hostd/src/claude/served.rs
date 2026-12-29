@@ -75,6 +75,7 @@ fn said(link: &Link) -> Value {
     json!({
         "inputs": link.pending_inputs, "approvals": link.approvals.iter().map(|(n, (id, input))| (n, id, input)).collect::<Vec<_>>(), "usage_seq": link.usage_seq,
         "words_wait": link.words_wait, "turn_issue": link.turn_issue, "key": link.key, "broker": link.broker,
+        "anew": link.anew.as_ref().map(super::anew::Anew::said), "held": link.held.said(),
     })
 }
 
@@ -102,7 +103,8 @@ pub(super) fn take_over(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, pid
         context: context::Context::new((!there).then(|| settings_file(shared, account.as_deref())).flatten()),
         words_wait: said["words_wait"] == true,
         step: Default::default(),
-        anew: None,
+        anew: super::anew::Anew::of(&said["anew"]), // (its sign comes to this build, M36-P02)
+        held: super::held::Held::of(&said["held"]),
         turn_issue: crate::account_issue::named(&json!({"error": said["turn_issue"]})),
     };
     super::request_usage(&mut link); // the figures of the account are in no file: a quiet session would show none until its next turn

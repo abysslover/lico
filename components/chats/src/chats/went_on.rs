@@ -13,7 +13,7 @@ use serde_json::Value;
 use super::{index, open_regular_nofollow, state_word, ChatItem};
 use crate::port::AccountsPort;
 use lico_core::core::Shared;
-use lico_core::session::State;
+use lico_core::session::{Session, State};
 
 /// A conversation as the list names it: the program, the account (the reserved id of the program's own home, empty for `agy`) and its number.
 type Key = (String, String, String);
@@ -25,33 +25,32 @@ fn key(provider: &str, account: Option<&str>, conversation: &str) -> Key {
 
 /// The conversations sessions went on from, each with the session and its state.
 #[derive(Default)]
-pub struct WentOn(HashMap<Key, (String, &'static str)>);
+pub struct WentOn {
+    all: HashMap<Key, (String, &'static str)>,
+    on_a_tab: HashSet<Key>,
+}
 
 impl WentOn {
-    pub(super) fn of(shared: &Shared) -> WentOn {
-        let (mut all, mut on_a_tab) = (HashMap::new(), HashSet::new());
-        for session in shared.sessions.read().unwrap().iter() {
-            let s = session.lock().unwrap();
-            if s.purged || s.state == State::Exited {
-                continue;
-            }
-            for e in &s.earlier {
-                all.insert(key(&e.provider, e.account.as_deref(), &e.conversation), (s.id.clone(), state_word(s.state)));
-            }
-            if let Some(held) = s.codex_thread.as_deref().filter(|_| !s.tab_closed) {
-                on_a_tab.insert(key(s.provider, s.account.as_deref(), held));
-            }
+    /// What the session `s` went on from and what it holds, in the same look at it as its card: read later, a conversation that it left meanwhile would take its own card out of the list (M36-P02).
+    pub(super) fn takes(&mut self, s: &Session) {
+        if s.purged || s.state == State::Exited {
+            return;
         }
-        all.retain(|k, _| !on_a_tab.contains(k));
-        WentOn(all)
+        for e in &s.earlier {
+            self.all.insert(key(&e.provider, e.account.as_deref(), &e.conversation), (s.id.clone(), state_word(s.state)));
+        }
+        if let Some(held) = s.codex_thread.as_deref().filter(|_| !s.tab_closed) {
+            self.on_a_tab.insert(key(s.provider, s.account.as_deref(), held));
+        }
     }
 
     /// The session that went on from the conversation of `it`.
     pub fn session_of(&self, it: &ChatItem) -> Option<&(String, &'static str)> {
-        if self.0.is_empty() {
+        if self.all.is_empty() {
             return None;
         }
-        self.0.get(&key(&it.provider, it.account.as_deref(), &it.provider_session))
+        let of = key(&it.provider, it.account.as_deref(), &it.provider_session);
+        self.all.get(&of).filter(|_| !self.on_a_tab.contains(&of))
     }
 
     /// Whether the list leaves `it` out.
@@ -109,4 +108,55 @@ fn first_words(provider: &str, file: &std::path::Path) -> Option<String> {
         "claude" => None,
         _ => lico_sayings::codex_msg_text(&v).and_then(|(person, text)| (person && !lico_sayings::is_codex_system_text(&text)).then_some(text)),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::port::AccountInfo;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex};
+
+    /// One account with an empty home.
+    struct One(PathBuf);
+
+    impl AccountsPort for One {
+        fn snapshot(&self, _: &Shared) -> Vec<AccountInfo> {
+            vec![AccountInfo { id: "a1".into(), provider: "claude".into(), label: "Work".into(), ssh_host: None, provider_home: Some(self.0.clone()) }]
+        }
+        fn account_exists(&self, _: &Shared, id: &str) -> bool { id == "a1" }
+        fn ssh_host(&self, _: &Shared, _: &str) -> Option<String> { None }
+        fn provider_home(&self, _: &Shared, id: &str) -> Option<PathBuf> { (id == "a1").then(|| self.0.clone()) }
+    }
+
+    /// The number of the conversation changes at any moment, also while a list is made: the session has one card in every list.
+    #[test]
+    fn a_session_that_leaves_its_conversation_while_the_list_is_made_keeps_its_card() {
+        let scratch = lico_host_guard::handoff::Scratch::new("went_on");
+        let shared = crate::native_entries::tests::test_shared(&scratch.0);
+        let mut s = Session::new("s00000000000000e1".into(), false, &shared.cfg.log_dir, 0, 64);
+        (s.provider, s.state, s.account, s.codex_thread) = ("claude", State::Running, Some("a1".into()), Some("c-0".into()));
+        let session = Arc::new(Mutex::new(s));
+        shared.sessions.write().unwrap().push(session.clone());
+        let (port, request) = (One(scratch.0.join("home")), serde_json::json!({"all": true, "account": "a1"}));
+        let over = AtomicBool::new(false);
+        std::thread::scope(|threads| {
+            threads.spawn(|| {
+                for n in 1.. {
+                    if over.load(Ordering::Relaxed) { break; }
+                    let mut s = session.lock().unwrap();
+                    let left = s.codex_thread.replace(format!("c-{n}"));
+                    s.went_on(left);
+                    drop(s);
+                    std::thread::sleep(std::time::Duration::from_micros(20));
+                }
+            });
+            let bad = (0..2_000).find_map(|_| {
+                let reply = crate::chats::session_chats(&shared, request.as_object().unwrap(), &port).unwrap();
+                (reply["items"].as_array().unwrap().len() != 1).then_some(reply)
+            });
+            over.store(true, Ordering::Relaxed);
+            assert!(bad.is_none(), "{bad:?}");
+        });
+    }
 }

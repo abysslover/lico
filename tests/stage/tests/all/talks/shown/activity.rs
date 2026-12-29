@@ -152,7 +152,7 @@ fn what_the_person_writes_reaches_a_turn_whose_command_runs_and_the_command_goes
         wait_until(|| w.count("at work") == n + 1);
         w.begin(&format!("w{n}"), &format!("are you there {words}"));
         wait_until(|| w.count(&format!("echo: are you there {words}")) == 1);
-        assert_eq!((moves(&w), &w.now()["background"]), (count, &json!(1)), "{words}");
+        assert_eq!((moves(&w), &w.now()["background"]), (count, &json!(n + 1)), "{words}");
     }
 }
 

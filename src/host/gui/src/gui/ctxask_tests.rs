@@ -73,6 +73,40 @@ fn what_ends_with_the_program_is_said() {
 }
 
 #[test]
+fn what_claude_keeps_in_the_program_that_stays_is_said_and_no_more() {
+    let means = |r: &Row, key: &str| question(r, 300_000).1.into_iter().find(|c| c.key == key).unwrap().means;
+    let stays = |activity: &str, background: u32| Row { renewal: "stays".into(), ..row("c", "claude", 301_000, activity, background) };
+    let best = |r: &Row| offered(r).1.into_iter().filter(|c| c.1).map(|c| c.0).collect::<Vec<_>>();
+    // at rest everything goes on but a goal, and that is the way to take (card 60)
+    for background in [0, 2] {
+        let said = means(&stays("idle", background), "E");
+        assert!(said.starts_with("The program stays: only its conversation is emptied") && said.ends_with("timers go on; a goal set with /goal does not."), "{said}");
+        assert_eq!(best(&stays("idle", background)), ["E"]);
+    }
+    // in a turn the answer is cut, and what cannot go on is named
+    let said = means(&stays("working", 1), "E");
+    assert!(said.contains("is cut and taken up again.") && said.ends_with("A command that runs in this turn goes on, a call of an MCP tool is cut."), "{said}");
+    assert_eq!(best(&stays("working", 1)), ["C"]);
+    // the end of the session is the end of all of it
+    assert!(means(&stays("idle", 2), "X").ends_with("2 background tasks end with it. If it has timers, they end with it."));
+    assert!(means(&stays("idle", 0), "X").ends_with("opens it again. If it has timers, they end with it."));
+    // the program has not said that it is empty: another press starts it again
+    let late = Row { renewal: "late".into(), ..row("c", "claude", 301_000, "idle", 2) };
+    assert!(offered(&late).0.ends_with("The program was asked to empty it and has not answered yet; that may still come."));
+    let said = means(&late, "E");
+    assert!(said.starts_with("The program starts again with an empty context") && said.ends_with("What it runs in the background and its timers end with it."), "{said}");
+    assert_eq!(late.background_part(), " | BG: 2 | emptying not confirmed");
+    // compacting is not offered then: it would be held back, and not sent when the word comes (M36-P02)
+    for (activity, background, goes) in [("idle", 2, false), ("working", 0, false), ("idle", 0, true)] {
+        let late = Row { renewal: "late".into(), ..row("c", "claude", 301_000, activity, background) };
+        assert_eq!(offered(&late).1, [("E", goes), ("1", false), ("2", false), ("3", false), ("X", false), ("N", false)], "{activity} {background}");
+    }
+    // one that is off, and the other programs, are started again
+    let off = Row { state: "disconnected".into(), ..row("c", "claude", 301_000, "idle", 0) };
+    assert!(means(&off, "E").starts_with("The program starts again") && means(&row("c", "codex", 301_000, "idle", 1), "E").ends_with("1 background task ends with it."));
+}
+
+#[test]
 fn the_question_lies_over_the_conversation_and_a_press_on_any_line_of_a_choice_takes_it() {
     let mut a = crate::gui::scroll_oracle::app(1.0, false);
     a.ui.rows = vec![row("session-s0", "claude", 301_000, "idle", 0)];

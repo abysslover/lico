@@ -33,10 +33,16 @@ pub fn try_defer_peer_reply(
     true
 }
 
+/// Whether the program was asked to empty its conversation, has not said so (M36-P02), and has an input already. The next one waits here: what is taken up just before the conversation is empty is given to
+/// the new one again, and stands before all that waits.
+pub fn one_at_a_time(s: &Session) -> bool {
+    s.emptying.is_some() && (s.busy || lico_core::program::of_link(s).is_some_and(|program| !program.has(s).is_empty()))
+}
+
 /// A turn of `s` is over: hand its program the peer replies that were held back. The program of a driver keeps inputs in line by itself, so it gets them also when another input is there
 /// already: that one was there at every end of a turn when a third session kept asking, and thirteen messages stood for hours (2026-12-28). The others get one when they rest.
 pub fn flush_deferred(s: &mut Session) {
-    while !s.busy || s.driver.is_some() {
+    while (!s.busy || s.driver.is_some()) && !one_at_a_time(s) {
         let Some(mut item) = s.peer_turn.deferred_replies.pop_front() else { break };
         let (behind, joins) = (s.busy, s.busy && s.resting); // (an agent that only waits for its own work takes it into the turn that is open, M33-P47)
         if !behind && s.waiting.is_empty() { s.peer_turn.at_rest(); }
@@ -62,10 +68,8 @@ pub fn flush_deferred(s: &mut Session) {
         match sent {
             Ok(()) => {
                 s.record_flushed_peer(&item.shown_text, now_secs());
-                if behind {
-                    if !joins { s.peer_turn.last_waits(); }
-                    s.wait(&item.request_id, item.send_text);
-                }
+                if behind && !joins { s.peer_turn.last_waits(); }
+                if behind || s.emptying.is_some() { s.wait(&item.request_id, item.send_text); }
             }
             Err("busy") if behind => {
                 item.reply_slot = s.peer_turn.next_reply_slot.take();

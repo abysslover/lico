@@ -1,6 +1,6 @@
 # M36 - Exit and Continue Keeps the Work
 
-- Status: in progress (P01 is built and not installed; P02 is next)
+- Status: in progress (P01 is installed as `dbadbcc3`; P02 is built and not installed; P03 is next)
 - Version: 1.0.0
 - Project: Lico
 - Updated: 2026-12-29
@@ -9,7 +9,7 @@
 - Not approved with it: a move to `main`, a push to GitHub, a release, a session of the real programs that costs tokens beyond the check of P10.
 - Decisions: section 11, cards 57 to 61 of the Dashboard, decided automatically on 2026-12-29 while the owner was away. The owner may still change each of them.
 
-Only P01 is built. Written 2026-12-29 against the tree `1f40c73a` (M33-P58).
+Only P01 and P02 are built. Written 2026-12-29 against the tree `1f40c73a` (M33-P58).
 Programs: Claude Code 2.1.358, codex 0.180.0 (model gpt-6.2-sol), agy 1.6.5. All were run with a private empty home, a fake key and a stand-in model.
 
 Marks: **[M]** measured with the real program. **[R]** read in the code of Lico. **[N]** not measured, or only inferred.

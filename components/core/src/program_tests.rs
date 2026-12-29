@@ -143,3 +143,10 @@ fn a_program_that_ended_does_not_go_over_and_its_link_stays_for_the_one_who_ends
     assert!(given.is_none());
     assert!(session.lock().unwrap().codex.is_some());
 }
+
+#[test]
+fn a_program_that_says_nothing_of_it_does_not_stay_and_empties_nothing() {
+    let (named, mut s) = (Named("a"), session());
+    assert!(!named.stays(&s) && named.has(&s).is_empty());
+    assert!(matches!(named.empties(&mut s, "the hand-over", true), Err("option_unavailable")));
+}

@@ -7,7 +7,7 @@ use lico_stage::{lines, registered, wait_until, Conn, Folder, Host};
 use serde_json::{json, Value};
 use std::time::Duration;
 
-use crate::talks::common::{begins_anew, echoed, generation_of, host_that_goes_on, input, known, laden, listed, place, refused_at_both_doors, said, tells, text, three_with_http, until_idle, until_said};
+use crate::talks::common::{begins_anew, echoed, generation_of, host_that_goes_on, input, kept_of, known, laden, listed, place, refused_at_both_doors, said, tells, text, three_with_http, until_idle, until_said};
 
 /// How long the program that is held back may be waited for: longer than the host waits.
 const PATIENCE: Duration = Duration::from_secs(45);
@@ -135,7 +135,7 @@ fn the_new_session_is_offered_to_nobody_before_it_is_the_one_that_goes_on() {
 }
 
 #[test]
-fn a_host_that_ends_in_the_middle_of_a_reset_finds_the_session_in_its_earlier_conversation_with_what_waited() {
+fn a_host_that_ends_in_the_middle_of_a_reset_finds_the_session_with_what_waited() {
     let folder = Folder::new();
     let project = place(&folder, "work");
     let mut run = host_that_goes_on(&folder);
@@ -167,11 +167,17 @@ fn a_host_that_ends_in_the_middle_of_a_reset_finds_the_session_in_its_earlier_co
     for (first, session, _, waits) in &all {
         let generation = generation_of(&mut conn, session);
         conn.ok(json!({"op": "session.resume", "session": session, "generation": generation}));
-        if *waits { until_said(&run.log, session, "echo: written meanwhile"); }
+        // the words for Claude stood on the disk already (M36-P02): its next start begins the new conversation with them, before the first message
+        let anew = conn.session(session)["provider"] == "claude";
+        let back = |words: &str| wait_until(|| lines(&run.log, session).iter().any(|line| line.strip_prefix("echo: ").unwrap_or(line) == words));
+        if *waits { back("written meanwhile"); }
         tells(&mut conn, session, "still here");
-        until_said(&run.log, session, "echo: still here");
+        back("still here");
         let record = lines(&run.log, session);
-        assert!(known(&folder, session) == *first && !record.iter().any(begins_anew), "it is in the conversation it was in: {record:?}");
-        assert_eq!(record.iter().filter(|line| *line == "echo: written meanwhile").count(), usize::from(*waits), "{record:?}");
+        assert_eq!(record.iter().filter(|line| begins_anew(line)).count(), usize::from(anew), "{record:?}");
+        if anew { wait_until(|| known(&folder, session) != *first); } else { assert_eq!(known(&folder, session), *first, "it is in the conversation it was in"); }
+        assert_eq!(kept_of(&folder, session).1.iter().filter(|(_, number)| number == first).count(), usize::from(anew));
+        assert!(!anew || record.iter().any(|line| line == "[end of the hand-over]"), "{record:?}");
+        assert_eq!(record.iter().filter(|line| line.strip_prefix("echo: ").unwrap_or(line) == "written meanwhile").count(), usize::from(*waits), "{record:?}");
     }
 }

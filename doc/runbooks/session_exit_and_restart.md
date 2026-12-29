@@ -1,6 +1,6 @@
 # Ending and restarting a session (세션 종료 및 재시작)
 
-Version: 1.4.1
+Version: 1.5.0
 
 This page is kept up to date. It says what the two marks of a session mean, what the ways to end or shorten a session do, and when to take which.
 
@@ -25,7 +25,7 @@ Near its limit a conversation of Claude, Codex or agy is **not compacted**. When
 
 It is never later than your own limit. **It waits** while a question or an approval is open, another session waits for the answer, or a goal of Codex is active: these belong to the running program and would be lost.
 
-**Background work** of Claude and Codex goes on (since 0.10.99): the program stays, only its conversation is emptied, and the end of each command, sub-agent or watch comes to the new one, which was told of them. A session of agy waits for the end of its background work.
+**Background work** of Claude and Codex goes on (since 0.10.99): the program stays, only its conversation is emptied, and the end of each command, sub-agent or watch comes to the new one, which was told of them. The timers of Claude go on too. A session of agy waits for the end of its background work.
 
 One single answer that grows past the point of the program is still compacted by the program.
 
@@ -48,14 +48,37 @@ When the session in front is red, does not go on by itself (a local model, or th
 | Way | Key | The conversation | The program and its background work | Take it when |
 |---|---|---|---|---|
 | **Compact** | `C` | goes on, shortened to its gist | **lives on** | something runs or is waited for that cannot be started again |
-| **Exit and Continue** | `E` | a new, empty context that begins with a hand-over of the one before | ends, and a new program starts; a command of Claude or agy may go on alone | nothing runs in the background: the cleanest way to go on |
+| **Exit and Continue** | `E` | a new, empty context that begins with a hand-over of the one before | **Claude with something under way: lives on** (see below). Otherwise it ends and a new program starts; a command of agy may go on alone | the cleanest way to go on: always for Claude at rest, for Codex and agy when nothing runs |
 | **Continue in** Claude, Codex, agy or a local LLM | `1` `2` `3` | a new session of the same name and folder, which begins with the hand-over | end; the new session takes the place of the tab | another program shall do the rest |
 | **Exit** | `X` | ends; it stays in Chats and can be opened again | ends | the work is done, or you go on later |
 | **Not now** | `N` | unchanged | unchanged | you decide later |
 
 A compaction asked for during a turn waits for its end. The line says `compacts after this turn`, then `compacting`, and Lico does not ask again. When Lico is updated in between, it is sent again.
 
-**Why Compact exists.** A background process, a sub-agent or an answer that a session waits for belongs to the running program. A restart takes it away from the session: a sub-agent and a wait end and cannot be brought back, and a command of Claude or agy may go on with nobody who hears its end. Compact is the one way that keeps it. In every other case Exit and Continue gives the better context.
+**Why Compact exists.** A background process, a sub-agent or an answer that a session waits for belongs to the running program. Where a new program starts, the session loses it: a sub-agent and a wait end and cannot be brought back, and a command of agy may go on with nobody who hears its end. For Codex and agy, and for Claude in the middle of an answer that shall not be cut, Compact is the way that keeps it. In every other case Exit and Continue gives the better context.
+
+## Claude stays in its program
+
+Since M36-P02 Exit and Continue of a running Claude session ends no work. The program stays, and only its conversation is emptied.
+
+| What | What becomes of it |
+|---|---|
+| Background commands, sub-agents, workflows, monitors, timers | go on; the end of each comes to the new context, and `BG: 2` stays |
+| The model, the effort, the mode | stay as they are |
+| An answer that is being written | is cut, and the work is taken up again in the new context |
+| A command that runs in that answer | goes on in the background |
+| A call of an MCP tool in that answer | is cut |
+| A goal set with `/goal` | ends with the conversation: set it again |
+
+**Nothing was cut:** no answer is spent. The hand-over stands before your next message, or before the end of a task when that comes first.
+
+**When the program is started again all the same.** A Claude session that has nothing under way gets a new program: nothing can be lost, and a new version of Claude Code is taken up. Something is under way when a turn, a background task or a private display of the session runs. Lico does not see timers and goals, so it takes them for there when the program ever set one, ran a sub-agent, or was started with an earlier conversation. To take up a new version in such a session: Exit, and open it again.
+
+**When the program does not answer.** Claude says when its conversation is empty, mostly in a fraction of a second. After 10 seconds without that word the session is free again. The line says `emptying not confirmed`, the hand-over is kept, and what you write goes to the program, one message after the other. Compact is not offered then; a `/compact` that you write waits, and is dropped when the word comes. When the word comes late, the change is finished then. Press **Exit and Continue** once more to start the program again: that ends what it runs. Closing and opening the session, or another mode, begins the new context too. What was said meanwhile, the answers to decision cards, and a message that the program had not answered, are told to the new context as well. An update of Lico in this time changes nothing: the new build waits for the word in its place.
+
+**When the first answer of the new context does not come to its end,** because the session was closed or its program or Lico ended, the session is opened again where it was, with what was said and done there. Closed before that first answer began, it begins the new context once more, is told the message you had written there, and the hand-over says that what ran in the background ended with the program.
+
+**A turn that you stop** in that moment is not taken up again.
 
 ## What Exit and Continue hands over
 
@@ -67,7 +90,9 @@ The session keeps its tab, name, folder, account and model. The new context begi
 - the last sayings of the person and of the program, twelve at most, long ones cut,
 - the path of the file with the whole record, to be searched when something is missing.
 
-It says too what became of the background work. A command of Codex has ended with its program; one of Claude or agy may still run, and the new context is told to look at it before it starts anything again. Sub-agents and waits have ended. If a turn was cut, the program goes on with the last request; otherwise it says in three lines where the work stands and waits.
+Claude is told fewer of the last sayings, as when a conversation goes on by itself: its folder is the same and holds the work.
+
+It says too what became of the background work. What Claude runs in the program that stays goes on. Where a new program was started, a command of Codex has ended with the old one; one of Claude or agy may still run, and the new context is told to look at it before it starts anything again; sub-agents and waits have ended. If a turn was cut, the program goes on with the last request. Otherwise Claude waits for your next message, and the others say in three lines where the work stands and wait.
 
 A hand-over is only as good as what is written down: before Exit and Continue, let the session write its state into `STATE.md` or `continue.md`.
 

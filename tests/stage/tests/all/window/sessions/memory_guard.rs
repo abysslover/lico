@@ -284,6 +284,10 @@ fn exit_and_continue_goes_on_in_an_empty_context_and_exit_ends_the_session_and_k
         wait_upto(Duration::from_secs(30), || screen_rows(w).iter().any(|r| r.starts_with("[new context]")).then_some(()));
         settle_for_shot();
         shot(w, "4_after_exit_and_continue.png");
+        // (no turn was spent on the hand-over: it stands before the next words)
+        begin(conn, sid, after["generation"].as_i64().unwrap(), "what is next", "n1");
+        wait_upto(Duration::from_secs(30), || screen_rows(w).iter().any(|r| r.starts_with("[end of the hand-over]")).then_some(()));
+        wait_until(|| conn.session(sid)["activity"] == "idle");
         fill(conn, sid, 350_000, "f2");
         asked(w);
         w.key("x");
@@ -291,6 +295,31 @@ fn exit_and_continue_goes_on_in_an_empty_context_and_exit_ends_the_session_and_k
         wait_upto(Duration::from_secs(30), || {
             w.ui()["tabs"]["items"].as_array().is_some_and(|items| items.iter().all(|t| t["session"] != sid)).then_some(())
         });
+    });
+}
+
+#[test]
+fn exit_and_continue_of_claude_with_work_in_the_background_says_that_it_goes_on_and_the_list_of_the_work_stays() {
+    run(0, Opts::default(), |w, conn, sid, _, _| {
+        w.click(centre(&tab_rect(w, sid)));
+        w.until(|u| u["selected"] == sid);
+        let generation = conn.session(sid)["generation"].as_i64().unwrap();
+        begin(conn, sid, generation, "bg:2", "b1");
+        wait_until(|| conn.session(sid)["background"] == 2 && conn.session(sid)["activity"] == "idle");
+        fill(conn, sid, 301_000, "f1");
+        let text = asked(w).to_string();
+        for part in ["E  Exit and Continue   (recommended)", "The program stays: only its conversation is emptied"] { assert!(text.contains(part), "{text}"); }
+        settle_for_shot();
+        shot(w, "7_the_program_stays.png");
+        w.key("e");
+        wait_upto(Duration::from_secs(30), || w.ui()["panel"].is_null().then_some(()));
+        wait_upto(Duration::from_secs(30), || screen_rows(w).iter().any(|r| r.starts_with("[new context]")).then_some(()));
+        let after = conn.session(sid);
+        assert_eq!(json!([after["generation"], after["background"], after["activity"]]), json!([generation, 2, "idle"]), "{after}");
+        let shown = w.until(|u| u["telemetry"]["status_text"].as_str().is_some_and(|s| s.contains("BG: 2")));
+        assert!(!shown["telemetry"]["status_text"].as_str().unwrap().contains("not confirmed"));
+        settle_for_shot();
+        shot(w, "8_after_it_stayed.png");
     });
 }
 

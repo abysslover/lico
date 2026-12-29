@@ -92,16 +92,6 @@ impl Log {
     }
 }
 
-/// The next message on the input, written to the log; a line that is no JSON is `null`. The program ends when its input does.
-pub fn read(log: &mut Log) -> Value {
-    let mut raw = Vec::new();
-    if std::io::stdin().lock().read_until(b'\n', &mut raw).unwrap_or(0) == 0 {
-        std::process::exit(0);
-    }
-    log.line(&String::from_utf8_lossy(&raw));
-    serde_json::from_slice(&raw).unwrap_or(Value::Null)
-}
-
 /// The lines of the input as they come, for a program that does something meanwhile; the channel closes when the input does.
 pub fn lines_of_input() -> std::sync::mpsc::Receiver<String> {
     let (give, take) = std::sync::mpsc::channel();

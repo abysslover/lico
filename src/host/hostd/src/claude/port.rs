@@ -5,9 +5,9 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::Value;
 
-use super::{anew, answer, claude_mut, control, interrupt, make_way, note, restart_after_change, resume, send_input, served, start_with_resume};
+use super::{anew, answer, claude_mut, claude_ref, control, interrupt, make_way, note, restart_after_change, resume, send_input, served, start_with_resume};
 use crate::core::Shared;
-use crate::session::Session;
+use crate::session::{Session, State};
 
 /// The Claude program behind the port the host owns (`program`).
 pub struct Claude;
@@ -37,8 +37,19 @@ impl crate::program::Program for Claude {
             make_way(link);
         }
     }
-    fn begin_anew(&self, s: &mut Session, opening: &str, then: crate::program::Then) -> Result<mpsc::Receiver<crate::program::Emptied>, &'static str> {
-        anew::begin(s, opening, then)
+    fn stays(&self, s: &Session) -> bool {
+        let holds = |link: &super::Link| s.busy || s.background > 0 || link.held.may || link.held.given.ended && !link.held.given.ends.is_empty();
+        let shows = || crate::vdisplay::info(&s.id).is_some(); // (a private display ends with the program that it was made for)
+        s.state == State::Running && s.codex_thread.is_some() && s.emptying.is_none() && claude_ref(&s.claude).is_some_and(|link| holds(link) || shows())
+    }
+    fn empties(&self, s: &mut Session, opening: &str, cuts: bool) -> Result<mpsc::Receiver<crate::program::Emptied>, &'static str> {
+        anew::begin(s, opening, cuts)
+    }
+    fn adds(&self, s: &mut Session, text: &str) {
+        anew::adds(s, text);
+    }
+    fn has(&self, s: &Session) -> Vec<String> {
+        claude_ref(&s.claude).map_or(Vec::new(), |link| link.pending_inputs.values().cloned().collect())
     }
     fn start(&self, shared: &lico_driver::Opaque, session: &Arc<Mutex<Session>>, resume: Option<String>) -> Result<(), &'static str> {
         start_with_resume(&host(shared)?, session, resume)

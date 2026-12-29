@@ -79,6 +79,37 @@ fn a_session_that_stops_running_forgets_the_exchange_between_agents_and_only_its
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// What went over to the program after a change is kept for a host that ends until the program took up the last of it, and a stop of the person is over with the turn (M36-P02).
+#[test]
+fn what_went_over_is_kept_until_the_last_of_it_is_taken_up_and_a_stop_ends_with_its_turn() {
+    let dir = scratch("gone_over");
+    let mut s = session(&dir, 0);
+    s.set_state(State::Running);
+    for id in ["r1", "r2"] {
+        s.track_input(id);
+        s.wait(id, format!("words of {id}"));
+    }
+    s.gone_over = true;
+    s.advance_input("r1", InputState::Observed);
+    assert!(s.gone_over && s.waiting.len() == 1);
+    s.advance_input("r2", InputState::Observed);
+    assert!(!s.gone_over && s.waiting.is_empty());
+    s.gone_over = true;
+    s.set_state(State::Disconnected);
+    assert!(!s.gone_over, "it went with the program");
+    s.set_state(State::Running);
+    s.set_busy(true);
+    s.stopping = true;
+    s.set_busy(true);
+    assert!(s.stopping, "the turn still runs");
+    s.set_busy(false);
+    assert!(!s.stopping);
+    s.stopping = true;
+    s.mark_finished();
+    assert!(!s.stopping);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn heard_updates_last_active_at_only_during_an_open_turn_and_recovery_preserves_older_activity() {
     let dir = scratch("heard_and_recover");
@@ -458,5 +489,20 @@ fn replies_held_back_wait_for_the_next_program_when_the_connection_is_lost_and_g
         assert_eq!(lines(&s).iter().filter(|line| line.contains("shown r")).count(), waits.len(), "and each is in the record");
         assert!(s.peer_turn.deferred_replies.is_empty());
     }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_program_that_ends_before_it_said_that_it_is_empty_is_waited_for_no_more_whoever_ended_it() {
+    let dir = scratch("emptying");
+    let ends = |n: usize, emptying: Option<i64>, going_on: bool| {
+        let mut s = session(&dir, n);
+        (s.state, s.emptying, s.going_on, s.cut) = (State::Running, emptying, going_on, true);
+        s.set_state(State::Disconnected);
+        (s.emptying, s.cut)
+    };
+    assert_eq!(ends(0, Some(3), false), (None, false), "the words that stand decide what the next start begins");
+    assert_eq!(ends(1, None, false), (None, true), "nothing was asked");
+    assert_eq!(ends(2, Some(3), true), (None, true), "the change that is under way decides about the work it cut");
     let _ = std::fs::remove_dir_all(&dir);
 }

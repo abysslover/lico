@@ -1,4 +1,4 @@
-# lico-gui-primitives 0.0.36: the specification
+# lico-gui-primitives 0.0.37: the specification
 
 **Purpose.** Provide the Layer-0 rendering primitives for the Lico window: software pixel blitting and clipping, dark/light/system theme colour mapping, scroll-step shift planning, cached `cosmic-text` labels/buttons/hitboxes, and drawn pixel icons, with no dependency on the window state (`App`, `UiState`), host, or OS windowing crates.
 
@@ -37,6 +37,8 @@
 - 0.0.6 (M31-P07r): `Action::StopTurn`.
 
 ## Changes
+
+0.0.37: The Korean of what goes on and what ends with Exit and Continue of Claude, and of an emptying that is not confirmed (M36-P02).
 
 0.0.36: The Korean of the sorts of a conversation in the word search, of why a hit cannot be opened, and of what stays searchable when an account is removed (M33-P52).
 

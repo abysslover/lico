@@ -64,7 +64,7 @@ pub const USAGE: &str = "usage: lico [--socket PATH] <command>\n\
   session options                models and efforts the installed Claude Code offers, and the recent folders\n\
   session rename ID [NAME]       give a session a name (no name = take it away)\n\
   session place ID [BEFORE]      put the tab of a session before the tab of BEFORE (no BEFORE = last)\n\
-  session renew ID [claude|codex|agy]   goes on in an empty context that is told the last turns (background work ends); with another program: in a new session of it\n\
+  session renew ID [claude|codex|agy]   goes on in an empty context that is told the last turns (Claude goes on with its background work, that of Codex and agy ends); with another program: in a new session of it\n\
   session close ID [--keep-worktree|--remove-worktree] [--force-dirty]\n\
                                  end a session's process and keep it, disconnected (`session resume` brings it back)\n\
   session resume ID              bring a disconnected session back (a new generation)\n\

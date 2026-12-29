@@ -48,6 +48,7 @@ pub struct Row {
     pub(crate) tasks: Vec<super::super::tasks::Task>, // what runs beside the conversation, and the last ones that ended (M31-P16)
     pub compaction: String, // `waits`: the conversation is made shorter when this turn ends; `runs`: it is being made shorter; else empty (M31-P07x)
     pub chosen_next: String, // the model and the effort chosen while a turn runs, which are used when it ends (M33-P05); empty when nothing waits
+    pub renewal: String, // what Exit and Continue does now (M36-P02): `stays` in the program that runs, `late`: that one was asked to empty its conversation and has not said that it did; empty: the program starts again
     pub compacts_awaited: bool, // the program was asked for that and has not answered yet
     pub compacts_at: Option<u64>, // from how many tokens on the program makes the conversation shorter by itself, as the person set it there
     pub busy_since: u64,    // the host's start of the open turn (unix seconds), 0 when none
@@ -209,7 +210,7 @@ impl Row {
             tab_closed: entry["tab_closed"].as_bool().unwrap_or(false),
             approvals, asks, makes, reads, real_screens, screen_tools,
             virtual_display: clean(&text("virtual_display")), issue: text("account_issue"), mode: text("mode"),
-            compaction: text("compaction"), chosen_next: super::super::panel::choices_ui::Next::of(&entry["chosen_next"]).words(), compacts_awaited: entry["context"]["compacts_awaited"] == true, compacts_at: entry["context"]["compacts_at"].as_u64().filter(|&at| at > 0),
+            renewal: text("renewal"), compaction: text("compaction"), chosen_next: super::super::panel::choices_ui::Next::of(&entry["chosen_next"]).words(), compacts_awaited: entry["context"]["compacts_awaited"] == true, compacts_at: entry["context"]["compacts_at"].as_u64().filter(|&at| at > 0),
             goal: super::super::goal::of(entry), helpers: super::super::helpers::of(entry), tasks: super::super::tasks::of(entry), background: number("background") as u32, waits: entry["waiting"] == true, busy_since: number("busy_since"), last_event_at: number("last_event_at"), stalled: entry["stalled"].as_bool().unwrap_or(false),
             workspace: entry["workspace"].as_str().map(str::to_string), cwd: clean(&text("cwd")), name: clean(&text("name")), auto_title: clean(&text("auto_title")), last_active_at,
             finished_seq: entry["finished_seq"].as_i64().filter(|&n| n >= 0),
@@ -371,7 +372,7 @@ impl Row {
     }
 
     /// ` | BG: 2`: the background tasks that run beside the turn, also of a session that is idle; nothing when there are none. After it what is to become of the conversation: a `/compact` that
-    /// waits for the end of the turn, or runs (M31-P07x); before it the model and the effort chosen for the time after the turn (M33-P05).
+    /// waits for the end of the turn, or runs (M31-P07x), or an emptying that the program has not confirmed (M36-P02); before it the model and the effort chosen for the time after the turn (M33-P05).
     pub fn background_part(&self) -> String {
         if self.state != "running" { return String::new(); }
         let tasks = if self.background == 0 { String::new() } else { format!(" | BG: {}", self.background) };
@@ -381,7 +382,8 @@ impl Row {
             _ => "",
         };
         let next = if self.chosen_next.is_empty() { String::new() } else { format!(" | {} after this turn", self.chosen_next) };
-        format!("{tasks}{next}{compaction}")
+        let empties = if self.renewal == "late" { " | emptying not confirmed" } else { "" };
+        format!("{tasks}{next}{compaction}{empties}")
     }
 
     /// The state and the age for the narrow list: the clock of an open turn in place of the coarse age.

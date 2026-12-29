@@ -11,7 +11,7 @@ use std::sync::atomic::AtomicUsize;
 use std::sync::{Mutex, RwLock};
 use std::time::Instant;
 
-fn test_shared(dir: &Path) -> Shared {
+pub(crate) fn test_shared(dir: &Path) -> Shared {
     std::fs::create_dir_all(dir.join("log")).unwrap();
     std::fs::create_dir_all(dir.join("accounts")).unwrap();
     Shared {

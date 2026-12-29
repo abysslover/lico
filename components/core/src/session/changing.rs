@@ -93,7 +93,7 @@ impl Session {
     pub fn keep_all(&mut self) {
         self.keep_deferred(now_secs());
         self.peer_turn.goes_over(self.waiting.len());
-        self.keeps_waiting = !self.waiting.is_empty();
+        (self.keeps_waiting, self.gone_over) = (!self.waiting.is_empty(), false);
         crate::flags::mark_dirty();
     }
 

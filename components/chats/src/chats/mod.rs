@@ -268,10 +268,11 @@ pub fn collect(shared: &Shared, request: &Map<String, Value>, port: &dyn Account
 
     let mut open_by_prov: HashMap<(String, String, String), (String, &'static str, Option<String>, u64, u64)> = HashMap::new();
     let sessions_list = shared.sessions.read().unwrap().clone();
-    let mut host_candidates: Vec<ChatItem> = Vec::new();
+    let (mut host_candidates, mut went_on): (Vec<ChatItem>, WentOn) = Default::default();
     let mut named: HashMap<String, String> = HashMap::new(); // the names the person gave, by session
     for arc_s in &sessions_list {
         let s = arc_s.lock().unwrap();
+        went_on.takes(&s);
         if s.purged || !matches!(s.provider, "claude" | "codex" | "agy") { // (`agy`, M25-P05: a session of Lico's is listed like the others, with no account)
             continue;
         }
@@ -534,7 +535,6 @@ pub fn collect(shared: &Shared, request: &Map<String, Value>, port: &dyn Account
             }
         }
     }
-    let went_on = WentOn::of(shared);
     for it in &mut all_items {
         if let Some((session, state)) = went_on.session_of(it) {
             (it.open_session, it.open_state, it.deleted) = (Some(session.clone()), Some(*state), false); // it is read, and gone on with, in the session that went on from it

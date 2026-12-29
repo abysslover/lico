@@ -398,11 +398,11 @@ pub fn start_with_resume(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, re
 /// the execution generation moves on so every older target is stale.
 pub fn resume(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>) -> Result<(), &'static str> {
     let thread = {
-        let s = session.lock().unwrap();
+        let mut s = session.lock().unwrap();
         if s.state != State::Disconnected {
             return Err("busy");
         }
-        s.to_open()
+        crate::hooks::to_open(shared, &mut s)
     };
     outside(spawn_provider(shared, session, thread))?;
     let mut s = session.lock().unwrap();

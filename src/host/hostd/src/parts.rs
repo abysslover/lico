@@ -118,14 +118,25 @@ impl Part for Memory {
 struct Ipc;
 impl Part for Ipc {
     fn input_text(&self, shared: &Shared, session: &str, origin: Origin, text: &str, llm: Option<String>) -> Option<String> {
-        let llm = crate::ipc::with_waiting_line(shared, session, origin, text, llm); // the answers that wait, once for each session (M27-P02)
-        crate::ipc::smooth::with_opening(shared, session, text, llm) // the end of the conversation before, once (M33-P17)
+        crate::ipc::with_waiting_line(shared, session, origin, text, llm) // the answers that wait, once for each session (M27-P02)
+    }
+    fn opening(&self, shared: &Shared, s: &Session, text: &str) -> Option<String> {
+        crate::ipc::smooth::opening(shared, s, text) // the end of the conversation before, once (M33-P17)
+    }
+    fn opening_went(&self, shared: &Shared, s: &mut Session, taken: bool) {
+        if taken { crate::ipc::smooth::given(shared, s) } else { crate::ipc::smooth::refused(shared, s) }
     }
     fn sends_again(&self, shared: &Shared, session: &str) {
         crate::ipc::smooth::opens(shared, session); // the hand-over that stands there goes in front of it (M36-P01)
     }
     fn input_sent(&self, shared: &Shared, session: &str, text: &str) {
         crate::ipc::slash_heard(shared, session, text); // the listeners of slash commands hear what was sent and change nothing of it (M25-P28c-3)
+    }
+    fn starts_again(&self, shared: &Shared, s: &mut Session) {
+        crate::ipc::smooth::starts_again(shared, s); // it begins the new conversation once more when no turn of that one began (M36-P02)
+    }
+    fn turn_began(&self, shared: &Shared, session: &str) {
+        crate::ipc::smooth::turn_began(shared, session); // from here on the new conversation is the one it holds (M36-P02)
     }
     fn turn_over(&self, shared: &Shared, session: &str) {
         crate::ipc::smooth::turn_over(shared, session); // near its limit the conversation goes on in an empty context (M33-P17)
@@ -135,8 +146,14 @@ impl Part for Ipc {
     fn ends_between_steps(&self, shared: &Shared, s: &Session, more: u64) -> Option<bool> {
         crate::ipc::smooth::between_steps(shared, s, more)
     }
+    fn entry_late(&self, _: &Shared, entry: &mut Value, s: &Session) {
+        crate::ipc::in_place::annotate(entry, s);
+    }
     fn turn_cut(&self, shared: &Shared, session: &str) {
         crate::ipc::smooth::turn_cut(shared, session);
+    }
+    fn emptied(&self, shared: &Shared, s: &mut Session, given: crate::program::Given, done: bool) {
+        crate::ipc::in_place::emptied(shared, s, given, done); // the session goes on in the conversation that is empty now (M36-P02)
     }
     fn tool(&self, shared: &Arc<Shared>, caller: &str, name: &str, arguments: &Map<String, Value>) -> Option<Result<String, String>> {
         match name {

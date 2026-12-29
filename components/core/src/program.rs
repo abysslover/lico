@@ -41,11 +41,26 @@ pub trait Program: Send + Sync {
     fn interrupt(&self, _s: &mut Session) -> Reply {
         Err("option_unavailable")
     }
-    /// The conversation is emptied in the program that runs and `opening` is put into the new one without a turn (M33-P24): what it runs in the background goes on, and its end comes to the new conversation.
-    /// `then` is called at that moment, with whether the opening is inside: before anything of the new conversation is recorded. The receiver hears how it ended; one that hears nothing more has lost the
-    /// program. A program whose background work is told by the host leaves the opening to the next message.
-    fn begin_anew(&self, _s: &mut Session, _opening: &str, _then: Then) -> Result<Receiver<Emptied>, &'static str> {
+    /// The conversation is emptied in the program that runs (M33-P24), by a program whose background work is told by the host: the opening goes with the next message. `then` is called at that moment, before
+    /// anything of the new conversation is recorded. The receiver hears how it ended; one that hears nothing more has lost the program.
+    fn begin_anew(&self, _s: &mut Session, _then: Then) -> Result<Receiver<Emptied>, &'static str> {
         Err("option_unavailable")
+    }
+    /// Whether an Exit and Continue of the session stays in the program that runs (M36-P02): it can empty its conversation, and it holds something that a new process would lose: a turn, work in the
+    /// background, or something the host cannot see.
+    fn stays(&self, _s: &Session) -> bool {
+        false
+    }
+    /// The conversation is emptied in the program that runs, at once, also when a turn runs, and `opening` stands in the new one without a turn. `cuts`: the turn that runs is work of the person that is to go
+    /// on. The moment the program says that it is empty, or that it does not empty it, `hooks::emptied` is called, however late; the receiver hears of it too. One that hears nothing more has lost the program.
+    fn empties(&self, _s: &mut Session, _opening: &str, _cuts: bool) -> Result<Receiver<Emptied>, &'static str> {
+        Err("option_unavailable")
+    }
+    /// Something the conversation is to know, with no turn for it: behind what the program has in its own line.
+    fn adds(&self, _s: &mut Session, _text: &str) {}
+    /// The inputs that the program has in its own line and has not begun, by their request ids.
+    fn has(&self, _s: &Session) -> Vec<String> {
+        Vec::new()
     }
     /// The goal of the conversation before this one is set in the one that runs, as it was: at work or standing still (M33-P40). A program without goals has none to take.
     fn carry_goal(&self, _s: &mut Session, _goal: &lico_offered::Goal) {}
@@ -67,15 +82,26 @@ pub trait Program: Send + Sync {
 }
 
 /// What the host does the moment a conversation is empty.
-pub type Then = Box<dyn FnOnce(&mut Session, bool) + Send>;
+pub type Then = Box<dyn FnOnce(&mut Session) + Send>;
 
-/// How the emptying of a conversation ended (`Program::begin_anew`).
+/// How the emptying of a conversation ended (`Program::empties`, `Program::begin_anew`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Emptied {
     Yes,
-    /// A turn of the program's own (the end of a background task) came before it: the opening does not know of that turn.
-    AfterATurn,
     No,
+}
+
+/// What the turn that ran before a conversation was emptied had been given, and what the new conversation does not know of (M36-P02).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Given {
+    /// A turn was ended for it by the host.
+    pub ended: bool,
+    /// The inputs it took after the emptying was asked for: the request ids and the texts.
+    pub inputs: Vec<(String, String)>,
+    /// The background tasks that ended in it or began it, one line each.
+    pub ends: Vec<String>,
+    /// The program began it by itself and did not say for what: a monitor, a timer.
+    pub unknown: bool,
 }
 
 /// A line for a program, and the input it carries, which is `submitted` once the line is written.

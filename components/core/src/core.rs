@@ -443,8 +443,10 @@ pub fn session_list(shared: &Shared) -> Reply {
 
 /// Starts the work of a session of a driver kind and keeps the link the driver gives (also for a resume and a restart).
 pub fn start_driver(driver: &Arc<dyn lico_driver::Driver>, shared: &Arc<Shared>, session: &Arc<Mutex<Session>>) -> Result<(), &'static str> {
-    if session.lock().unwrap().purged {
-        return Err("busy");
+    {
+        let mut s = session.lock().unwrap();
+        if s.purged { return Err("busy"); }
+        crate::hooks::to_open(shared, &mut s);
     }
     let (shared_handle, session_handle): (lico_driver::Opaque, lico_driver::Opaque) = (shared.clone(), session.clone());
     let link = driver.start(&shared_handle, &session_handle)?;
@@ -462,7 +464,11 @@ pub fn start_driver(driver: &Arc<dyn lico_driver::Driver>, shared: &Arc<Shared>,
 }
 
 pub fn start_provider(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>) -> Result<(), &'static str> {
-    let provider = session.lock().unwrap().provider;
+    let provider = {
+        let mut s = session.lock().unwrap();
+        crate::hooks::to_open(shared, &mut s);
+        s.provider
+    };
     crate::program::of_kind(provider).start(&crate::program::handle(shared), session, None)
 }
 

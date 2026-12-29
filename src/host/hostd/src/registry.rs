@@ -124,7 +124,7 @@ pub fn save(shared: &Shared) {
             }
             if !s.waiting.is_empty() {
                 record.insert("waiting".into(), json!(s.waiting));
-                if s.keeps_waiting || (s.going_on || s.renewing && s.state == crate::session::State::Running) && !s.closes {
+                if s.keeps_waiting || s.gone_over || (s.going_on || s.renewing && s.state == crate::session::State::Running) && !s.closes {
                     record.insert("keeps_waiting".into(), json!(true)); // (also in the middle of a change: a host that starts again finds it so)
                 }
             }
@@ -228,6 +228,11 @@ mod tests {
         let found = load(&world.shared.cfg.registry_dir, &accounts).unwrap();
         let kept: Vec<(&str, bool, usize)> = found.iter().map(|e| (e.session.as_str(), e.keeps_waiting, e.waiting.len())).collect();
         assert_eq!(kept, [(ONE, true, 1), (TWO, false, 1), (THREE, false, 1)]);
+        // and what went over to the program that runs, until it has taken it up (M36-P02)
+        world.with(TWO, |s| s.gone_over = true);
+        save(&world.shared);
+        let found = load(&world.shared.cfg.registry_dir, &accounts).unwrap();
+        assert!(found.iter().any(|e| e.session == TWO && e.keeps_waiting));
     }
 
     /// A new conversation that was not told its words is nothing to go on in: a host that ends then finds the session in the one before it, also when no number of a new one was there yet (M36-P01).

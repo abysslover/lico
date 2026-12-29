@@ -37,7 +37,7 @@ pub(crate) use decisions::{offered as offers_the_decision_tool, tool as decision
 pub(crate) use bots_ops::tool as bot_tool; // the tool `bot` of a program in the Bots place or a pinned Bot (M25-P37)
 pub(crate) mod smooth; // a conversation near its limit goes on by itself (M33-P17)
 mod renewed; // `session.renew`: a session goes on in an empty context
-pub(crate) use renewed::{after_a_new_build, under_way as change_under_way}; // what a new build of the host waits for, and what it does with a change that was not over (M36-P01)
+pub(crate) use renewed::{after_a_new_build, in_place, under_way as change_under_way}; // what a new build of the host waits for, and what it does with a change that was not over (M36-P01)
 pub(crate) mod reopened; // a session that is off is opened again because another one asked for it by its name (M33-P51)
 mod continued; // `session.continue` (`ipc/continued.rs`): a part of this module too
 mod choices; // `session.choices` and `session.choose` (`ipc/choices.rs`): a part of this module, so the cycle of the hubs does not grow
@@ -419,7 +419,6 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
         "session.list" => core::session_list(shared),
         "resources" => core::resources(shared),
         "session.resume" => {
-            smooth::resuming(shared, session);
             let prov_sid = core::find(shared, session).and_then(|f| f.lock().unwrap().codex_thread.clone());
             let r = crate::held::refuse_resume(shared, session).and_then(|()| crate::put_away::refuse_resume(shared, session)).and_then(|()| core::session_resume_keeping(shared, session, generation.unwrap_or(0))); // a program is not started on a conversation another process drives (M25-P32)
             crate::lifecycle::log_resume("session.resume", session, prov_sid.as_deref(), false, via_http, request.get("via").and_then(Value::as_str), &r);

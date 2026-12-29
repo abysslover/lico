@@ -50,9 +50,15 @@ pub fn send_with_attachments(shared: &Shared, session: &str, generation: Option<
     if s.state == State::Disconnected { return Err("session_disconnected"); }
     if s.state == State::Exited { return Err("session_exited"); }
     lico_core::hooks::refuse_input(&s)?; // another process drives this conversation: nothing is sent to a second program on it (M25-P30)
+    let opened = lico_core::hooks::opening(shared, &s, text).map(|opening| format!("{opening}\n{send_text}")); // (here, and not with the words above: an input that is refused before this takes nothing with it, M36-P02)
+    let send_text = opened.as_deref().unwrap_or(send_text);
     let ran = s.busy;
     if !ran && s.waiting.is_empty() { s.peer_turn.at_rest(); }
-    if s.driver.is_some() {
+    let held_back = !has_attachment && holds_back(&s, text);
+    if held_back {
+        if !s.wait(request_id, send_text.to_string()) { return Err("busy"); }
+        s.record_input(request_id, text, origin, lico_core::session::now_secs());
+    } else if s.driver.is_some() {
         if attachments.is_empty() {
             if crate::peer_reply::try_defer_peer_reply(&mut s, request_id, send_text, text, origin) {
                 let state = s.input_state(request_id).unwrap_or(InputState::Accepted);
@@ -116,7 +122,9 @@ pub fn send_with_attachments(shared: &Shared, session: &str, generation: Option<
             _ => return Err("session_exited"),
         }
     }
-    if ran {
+    if opened.is_some() { lico_core::hooks::opening_went(shared, &mut s, true); }
+    if held_back { // (it waits already)
+    } else if ran || s.emptying.is_some() { // (what the program has while its conversation is emptied may come to the new one, M36-P02)
         s.wait(request_id, if has_attachment { format!("{send_text}\n[{} picture(s) sent with this were lost when Lico was started again: ask for them if you need them]", attachments.len()) } else { send_text.to_string() });
     } else if compacts(text) {
         s.compacting = s.busy;
@@ -179,6 +187,7 @@ pub fn interrupt(shared: &Shared, session: &str, generation: i64) -> Reply {
         } else {
             s.driver.as_mut().ok_or("option_unavailable")?.interrupt()?;
         }
+        s.stopping = true;
         "stopping"
     };
     Ok(obj(json!({"session": s.id, "generation": s.generation, "state": state})))
@@ -225,14 +234,38 @@ pub fn started(shared: &Shared, session: &str) {
     if kept { again(shared, session) } else { drop_waiting(shared, session) }
 }
 
-/// The change of the program of `s` is over, whichever way it went: what it holds goes to the program that runs now, and stays for the next start when none does (M36-P01).
+/// The change of the program of `s` is over, whichever way it went: what it holds goes to the program that runs now, and stays for the next start when none does (M36-P01). What the program that stayed has in
+/// its own line already is not given to it again (M36-P02).
 pub fn changed(s: &mut lico_core::session::Session) {
     (s.going_on, s.made_for_it, s.cut, s.told) = (false, false, false, None);
     if std::mem::take(&mut s.closes) { return s.ends_closed(); }
     if s.state != State::Running { return s.keep_all(); }
-    if s.waiting.is_empty() { return; }
-    s.peer_turn.goes_over(s.waiting.len());
+    let inputs = s.waiting.len() + unseen(s);
+    if inputs == 0 { return; }
+    s.peer_turn.goes_over(inputs);
+    if !has(s).is_empty() { s.set_busy(true); }
+    s.gone_over = !s.waiting.is_empty();
     hand_over(s);
+}
+
+/// A turn is over and the session is not being changed: its program gets what was held back for the time after it.
+pub fn turn_ended(s: &mut lico_core::session::Session) {
+    if s.emptying.is_some() { hand_over(s); }
+    crate::peer_reply::flush_deferred(s);
+}
+
+/// While it is not known whether the conversation is emptied (M36-P02) an input goes to the program only when it has no other, and a `/compact` not at all: a new conversation has no use for it.
+fn holds_back(s: &lico_core::session::Session, text: &str) -> bool {
+    s.emptying.is_some() && compacts(text) || crate::peer_reply::one_at_a_time(s)
+}
+
+fn has(s: &lico_core::session::Session) -> Vec<String> {
+    lico_core::program::of_link(s).map_or(Vec::new(), |program| program.has(s))
+}
+
+/// How many inputs the program has in its own line of which nothing waits here: they were sent while it rested.
+pub fn unseen(s: &lico_core::session::Session) -> usize {
+    has(s).iter().filter(|id| !s.waiting.iter().any(|(known, _)| known == *id)).count()
 }
 
 /// Gives the program what waits for it, in the order it was written.
@@ -241,9 +274,13 @@ pub fn hand_over(s: &mut lico_core::session::Session) {
         return s.keep_all(); // (nothing is lost by a program that is not there)
     }
     if s.driver.is_some() { s.peer_turn.all_wait(s.waiting.len()); }
-    let waiting = std::mem::take(&mut s.waiting);
+    let (with_it, waiting) = (has(s), std::mem::take(&mut s.waiting));
     lico_core::flags::mark_dirty();
     for (request_id, text) in waiting {
+        if with_it.contains(&request_id) || holds_back(s, &text) {
+            s.wait(&request_id, text);
+            continue;
+        }
         let ran = s.busy;
         let sent = match (lico_core::program::of_link(s), s.driver.is_some()) {
             (Some(program), _) => program.send_input(s, &request_id, &text, Vec::new()),
@@ -254,7 +291,8 @@ pub fn hand_over(s: &mut lico_core::session::Session) {
             Ok(()) => {
                 s.set_busy(true);
                 s.track_input(&request_id);
-                if ran { s.wait(&request_id, text); } else { s.compacting = compacts(&text); }
+                s.compacting |= !ran && compacts(&text);
+                if ran || s.emptying.is_some() || s.gone_over { s.wait(&request_id, text); }
             }
             Err(code) => s.append(format!("[error] an input that waited could not be sent again ({code}): send it once more if it still matters").into_bytes()),
         }
@@ -311,6 +349,33 @@ mod tests {
         w.with(ONE, |s| { assert!(!s.keeps_waiting); s.wait("r3", "later".into()); });
         started(&w.shared, ONE);
         assert!(w.delivered(ONE).is_none() && w.with(ONE, |s| s.waiting.is_empty()), "it is in the record and is not sent by itself");
+    }
+
+    /// While it is not known whether the conversation is emptied the program has one input at most, and no `/compact`: only then nothing can be given to the new one in another order (M36-P02).
+    #[test]
+    fn while_the_program_is_emptied_it_has_one_input_at_a_time_and_no_compact() {
+        let w = world(&[ONE]);
+        w.with(ONE, |s| (s.state, s.emptying) = (State::Running, Some(3)));
+        for (id, text) in [("r1", "first"), ("r2", "/compact"), ("r3", "second"), ("r4", "third")] {
+            assert_eq!(send(&w.shared, ONE, None, id, text, Origin::Person, None).unwrap()["state"], "accepted", "{id}");
+            w.with(ONE, |s| s.set_busy(true)); // (the first of them began a turn)
+        }
+        let waits = |w: &crate::test_support::World| w.with(ONE, |s| s.waiting.iter().map(|(id, _)| id.clone()).collect::<Vec<_>>());
+        assert_eq!((w.delivered(ONE).as_deref(), w.delivered(ONE), waits(&w)), (Some("first"), None, ["r1", "r2", "r3", "r4"].map(String::from).to_vec()), "what the program has stays known here too");
+        let ends = |id: &str| w.with(ONE, |s| { s.advance_input(id, InputState::Observed); s.set_busy(false); turn_ended(s); });
+        ends("r1");
+        assert_eq!((w.delivered(ONE).as_deref(), w.delivered(ONE), waits(&w)), (Some("second"), None, ["r2", "r3", "r4"].map(String::from).to_vec()));
+        // the sign came: all goes over, and is kept until it is taken up
+        w.with(ONE, |s| {
+            s.advance_input("r3", InputState::Observed);
+            s.set_busy(false);
+            (s.emptying, s.going_on) = (None, true);
+            s.needs_no_compact();
+            changed(s);
+            assert!(s.gone_over && !s.going_on && s.waiting.len() == 1, "{:?}", s.waiting);
+        });
+        assert_eq!((w.delivered(ONE).as_deref(), w.delivered(ONE)), (Some("third"), None));
+        assert!(w.with(ONE, |s| { s.advance_input("r4", InputState::Observed); s.waiting.is_empty() && !s.gone_over }));
     }
 
     #[test]

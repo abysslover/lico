@@ -169,6 +169,7 @@ impl Surface for HostSurface {
         let mut used = Vec::new(); // what the turns that ended used: no record of the program says it, so it is added to the sums of the day (M33-P21)
         let mut limits_of = None; // the conversation is open or a turn is over: the program is asked what is left (M31-P16)
         let mut turn_ended: Option<(String, Option<String>, Option<String>)> = None;
+        let mut began = None;
         {
             let mut s = self.session.lock().unwrap();
             if s.agent_pid != pid {
@@ -186,7 +187,10 @@ impl Surface for HostSurface {
                         s.append(text.into_bytes());
                     }
                     Effect::Submitted(request_id) => s.advance_input(&request_id, InputState::Submitted),
-                    Effect::Observed(request_id) => s.advance_input(&request_id, InputState::Observed),
+                    Effect::Observed(request_id) => {
+                        s.advance_input(&request_id, InputState::Observed);
+                        began = Some(s.id.clone());
+                    }
                     Effect::Failed(request_id) => s.advance_input(&request_id, InputState::Failed),
                     Effect::Session(id) => {
                         s.holds(&id);
@@ -265,6 +269,7 @@ impl Surface for HostSurface {
                 }
             }
         }
+        if let Some(id) = began { crate::hooks::turn_began(&self.shared, &id); }
         for [fresh, again, out] in used {
             if let Some(state) = self.shared.cfg.registry_dir.parent() {
                 lico_usage::turn_used(state, "agy", lico_usage::Used { fresh, again, out });

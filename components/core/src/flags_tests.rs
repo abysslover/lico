@@ -50,3 +50,22 @@ fn the_create_prompt_mark_is_per_thread() {
         assert!(std::thread::spawn(is_create_prompt).join().unwrap() == false);
     });
 }
+
+/// What is not to wait for the next tick wakes the one who waits for it, also when it came before, and is stale as anything else that changed.
+#[test]
+fn what_is_to_be_written_at_once_wakes_the_writer_once() {
+    if !alone("flags::tests::what_is_to_be_written_at_once_wakes_the_writer_once") {
+        return;
+    }
+    let _ = take_dirty();
+    mark_soon();
+    wait_soon(); // (it was there before)
+    assert!(take_dirty());
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || { wait_soon(); let _ = tx.send(()); });
+    assert!(rx.recv_timeout(std::time::Duration::from_millis(100)).is_err(), "the first mark was taken");
+    mark_dirty();
+    assert!(rx.recv_timeout(std::time::Duration::from_millis(100)).is_err(), "the tick is soon enough for this one");
+    mark_soon();
+    assert!(rx.recv_timeout(std::time::Duration::from_secs(5)).is_ok());
+}

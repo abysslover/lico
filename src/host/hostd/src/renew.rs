@@ -50,7 +50,7 @@ const REPLY_DELAY: Duration = Duration::from_millis(300);
 const REQUESTS: Duration = Duration::from_secs(2);
 const CREATES: Duration = Duration::from_secs(10);
 /// How long a program that is being changed for one with an empty context is waited for (M36-P01): as long as the start of one takes. After it the new build goes on with the change where it stands.
-const CHANGES: Duration = Duration::from_secs(12);
+pub(crate) const CHANGES: Duration = Duration::from_secs(12);
 /// How long the programs may take to come to the end of a line and to read what they were given.
 const PROGRAMS: Duration = Duration::from_secs(5);
 /// The process is another one, or has ended, after this long.

@@ -18,7 +18,7 @@ pub(super) struct Asked {
 impl Asked {
     /// Of a host that has ended since: only the number of the new thread is taken.
     pub(super) fn of_another_host() -> Asked {
-        Asked { then: Box::new(|_, _| {}), tell: mpsc::sync_channel(1).0 }
+        Asked { then: Box::new(|_| {}), tell: mpsc::sync_channel(1).0 }
     }
 }
 
@@ -38,7 +38,7 @@ pub(super) fn opened(s: &mut Session, asked: Asked, message: &Value) {
         s.holds(thread);
         if let Some(link) = codex_mut(&mut s.codex) { link.threads.goes_on_elsewhere(); }
         let goal = s.offered.said.goal.take(); // (of the earlier thread: one that is paused or stopped, `smooth::rests`)
-        (asked.then)(s, false);
+        (asked.then)(s);
         if let Some(goal) = goal {
             super::goal::carry(s, &goal);
         }

@@ -29,7 +29,7 @@ impl crate::program::Program for Codex {
     fn interrupt(&self, s: &mut Session) -> Result<(), &'static str> {
         interrupt(s)
     }
-    fn begin_anew(&self, s: &mut Session, _opening: &str, then: crate::program::Then) -> Result<mpsc::Receiver<crate::program::Emptied>, &'static str> {
+    fn begin_anew(&self, s: &mut Session, then: crate::program::Then) -> Result<mpsc::Receiver<crate::program::Emptied>, &'static str> {
         anew::begin(s, then)
     }
     fn carry_goal(&self, s: &mut Session, goal: &lico_offered::Goal) {
@@ -44,11 +44,12 @@ impl crate::program::Program for Codex {
     /// Codex has no separate restart: a disconnected session starts again on its own thread, as `bots_ops` always did.
     fn restart_after_change(&self, shared: &lico_driver::Opaque, session: &Arc<Mutex<Session>>) -> Result<(), &'static str> {
         let thread = {
-            let s = session.lock().unwrap();
+            let mut s = session.lock().unwrap();
             if s.state != State::Disconnected {
                 return Err("busy");
             }
-            s.codex_thread.clone()
+            let shared = host(shared)?;
+            crate::hooks::to_open(&shared, &mut s)
         };
         start_with_resume(&host(shared)?, session, thread)
     }

@@ -463,6 +463,43 @@ fn an_input_that_waits_for_a_turn_of_its_own_keeps_it_when_a_later_one_joins_the
 }
 
 #[test]
+fn what_an_ended_turn_was_given_is_answered_behind_what_the_program_has_in_its_own_line() {
+    let made = || {
+        let mut turn = PeerTurn::default();
+        question(&mut turn, "a", "c1"); // it runs
+        question(&mut turn, "b", "c2"); // the program has it in its own line
+        turn.on_record_input(true); // it waits at the host
+        turn
+    };
+    let mut again = made();
+    again.comes_behind(1, 2, true, 1); // a notice of the host, and the question of `a` once more
+    again.goes_over(4);
+    assert_eq!(waiting(&again), ["-", "-", "a", "P"]);
+    assert!(again.is_answering("b") && !again.is_answering("a"), "the first that runs is the one the program had");
+    finish(&mut again);
+    finish(&mut again);
+    assert!(again.is_answering("a"));
+    let mut cut = made();
+    cut.comes_behind(1, 1, false, 1); // a notice only: the turn that was cut goes on with the first
+    cut.goes_over(3);
+    assert!(cut.is_answering("a") && cut.is_answering("b"));
+    assert_eq!(waiting(&cut), ["-", "-", "P"]);
+    let mut none = made();
+    none.comes_behind(0, 1, true, 2);
+    assert_eq!(waiting(&none), ["-", "b", "P"], "with nothing in the program's own line they are the first");
+    for (has, more) in [(0, 1), (1, 0)] {
+        let mut same = made();
+        same.comes_behind(has, more, false, 2 - has);
+        assert_eq!(waiting(&same), ["-", "b", "P"], "nothing is put anywhere: {has} {more}");
+    }
+    let mut rests = PeerTurn::default();
+    question(&mut rests, "b", "c2"); // the program has it in its own line, and no turn runs
+    rests.on_record_input(true);
+    rests.comes_behind(1, 1, false, 1);
+    assert_eq!(waiting(&rests), ["-", "-", "P"], "the notice stands before what waits at the host");
+}
+
+#[test]
 fn what_is_owed_goes_over_to_another_program_with_a_turn_for_each_input_that_waits() {
     // a turn runs that answers a; the person's words and a question of b wait behind it
     let mut turn = PeerTurn::default();

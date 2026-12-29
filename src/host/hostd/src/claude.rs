@@ -23,6 +23,7 @@ use crate::session::{Session, State, MAX_APPROVALS};
 mod anew;
 mod between;
 mod context;
+mod held;
 mod port;
 mod served;
 mod unasked;
@@ -58,6 +59,7 @@ pub struct Link {
     words_wait: bool, // the person wrote while a turn runs, and the program has not taken it yet (`make_way`)
     step: between::Step, // whether the turn is to end between two of its steps, because the conversation is near its limit
     anew: Option<anew::Anew>, // the conversation is being emptied while its background work goes on
+    held: held::Held, // what this process may hold unseen, and what the turn that runs was given (M36-P02)
     turn_issue: Option<&'static str>, // what the assistant message of the turn in progress named as an issue of the account (`account_issue`), until the result of the turn
 }
 
@@ -126,8 +128,10 @@ pub fn control(s: &mut Session, token: &str, what: &str, value: &str) -> Result<
 /// Ends the turn that runs. Measured with 2.1.358: the program answers at once, takes back a permission it waits for (`control_cancel_request`), ends the turn with a result whose
 /// `terminal_reason` begins with `aborted`, keeps its background tasks, and goes on with the messages that wait.
 fn interrupt(s: &mut Session) -> Result<(), &'static str> {
-    let link = claude_ref(&s.claude).ok_or("session_disconnected")?;
-    send(link, json!({"type": "control_request", "request_id": format!("lico-stop-{}", lico_util::random::random_hex(4)), "request": {"subtype": "interrupt"}}), None)
+    let link = claude_mut(&mut s.claude).ok_or("session_disconnected")?;
+    send(link, json!({"type": "control_request", "request_id": format!("lico-stop-{}", lico_util::random::random_hex(4)), "request": {"subtype": "interrupt"}}), None)?;
+    link.held.stops = true;
+    Ok(())
 }
 
 /// The commands of the turn that runs go on in the background (what `Ctrl+B` does in the program's own window), so that the turn goes on and the program reads what the person wrote. Measured with
@@ -202,6 +206,7 @@ pub fn send_input(s: &mut Session, request_id: &str, text: &str, pictures: Vec<c
         return Err(code);
     }
     s.set_busy(true); // a user message is in flight: the turn it starts is over when the provider's result says so
+    if text.trim_start().starts_with("/goal") { held::may(s); } // (it is of the conversation)
     Ok(())
 }
 
@@ -236,11 +241,11 @@ pub fn start_with_resume(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, re
 /// the execution generation moves on so every older target is stale.
 pub fn resume(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>) -> Result<(), &'static str> {
     let provider_session = {
-        let s = session.lock().unwrap();
+        let mut s = session.lock().unwrap();
         if s.state != State::Disconnected {
             return Err("busy");
         }
-        s.to_open()
+        crate::hooks::to_open(shared, &mut s)
     };
     spawn(shared, session, provider_session)?;
     let mut s = session.lock().unwrap();
@@ -252,11 +257,11 @@ pub fn resume(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>) -> Result<(),
 /// passing `--resume` when `s.codex_thread` is already known, without adding `[provider reconnected]`.
 pub fn restart_after_change(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>) -> Result<(), &'static str> {
     let provider_session = {
-        let s = session.lock().unwrap();
+        let mut s = session.lock().unwrap();
         if s.state != State::Disconnected {
             return Err("busy");
         }
-        s.to_open()
+        crate::hooks::to_open(shared, &mut s)
     };
     spawn(shared, session, provider_session)
 }
@@ -448,7 +453,7 @@ fn spawn(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, resume: Option<Str
         s.process_group = true;
         s.broker_stop = broker;
         s.provider = "claude";
-        let mut link = Link { tx, pending_inputs: HashMap::new(), approvals: HashMap::new(), usage_seq: 0, context: context::Context::new(settings_file), words_wait: false, step: Default::default(), anew: None, turn_issue: None, pipes, key: grant_key.clone(), broker: broker_of };
+        let mut link = Link { tx, pending_inputs: HashMap::new(), approvals: HashMap::new(), usage_seq: 0, context: context::Context::new(settings_file), words_wait: false, step: Default::default(), anew: None, held: held::Held { may: resume.is_some(), ..Default::default() }, turn_issue: None, pipes, key: grant_key.clone(), broker: broker_of };
         request_models(&mut link);
         request_usage(&mut link);
         context::started(&s.id, &mut link);
@@ -526,17 +531,18 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
             crate::quota::observe_claude_usage(&key, &resp["response"]);
         }
         context::answered(&mut s, resp);
+        anew::taken_back(&mut s, resp);
         return;
     }
     s.heard();
-    if anew::heard(&mut s, message) {
+    if anew::heard(shared, &mut s, message) {
         return;
     }
     let mut notify_event: Option<(bool, String, Option<String>, Option<String>)> = None; // (is_approval, id, name, cwd)
-    let (mut peer_done, mut cut) = (None, false);
+    let (mut peer_done, mut cut, mut began) = (None, false, false);
     match message["type"].as_str() {
         Some("system") if message["subtype"] == "init" => {
-            s.opened = true;
+            (s.opened, began) = (true, true);
             conversation_named(&mut s, message);
             let model = clip(message["model"].as_str().unwrap_or(""), 60);
             if !model.is_empty() {
@@ -565,6 +571,7 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
                             record_text(&mut s, "$ ", command)
                         }
                         (name, _) => {
+                            held::called(&mut s, name.unwrap_or(""));
                             record(&mut s, &format!("[tool] {}", clip(name.unwrap_or(""), 60)));
                             if name == Some("mcp__lico__send") {
                                 if let (Some(to), Some(txt)) = (block["input"]["to"].as_str(), block["input"]["text"].as_str()) {
@@ -619,7 +626,7 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
         }
         // what became of a message we sent (its `uuid` is ours): the program began on it. A command (`/compact`) is not replayed under our number, so this is all that is said of it
         // (measured with 2.1.358, M31-P07x)
-        Some("command_lifecycle") if message["state"] != "queued" => {
+        Some("command_lifecycle") if message["state"] != "queued" && message["state"] != "cancelled" => { // (one that we took back is not taken up, M36-P02)
             let taken = message["command_uuid"].as_str().and_then(|uuid| claude_mut(&mut s.claude)?.pending_inputs.remove(uuid));
             if let Some(request_id) = taken {
                 if let Some(link) = claude_mut(&mut s.claude).filter(|link| link.pending_inputs.is_empty()) { link.words_wait = false; }
@@ -637,14 +644,15 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
             s.background = tasks.len() as u32;
             s.tasks.run_now(tasks, crate::session::now_secs());
         }
-        Some("system") if message["subtype"] == "task_started" => {
-            if let (Some(call), Some(task)) = (message["tool_use_id"].as_str(), message["task_id"].as_str()) { s.tasks.call_became(call, task); }
-            if let Some(link) = claude_mut(&mut s.claude).filter(|link| link.words_wait && message["is_backgrounded"] == false) { make_way(link); } // it began after the words were sent
-        }
+        Some("system") if message["subtype"] == "task_started" => held::began(&mut s, message),
+        Some("system") if message["subtype"] == "task_notification" => held::ended(&mut s, message),
+        // ended for the emptying we asked for (M36-P02): no answer is over, and the person stopped nothing
+        Some("result") if anew::ended_for_it(&mut s, message) => crate::tokens::observe_claude_result(&s.id, message),
         // the host ended it between two steps: no answer is over, so nobody is told that one is, and the work goes on in an empty context
         Some("result") if between::cut(&mut s, message) => {
             crate::tokens::observe_claude_result(&s.id, message);
             s.set_busy(false);
+            if let Some(link) = claude_mut(&mut s.claude) { link.held.cut(); link.held.given.unknown = false; } // (the words know the turn)
             (s.going_on, s.cut) = (true, true); // (what is written from now on waits for the new conversation, and the work is not done)
             cut = true;
         }
@@ -682,11 +690,10 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
                 peer_done = s.peer_turn.finish(&sid, label);
             }
             s.mark_finished();
-            if let Some(link) = claude_mut(&mut s.claude) {
-                request_usage(link);
-            }
+            anew::ended_before_it(&mut s);
+            if let Some(link) = claude_mut(&mut s.claude) { link.held.answered(); request_usage(link); }
             context::turn_ended(&mut s);
-            crate::calls::flush_deferred(&mut s);
+            if !s.going_on { crate::input::turn_ended(&mut s); } // (or the new conversation is given them)
             notify_event = Some((false, s.id.clone(), s.settings.name.clone(), s.settings.worktree_repo.clone().or_else(|| s.settings.cwd.clone())));
         }
         Some("control_request") if between::asked(shared, &mut s, message) => {}
@@ -713,9 +720,8 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
     }
     let id = s.id.clone();
     drop(s);
-    if cut {
-        crate::hooks::turn_cut(shared, &id);
-    }
+    if began { crate::hooks::turn_began(shared, &id); }
+    if cut { crate::hooks::turn_cut(shared, &id); }
     crate::calls::deliver_peer_reply(shared, peer_done);
     if let Some((is_approval, id, name, cwd)) = notify_event {
         if is_approval {

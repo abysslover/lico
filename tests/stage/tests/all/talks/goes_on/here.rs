@@ -67,18 +67,26 @@ fn a_session_that_is_reset_is_the_same_session_and_its_program_is_told_the_last_
         assert_eq!(json!([reply["session"], reply["generation"], after["generation"]]), json!([session, generation + 1, generation + 1]), "the same session, a new execution");
         assert_eq!(itself(&after), itself(&before));
         assert_eq!((&after["state"], conn.ok(json!({"op": "status"}))["sessions"].as_array().unwrap().len()), (&json!("running"), count), "no session was made or left");
-        let record = until_said(&run.log, &session, "Then wait for the person.");
-        let told = anew(&record).iter().find(|line| line.starts_with(">> ")).unwrap();
-        assert!(told.starts_with(">> [from lico | ") && told.ends_with("| new context]"), "{told}");
+        if kind == "claude" {
+            // nothing was cut, so no turn is spent: the words stand before the next message
+            assert!(!lines(&run.log, &session).iter().any(|line| line.contains("[from lico")) && after["activity"] != "working", "{after}");
+            tells(&mut conn, &session, "what is next");
+            until_said(&run.log, &session, "[end of the hand-over]");
+        } else {
+            until_said(&run.log, &session, "Then wait for the person.");
+        }
+        let record = lines(&run.log, &session);
+        let told = anew(&record).iter().find_map(|line| line.strip_prefix(if kind == "claude" { "echo: " } else { ">> " }).filter(|line| line.starts_with("[from lico"))).unwrap();
+        assert!(told.ends_with("| new context]"), "{told}");
         // the record shows the beginning of a long input; the stand-in says back all it was told
-        let answer = record.iter().position(|line| *line == format!("echo: {}", &told[3..])).unwrap();
+        let answer = record.iter().position(|line| *line == format!("echo: {told}")).unwrap();
         let whole = record[answer..].join("\n");
         for part in ["  fix the build", "  echo: fix the build", "The person:", "  the parser is half done", project.to_str().unwrap(), text(&reply["path"])] {
             assert!(whole.contains(part), "{kind}: {part} in {whole}");
         }
         let file = PathBuf::from(text(&reply["path"]));
         assert!(std::fs::read_to_string(&file).unwrap().contains("echo: fix the build") && mode(&file) == 0o600);
-        assert!(record.iter().any(|line| line.starts_with("[host notice]")), "the hand-over is a notice: the chat shows the line of the new context, not the text");
+        assert_eq!(record.iter().any(|line| line.starts_with("[host notice]")), kind != "claude", "the hand-over is a notice, or no line at all: the chat shows the line of the new context, not the text");
         wait_until(|| kept_of(&folder, &session).0.is_some_and(|now| now != first));
         assert_eq!(kept_of(&folder, &session).1, [(kind.to_string(), first.clone())], "the conversation before it is remembered as this session's");
         let asked = conn.ok(json!({"op": "session.create", "kind": kind, "cwd": project, "resume_id": first}));
@@ -187,12 +195,16 @@ fn what_was_on_goes_on_without_the_person_the_goal_the_swarm_and_the_background_
     for part in ["you are its coordinator", "porter (neon), at work"] {
         assert!(record.join("\n").contains(part), "{part} in {record:?}");
     }
-    // what ran in the background is named with the truth of it: the commands of Codex end with the program, those of Claude (and agy) do not
-    for (kind, runs, background, name, told, not) in [("claude", "bg:2", 2, "b1 (command, since ", "may still run", "start it again now"), ("codex", "left", 1, "(command, since ", "start it again now, without asking", "may still run")] {
+    // what ran in the background is named with the truth of it: the commands of Codex end with the program (those of agy do not), and those of Claude go on in the program that stays
+    for (kind, runs, background, name, told, not) in [("claude", "bg:2", 2, "b1 (command, since ", "goes on. The end of each of these comes to you as always", "start it again now"), ("codex", "left", 1, "(command, since ", "start it again now, without asking", "goes on. The end")] {
         let (session, _) = session_with_a_turn(&mut conn, &run.log, &project, kind, &format!("builder-{kind}"));
         tells(&mut conn, &session, runs);
         wait_until(|| conn.session(&session)["background"] == background);
         renewed(&mut conn, &session);
+        if kind == "claude" {
+            assert_eq!(conn.session(&session)["background"], background);
+            tells(&mut conn, &session, "what is next"); // (nothing was cut: no turn was spent on it)
+        }
         wait_until(|| since(&session).iter().any(|line| line.contains(name)));
         let words = since(&session).join("\n");
         assert!(words.contains(told) && !words.contains(not), "{kind}: {words}");
@@ -498,6 +510,7 @@ fn a_reset_whose_program_does_not_start_loses_nothing_and_the_session_goes_on_wh
     assert!(!lines(&run.log, &session).iter().any(begins_anew) && known(&folder, &session) == first);
     // no program of Claude starts at all: the session is closed, and holds what it held until it is opened again
     let all = laden(&mut conn, &run.log, &project);
+    std::fs::write(folder.join("claude_received.txt.die_at_clear"), "").unwrap(); // (the one that runs is emptied, and ends for it)
     std::fs::remove_file(&link).unwrap();
     let generation = generation_of(&mut conn, &all.works);
     conn.refused(renew(&all.works, generation));

@@ -1,6 +1,6 @@
-//! `session.renew` (M31-P07v): a session goes on in an empty context. Its program is ended and started again with no conversation to take up, and is told the end of the earlier one in the form of the
+//! `session.renew` (M31-P07v): a session goes on in an empty context. Its program is ended and started again with no conversation to take up, or empties the one it is in, and is told the end of the earlier one in the form of the
 //! owner's start script (`continuation::handoff`). The session stays the one it was: its number, name, folder, account, model, mode, Bot and cards; the earlier conversation stays in the program's own
-//! files and is remembered as this session's (`Session::earlier`): it is no card of its own in Chats and no session of its own (the owner's rule, `tests/stage/tests/all/talks/goes_on/one_conversation.rs`). What the program ran in the background is lost to it, which is why a conversation can also be compacted instead (`doc/runbooks/session_exit_and_restart.md`). Near the limit
+//! files and is remembered as this session's (`Session::earlier`): it is no card of its own in Chats and no session of its own (the owner's rule, `tests/stage/tests/all/talks/goes_on/one_conversation.rs`). Claude that has something under way goes on in the program that runs, and only its conversation is emptied (`in_place`, M36-P02). Of the others, and of a session that is off, what the program ran in the background is lost, which is why a conversation can also be compacted instead (`doc/runbooks/session_exit_and_restart.md`). Near the limit
 //! the same happens by itself, when nothing would be lost by it (`by_itself`, M33-P17).
 //!
 //! Nothing is ended before the hand-over is made, and nothing that Lico holds for the session is let go (M36-P01): inputs that wait, answers it owes and replies that were held back go to the new
@@ -11,7 +11,7 @@
 //! in the list, and only then the earlier one is closed. A session that nobody named gets the name of its project (`continuation::naming`), both ways.
 
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{Receiver, RecvTimeoutError};
+use std::sync::mpsc::RecvTimeoutError;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 use serde_json::json;
 
 use super::continued::{read_records, source_of, times_of, Source};
-use crate::continuation::handoff::{asked_for_a_swarm, last, leads, output_of, recent, words, Handoff, Last, Swarm, BY_ITSELF};
+use crate::continuation::handoff::{asked_for_a_swarm, last, leads, output_of, recent, words, Handoff, Last, Swarm, Way, BY_ITSELF};
 use crate::continuation::naming::session_name;
 use crate::continuation::{self, Head, Times};
 use crate::core::{self, Reply, Shared};
@@ -28,6 +28,7 @@ use crate::program::Emptied;
 use crate::session::{obj, tasks::Task, Session, State};
 
 mod elsewhere;
+pub(crate) mod in_place;
 use elsewhere::elsewhere;
 
 /// The documents a folder may have, and whether their beginning is shown: the ones that say where the work stands.
@@ -130,11 +131,11 @@ fn swarm_now(shared: &Shared, session: &str, records: &[(i64, Vec<u8>)]) -> (Opt
     (Some(Swarm { workers: found.workers.iter().map(line).collect(), title: found.title, goal: found.goal, asked: asked_for_a_swarm(records), board }), works)
 }
 
-fn told(shared: &Arc<Shared>, session: &str, by_itself: bool) -> Result<Told, &'static str> {
+fn told(shared: &Arc<Shared>, session: &str, short: bool) -> Result<Told, &'static str> {
     let running = core::find(shared, session).ok_or("unknown_session")?.lock().unwrap().tasks.running().to_vec();
     let source = source_of(shared, session)?;
     let (records, first) = read_records(&source)?;
-    let end = if by_itself { recent(&records, BY_ITSELF) } else { last(&records) };
+    let end = if short { recent(&records, BY_ITSELF) } else { last(&records) };
     if end.said.is_empty() {
         return Err("no_conversation_yet");
     }
@@ -237,14 +238,14 @@ fn still_wanted(s: &Session) -> Result<(), &'static str> {
 }
 
 /// What is handed over (`first`: read already, after the input it is given with), and the session, held at a moment when nothing was said that is not in it: what came while the record was read is read too.
-fn told_now<'a>(shared: &Arc<Shared>, found: &'a Arc<Mutex<Session>>, generation: i64, mut first: Option<(Told, Option<u64>)>) -> Result<(Told, MutexGuard<'a, Session>), &'static str> {
+fn told_now<'a>(shared: &Arc<Shared>, found: &'a Arc<Mutex<Session>>, generation: i64, short: bool, mut first: Option<(Told, Option<u64>)>) -> Result<(Told, MutexGuard<'a, Session>), &'static str> {
     let mut left = TIMES;
     loop {
         let (all, seen) = match first.take() {
             Some(read) => read,
             None => {
                 let (id, seen) = { let s = found.lock().unwrap(); (s.id.clone(), s.last_input()) };
-                (told(shared, &id, false)?, seen)
+                (told(shared, &id, short)?, seen)
             }
         };
         let s = found.lock().unwrap();
@@ -258,18 +259,48 @@ fn told_now<'a>(shared: &Arc<Shared>, found: &'a Arc<Mutex<Session>>, generation
     }
 }
 
-/// The same session, its program started again with no conversation.
+/// The same session in an empty context: its program is started again with no conversation, or, for Claude that has something under way, goes on in an empty one (`in_place`). Claude answers nothing when no
+/// turn was cut: the words stand before the next message (card 59). The others read them in a turn of their own.
 fn here(shared: &Arc<Shared>, found: &Arc<Mutex<Session>>, session: &str, generation: i64) -> Reply {
-    let (all, mut s) = told_now(shared, found, generation, None)?;
-    let Told { source, name, end, path, held, documents, tasks, swarm, swarm_works } = &all;
-    let mut before = leave(&mut s, *swarm_works);
-    let label = name.as_deref().unwrap_or(&source.label);
-    let cut = before.cut || before.goal.as_ref().is_some_and(|goal| goal.active());
-    let text = words(&crate::transfer_words::hhmm_now(), &Handoff { name: label, provider: source.provider, moved: None, folder: source.folder.as_deref(), held: *held, documents, record: path.to_str(), cut, tasks: &[], ended: tasks, goal: None, swarm: swarm.as_ref(), by_itself: false, given: false }, end);
-    let text = leads(swarm.as_ref(), source.provider).map_or(text.clone(), |lead| format!("{lead}\n{text}"));
-    s.told = Some((format!("c-{}", lico_util::random::random_hex(8)), text));
-    let hidden = s.tab_closed;
+    let quietly = found.lock().unwrap().provider == "claude";
+    let (all, mut s, ran) = if quietly {
+        match in_place::pressed(shared, found, session, generation)? {
+            in_place::Pressed::Done(said) => return Ok(said),
+            in_place::Pressed::Anew(all, s, ran) => (all, s, ran),
+        }
+    } else {
+        let (all, s) = told_now(shared, found, generation, false, None)?;
+        (all, s, false)
+    };
+    let (hidden, mut before) = (s.tab_closed, leave(&mut s, all.swarm_works));
+    before.ran |= ran;
+    if quietly {
+        s.begins_anew = true; // (as in `by_itself`)
+    } else {
+        let cut = before.cut || before.goal.as_ref().is_some_and(|goal| goal.active());
+        s.told = Some((format!("c-{}", lico_util::random::random_hex(8)), spoken(&all, Way::Press, cut, false)));
+    }
     drop(s);
+    let generation = follows(shared, found, before, Some(&all))?;
+    let Told { source, end, path, held, .. } = &all;
+    let name = found.lock().unwrap().settings.name.clone();
+    if hidden {
+        core::open_tab(shared, found); // (one that is dismissed from here on stays so)
+    }
+    crate::registry::save(shared);
+    eprintln!("lico-host: renewed session={session} program={} sayings={} held={}", source.provider, end.said.len(), held.unwrap_or(0));
+    lico_util::heap::trim_heap();
+    Ok(answer(&source.id, generation, path, source.provider, name))
+}
+
+/// A session that nobody named takes the name of its project with a press. One that it was given meanwhile stays, and so does the wish for none.
+fn named(s: &mut Session, all: &Told) {
+    if all.source.name.is_none() && s.settings.name.is_none() { s.settings.name = all.name.clone(); }
+}
+
+/// A new program takes the place of the one that was left (`leave`), with the words that wait for it (`Session::told`, or on the disk), and with all that waited meanwhile. When none comes the session is where
+/// it was. `pressed`: what a person's press hands over.
+fn follows(shared: &Arc<Shared>, found: &Arc<Mutex<Session>>, mut before: Before, pressed: Option<&Told>) -> Result<u64, &'static str> {
     let mut s = match begins(shared, found, &before) {
         Ok(s) => s,
         Err(code) => {
@@ -279,24 +310,24 @@ fn here(shared: &Arc<Shared>, found: &Arc<Mutex<Session>>, session: &str, genera
         }
     };
     if s.codex_thread.is_none() {
-        stays(&mut s, before.earlier.take()); // (as in `by_itself`)
+        stays(&mut s, before.earlier.take()); // Claude names a conversation with its first answer: until then the session is the one of the earlier one, and can be closed and opened
     }
-    s.settings.name = name.clone();
+    if let Some(all) = pressed { named(&mut s, all); }
     s.append(BEGINS.as_bytes().to_vec());
-    opens(shared, &mut s);
+    if s.told.is_some() {
+        opens(shared, &mut s);
+    } else {
+        s.needs_no_compact();
+        if before.cut {
+            goes_on(&mut s);
+        }
+        super::smooth::to_the_first_that_waits(shared, &mut s);
+    }
     crate::input::changed(&mut s);
     if let Some(goal) = &before.goal {
-        crate::program::of_kind(source.provider).carry_goal(&mut s, goal); // (after the words: a goal at work begins a turn of its own when none runs)
+        crate::program::of_kind(before.provider).carry_goal(&mut s, goal); // (after the words: a goal at work begins a turn of its own when none runs)
     }
-    let generation = s.generation;
-    drop(s);
-    if hidden {
-        core::open_tab(shared, found); // (one that is dismissed from here on stays so)
-    }
-    crate::registry::save(shared);
-    eprintln!("lico-host: renewed session={session} program={} sayings={} held={}", source.provider, end.said.len(), held.unwrap_or(0));
-    lico_util::heap::trim_heap();
-    Ok(answer(&source.id, generation, path, source.provider, name.clone()))
+    Ok(s.generation)
 }
 
 /// The words that wait for the new program (`Session::told`) are its first input, before all that was written meanwhile. The hand-over of an earlier change that no turn has read stands in front of them.
@@ -325,22 +356,19 @@ pub(super) fn with_work(shared: &Arc<Shared>, session: &str, give: &dyn Fn() -> 
         return Err("no_conversation_yet"); // it stands at the beginning of its new conversation already, and the words wait there
     }
     let all = told(shared, session, true)?;
-    super::smooth::waits(shared, session, &spoken(&all, false, true))?;
-    let Told { source, name, end, held, swarm_works, .. } = &all;
+    let words = super::smooth::made(shared, session, all.source.last, &spoken(&all, Way::Given, false, false))?;
+    let Told { source, end, held, swarm_works, .. } = &all;
     let (mut before, hidden) = {
         let mut s = found.lock().unwrap();
-        if let Err(code) = may_change(&s, generation) {
-            drop(s);
-            super::smooth::removed(shared, session);
-            return Err(code);
-        }
+        may_change(&s, generation)?;
+        words.stands(&s)?;
         let before = leave(&mut s, *swarm_works);
         s.begins_anew = true;
         (before, s.tab_closed)
     };
     match begins(shared, &found, &before) {
         Ok(mut s) => {
-            s.settings.name = name.clone();
+            named(&mut s, &all);
             if s.codex_thread.is_none() {
                 stays(&mut s, before.earlier.take()); // (as in `by_itself`)
             }
@@ -350,8 +378,7 @@ pub(super) fn with_work(shared: &Arc<Shared>, session: &str, give: &dyn Fn() -> 
             crate::input::changed(&mut s);
         }
         Err(code) => {
-            super::smooth::removed(shared, session); // it is closed on its earlier conversation, which knows all of it
-            back(shared, &found, before);
+            back(shared, &found, before); // it is closed on its earlier conversation, which knows all of it
             return Err(code);
         }
     }
@@ -375,8 +402,6 @@ struct Before {
     ran: bool,
     cut: bool,
     earlier: Option<String>,
-    /// It stood at the beginning of a new conversation (`Session::begins_anew`).
-    anew: bool,
     /// The person's choice of the model; and what the session ran on.
     chosen: Option<String>,
     on: (Option<String>, Option<String>),
@@ -392,7 +417,7 @@ fn leave(s: &mut Session, swarm_works: bool) -> Before {
         s.drop_waiting(); // (as in every start of a session that was closed: it is in the record)
     }
     let on = super::choices::current(s);
-    (s.cut, s.going_on) = (s.cut || s.busy || swarm_works && ran, true);
+    (s.cut, s.going_on) = (s.cut || in_place::works(s) || swarm_works && ran, true);
     let (cut, goal) = (s.cut, s.offered.said.goal.take());
     if ran {
         crate::lifecycle::end_program(s);
@@ -401,7 +426,7 @@ fn leave(s: &mut Session, swarm_works: bool) -> Before {
     keep_model(s);
     s.went_on_from = s.generation;
     s.generation += 1; // every target of the old execution is stale from now on; only what is written for it is not
-    Before { provider: s.provider, ran, cut, earlier: leaves(s), anew: s.begins_anew, chosen, on, model, goal }
+    Before { provider: s.provider, ran, cut, earlier: leaves(s), chosen, on, model, goal }
 }
 
 /// The program starts with no conversation, on the model and the effort the session ran on. The session is given back as it was looked at last, with a program that is there: it is told its words before
@@ -458,8 +483,8 @@ fn back(shared: &Arc<Shared>, found: &Arc<Mutex<Session>>, before: Before) {
         let mut s = found.lock().unwrap();
         end(&mut s); // (one that says nothing, or that came for a session that is closed)
         stays(&mut s, before.earlier);
-        s.told = None; // (the words were for the new one; the registry says that a session with such words is in the conversation before)
-        (s.model, s.offered.said.goal, s.begins_anew) = (before.model, before.goal, before.anew);
+        if s.told.take().is_none() { super::smooth::put_back(shared, &s); } // (words that were to be told stood in the session alone; the registry says that a session with such words is in the conversation before)
+        (s.model, s.offered.said.goal, s.begins_anew) = (before.model, before.goal, super::smooth::waiting(shared, &s.id)); // (it may have stood at the beginning of a new one)
         before.ran && !s.closes && !s.purged
     };
     let runs = goes_on && start_again(shared, found, before.provider).and_then(|()| opens_up(found, BACK_WAIT, &|| Ok(()))).is_ok();
@@ -503,11 +528,16 @@ fn start_again(shared: &Arc<Shared>, found: &Arc<Mutex<Session>>, provider: &str
     }
 }
 
-/// The words for a conversation that goes on by itself, or (`given`) with the work of another session: they stand before the next message.
-fn spoken(all: &Told, cut: bool, given: bool) -> String {
+/// The words of the hand-over. `same`: the program goes on, and with it what runs in the background.
+fn spoken(all: &Told, way: Way, cut: bool, same: bool) -> String { hand_over(all, way, cut, same, false) }
+
+/// The ones that stand on the disk while the program goes on: they are for one that is started later, and what ran ended with this one (M36-P02).
+fn for_a_later_one(all: &Told, way: Way, cut: bool) -> String { hand_over(all, way, cut, false, true) }
+
+fn hand_over(all: &Told, way: Way, cut: bool, same: bool, lost: bool) -> String {
     let Told { source, name, end, path, held, documents, tasks, swarm, .. } = all;
     let (label, held) = (name.as_deref().unwrap_or(&source.label), *held);
-    let text = words(&crate::transfer_words::hhmm_now(), &Handoff { name: label, provider: source.provider, moved: None, folder: source.folder.as_deref(), held, documents, record: path.to_str(), cut, tasks: if given { &[] } else { tasks }, ended: if given { tasks } else { &[] }, goal: None, swarm: swarm.as_ref(), by_itself: !given, given }, end);
+    let text = words(&crate::transfer_words::hhmm_now(), &Handoff { name: label, provider: source.provider, moved: None, folder: source.folder.as_deref(), held, documents, record: path.to_str(), cut, tasks: if same { tasks } else { &[] }, ended: if same { &[] } else { tasks }, goal: None, swarm: swarm.as_ref(), way, same, lost }, end);
     leads(swarm.as_ref(), source.provider).map_or(text.clone(), |lead| format!("{lead}\n{text}"))
 }
 
@@ -529,62 +559,44 @@ fn goes_on_first(s: &mut Session) {
     s.waiting.insert(0, go_on_word());
 }
 
+/// The host becomes its next build, and what its sessions and programs are is being written down: a change that waited for a program hears nothing any more and changes nothing. The new build goes on with it where
+/// it stands (`after_a_new_build`).
+fn handed_over() -> bool { crate::renew::OVER.load(Ordering::SeqCst) }
+
 /// A turn was ended between two steps and no new context came of it: the work goes on in the conversation it was in.
 pub(super) fn goes_on_as_it_was(found: &Arc<Mutex<Session>>) {
     let mut s = found.lock().unwrap();
-    if s.going_on {
+    if s.going_on && !handed_over() {
         goes_on_first(&mut s);
         crate::input::changed(&mut s); // (a program that is gone gets it with its next start)
     }
 }
 
-/// How long the program may take to empty its conversation while no turn of its own runs, and how often it is asked when one came before it.
+/// How long Codex may take to begin an empty thread, and how often what is handed over is read again because something was said meanwhile.
 const EMPTIES: Duration = Duration::from_secs(60);
 const TIMES: usize = 3;
 
-/// Asks the program to empty its conversation. The moment it is empty the line of the new context is recorded, before anything of the new conversation.
-fn emptied(shared: &Arc<Shared>, s: &mut Session, text: &str) -> Result<Receiver<Emptied>, &'static str> {
-    let shared = shared.clone();
-    crate::program::of_kind(s.provider).begin_anew(s, text, Box::new(move |s, inside| {
+/// As `by_itself` for Codex while something runs in the background (M33-P24): it begins an empty thread in the process that runs. The line of the new context is recorded the moment it is empty, before anything of
+/// the new conversation, and the words go with the next message. The session is held, and given up for the wait.
+fn in_its_process(shared: &Shared, found: &Arc<Mutex<Session>>, mut s: MutexGuard<Session>) -> Result<(), &'static str> {
+    keep_model(&mut s); // (every turn of the new thread carries it)
+    let asked = crate::program::of_kind(s.provider).begin_anew(&mut s, Box::new(|s| {
         crate::tokens::forget_fill(&s.id);
-        if !std::mem::replace(&mut s.begins_anew, true) {
-            s.append(BEGINS.as_bytes().to_vec()); // (once, also when the words are given again)
-        }
-        if inside {
-            super::smooth::given(&shared, &s.id, s.agent_pid);
-        }
-    }))
-}
-
-/// As `by_itself` while something runs in the background (M33-P24): the program stays and empties its conversation, and the words are put into the new one at once, without a turn, because the end of a
-/// task can come before the next message. `make` gives the words again when a turn of the program's own came between.
-fn in_place(shared: &Arc<Shared>, found: &Arc<Mutex<Session>>, cut: bool, mut told: Receiver<Emptied>, make: &dyn Fn() -> Result<String, &'static str>) -> Result<(), &'static str> {
-    let mut times = 1;
-    let done = loop {
-        match told.recv_timeout(EMPTIES) {
-            Ok(Emptied::Yes) => break Ok(()),
-            Ok(Emptied::AfterATurn) if times < TIMES => {
-                times += 1;
-                match make().and_then(|text| emptied(shared, &mut found.lock().unwrap(), &text)) {
-                    Ok(again) => told = again,
-                    Err(_) => break Ok(()), // it was told all but its last turn, which the record holds
-                }
-            }
-            Ok(Emptied::AfterATurn) => break Ok(()),
-            Err(RecvTimeoutError::Timeout) if found.lock().unwrap().busy => {}
-            Ok(Emptied::No) | Err(_) => break Err("option_unavailable"),
-        }
+        s.begins_anew = true;
+        s.append(BEGINS.as_bytes().to_vec());
+    }));
+    s.going_on = asked.is_ok();
+    let asked = asked.inspect_err(|_| super::smooth::put_back(shared, &s))?;
+    drop(s);
+    let done = match asked.recv_timeout(EMPTIES) {
+        Ok(Emptied::Yes) => Ok(()),
+        _ => Err("option_unavailable"),
     };
     let mut s = found.lock().unwrap();
-    if cut && done.is_err() {
-        return done; // (`goes_on_as_it_was`)
-    }
-    if cut {
-        s.needs_no_compact();
-        goes_on(&mut s);
-    }
-    if done.is_ok() {
-        super::smooth::to_the_first_that_waits(shared, &mut s);
+    if done.is_err() && handed_over() { return Err("stopping"); }
+    match done {
+        Ok(()) => super::smooth::to_the_first_that_waits(shared, &mut s),
+        Err(_) => super::smooth::put_back(shared, &s),
     }
     crate::input::changed(&mut s);
     done
@@ -592,68 +604,41 @@ fn in_place(shared: &Arc<Shared>, found: &Arc<Mutex<Session>>, cut: bool, mut to
 
 /// The session goes on by itself (M33-P17): as `here`, but only when it rests, with no turn of its own, and what is written meanwhile waits (`Session::going_on`). The words of the hand-over are given back:
 /// they go with the next message. With `cut` a turn was ended between two steps for it (M33-P41): the session waits already, an answer it owes stays owed, and the work goes on at once. `Ok(None)`: something began while the record was read, and the end of that turn asks again. When the new program does not start, the earlier conversation is taken up again.
-pub(super) fn by_itself(shared: &Arc<Shared>, found: &Arc<Mutex<Session>>, cut: bool, keep: &dyn Fn(&str) -> std::io::Result<()>, drop_kept: &dyn Fn()) -> Result<Option<Duration>, &'static str> {
+pub(super) fn by_itself(shared: &Arc<Shared>, found: &Arc<Mutex<Session>>, cut: bool) -> Result<Option<Duration>, &'static str> {
     let _under_way = UnderWay::begins();
-    let (id, seen) = { let s = found.lock().unwrap(); (s.id.clone(), (s.next_seq, s.generation)) };
-    let make = || -> Result<(Told, String), &'static str> {
-        let all = told(shared, &id, true)?;
-        let text = spoken(&all, cut, false);
-        keep(&text).map_err(|_| "busy")?; // (it stands on the disk before anything is ended)
-        Ok((all, text))
-    };
-    let (Told { source, end, held, tasks, .. }, text) = make()?;
+    let stays = |s: &Session| in_place::stays(s) || s.provider != "claude" && s.background > 0;
+    let (id, seen, mut same) = { let s = found.lock().unwrap(); (s.id.clone(), (s.next_seq, s.generation), stays(&s)) };
     let began = Instant::now();
-    let mut before = {
-        let mut s = found.lock().unwrap();
-        let rests = continuation::smooth::rests(&s) && crate::chats::helpers::at_work(&id) == 0 && (s.next_seq, s.generation) == seen;
+    let (Told { source, end, held, tasks, .. }, text, mut s) = loop {
+        let all = told(shared, &id, true)?;
+        let text = spoken(&all, Way::ByItself, cut, same);
+        let words = super::smooth::made(shared, &id, all.source.last, &if same { for_a_later_one(&all, Way::ByItself, cut) } else { text.clone() })?;
+        let s = found.lock().unwrap();
+        let rests = continuation::smooth::rests(&s) && crate::input::unseen(&s) == 0 && crate::chats::helpers::at_work(&id) == 0 && (s.next_seq, s.generation) == seen;
         let waits = cut && s.going_on && s.state == State::Running && !s.purged && s.generation == seen.1;
-        if !rests && !waits {
-            drop_kept();
-            return Ok(None);
+        if !rests && !waits { return Ok(None); }
+        if same || !stays(&s) {
+            words.stands(&s)?; // (before anything is ended)
+            break (all, text, s);
         }
-        s.going_on = true;
-        if s.background > 0 || s.busy {
-            keep_model(&mut s); // (Codex: every turn of the new thread carries it)
-            let asked = emptied(shared, &mut s, &text);
-            s.going_on = cut || asked.is_ok();
-            drop(s);
-            let done = asked.and_then(|told| in_place(shared, found, cut, told, &|| make().map(|made| made.1)));
-            if done.is_err() {
-                drop_kept();
-            }
-            crate::registry::save(shared);
-            eprintln!("lico-host: went on by itself in its program session={id} background={} sayings={} chars={} held={} ms={} done={}", tasks.len(), end.said.len(), text.chars().count(), held.unwrap_or(0), began.elapsed().as_millis(), done.is_ok());
-            return done.map(|()| Some(began.elapsed()));
-        }
-        let before = leave(&mut s, false);
-        s.begins_anew = true; // (the words stand on the disk: whatever ends here now, the next start opens the new conversation with them)
-        before
+        same = true;
     };
-    let mut s = match begins(shared, found, &before) {
-        Ok(s) => s,
-        Err(code) => {
-            drop_kept();
-            back(shared, found, before);
-            return Err(code);
-        }
-    };
-    if s.codex_thread.is_none() {
-        stays(&mut s, before.earlier.take()); // Claude names a conversation with its first answer: until then the session is the one of the earlier one, and can be closed and opened
+    let said = |how: &str| eprintln!("lico-host: went on by itself{how} session={id} program={} background={} sayings={} chars={} held={} ms={}", source.provider, tasks.len(), end.said.len(), text.chars().count(), held.unwrap_or(0), began.elapsed().as_millis());
+    if same {
+        if source.provider != "claude" { super::smooth::for_the_same(shared, &s, &text); } // (it reads them with its next message)
+        let done = if source.provider == "claude" { in_place::by_itself(shared, found, s, source.last, &text) } else { in_its_process(shared, found, s) };
+        crate::registry::save(shared);
+        said(if done.is_ok() { " in its program" } else { " not in its program" });
+        return done.map(|()| Some(began.elapsed()));
     }
-    s.append(BEGINS.as_bytes().to_vec());
-    if let Some(goal) = &before.goal {
-        crate::program::of_kind(source.provider).carry_goal(&mut s, goal); // (it is paused or stopped: one at work is no rest)
-    }
-    s.needs_no_compact();
-    if cut {
-        goes_on(&mut s);
-    }
-    super::smooth::to_the_first_that_waits(shared, &mut s);
-    crate::input::changed(&mut s);
+    s.going_on = true;
+    let before = leave(&mut s, false);
+    s.begins_anew = true; // (the words stand on the disk: whatever ends here now, the next start opens the new conversation with them)
     drop(s);
+    follows(shared, found, before, None)?;
     let took = began.elapsed();
     crate::registry::save(shared);
-    eprintln!("lico-host: went on by itself session={} program={} sayings={} chars={} held={} ms={}", source.id, source.provider, end.said.len(), text.chars().count(), held.unwrap_or(0), took.as_millis());
+    said("");
     lico_util::heap::trim_heap();
     Ok(Some(took))
 }
@@ -664,6 +649,25 @@ fn answer(session: &str, generation: u64, path: &Path, kind: &str, name: Option<
         said.insert("name".into(), json!(name));
     }
     said
+}
+
+/// The line of the new context, unless it stands there already: behind the last record that the words know (they stand on the disk still, so no turn of the new conversation has begun). A turn of a conversation
+/// before that one, whole or not, says nothing about it.
+pub(super) fn stands_anew(shared: &Shared, s: &mut Session) {
+    let begins = |(_, line): &(i64, Vec<u8>)| line == BEGINS.as_bytes();
+    let there = match super::smooth::known(shared, &s.id) {
+        Some(known) => s.window_after(known).iter().any(begins),
+        None => {
+            // words of a build before M36-P02, which do not say it: something was answered since the last line, or nothing was
+            let (records, mut words) = (s.window_after(-1), false);
+            let answered = |(_, line): &(i64, Vec<u8>)| {
+                words |= line.starts_with(b">> ") && !line.starts_with(b">> /"); // (a command alone is no word of it)
+                words && line == b"[turn completed]"
+            };
+            records.iter().rposition(begins).is_some_and(|at| !records[at..].iter().any(answered))
+        }
+    };
+    if !there { s.append(BEGINS.as_bytes().to_vec()); }
 }
 
 /// A build of the host before this one ended while the program of the session was changed (`Session::take_over`, M36-P01). A new program that is there gets its words; without one the session is in the
@@ -680,9 +684,12 @@ pub(crate) fn after_a_new_build(shared: &Arc<Shared>, found: &Arc<Mutex<Session>
         }
         s.drop_program_approvals();
         s.leads_back();
+        s.emptying = None; // (the words on the disk say which conversation its next start begins, `smooth::starts_again`)
         if s.cut && !s.closes {
             goes_on_first(&mut s);
         }
+    } else if s.emptying.is_some() {
+        return in_place::waits_on(&mut s); // (its program says to this build that it is empty)
     } else if s.told.is_some() {
         if s.codex_thread.is_none() {
             stays(&mut s, last);
@@ -690,10 +697,7 @@ pub(crate) fn after_a_new_build(shared: &Arc<Shared>, found: &Arc<Mutex<Session>
         s.append(BEGINS.as_bytes().to_vec());
         opens(shared, &mut s);
     } else if s.begins_anew {
-        let said = s.window_after(-1).iter().rev().take_while(|(_, line)| line != b"[turn completed]").any(|(_, line)| line == BEGINS.as_bytes());
-        if !said {
-            s.append(BEGINS.as_bytes().to_vec());
-        }
+        stands_anew(shared, &mut s);
         if s.codex_thread.is_none() {
             stays(&mut s, last);
         }
@@ -702,7 +706,7 @@ pub(crate) fn after_a_new_build(shared: &Arc<Shared>, found: &Arc<Mutex<Session>
         }
         super::smooth::to_the_first_that_waits(shared, &mut s);
     } else {
-        super::smooth::removed(shared, &s.id); // it never left its conversation: the words for a new one are for nobody
+        super::smooth::put_back(shared, &s); // it never left its conversation: the words for a new one are for nobody
         if s.cut {
             goes_on_first(&mut s);
         }

@@ -24,7 +24,6 @@ pub(crate) fn run(shared: &Arc<Shared>, session: &str, anew: bool, give: Option<
 }
 
 fn as_it_was(shared: &Arc<Shared>, session: &str) -> Reply {
-    super::smooth::resuming(shared, session);
     let found = core::find(shared, session).ok_or("unknown_session")?;
     let (conversation, generation) = { let s = found.lock().unwrap(); (s.codex_thread.clone(), s.generation as i64) };
     let opened = core::session_resume(shared, session, generation);

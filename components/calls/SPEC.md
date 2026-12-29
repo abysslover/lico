@@ -1,4 +1,4 @@
-# lico-calls 0.0.31: the specification
+# lico-calls 0.0.35: the specification
 
 **Purpose.** Implement session transfers, handoff formatting, agent `send` and `history` tools, pending human approvals, session input and mention routing, persistent Call Rooms, and continuation file builders, decoupled from `lico-host` via `CallsHost`.
 
@@ -48,6 +48,8 @@ The code was extracted from `src/host/hostd/src/` (`transfer_words.rs`, `peer_re
 Unit tests across `transfer`, `continuation`, `call_room::ops`, `calls`, `pending`, `mention`, and `history`, plus public contract tests in `tests/contract.rs`.
 
 ## Changes
+
+0.0.35: `handoff::Way` says how a new context came about (pressed and begun anew, pressed in the program that stays, by itself, or given to another), and the words name only what really ended; `input::unseen` counts the inputs that the program that stayed has in its own line, and `input::hand_over` does not give it those again. While it is not known whether a program has emptied its conversation it is given one input at a time and no `/compact` (`peer_reply::one_at_a_time`), and `input::turn_ended` gives it the next. `Handoff::lost`: the words are for a program that is started later, which has nothing of the work that ran. `handoff::since_then` gives what was said after the words were made: the newest sayings of the program and those of the person each have a room of their own, message by message, and a notice of the host counts as one, but for the words that began a conversation. The words that open a new conversation are asked for (`hooks::opening`) when an input is given, not before, and count as given when it was taken (M36-P02).
 
 0.0.34: an input to a session whose program is being changed waits, also with the generation before the change, and a picture is refused as `busy`; `input::changed` hands over all that waited, or keeps it for the next start; `input::started`; `call_room::goes_on_in` moves the calls of a session to the one that goes on with its work, with what the person had allowed for it and nothing more; a session that the person closes during the change takes no input and starts later with none of what waited; a session that is made for another one takes no input (`unknown_session`), and one whose change was asked for does not go on by itself (`continuation::smooth`); no loop holds the list of the sessions while it works on them; `input::again` asks the parts (`hooks::sends_again`) before it sends, so that a hand-over stands in front whichever way the program was started; the words of a hand-over say of Claude and agy that a background command may still run; `input::send_led` is gone (M36-P01).
 
