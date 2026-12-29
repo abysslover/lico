@@ -22,9 +22,8 @@ use crate::transfer::{self, By};
 /// Sessions of one caller that are running, and of all callers.
 pub const PER_CALLER: usize = 4;
 pub const IN_ALL: usize = 8;
-/// What the name an agent gives may hold, so that the name with `made by` and the caller's label (cut to `MADE_BY_CHARS`) stays within `wire::MAX_NAME`.
+/// What the name an agent gives may hold. The session is called exactly that (M33-P51, the owner's words of 2026-12-29): who made it is kept in the registry (`made_by`), not in its name.
 pub const NAME_CHARS: usize = seat::NAME_CHARS;
-const MADE_BY_CHARS: usize = 12;
 const FOLDER_CHARS: usize = 40;
 const FOLDER_LEAST: usize = 16; // what the card shows of a folder at the least, when it has to give way
 const DEFAULT: &str = "the program's default";
@@ -36,6 +35,11 @@ thread_local! {
     static RESUMED: std::cell::RefCell<Option<Map<String, Value>>> = const { std::cell::RefCell::new(None) };
 }
 
+/// Opens a session that is off, in an empty context or as it was, and gives it its work.
+pub(crate) type OpenAgain = fn(&Arc<Shared>, &str, bool, Option<&dyn Fn() -> core::Reply>) -> Result<(), &'static str>;
+/// Set at the start of the host (`parts::register`): this module is below the socket and does not name it.
+pub(crate) static OPEN_AGAIN: OnceLock<OpenAgain> = OnceLock::new();
+
 /// What a new session is started with.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Spec {
@@ -43,6 +47,18 @@ pub struct Spec {
     pub settings: Settings,
     pub account: Option<String>,
     pub mode: &'static str,
+    /// The session that is opened again instead of a new one: then nothing else of this counts.
+    pub again: Option<Again>,
+}
+
+/// A session that is off and has the name that was asked for: the owner's rule is that a name is one session, which goes on below its earlier conversation (2026-12-29).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Again {
+    pub session: String,
+    /// What the caller gives it to do; empty: it is only opened.
+    pub work: String,
+    /// It goes on in an empty context that knows the last turns, below one line `[new context]`; else in the conversation it had.
+    pub anew: bool,
 }
 
 /// The tool `create`, for the session that holds the token.
@@ -50,7 +66,7 @@ pub fn create(shared: &Arc<Shared>, caller: &str, arguments: &Map<String, Value>
     pending::sweep(shared, caller);
     let checked = wanted(shared, caller, arguments, call_limits::window(), Instant::now());
     match checked {
-        Ok(it) if pending::unasked(shared) => perform(shared, caller, &it.target, &it.prompt).map(|done| json!({"created": true, "message": done}).to_string()),
+        Ok(it) if pending::unasked(shared) => perform(shared, caller, &it.target, &it.prompt).map(|done| json!({"created": done.starts_with("created "), "message": done}).to_string()),
         checked => {
             let done = checked.and_then(|it| put_card(shared, caller, &it, pending::held_text()));
             eprintln!("{}", audit_line(caller, &done.as_ref().map_or_else(|e| e.split(':').next().unwrap_or_default(), |_| "asked")));
@@ -252,6 +268,10 @@ fn wanted(shared: &Shared, caller: &str, arguments: &Map<String, Value>, window:
     if resume && cwd.is_none() {
         return Err("bad_request: resume continues the latest chat of a folder; the scope is global or this session has no folder".into());
     }
+    let there = seat::holder(shared, cwd.as_deref(), &name).filter(|there| there.here);
+    if resume && target_kind == "agy" && there.is_none() {
+        return Err("bad_request: `resume` does not find the latest chat of agy. Give the `name` of its session in that folder: it is opened again with its conversation. Or leave `resume` out for a new session".into());
+    }
     let (_, model, effort) = resolve_target_choices(shared, caller_provider, caller_account.as_deref(), &caller_settings, target_kind);
     let mut chosen = chosen_words_for(model.as_deref(), effort.as_deref());
     if native {
@@ -260,7 +280,9 @@ fn wanted(shared: &Shared, caller: &str, arguments: &Map<String, Value>, window:
         }
         chosen.push_str(&format!(" | account: {}", crate::native::label(shared, target_kind)));
     }
-    if resume {
+    if there.is_some_and(|there| !there.running) {
+        chosen.push_str(" | goes on in the session of that name, which is off");
+    } else if resume {
         chosen.push_str(" | continues the latest chat here if one exists");
     }
     let kword = kind_word(caller_provider, target_kind);
@@ -376,6 +398,11 @@ fn within_caps(shared: &Shared, caller: &str) -> Result<(), String> {
 /// What the person's yes does: make the session, once.
 pub(crate) fn perform(shared: &Arc<Shared>, caller: &str, target: &str, prompt: &str) -> Result<String, String> {
     perform_with(shared, caller, target, prompt, &|spec| {
+        if let Some(again) = &spec.again {
+            let give = || crate::flags::with_create_prompt(|| transfer::send(shared, Some(caller), &again.session, "text", &again.work, By::Session));
+            let open = OPEN_AGAIN.get().ok_or("unsupported")?;
+            return open(shared, &again.session, again.anew, (!again.work.is_empty()).then_some(&give)).map(|()| again.session.clone());
+        }
         let made = crate::new_session::session_create(shared, spec.kind, 0, 0, 0, spec.account.as_deref(), spec.mode, spec.settings.clone());
         if spec.settings.resume_latest || spec.settings.resume_id.is_some() {
             crate::lifecycle::log_resume("session.create", "", spec.settings.resume_id.as_deref(), spec.settings.resume_latest, false, Some("host:agent_create"), &made);
@@ -402,7 +429,7 @@ fn make(shared: &Arc<Shared>, caller: &str, target: &str, prompt: &str, start: &
         !s.purged && s.state == State::Running
     });
     let Some(found) = found else { return Err(call_limits::refusal("session_exited")) };
-    let (caller_provider, parent_cwd, caller_account, hops, label, caller_settings) = {
+    let (caller_provider, parent_cwd, caller_account, hops, caller_settings) = {
         let s = found.lock().unwrap();
         let parent_cwd = s.settings.worktree_repo.clone().or_else(|| s.settings.cwd.clone());
         let provider = provider_of(s.provider);
@@ -411,7 +438,6 @@ fn make(shared: &Arc<Shared>, caller: &str, target: &str, prompt: &str, start: &
             parent_cwd.clone(),
             s.account.clone().filter(|_| provider == s.provider), // (the account of a local model is no account of the provider it is taken for)
             s.incoming_hops,
-            transfer::label(&s.id, s.settings.name.as_deref(), parent_cwd.as_deref()),
             s.settings.clone(),
         )
     };
@@ -423,23 +449,18 @@ fn make(shared: &Arc<Shared>, caller: &str, target: &str, prompt: &str, start: &
         account = crate::native::id_of(target_kind).map(str::to_string);
     }
     let sits = folder.filter(|f| !name.is_empty() && seat::title(f).as_deref() == Some(name));
-    if let Some(there) = sits.and_then(|f| seat::taken(shared, f, name)) {
-        if prompt.is_empty() {
-            return Ok(format!("no new session: '{name}' works on that folder already. It is session {there}, open and ready. Send to it with its id to talk to it."));
-        }
-        return Err(format!("conflict: '{name}' works on that folder already, in session {there}; nothing was sent. Send your text to it with its id."));
+    if let Some(there) = seat::holder(shared, cwd.as_deref(), name).filter(|there| there.here || sits.is_none()) {
+        return holds(caller, &there, name, target_kind, sits.is_some(), resume, prompt, start);
     }
     let begins = if sits.is_some() && prompt.is_empty() && !resume { seat::first_words(name) } else { prompt.to_string() };
     let prompt = begins.as_str();
-    let made_by = label.chars().take(MADE_BY_CHARS).collect::<String>().trim_end().to_string();
-    let composed = if sits.is_some() {
-        name.to_string()
-    } else if name.is_empty() { format!("made by {made_by}") } else { format!("{name} - made by {made_by}") };
+    let called = if name.is_empty() { String::new() } else { format!(" '{name}'") };
     let spec = Spec {
         kind: target_kind,
-        settings: Settings { cwd: cwd.clone(), name: Some(composed.clone()), model, effort, resume_latest: resume, ..Settings::default() },
+        settings: Settings { cwd: cwd.clone(), name: Some(name.to_string()).filter(|name| !name.is_empty()), model, effort, resume_latest: resume, ..Settings::default() },
         account,
         mode: "auto",
+        again: None,
     };
     RESUMED.with(|slot| slot.borrow_mut().take());
     let id = start(&spec).map_err(start_words)?;
@@ -466,7 +487,7 @@ fn make(shared: &Arc<Shared>, caller: &str, target: &str, prompt: &str, start: &
             return Ok(format!("no new session: {resume_words} Session {id} is the tab, open and ready. Send to it with its id to talk to it."));
         }
         return Ok(format!(
-            "created {target_kind} session {id} '{composed}' {place}, mode: auto (bypass){resume_words}; the new tab is open and ready (no initial prompt sent). Send to it with its id to talk to it."
+            "created {target_kind} session {id}{called} {place}, mode: auto (bypass){resume_words}; the new tab is open and ready (no initial prompt sent). Send to it with its id to talk to it."
         ));
     }
     let generation = {
@@ -479,7 +500,7 @@ fn make(shared: &Arc<Shared>, caller: &str, target: &str, prompt: &str, start: &
         Ok(done) => {
             let kword = kind_word(caller_provider, target_kind);
             Ok(format!(
-                "created {kword} {id} '{composed}' {place}, mode: auto (bypass){resume_words}; the first prompt ({}) was delivered ({}). It is working on it; send to it with its id to talk to it.",
+                "created {kword} {id}{called} {place}, mode: auto (bypass){resume_words}; the first prompt ({}) was delivered ({}). It is working on it; send to it with its id to talk to it.",
                 lico_util::size::size_text(prompt.len()),
                 done["delivery"].as_str().unwrap_or("inline")
             ))
@@ -489,6 +510,33 @@ fn make(shared: &Arc<Shared>, caller: &str, target: &str, prompt: &str, start: &
             Err(call_limits::refusal(code))
         }
     }
+}
+
+/// The answer when a session has the name already: no second one is made (M33-P51). One that is off is opened again and goes on below its earlier conversation with what the caller gives it. One that runs is at work for somebody: the caller is told its id, and sends.
+fn holds(caller: &str, there: &seat::Holder, name: &str, kind: &'static str, sits: bool, resume: bool, prompt: &str, start: &dyn Fn(&Spec) -> Result<String, &'static str>) -> Result<String, String> {
+    let (id, its) = (&there.id, there.kind);
+    if id == caller {
+        return Err(format!("conflict: '{name}' is the name of this session itself; nothing was made. Give the new one another name."));
+    }
+    if !there.here {
+        return Err(format!("conflict: '{name}' is the name of session {id}, which works in another folder; nothing was made. Send to it with its id, or give the new one another name."));
+    }
+    if there.running && prompt.is_empty() {
+        return Ok(format!("no new session: '{name}' works on that folder already. It is session {id}, open and ready. Send to it with its id to talk to it."));
+    }
+    if there.running {
+        return Err(format!("conflict: '{name}' works on that folder already, in session {id}; nothing was sent. Send your text to it with its id."));
+    }
+    if its != kind && !sits {
+        return Err(format!("conflict: '{name}' is a session of {its} in that folder ({id}), which is off; nothing was made. Ask with `kind` '{its}' to have it opened again, or give the new one another name."));
+    }
+    let again = Again { session: id.clone(), work: prompt.to_string(), anew: !resume && !prompt.is_empty() };
+    start(&Spec { kind, settings: Settings::default(), account: None, mode: "auto", again: Some(again) }).map_err(start_words)?;
+    if prompt.is_empty() {
+        return Ok(format!("no new session: '{name}' of that folder was off. It is session {id}, and it is open again with its conversation. Send to it with its id to talk to it."));
+    }
+    let size = lico_util::size::size_text(prompt.len());
+    Ok(format!("no new session: '{name}' of that folder was off. It is session {id}: it goes on below its earlier conversation, and your prompt ({size}) was delivered. It is working on it; send to it with its id to talk to it."))
 }
 
 /// What the model reads about the chat: (the tab was already open, the sentence). Empty when no resume was asked.
@@ -517,7 +565,7 @@ fn start_words(code: &str) -> String {
         "busy" => "the host could not start the session just now; try again in a moment",
         "unknown_account" => "the account of this session is not there any more",
         "chat_running_elsewhere" => "that chat is being written by a program running elsewhere (another terminal); it is not resumed from here, and nothing was started. Ask again without resume for a new session",
-        "option_unavailable" => "the model or the effort of this session is not offered by the program any more",
+        "option_unavailable" => "the program does not offer what was asked: the model, the effort or the way to begin",
         folder if folder.starts_with("folder_") => "the folder of this session is not usable any more",
         _ => "the host refused it",
     };

@@ -1,5 +1,5 @@
 //! The owner's rule: **a conversation that goes on in an empty context stays one conversation.** Whichever way it goes on, by `Reset session`, by itself near its limit, by itself with work
-//! in the background, by itself between two steps of its work, or in another program:
+//! in the background, by itself between two steps of its work, in another program, or because another session gives work to one that is off:
 //!
 //! 1. no window and no session is added: what was open is open, once;
 //! 2. what was said before stands above one line `[new context]`, and nothing of it is lost;
@@ -10,6 +10,8 @@
 //! The tests of that time looked at the session and not at Chats. A new way to go on belongs here as a test of its own. Do not loosen this to make a change pass: ask the owner.
 
 use lico_stage::accounts::{account, home_of};
+use lico_stage::agy::asked_line;
+use lico_stage::agy_store::Step;
 use lico_stage::{lines, new_session, seeds, wait_for, wait_until, Conn, Folder};
 use serde_json::{json, Value};
 use std::path::Path;
@@ -19,7 +21,11 @@ use crate::talks::common::{begins_anew, conversation_of, generation_of, host_tha
 
 /// What a turn is told so that the program says that its context is nearly full.
 fn full(kind: &str) -> &str {
-    if kind == "codex" { "tokens:301000:10:301000:1050000" } else { "tokens:301000:10:0:1050000" }
+    match kind {
+        "codex" => "tokens:301000:10:301000:1050000",
+        "agy" => "fill:301000",
+        _ => "tokens:301000:10:0:1050000",
+    }
 }
 
 /// How a session goes on: the session that does.
@@ -40,16 +46,35 @@ fn by_itself(conn: &mut Conn, session: &str) -> String {
     session.to_string()
 }
 
+/// The session is off, and another one of its folder asks for a session of its name (M33-P51).
+fn asked_for_by_its_name(conn: &mut Conn, session: &str) -> String {
+    let row = conn.session(session);
+    let generation = generation_of(conn, session);
+    conn.ok(json!({"op": "session.close", "session": session, "generation": generation}));
+    let (lead, _) = new_session(conn, "claude", json!({"cwd": row["cwd"], "name": "lead"}));
+    tells(conn, &lead, &format!("tool:create {}", json!({"kind": row["provider"], "name": row["name"], "prompt": "what is next"})));
+    wait_until(|| conn.session(session)["state"] == "running");
+    wait_until(|| conn.session(&lead)["busy"] != true);
+    let generation = generation_of(conn, &lead);
+    conn.ok(json!({"op": "session.purge", "session": lead, "generation": generation}));
+    session.to_string()
+}
+
 #[track_caller]
-fn is_one_conversation(conn: &mut Conn, kind: &str, folder: &Path, work: &str, first: &str, now: &str) {
+fn is_one_conversation(conn: &mut Conn, kind: &str, folder: &Path, work: Option<&str>, first: &str, now: &str) {
     let cards = valid(conn, json!({"op": "session.chats", "cwd": folder, "agy": true}))["items"].take();
+    assert!(cards.as_array().unwrap().iter().all(|card| card["open_session"].is_string()), "{cards}");
     let open: Vec<_> = cards.as_array().unwrap().iter().map(|card| text(&card["open_session"])).collect();
     assert_eq!(open, [now], "one card, of the session that goes on (first {first}): {cards}");
     let all = valid(conn, json!({"op": "session.chats", "all": true, "agy": true}))["items"].take();
     assert_eq!(all.as_array().unwrap().iter().filter(|card| card["open_session"] == now || card["provider_session"] == first).count(), 1, "one card in the list of all too: {all}");
     let hits = valid(conn, json!({"op": "find.words", "query": "mended"}))["hits"].take();
     assert_eq!(hits.as_array().unwrap().iter().map(|hit| &hit["session"]).collect::<Vec<_>>(), [now], "the words of the conversation before it are found in the session that goes on: {hits}");
-    let asked = valid(conn, json!({"op": "session.create", "kind": kind, "cwd": folder, "account": work, "resume_id": first}));
+    let mut request = json!({"op": "session.create", "kind": kind, "cwd": folder, "resume_id": first});
+    if let Some(work) = work {
+        request["account"] = work.into();
+    }
+    let asked = if kind == "agy" { conn.ok(request) } else { valid(conn, request) }; // (the written protocol names no agy here)
     assert_eq!(asked["session"], now, "the conversation before it opens the session that goes on: {asked}");
 }
 
@@ -60,8 +85,12 @@ fn stays_one_conversation(kind: &str, way: Way, spoken: bool) {
     let project = place(&folder, "work");
     let run = host_that_goes_on(&folder);
     let mut conn = run.conn();
-    let work = account(&mut conn, kind, "Work");
-    let (session, _) = new_session(&mut conn, kind, json!({"cwd": project, "name": "writer", "account": work}));
+    let work = (kind != "agy").then(|| account(&mut conn, kind, "Work")); // agy runs in the home of the person, where Chats reads what it was asked
+    let mut like = json!({"cwd": project, "name": "writer"});
+    if let Some(work) = &work {
+        like["account"] = work.as_str().into();
+    }
+    let (session, _) = new_session(&mut conn, kind, like);
     tells(&mut conn, &session, "fix the build");
     until_said(&run.log, &session, "echo: fix the build");
     let first = known(&folder, &session);
@@ -81,13 +110,18 @@ fn stays_one_conversation(kind: &str, way: Way, spoken: bool) {
     assert!(above.contains(&">> fix the build".into()) && above.iter().any(|line| line.contains("echo: fix the build")), "{record:?}");
 
     // the files that the real program leaves, which its stand-in does not write
-    let (home, cwd) = (home_of(&folder, &work).join(kind), project.to_str().unwrap());
+    let (home, cwd) = (work.as_ref().map_or(folder.join("home"), |work| home_of(&folder, work).join(kind)), project.to_str().unwrap());
     let clock = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_secs();
     let left = |number: &str, asked: &str, answered: &str, at: u64| {
         let known = |mut line: Value| {
             line["version"] = "2.1.330".into(); // a search reads only what it knows
             line
         };
+        if kind == "agy" {
+            let steps = [Step::person(0, Some(at), asked), Step::program(1, Some(at + 1), Some(answered), None, None)];
+            seeds::agy_marked(&home, number, &steps);
+            return;
+        }
         let (path, lines) = match kind {
             "codex" => {
                 let begins = json!({"type": "session_meta", "payload": {"id": number, "cwd": cwd, "cli_version": "0.167.0"}});
@@ -101,10 +135,14 @@ fn stays_one_conversation(kind: &str, way: Way, spoken: bool) {
     if now == session {
         left(&new, "what is next", "the tests", clock);
     }
-    is_one_conversation(&mut conn, kind, &project, &work, &first, &now);
+    if kind == "agy" {
+        // one file for all it was asked
+        seeds::agy_history(&home, &[asked_line("fix the build", (clock - 60) * 1000, &project, &first), asked_line("what is next", clock * 1000, &project, &new)]);
+    }
+    is_one_conversation(&mut conn, kind, &project, work.as_deref(), &first, &now);
     drop((conn, run));
     let run = host_that_goes_on(&folder); // Lico is started again
-    is_one_conversation(&mut run.conn(), kind, &project, &work, &first, &now);
+    is_one_conversation(&mut run.conn(), kind, &project, work.as_deref(), &first, &now);
 }
 
 #[test]
@@ -169,4 +207,30 @@ fn a_codex_session_that_goes_on_by_itself_with_a_command_still_running_stays_one
 #[test]
 fn a_codex_conversation_that_goes_on_in_claude_stays_one_conversation() {
     stays_one_conversation("codex", |conn, session| renewed(conn, session, Some("claude")), false);
+}
+
+#[test]
+fn a_session_that_is_off_and_is_given_work_by_its_name_stays_one_conversation() {
+    stays_one_conversation("claude", asked_for_by_its_name, false);
+}
+
+#[test]
+fn a_codex_session_that_is_off_and_is_given_work_by_its_name_stays_one_conversation() {
+    stays_one_conversation("codex", asked_for_by_its_name, false);
+}
+
+#[test]
+fn an_agy_session_that_the_person_resets_stays_one_conversation() {
+    stays_one_conversation("agy", |conn, session| renewed(conn, session, None), false);
+}
+
+#[test]
+fn an_agy_session_that_goes_on_by_itself_near_its_limit_stays_one_conversation() {
+    stays_one_conversation("agy", by_itself, true);
+}
+
+/// This is how it broke on 2026-12-29: a reviewer asked for the session of agy that was off, and got a second one named `… - made by …`.
+#[test]
+fn an_agy_session_that_is_off_and_is_given_work_by_its_name_stays_one_conversation() {
+    stays_one_conversation("agy", asked_for_by_its_name, false);
 }

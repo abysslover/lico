@@ -1,7 +1,7 @@
 //! The version rule of `spec/versioning.md`: a new component starts at 0.0.1, an agent only raises the patch, a minor or a major step needs the owner's words
 //! (`tests/version_steps_approved.toml`).
 
-use super::sources::{git, names};
+use super::sources::{committed, git, names};
 use lico_stage::repo;
 use lico_xtask::toml::parse;
 use serde_json::{json, Value};
@@ -62,8 +62,10 @@ fn no_crate_takes_a_step_that_the_rule_does_not_allow() {
     let mut paths = PROGRAM.map(str::to_string).to_vec();
     paths.extend(names(&root).into_iter().filter(|name| name.starts_with("components/") && name.ends_with("/Cargo.toml") && name.split('/').count() == 3));
     assert!(paths.len() > 50, "the components are read from the repository: {}", paths.len());
-    let before = |path: &str| known.lines().any(|name| name == path).then(|| git(&root, &["show", &format!("HEAD:{path}")]));
-    let manifests: Vec<_> = paths.into_iter().map(|path| (path.clone(), read(&path), before(&path))).collect();
+    let old: Vec<String> = paths.iter().filter(|path| known.lines().any(|name| name == path.as_str())).cloned().collect();
+    assert!(old.len() > 50, "the commit before has them too: {}", old.len());
+    let mut before = committed(&root, &old);
+    let manifests: Vec<_> = paths.into_iter().map(|path| (path.clone(), read(&path), before.remove(&path))).collect();
     let approved = parse(&read("tests/version_steps_approved.toml")).unwrap()["step"].as_array().cloned().unwrap_or_default();
     let found = problems(&manifests, &approved);
     assert!(found.is_empty(), "{}", found.join("\n"));

@@ -1,6 +1,6 @@
 //! The size ratchet: no source or test file is over the limit of `tests/size_allowlist.toml`, except those named there, which may only shrink.
 
-use super::sources::{listed, text, write};
+use super::sources::{listed, read, write};
 use lico_stage::{repo, Folder};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -8,7 +8,8 @@ use std::path::Path;
 /// The number of lines of every source and test file.
 fn counted(root: &Path, names: &[String]) -> BTreeMap<String, u64> {
     let looked_at = |name: &&String| name.ends_with(".rs") && ["src/", "tests/", "components/", "tools/"].iter().any(|top| name.starts_with(top));
-    names.iter().filter(looked_at).filter_map(|name| text(root, name).map(|text| (name.clone(), text.lines().count() as u64))).collect()
+    let looked_at: Vec<String> = names.iter().filter(looked_at).cloned().collect();
+    read(root, &looked_at).into_iter().map(|(name, text)| (name, text.lines().count() as u64)).collect()
 }
 
 fn problems(lines: &BTreeMap<String, u64>, allowed: &BTreeMap<String, u64>, limit: u64) -> Vec<String> {

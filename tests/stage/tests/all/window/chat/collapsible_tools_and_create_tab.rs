@@ -226,7 +226,7 @@ fn clean_call_done_collapsible_indigo_tool_cards_and_cross_provider_create_tabs(
         "text": r#"tool:send {"to": "Codex-New", "text": "수신 확인용 인사입니다. 받았음 답장 부탁합니다."}"#,
     }));
     window.until(|u| {
-        u["approval_bar"].as_str().unwrap_or("").contains("send to 'Codex-New - made by Claude-L'")
+        u["approval_bar"].as_str().unwrap_or("").contains("send to 'Codex-New'")
             && u["card_seen"] == true
     });
     window.send("clock advance 900");
@@ -236,13 +236,13 @@ fn clean_call_done_collapsible_indigo_tool_cards_and_cross_provider_create_tabs(
 
     let u_relayed = window.until(|u| {
         u["selected"] == s_claude.as_str()
-            && has_line(u, |ln| ln.starts_with(">> [peer reply from 'Codex-New - made by Claude-L'"))
+            && has_line(u, |ln| ln.starts_with(">> [peer reply from 'Codex-New'"))
             && has_line(u, |ln| ln.contains("수신 확인용 인사입니다"))
     });
     let calls = conn.ok(json!({"op": "call.list"}));
     assert!(
         calls["calls"].as_array().unwrap().iter().any(|c| {
-            c["title"].as_str().unwrap_or("").contains("Codex-New - made by Claude-L")
+            c["title"].as_str().unwrap_or("").contains("Codex-New")
                 && c["entry_count"].as_u64().unwrap_or(0) >= 2
         }),
         "{calls}"

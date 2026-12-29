@@ -49,6 +49,8 @@ Unit tests across `transfer`, `continuation`, `call_room::ops`, `calls`, `pendin
 
 ## Changes
 
+0.0.32: `Handoff::given`: the words for a session that was off and goes on in an empty context with the work another session gives it; they stand before that message (M33-P51).
+
 0.0.31: built for Windows: whether a path is a whole one is asked of `lico-os` (M34).
 
 0.0.30: a reply of another session reaches an agent that only waits for its own work at once, where it waited for the end of the turn (M33-P47).

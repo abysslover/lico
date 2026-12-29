@@ -207,7 +207,7 @@ fn the_text_behind_a_card_is_read_page_by_page_in_the_window_and_y_s_and_n_answe
     w.key("y");
     assert!(w.ui()["header"].as_str().unwrap().contains("Allowed: the session was made and is working on its first prompt."));
     w.until(|u| u["rows"].as_array().is_some_and(|r| r.len() == 5));
-    let scribe = conn.ok(json!({"op": "status"}))["sessions"].as_array().unwrap().iter().find(|r| r["name"] == "scribe - made by writer").unwrap()["session"].as_str().unwrap().to_string();
+    let scribe = conn.ok(json!({"op": "status"}))["sessions"].as_array().unwrap().iter().find(|r| r["name"] == "scribe").unwrap()["session"].as_str().unwrap().to_string();
 
     // Shift+S inside V view grants session allowance; small s does nothing
     ask(&desk.state(), &writer, &scribe, "the fifth");

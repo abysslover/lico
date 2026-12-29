@@ -16,6 +16,7 @@ pub fn valid(conn: &mut Conn, request: Value) -> Value {
     reply
 }
 
+#[track_caller]
 pub fn text(value: &Value) -> &str {
     value.as_str().unwrap_or_else(|| panic!("no text: {value}"))
 }

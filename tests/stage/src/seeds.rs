@@ -119,8 +119,19 @@ pub fn agy_turns(count: u64) -> Vec<Step> {
 /// Puts a conversation of `agy` where the program keeps it.
 #[track_caller]
 pub fn agy(home: &Path, id: &str, steps: &[Step]) -> PathBuf {
+    agy_like(home, id, steps, Store::default())
+}
+
+/// The same as the program marks its stores (M25-P20): a search reads no other.
+#[track_caller]
+pub fn agy_marked(home: &Path, id: &str, steps: &[Step]) -> PathBuf {
+    agy_like(home, id, steps, Store { user_version: 1, ..Store::default() })
+}
+
+#[track_caller]
+fn agy_like(home: &Path, id: &str, steps: &[Step], like: Store) -> PathBuf {
     let path = agy_place(home, id);
-    Store::default().make(&path, steps);
+    like.make(&path, steps);
     std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o600)).unwrap();
     path
 }

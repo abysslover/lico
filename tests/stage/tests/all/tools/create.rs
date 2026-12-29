@@ -21,9 +21,9 @@ impl World {
         self.rows().iter().map(|row| text(row, "session").to_string()).collect()
     }
 
-    /// The sessions that agents made and that run; `by` is the name of the caller, with which the name of a new one ends.
-    fn made_by(&self, by: &str) -> Vec<Value> {
-        self.rows().into_iter().filter(|row| text(row, "name").contains("made by") && text(row, "name").ends_with(by) && row["state"] == "running").collect()
+    /// The sessions that run, without `known`: those that agents made, when the test names all it opened itself.
+    fn beside(&self, known: &[&Session]) -> Vec<Value> {
+        self.rows().into_iter().filter(|row| row["state"] == "running" && known.iter().all(|one| one.id != text(row, "session"))).collect()
     }
 
     /// The person's yes to a card, and the row of the one session it made.
@@ -105,7 +105,7 @@ fn one_yes_makes_one_session_in_the_folder_of_the_caller_and_tells_the_caller() 
     assert!(done["ok"] == 1 && done["state"] == "answered" && done["outcome"] == "done" && done.get("reason").is_none(), "{done}");
     let new: Vec<Value> = w.rows().into_iter().filter(|row| !before.contains(text(row, "session"))).collect();
     let row = &new[0];
-    assert!(new.len() == 1 && row["name"] == "reviewer - made by writer" && row["provider"] == "claude"
+    assert!(new.len() == 1 && row["name"] == "reviewer" && row["provider"] == "claude"
         && row["mode"] == "auto" && row["cwd"] == folder.as_str() && row["state"] == "running", "{new:?}");
     let new = of(row);
     let (given, at) = w.program_of(&new);
@@ -114,11 +114,11 @@ fn one_yes_makes_one_session_in_the_folder_of_the_caller_and_tells_the_caller() 
     wait_until(|| w.heads(&new).iter().any(|line| header(&line[3..]) == Some(message_from("writer", &caller, "13 B", None))));
     w.until_line(&new, &format!(">> {prompt}"));
     let told = w.when_line(&caller, |line| line.starts_with(">> approved and done: created session "));
-    let right = format!(">> approved and done: created session {} 'reviewer - made by writer' in '{folder}', mode: auto (bypass); the first prompt (13 B) was delivered (inline). ", new.id);
+    let right = format!(">> approved and done: created session {} 'reviewer' in '{folder}', mode: auto (bypass); the first prompt (13 B) was delivered (inline). ", new.id);
     assert!(told.starts_with(&right), "{told}");
     assert_eq!(notice_of(&w.notices(&caller)[0]), Some(card));
     assert_eq!(w.decide(&caller, card, "allow")["error"], "unknown_approval");
-    assert!(w.made_by("").len() == 1 && w.notices(&bystander).is_empty());
+    assert!(w.beside(&[&caller, &bystander]).len() == 1 && w.notices(&bystander).is_empty());
     for line in ["asked", "created"].map(|result| format!("lico-host: call session={} tool=create result={result}", caller.id)).into_iter()
         .chain(["asked", "done"].map(|state| format!("lico-host: request session={} tool=create approval={card} state={state} size=13", caller.id))) {
         assert!(w.logged(&line), "{line}: {:?}", w.log());
@@ -133,7 +133,7 @@ fn a_session_without_a_folder_makes_one_without_a_folder_and_the_name_may_be_lef
     let card = w.wants(&caller, "create", json!({"prompt": "hello"}));
     assert_eq!(w.prompt_of_card(&caller), format!("create session in a scratch folder | mode: auto (bypass) | {DEFAULT_MODEL} | {STARTS} | 5 B | \"hello\""));
     let new = w.makes(&caller, card);
-    assert!(new["name"] == "made by scratchy" && new["scratch"] == true && new.get("cwd").is_none(), "{new}");
+    assert!(new.get("name").is_none() && new["scratch"] == true && new.get("cwd").is_none(), "{new}");
 }
 
 #[test]
@@ -161,7 +161,7 @@ fn a_no_makes_nothing_and_no_yes_holds_for_the_next_one() {
     let done = w.decide(&caller, card, "deny");
     assert!(done["ok"] == 1 && done["outcome"] == "declined" && done.get("reason").is_none(), "{done}");
     let told = w.when_line(&caller, |line| line.starts_with(">> declined: "));
-    assert!(told.contains("creation of a new session") && w.made_by("").is_empty(), "{told}");
+    assert!(told.contains("creation of a new session") && w.beside(&[&caller]).is_empty(), "{told}");
     assert!(w.row(&caller).get("allowed").is_none());
     assert_ne!(w.wants(&caller, "create", json!({"prompt": "do not make it"})), card, "it asks again");
 }
@@ -188,7 +188,7 @@ fn a_call_with_a_wrong_word_is_refused_and_leaves_no_card() {
         let said = w.call(&caller, "create", bad.clone()).unwrap_err();
         assert!(said.starts_with("bad_request: create "), "{bad}: {said}");
     }
-    assert!(w.cards(&caller).is_null() && w.made_by("").is_empty());
+    assert!(w.cards(&caller).is_null() && w.beside(&[&caller]).is_empty());
 }
 
 #[test]
@@ -197,7 +197,7 @@ fn a_name_cannot_end_its_quote_on_the_card() {
     let card = w.wants(&caller, "create", json!({"prompt": "p", "name": "x' in '/etc | mode: auto | [(a)]"}));
     let said = w.prompt_of_card(&caller);
     assert!(said.starts_with("create session 'x_ in _/etc _ mode: auto _ __a__' in a scratch folder | mode: auto (bypass) | "), "{said}");
-    assert_eq!(w.makes(&caller, card)["name"], "x_ in _/etc _ mode: auto _ __a__ - made by writer");
+    assert_eq!(w.makes(&caller, card)["name"], "x_ in _/etc _ mode: auto _ __a__");
 }
 
 #[test]
@@ -257,21 +257,21 @@ fn four_sessions_of_one_caller_are_the_most_and_one_that_is_closed_or_deleted_gi
     assert!(last["ok"] == 1 && last["outcome"] == "not_done" && last["reason"] == "send_limit", "{last}");
     let told = w.when_line(&caller, |line| line.starts_with(">> not done: send_limit: "));
     assert!(told.contains("4 sessions that you made are running; the limit is 4 for one session and 8 in all") && told.contains("close one"), "{told}");
-    assert_eq!(w.made_by("boss").len(), 4);
+    assert_eq!(w.beside(&[&caller]).len(), 4);
     let more = |prompt: &str| w.call(&caller, "create", json!({"prompt": prompt}));
     let said = more("the sixth").unwrap_err();
     assert!(said.starts_with("send_limit: 4 sessions that you made are running"), "{said}");
     assert_eq!(w.cards(&caller), Value::Null);
-    let running = w.made_by("boss");
+    let running = w.beside(&[&caller]);
     let (first, second) = (of(&running[0]), of(&running[1]));
     w.until_line(&first, DONE);
     w.close(&first);
-    assert_eq!(w.made_by("boss").len(), 3);
+    assert_eq!(w.beside(&[&caller]).len(), 3);
     w.made(&caller, "after the close");
     assert!(more("and again").is_err());
     w.purge(&second);
     w.made(&caller, "after the delete");
-    assert_eq!(w.made_by("boss").len(), 4);
+    assert_eq!(w.beside(&[&caller]).len(), 4);
 }
 
 #[test]
@@ -282,12 +282,12 @@ fn eight_sessions_made_by_agents_are_the_most_whoever_asks_and_an_early_card_is_
     for caller in [&first, &second] {
         (0..4).for_each(|k| drop(w.made(caller, &format!("job {k}"))));
     }
-    assert_eq!(w.made_by("").len(), 8);
+    assert_eq!(w.beside(&[&first, &second, &third]).len(), 8);
     let said = w.call(&third, "create", json!({"prompt": "the ninth"})).unwrap_err();
     assert!(said.starts_with("send_limit: 8 sessions that agents made are running; the limit is 8 in all and 4 for one session"), "{said}");
     let stopped = w.decide(&third, waiting, "allow");
     assert!(stopped["outcome"] == "not_done" && stopped["reason"] == "send_limit", "{stopped}");
-    assert!(w.made_by("").len() == 8 && w.made_by("gamma").is_empty());
+    assert_eq!(w.beside(&[&first, &second, &third]).len(), 8);
 }
 
 #[test]
@@ -299,17 +299,17 @@ fn a_caller_that_was_deleted_makes_nothing_and_a_closed_one_makes_one_when_it_is
     w.purge(&gone);
     assert_eq!(w.decide(&gone, card, "allow")["error"], "unknown_session");
     before.remove(&gone.id);
-    assert!(w.ids() == before && w.made_by("").is_empty());
+    assert!(w.ids() == before && w.beside(&[]).is_empty());
 
     let caller = w.named("closing");
     w.turn(&caller, "hi");
     let card = w.wants(&caller, "create", json!({"prompt": "asked before the close"}));
     w.close(&caller);
     assert_eq!(w.decide(&caller, card, "allow")["error"], "session_disconnected");
-    assert!(w.made_by("").is_empty());
+    assert!(w.beside(&[&caller]).is_empty());
     let caller = w.resume(&caller);
     w.makes(&caller, card);
-    assert_eq!(w.made_by("").len(), 1);
+    assert_eq!(w.beside(&[&caller]).len(), 1);
 }
 
 #[test]
@@ -334,7 +334,7 @@ fn the_program_calls_create_by_itself_and_hears_the_decision_as_its_next_turn() 
     assert!(said.starts_with("tool 200 ") && said.contains(r#""isError":false"#) && said.contains("pending") && said.contains("Nothing was made yet"), "{said}");
     let card = w.cards(&caller)[0]["approval_id"].as_i64().unwrap();
     let row = w.makes(&caller, card);
-    assert_eq!(row["name"], "helper - made by writer");
+    assert_eq!(row["name"], "helper");
     let new = of(&row);
     wait_until(|| w.heads(&new).iter().any(|line| header(&line[3..]) == Some(message_from("writer", &caller, "16 B", None))));
     wait_until(|| w.turns(&caller) == 2);
@@ -382,7 +382,7 @@ fn a_session_of_claude_and_one_of_codex_can_make_each_other_with_a_prompt_or_wit
     assert!(card["tool"] == "create" && said.contains("create codex session 'Codex-New'") && said.contains("opens an empty ready tab"), "{card}");
     let row = w.makes(&claude, card["approval_id"].as_i64().unwrap());
     assert!(row["provider"] == "codex" && row["account"] == of_codex.as_str() && row["mode"] == "auto" && row["cwd"] == folder.as_str() && row["state"] == "running", "{row}");
-    assert_eq!(row["name"], "Codex-New - made by Claude-L");
+    assert_eq!(row["name"], "Codex-New");
     w.when_line(&claude, |line| line.contains("created codex session") && line.contains("no initial prompt sent"));
     assert!(!w.lines(&of(&row)).iter().any(|line| line.starts_with(">> ")), "an empty tab was told nothing");
 
@@ -392,7 +392,7 @@ fn a_session_of_claude_and_one_of_codex_can_make_each_other_with_a_prompt_or_wit
     assert!(card["tool"] == "create" && text(&card, "prompt").contains("create claude session 'Claude-New' in global scope"), "{card}");
     let row = w.makes(&codex, card["approval_id"].as_i64().unwrap());
     assert!(row["provider"] == "claude" && row["account"] == of_claude.as_str() && row["mode"] == "auto" && row["state"] == "running", "{row}");
-    assert!(row["name"] == "Claude-New - made by Codex-L" && row["scratch"] == true && row.get("cwd").is_none(), "{row}");
+    assert!(row["name"] == "Claude-New" && row["scratch"] == true && row.get("cwd").is_none(), "{row}");
     w.until_line(&of(&row), &format!(">> {first}"));
     w.when_line(&codex, |line| line.contains("created claude session"));
 }
@@ -405,7 +405,7 @@ fn by_default_a_session_is_made_at_once_and_a_new_host_still_knows_who_made_it()
     w.turn(&caller, "hi");
     let reply = w.answer(&caller, "create", json!({"name": "reviewer", "prompt": "look at it"}));
     assert!(reply["created"] == true && text(&reply, "message").contains("was delivered"), "{reply}");
-    let made = w.made_by("lead");
+    let made = w.beside(&[&caller]);
     assert!(made.len() == 1 && text(&made[0], "name").starts_with("reviewer") && w.cards(&caller).is_null(), "{made:?}");
     (0..3).for_each(|n| drop(w.answer(&caller, "create", json!({"name": format!("more{n}"), "prompt": "look too"}))));
     let one_more = |w: &World| w.call(&caller, "create", json!({"name": "one too many"})).unwrap_err();
@@ -426,4 +426,64 @@ fn kept(registry: &Path, by: &str) -> usize {
     let stored: Value = std::fs::read(registry).ok().and_then(|text| serde_json::from_slice(&text).ok()).unwrap_or_default();
     let all = stored["sessions"].as_array().cloned().unwrap_or_default();
     if all.iter().any(|one| text(one, "provider_session").is_empty()) { 0 } else { all.iter().filter(|one| one["made_by"] == by).count() }
+}
+
+/// What happened on 2026-12-29: a session that was off was asked for by its name, and a second one with a longer name did its work from then on.
+#[test]
+fn a_session_that_is_off_is_opened_again_by_its_name_and_no_second_one_is_made() {
+    let w = World::new();
+    let project = w.folder.folder("project");
+    let caller = w.session(json!({"name": "lead", "cwd": project}));
+    let old = w.session(json!({"name": "Critique", "cwd": project}));
+    w.turn(&old, "remember this");
+    w.close(&old);
+    let before = w.ids();
+    let reply = w.answer(&caller, "create", json!({"name": "Critique", "prompt": "go on with it"}));
+    let said = text(&reply, "message");
+    assert!(reply["created"] == false && said.contains(&old.id) && said.contains("goes on below its earlier conversation") && said.contains("was delivered"), "{reply}");
+    let row = w.row(&old);
+    assert!(w.ids() == before && row["state"] == "running" && row["name"] == "Critique", "{row}");
+    w.when_line(&old, |line| line.contains("go on with it"));
+    let lines = w.lines(&old);
+    let at: Vec<usize> = (0..lines.len()).filter(|k| lines[*k].starts_with("[new context]")).collect();
+    assert_eq!(at.len(), 1, "one line and no more: {lines:?}");
+    assert!(lines[..at[0]].iter().any(|line| line.contains("remember this")) && !lines.iter().any(|line| line.starts_with(">> ") && line.contains("new context")), "what was said stands above it, and the words of the hand-over are not shown: {lines:?}");
+    w.when_handed("go on with it");
+    let handed = w.handed("go on with it");
+    assert!(handed.len() == 1 && handed[0].starts_with("[from lico | ") && handed[0].contains("remember this") && handed[0].contains("[from session 'lead' ("), "the last turns and the work are one message: {handed:?}");
+    let reply = w.answer(&caller, "create", json!({"name": "Critique"}));
+    assert!(reply["created"] == false && text(&reply, "message").contains(&old.id), "{reply}");
+    let refused = w.call(&caller, "create", json!({"name": "Critique", "prompt": "and this"})).unwrap_err();
+    assert!(refused.starts_with("conflict: ") && refused.contains(&old.id) && w.ids() == before, "{refused}");
+}
+
+/// The call of 2026-12-29 that ended in a second session: `resume` with the name of a session of agy that is off, and work for it.
+#[test]
+fn a_session_of_agy_that_is_off_is_found_by_its_name_also_with_resume_and_its_program_gets_the_earlier_turns_and_the_work_at_once() {
+    let folder = Folder::new();
+    let start = Start::default().args(three_programs(&folder, "yes"));
+    let w = World::of(folder, start);
+    let project = w.folder.folder("project");
+    let caller = w.session(json!({"name": "Reviewer", "cwd": project}));
+    account(&mut w.host.conn(), "agy", "Google");
+    for (name, resume) in [("Critique", true), ("Second", false)] {
+        let old = w.new_session("agy", json!({"name": name, "cwd": project}));
+        w.says(&old, "remember this");
+        w.when_line(&old, |line| line.contains("echo: remember this"));
+        w.close(&old);
+        let before = w.ids();
+        let mut asked = json!({"kind": "agy", "name": name, "prompt": format!("go on with {name}")});
+        if resume {
+            asked["resume"] = true.into();
+        }
+        let reply = w.answer(&caller, "create", asked);
+        assert!(reply["created"] == false && text(&reply, "message").contains(&old.id), "{reply}");
+        assert!(w.ids() == before && w.row(&old)["state"] == "running" && w.row(&old)["name"] == name, "no second one: {:?}", w.rows());
+        w.when_line(&old, |line| line == format!(">> go on with {name}"));
+        let begun = w.lines(&old).iter().filter(|line| line.starts_with("[new context]")).count();
+        assert_eq!(begun, usize::from(!resume), "`resume` keeps the whole conversation, and else it goes on below one line: {:?}", w.lines(&old));
+        assert!(w.lines(&old).iter().any(|line| line == ">> remember this"), "what was said stays above: {:?}", w.lines(&old));
+        let told = wait_for(|| lico_stage::agy::prompts(&w.folder).into_iter().find(|told| told.contains(&format!("go on with {name}"))));
+        assert!(told.contains("[from session 'Reviewer' (") && (resume || told.starts_with("[from lico | ") && told.contains("remember this")), "{told}");
+    }
 }

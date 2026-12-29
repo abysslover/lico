@@ -315,11 +315,12 @@ pub fn all() -> Vec<Arc<dyn Part>> {
     ]
 }
 
-/// Puts the parts in the registry of `hooks`, and tells two modules below the boards and the socket whom they ask.
+/// Puts the parts in the registry of `hooks`, and tells three modules below the boards and the socket whom they ask.
 pub fn register() {
     all().into_iter().for_each(crate::hooks::register);
     let _ = crate::screen_tools_host::ASK_WITH_CARD.set(crate::ipc::real_card::ask); // the question about the person's own screen is a card (M31-P07x)
     let _ = crate::board_ops::ANSWERED.set(crate::ipc::real_card::answered);
+    let _ = crate::create::OPEN_AGAIN.set(crate::ipc::reopened::run); // a name is one session (M33-P51)
 }
 
 #[cfg(test)]

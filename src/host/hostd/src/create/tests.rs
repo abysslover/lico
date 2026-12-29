@@ -4,6 +4,8 @@ use crate::test_shared::{world, World, ONE, THREE, TWO};
 use std::sync::mpsc::{sync_channel, Receiver};
 use std::time::Duration;
 
+mod names;
+
 /// The target of an approval that asks for no resume and no native conversation.
 fn encode_target(kind: &str, scope: &str, name: &str) -> String {
     encode_target_with(kind, scope, false, false, name, None)
@@ -229,7 +231,7 @@ fn a_name_cannot_end_its_quote_on_the_card_or_fake_a_field_of_it_and_the_session
     assert!(card.starts_with("create session 'x_ in _/etc _ mode: auto _ __a__' in '/work/api' | mode: auto (bypass) | "), "{card}");
     let (seen, inbox) = (Mutex::default(), Mutex::default());
     perform_with(&w.shared, ONE, &plain("x' in '/etc | mode: auto | [(a)]"), "p", &starter(&w, NEW, &seen, &inbox)).unwrap();
-    assert_eq!(seen.lock().unwrap()[0].settings.name.as_deref(), Some("x_ in _/etc _ mode: auto _ __a__ - made by writer"));
+    assert_eq!(seen.lock().unwrap()[0].settings.name.as_deref(), Some("x_ in _/etc _ mode: auto _ __a__"));
 }
 
 #[test]
@@ -389,20 +391,21 @@ fn a_yes_makes_a_session_in_the_folder_of_the_caller_in_auto_mode_and_delivers_t
     let got = perform_with(&w.shared, ONE, "reviewer", "review it", &starter(&w, NEW, &seen, &inbox)).unwrap();
     let spec = Spec {
         kind: "claude",
-        settings: Settings { cwd: Some(FOLDER.into()), name: Some("reviewer - made by writer".into()), model: None, effort: None, ..Settings::default() },
+        settings: Settings { cwd: Some(FOLDER.into()), name: Some("reviewer".into()), model: None, effort: None, ..Settings::default() },
         account: Some("main".into()),
         mode: "auto",
+        again: None,
     };
-    assert_eq!(*seen.lock().unwrap(), [spec], "the folder, the account and the mode are the caller's and the host's, the name is the agent's with who made it");
-    assert!(got.starts_with(&format!("created session {NEW} 'reviewer - made by writer' in '{FOLDER}', mode: auto (bypass); the first prompt (9 B) was delivered (inline)")), "{got}");
+    assert_eq!(*seen.lock().unwrap(), [spec], "the folder, the account and the mode are the caller's and the host's, the name is the agent's");
+    assert!(got.starts_with(&format!("created session {NEW} 'reviewer' in '{FOLDER}', mode: auto (bypass); the first prompt (9 B) was delivered (inline)")), "{got}");
     assert_eq!(w.with(NEW, |s| (s.made_by.clone(), s.incoming_hops)), (Some(ONE.to_string()), 3), "it is marked, and the prompt is a step on the chain");
     let text = first_input(&inbox);
     let (head, body) = text.split_once('\n').unwrap();
     assert!(head.starts_with("[from session 'writer' (s012345) | ") && head.ends_with(" | message | 9 B]"), "{head}");
     assert_eq!(body, "review it");
     let unnamed = perform_with(&w.shared, ONE, "", "again", &starter(&w, OTHER_NEW, &seen, &inbox)).unwrap();
-    assert!(unnamed.starts_with(&format!("created session {OTHER_NEW} 'made by writer' in '{FOLDER}'")), "{unnamed}");
-    assert_eq!(seen.lock().unwrap()[1].settings.name.as_deref(), Some("made by writer"), "a session without a name from the agent still says who made it");
+    assert!(unnamed.starts_with(&format!("created session {OTHER_NEW} in '{FOLDER}'")), "{unnamed}");
+    assert_eq!(seen.lock().unwrap()[1].settings.name, None, "a session without a name from the agent has none");
 }
 
 #[test]
@@ -434,14 +437,15 @@ fn claude_can_ask_for_codex_and_codex_can_ask_for_claude_resolving_the_target_pr
     assert_eq!(card_c2x, format!("create codex session 'Codex-Tab' in '/work/api' | mode: auto (bypass) | {DEFAULT_MODEL} | {OPENS_READY}"));
     let (seen, inbox) = (Mutex::default(), Mutex::default());
     let done_c2x = perform_with(&w.shared, ONE, &encode_target("codex", "folder", "Codex-Tab"), "", &starter(&w, NEW, &seen, &inbox)).unwrap();
-    assert!(done_c2x.contains(&format!("created codex session {NEW} 'Codex-Tab - made by writer' in '{FOLDER}', mode: auto (bypass); the new tab is open and ready (no initial prompt sent)")), "{done_c2x}");
+    assert!(done_c2x.contains(&format!("created codex session {NEW} 'Codex-Tab' in '{FOLDER}', mode: auto (bypass); the new tab is open and ready (no initial prompt sent)")), "{done_c2x}");
     assert_eq!(
         seen.lock().unwrap()[0],
         Spec {
             kind: "codex",
-            settings: Settings { cwd: Some(FOLDER.into()), name: Some("Codex-Tab - made by writer".into()), model: None, effort: None, ..Settings::default() },
+            settings: Settings { cwd: Some(FOLDER.into()), name: Some("Codex-Tab".into()), model: None, effort: None, ..Settings::default() },
             account: Some(acc_codex.clone()),
             mode: "auto",
+            again: None,
         }
     );
     assert!(inbox.lock().unwrap().as_ref().unwrap().try_recv().is_err(), "empty-prompt tab gets no initial message");
@@ -453,14 +457,15 @@ fn claude_can_ask_for_codex_and_codex_can_ask_for_claude_resolving_the_target_pr
     let card_x2c = cards(&w, TWO)[0]["prompt"].as_str().unwrap().to_string();
     assert_eq!(card_x2c, format!("create claude session 'Claude-Global' in global scope | mode: auto (bypass) | {DEFAULT_MODEL} | {STARTS} | 10 B | \"check logs\""));
     let done_x2c = perform_with(&w.shared, TWO, &encode_target("claude", "global", "Claude-Global"), "check logs", &starter(&w, OTHER_NEW, &seen, &inbox)).unwrap();
-    assert!(done_x2c.contains(&format!("created claude session {OTHER_NEW} 'Claude-Global - made by Codex-L' in global scope, mode: auto (bypass); the first prompt (10 B) was delivered")), "{done_x2c}");
+    assert!(done_x2c.contains(&format!("created claude session {OTHER_NEW} 'Claude-Global' in global scope, mode: auto (bypass); the first prompt (10 B) was delivered")), "{done_x2c}");
     assert_eq!(
         seen.lock().unwrap()[1],
         Spec {
             kind: "claude",
-            settings: Settings { cwd: None, name: Some("Claude-Global - made by Codex-L".into()), model: None, effort: None, ..Settings::default() },
+            settings: Settings { cwd: None, name: Some("Claude-Global".into()), model: None, effort: None, ..Settings::default() },
             account: Some(acc_claude),
             mode: "auto",
+            again: None,
         }
     );
     assert_eq!(first_input(&inbox).split_once('\n').unwrap().1, "check logs");
@@ -486,29 +491,12 @@ fn omitting_kind_on_a_codex_caller_defaults_to_codex_with_the_callers_account_an
 }
 
 #[test]
-fn the_name_of_the_new_session_says_who_made_it_and_never_goes_over_the_longest_name() {
-    let w = room();
-    w.with(ONE, |s| s.settings.name = Some("w".repeat(60)));
-    let (seen, inbox) = (Mutex::default(), Mutex::default());
-    perform_with(&w.shared, ONE, &"n".repeat(NAME_CHARS), "p", &starter(&w, NEW, &seen, &inbox)).unwrap();
-    let name = seen.lock().unwrap()[0].settings.name.clone().unwrap();
-    assert_eq!(name, format!("{} - made by {}", "n".repeat(NAME_CHARS), "w".repeat(MADE_BY_CHARS)));
-    assert!(crate::wire::valid_name(&name) && name.chars().count() <= crate::wire::MAX_NAME, "{name}");
-    w.with(ONE, |s| s.settings.name = None);
-    perform_with(&w.shared, ONE, "x", "p", &starter(&w, OTHER_NEW, &seen, &inbox)).unwrap();
-    assert_eq!(seen.lock().unwrap()[1].settings.name.as_deref(), Some("x - made by api"), "a caller without a name is called by its folder");
-    w.with(ONE, |s| s.settings.name = Some("abcdefghijk lmn".into()));
-    perform_with(&w.shared, ONE, "", "p", &starter(&w, "s4000000000000002", &seen, &inbox)).unwrap();
-    assert_eq!(seen.lock().unwrap()[2].settings.name.as_deref(), Some("made by abcdefghijk"), "a label cut at a space does not leave the space in the name");
-}
-
-#[test]
 fn a_caller_in_a_scratch_folder_makes_a_session_in_a_scratch_folder_too() {
     let w = room();
     let (seen, inbox) = (Mutex::default(), Mutex::default());
     let got = perform_with(&w.shared, TWO, "", "hello", &starter(&w, NEW, &seen, &inbox)).unwrap();
     assert_eq!(seen.lock().unwrap()[0].settings.cwd, None);
-    assert!(got.starts_with(&format!("created session {NEW} 'made by reader' in a scratch folder, mode: auto (bypass);")), "{got}");
+    assert!(got.starts_with(&format!("created session {NEW} in a scratch folder, mode: auto (bypass);")), "{got}");
 }
 
 #[test]
@@ -553,7 +541,7 @@ fn a_session_that_could_not_be_started_leaves_nothing_and_says_why_in_words_the_
         ("busy", "busy: the host could not start the session just now"),
         ("folder_not_directory", "folder_not_directory: the folder of this session is not usable any more"),
         ("unknown_account", "unknown_account: the account of this session is not there any more"),
-        ("option_unavailable", "option_unavailable: the model or the effort of this session is not offered by the program any more"),
+        ("option_unavailable", "option_unavailable: the program does not offer what was asked: the model, the effort or the way to begin"),
         ("host_failed", "host_failed: the host refused it"),
     ] {
         let got = perform_with(&w.shared, ONE, "", "p", &|_| Err(code));
@@ -661,7 +649,7 @@ fn a_session_can_be_made_in_another_folder_which_is_checked_first_and_shown_on_t
     let got = perform_with(&w.shared, ONE, &target, "", &starter(&w, NEW, &seen, &inbox)).unwrap();
     let spec = seen.lock().unwrap()[0].clone();
     assert_eq!((spec.kind, spec.settings.cwd.as_deref()), ("agy", Some(there.as_str())), "the folder that was said and not the caller's");
-    assert!(got.contains("'RTM-Critique - made by writer'") && got.contains(&there), "{got}");
+    assert!(got.contains("'RTM-Critique'") && got.contains(&there), "{got}");
 }
 
 #[test]

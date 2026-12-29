@@ -152,6 +152,16 @@ pub(super) fn to_the_first_that_waits(shared: &Shared, s: &mut Session) {
     given(shared, &s.id, s.agent_pid);
 }
 
+/// The hand-over `text` waits for the first message of `session`, whose program is about to begin an empty conversation.
+pub(super) fn waits(shared: &Shared, session: &str, text: &str) -> Result<(), &'static str> {
+    keep(&place(shared, session).ok_or("busy")?, text).map_err(|_| "busy")
+}
+
+/// Whether one waits there: the session has begun its new conversation already.
+pub(super) fn waiting(shared: &Shared, session: &str) -> bool {
+    place(shared, session).is_some_and(|p| p.exists())
+}
+
 /// A session that was closed before the first message of its new conversation begins that one again, and not the full one before it.
 pub(super) fn resuming(shared: &Shared, session: &str) {
     if place(shared, session).is_some_and(|p| p.exists()) {

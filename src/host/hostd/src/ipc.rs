@@ -35,6 +35,7 @@ pub(crate) use decisions::{offered as offers_the_decision_tool, tool as decision
 pub(crate) use bots_ops::tool as bot_tool; // the tool `bot` of a program in the Bots place or a pinned Bot (M25-P37)
 pub(crate) mod smooth; // a conversation near its limit goes on by itself (M33-P17)
 mod renewed; // `session.renew`: a session goes on in an empty context
+pub(crate) mod reopened; // a session that is off is opened again because another one asked for it by its name (M33-P51)
 mod continued; // `session.continue` (`ipc/continued.rs`): a part of this module too
 mod choices; // `session.choices` and `session.choose` (`ipc/choices.rs`): a part of this module, so the cycle of the hubs does not grow
 pub(crate) mod roles; // the planner and the executor of agy's Orchestrator: the settings file of a home (`ipc/roles.rs`, `M31-P07`); the start of the host says the person's home

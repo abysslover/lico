@@ -1,5 +1,6 @@
 //! A host or a command of another build says so in one sentence, and the name the chats once had is gone without a trace (M10-P01).
 
+use crate::tree::sources::read;
 use lico_stage::{build, host, repo, Folder, Start};
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Write};
@@ -89,14 +90,11 @@ fn no_retired_name_is_left_in_the_source_the_tests_or_the_living_documents() {
     // this file names the words it looks for, and two tests say that the old operation is refused
     let meant = ["tests/stage/tests/all/host/other_build.rs", "tests/stage/tests/all/talks/chats/chats_end_to_end.rs"];
     let text = |name: &&str| [".rs", ".md", ".toml", ".json", ".sh"].iter().any(|end| name.ends_with(end)) && !meant.contains(name);
-    let mut looked = 0;
+    let looked = read(&repo(), &names.split('\0').filter(text).map(String::from).collect::<Vec<_>>());
     let mut left = Vec::new();
-    for name in names.split('\0').filter(text) {
-        let Ok(data) = std::fs::read(repo().join(name)) else { continue };
-        looked += 1;
-        let data = String::from_utf8_lossy(&data);
+    for (name, data) in &looked {
         left.extend(data.lines().zip(1..).filter(|(line, _)| is_retired(line)).map(|(line, number)| format!("{name}:{number}: {}", line.trim())));
     }
-    assert!(looked > 300, "only {looked} files were found");
+    assert!(looked.len() > 300, "only {} files were found", looked.len());
     assert!(left.is_empty(), "{}", left.join("\n"));
 }

@@ -1,10 +1,18 @@
 //! The files of a tree as a guard reads them: what git tracks, or, where there is no `.git` (an exported tree), what is no product of a build.
 
 use std::collections::BTreeMap;
+use std::io::Write;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 const SKIPPED: [&str; 7] = [".git", "private", "target", "__pycache__", ".venv", "venv", "node_modules"];
+
+/// A hook tells git which repository it works on; these runs are told by their folder.
+fn of_no_hook(run: &mut Command) {
+    for of_a_hook in ["GIT_INDEX_FILE", "GIT_DIR", "GIT_WORK_TREE", "GIT_PREFIX"] {
+        run.env_remove(of_a_hook);
+    }
+}
 
 pub fn git(root: &Path, args: &[&str]) -> String {
     let mut run = Command::new("git");
@@ -12,12 +20,34 @@ pub fn git(root: &Path, args: &[&str]) -> String {
     for (name, value) in [("NAME", "t"), ("EMAIL", "t@example.invalid")] {
         run.env(format!("GIT_AUTHOR_{name}"), value).env(format!("GIT_COMMITTER_{name}"), value);
     }
-    for of_a_hook in ["GIT_INDEX_FILE", "GIT_DIR", "GIT_WORK_TREE", "GIT_PREFIX"] {
-        run.env_remove(of_a_hook);
-    }
+    of_no_hook(&mut run);
     let done = run.output().unwrap();
     assert!(done.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&done.stderr));
     String::from_utf8(done.stdout).unwrap()
+}
+
+/// The texts of files as the last commit has them, all of one run of git: a run for each took half a minute while other tests kept the disk busy.
+pub fn committed(root: &Path, files: &[String]) -> BTreeMap<String, String> {
+    let mut run = Command::new("git");
+    run.arg("-C").arg(root).args(["cat-file", "--batch"]).stdin(Stdio::piped()).stdout(Stdio::piped());
+    of_no_hook(&mut run);
+    let mut run = run.spawn().unwrap();
+    let asked: String = files.iter().map(|name| format!("HEAD:{name}\n")).collect();
+    let mut to = run.stdin.take().unwrap();
+    let writes = std::thread::spawn(move || to.write_all(asked.as_bytes()).unwrap());
+    let given = run.wait_with_output().unwrap();
+    writes.join().unwrap();
+    assert!(given.status.success(), "{}", given.status);
+    let (mut rest, mut all) = (&given.stdout[..], BTreeMap::new());
+    for name in files {
+        // `<object> blob <size>`, the bytes, a line end
+        let end = rest.iter().position(|b| *b == b'\n').unwrap();
+        let head = std::str::from_utf8(&rest[..end]).unwrap();
+        let size: usize = head.split(' ').nth(2).filter(|_| head.contains(" blob ")).unwrap_or_else(|| panic!("{name}: {head}")).parse().unwrap();
+        all.insert(name.clone(), String::from_utf8(rest[end + 1..end + 1 + size].to_vec()).unwrap());
+        rest = &rest[end + 2 + size..];
+    }
+    all
 }
 
 /// The names git gives for `ls-files` with these arguments.

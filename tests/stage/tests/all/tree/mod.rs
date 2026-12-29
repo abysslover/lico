@@ -7,5 +7,5 @@ mod forms;
 mod notices;
 mod size;
 mod solid;
-mod sources;
+pub mod sources;
 mod versions;

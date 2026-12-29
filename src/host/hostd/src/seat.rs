@@ -75,6 +75,35 @@ pub(crate) fn kept(shared: &Shared, asked: bool, mut made: Map<String, Value>) -
     made
 }
 
+/// A session that has the name an agent asks for.
+pub(crate) struct Holder {
+    pub id: String,
+    pub kind: &'static str,
+    pub running: bool,
+    /// It works in the folder that was asked for (or neither has one).
+    pub here: bool,
+}
+
+/// What stood behind the name of a session that an agent made, until 2026-12-29.
+const MADE_BY: &str = " - made by ";
+
+/// The session that `name` stands for: one of that folder, a running one before one that is off, the one last used of these; else a running one of another folder. Names are told apart as `@Name` does it:
+/// in any case of the letters, and without who made the session, which older names still say. A conversation the person put away has no name to give.
+pub(crate) fn holder(shared: &Shared, folder: Option<&str>, name: &str) -> Option<Holder> {
+    let low = name.to_lowercase();
+    let all: Vec<_> = shared.sessions.read().unwrap().clone();
+    let named = all.into_iter().filter_map(|found| {
+        let s = found.lock().unwrap();
+        let its = s.settings.name.as_deref()?.to_lowercase();
+        let exact = its == low;
+        let (running, here) = (s.state == State::Running, s.settings.cwd.as_deref() == folder && s.settings.worktree_repo.is_none());
+        let stands = exact || its.split_once(MADE_BY).is_some_and(|(base, _)| base == low);
+        let counts = !low.is_empty() && !s.purged && !crate::chats::archived::shown(&s) && stands && (running || (here && s.state == State::Disconnected));
+        counts.then(|| ((here, running, exact, s.last_active_at), Holder { id: s.id.clone(), kind: s.provider, running, here }))
+    });
+    named.max_by_key(|(rank, _)| *rank).map(|(_, holder)| holder)
+}
+
 /// The running session of that name in that folder.
 pub(crate) fn taken(shared: &Shared, folder: &str, title: &str) -> Option<String> {
     let all: Vec<_> = shared.sessions.read().unwrap().clone();

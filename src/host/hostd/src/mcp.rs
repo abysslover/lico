@@ -23,7 +23,7 @@ const BOT_TOOL_ALLOWANCE: usize = 770;
 const DECISION_TOOL_ALLOWANCE: usize = 980;
 /// What the six tools of talk cost in the list of a limited key (M31-P06b; `rename` since M31-P07t, `create` since M33-P20): the same entries the whole list has, measured.
 #[cfg(test)]
-const TALK_ALLOWANCE: usize = 3134;
+const TALK_ALLOWANCE: usize = 3149;
 
 pub struct Tool {
     pub name: &'static str,
@@ -63,7 +63,7 @@ pub const TOOLS: [Tool; 14] = [
         optional: &[
             ("kind", "claude|codex|agy (default: own)"),
             ("prompt", "first prompt <=100 KiB; omit for empty tab"),
-            ("name", "short name <=36 chars"),
+            ("name", "<=36 chars; reopens one of that name"),
             ("scope", "folder (default) or global"),
             ("folder", "absolute path of another folder; its project names the session"),
             ("resume", "true: continue this folder's latest chat, if any"),
