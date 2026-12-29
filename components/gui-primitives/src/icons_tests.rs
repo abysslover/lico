@@ -192,7 +192,7 @@ fn the_person_is_a_head_over_wider_shoulders_with_a_gap_between() {
 #[test]
 fn the_pictures_have_the_pieces_they_are_made_of() {
     // at a size the pieces can be told apart: the code brackets are a `<`, a slash and a `>`
-    let want = [(Icon::Plus, 1), (Icon::Bot, 1), (Icon::Browser, 1), (Icon::Account, 2), (Icon::Claude, 1), (Icon::Codex, 3), (Icon::Local, 1), (Icon::Terminal, 1), (Icon::Agy, 2), (Icon::Back, 1), (Icon::Forward, 1), (Icon::Reload, 1), (Icon::Moon, 1), (Icon::Sun, 9), (Icon::Auto, 1), (Icon::ChatOnly, 1), (Icon::ChatDetail, 3)];
+    let want = [(Icon::Plus, 1), (Icon::Bot, 1), (Icon::Browser, 1), (Icon::Account, 2), (Icon::Claude, 1), (Icon::Codex, 3), (Icon::Local, 1), (Icon::Terminal, 1), (Icon::Agy, 2), (Icon::Back, 1), (Icon::Forward, 1), (Icon::Reload, 1), (Icon::Moon, 1), (Icon::Sun, 9), (Icon::Auto, 1), (Icon::ChatOnly, 1), (Icon::ChatDetail, 3), (Icon::ChatEvents, 1)];
     for (icon, n) in want {
         let (buf, _) = canvas_n(icon, 128);
         assert_eq!(pieces(&buf, 128), n, "{icon:?}");
@@ -206,6 +206,19 @@ fn chat_detail_adds_interior_lines_inside_the_chat_only_speech_bubble() {
     assert_eq!([Icon::ChatOnly.name(), Icon::ChatDetail.name()], ["chat_only", "chat_detail"]);
     assert_eq!(holes(&only, 128), 1, "hollow speech bubble");
     assert!(inked_n(&detail, 128).len() > inked_n(&only, 128).len() + 60);
+}
+
+#[test]
+fn the_bubble_of_the_internal_events_is_solid_with_a_line_in_brackets_cut_out_and_is_told_from_the_two_of_the_chat_view() {
+    assert_eq!(Icon::ChatEvents.name(), "chat_events");
+    let (events, _) = canvas_n(Icon::ChatEvents, 128);
+    assert_eq!(holes(&events, 128), 3, "two brackets and the line between them");
+    for n in [49, 56, 64, 128] {
+        // from the smallest button of a narrow row (25 pixels) up
+        let ink = |icon: Icon| inked_n(&canvas_n(icon, n).0, n).len();
+        let (events, only, detail) = (ink(Icon::ChatEvents), ink(Icon::ChatOnly), ink(Icon::ChatDetail));
+        assert!(events * 10 > only * 12 && events > detail, "a button of {}: {events} against {only} and {detail}", n - 24);
+    }
 }
 
 #[test]

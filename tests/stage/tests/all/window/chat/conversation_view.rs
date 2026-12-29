@@ -1,5 +1,5 @@
 //! M04-P02: clean conversation view hides internal host control markers by default (while preserving them in `.seg` logs), keeps forged `[agent]` lines visible, renders distinct RGB bands and
-//! ink colors for user vs agent messages beside the plain times gutter, copies only visible lines in clean mode, and toggles internal events via `Ctrl+Shift+E` and the View/More menu.
+//! ink colors for user vs agent messages beside the plain times gutter, copies only visible lines in clean mode, and toggles internal events from the More menu.
 
 use lico_stage::accounts::account;
 use lico_stage::menus::{MORE, VIEW};
@@ -107,8 +107,8 @@ fn clean_conversation_hides_internal_events_preserves_logs_and_colors_user_vs_ag
     window.key("Escape");
     window.until(|u| u["selection"].is_null());
 
-    // 4. Ctrl+Shift+E reveals internal events on demand; menu `Internal events: shown` hides them again.
-    window.key("ctrl+shift+e");
+    // 4. The menu reveals internal events on demand (`M33-P60`: no key does); `Internal events: shown` hides them again.
+    window.menu_click(MORE, "Internal events: hidden");
     let u_all = window.until(|u| u["settings"]["show_events"] == true);
     let all_shown = shown_lines(&u_all);
     for ctrl in CONTROLS {

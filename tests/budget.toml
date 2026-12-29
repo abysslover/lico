@@ -8,7 +8,7 @@ build_peak_rss_mib = 3072  # cold rustc/lld build peak RSS bound, judged separat
 job_s = 300             # one test program: one that hangs is stopped with all it started, and is a failure
 build_jobs = 4          # compilers at a time, which keeps the build under its bound; CARGO_BUILD_JOBS says another number
 
-# One file has an entry (M36-P01). Of the others (M23-P03b) the longest in the cold run is 11.5 s, and the guard's own tests no longer wait for real minutes (the host takes the quiet time after typing from LICO_GUARD_TYPING_QUIET_MS, the stall time from the owner's memory.json).
+# One file (M36-P01) and one test (M36-P02) have an entry. Of the others (M23-P03b) the longest in the cold run is 11.5 s, and the guard's own tests no longer wait for real minutes (the host takes the quiet time after typing from LICO_GUARD_TYPING_QUIET_MS, the stall time from the owner's memory.json).
 # An entry looks like:
 #   [[allow]]
 #   test = "window::chat::words"              (a prefix of the name of the test)
@@ -30,3 +30,8 @@ lico-gui = 8            # 190-205 MiB; at 4 they take half as long again
 test = "talks::goes_on::new_build::"
 seconds = 40
 reason = "a new build waits 12 s for a program that is being changed, and the test has to see what comes after that; both copy the program and count its number"
+
+[[allow]]
+test = "talks::goes_on::after_late::a_new_build_goes_on_with_a_change_that_still_waits_for_its_word"
+seconds = 30
+reason = "as above: the host waits its 12 s for the change that is not over before its programs go to the new build; measured 12.7 to 15.2 s"

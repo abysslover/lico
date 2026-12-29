@@ -65,8 +65,10 @@ fn turn_begins(text: &str) -> bool {
 impl App {
     pub(crate) fn toggle_show_events(&mut self) {
         self.ui.show_events = !self.ui.show_events;
+        self.ui.sel = None; // a line marked among the events would stay marked where nobody sees it, and take the next Esc
         self.ui.composed = None;
-        self.ui.flash = Some(format!("Internal events: {}.", if self.ui.show_events { "shown" } else { "hidden" }));
+        let says = if self.ui.show_events { "Click the lit bubble at the top right to hide the internal events." } else { "Internal events: hidden." };
+        self.ui.flash = Some(says.into());
         self.dirty = true;
     }
 

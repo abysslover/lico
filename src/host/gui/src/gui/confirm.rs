@@ -99,6 +99,11 @@ impl App {
         true
     }
 
+    /// Whether a press on `id` follows the last one on it so soon that the two are a double click.
+    pub(crate) fn clicked_again(&self, id: &str) -> bool {
+        matches!(&self.ui.clicked, Some((at, last)) if last == id && at.elapsed() < DOUBLE_CLICK)
+    }
+
     /// A click on a row of the list: closes any open panel (giving back any parked draft first), opens the session,
     /// and on a second click soon after (when no panel was just closed) asks for its new name.
     pub(crate) fn row_click(&mut self, id: String) {
@@ -113,7 +118,7 @@ impl App {
             self.ui.clicked = Some((std::time::Instant::now(), id));
             return;
         }
-        let double = matches!(&self.ui.clicked, Some((at, last)) if *last == id && at.elapsed() < DOUBLE_CLICK);
+        let double = self.clicked_again(&id);
         self.ui.clicked = if double { None } else { Some((std::time::Instant::now(), id.clone())) };
         if double {
             self.run_cmd(Cmd::Rename);

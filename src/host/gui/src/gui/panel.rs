@@ -404,6 +404,9 @@ impl App {
     /// A key while a panel is open (or the open-panel chords); true when the panel took it.
     pub(crate) fn panel_key(&mut self, event: &KeyEvent) -> bool {
         let ctrl = self.ui.mods.control_key();
+        if ctrl && self.ui.mods.shift_key() && super::key_letter(event) == Some('e') {
+            return true; // no shortcut any more (`M33-P60`): taken here, with and without a panel, because a chord that nothing takes writes its letter into the input line
+        }
         if self.ui.panel.is_none() {
             if self.lifecycle_key(event) {
                 return true;
@@ -453,12 +456,6 @@ impl App {
                         'g' if self.ui.mods.shift_key() => {
                             if !event.repeat {
                                 self.toggle_group_by();
-                            }
-                            return true;
-                        }
-                        'e' if self.ui.mods.shift_key() => {
-                            if !event.repeat {
-                                self.toggle_show_events();
                             }
                             return true;
                         }

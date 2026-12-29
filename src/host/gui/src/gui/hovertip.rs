@@ -8,8 +8,9 @@ use serde_json::{json, Value};
 use super::chatcard::{self, State};
 use super::controls::{self, Action, FileSpot, Rect};
 use super::marktip::{self, Mark};
+use super::menu::Cmd;
 use super::talktip::{self, Talk};
-use super::ui::ctxrow;
+use super::ui::{ctxrow, toolbar::ToolBtn};
 use super::App;
 use lico_gui_primitives::lang;
 use lico_gui_terminal::screen;
@@ -60,8 +61,8 @@ fn words(lines: &[&str]) -> Vec<(Mark, String)> {
 }
 
 /// What a picture of the toolbar is for, under its name.
-fn use_of(id: &str) -> &'static str {
-    match id {
+fn use_of(button: &ToolBtn) -> &'static str {
+    match button.id {
         "accounts" => "Sign in, and choose the account a session runs on",
         "new_bot" => "A Bot stays with its folder and keeps a note of it",
         "new_session" => "Start Claude, Codex, agy or a local model in a folder",
@@ -71,6 +72,7 @@ fn use_of(id: &str) -> &'static str {
         "dashboard" => "The questions that wait for your decision",
         "call_tab" => "What sessions say to each other; a click shows or hides it",
         "fold_answers" => "A click folds or opens the answers",
+        "chat_verbosity" if button.cmd == Cmd::ToggleEvents => "Every internal line and all tools; a click goes back to the chat view",
         "chat_verbosity" => "A click shows or hides what the tools did",
         "theme" => "A click changes the look of the window",
         _ => "",
@@ -189,7 +191,7 @@ impl App {
         let said = match &hit.action {
             Action::Toolbar(id) => {
                 let button = self.toolbar_entries().into_iter().find(|b| b.id == *id && b.icon.is_some())?;
-                under(words(&[&button.label, use_of(id), button.reason.unwrap_or("")]))
+                under(words(&[&button.label, use_of(&button), button.reason.unwrap_or("")]))
             }
             Action::SidebarChatEntry(_) => self.said_of_card(x, y),
             Action::Context(_) if self.ui.sidebar.chats.entries_geom.iter().any(|g| inside(g.rect, x, y)) => self.said_of_card(x, y),

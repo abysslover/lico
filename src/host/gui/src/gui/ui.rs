@@ -142,7 +142,7 @@ pub struct UiState {
     pub fixed_now: Option<u64>, // tests only: the second that the clocks of working sessions count from
     pub clock: Option<Instant>, // tests only: the instant that the dwell of a card counts to
     pub card_seen: Option<(String, i64, Instant)>, // the card of the host's own that was last drawn: its session, its id, and the instant of its first frame
-    pub clicked: Option<(std::time::Instant, String)>, // the last click on a row of the list: a second one soon after is a double click
+    pub clicked: Option<(std::time::Instant, String)>, // the last click on a row of the list, or the one on the speech bubble that ended the internal events: a second one soon after is a double click
     pub mem: memrow::Look, // the host's and the window's own memory, and the row under the mouse
     pub clipboard_write: bool, pub agent_talk_asks: bool, pub opened_at: u64, pub agent_panes_off: bool, pub agent_panes_paused: Option<u64>, pub pane_cues: Vec<super::pane_cue::PaneCue>, // the host's setting `clipboard_write` (whether the agent tool is offered); `agent_panes` false: the person switched the agents' control of the panes off (on is the default), or paused it for `agent_panes_paused` more seconds (`M24-P07`); what agents did lately in which pane tab, as the last `status` said (`M24-P05b`)
     pub notifications_off: bool, pub claude_chrome: bool, pub compacts_instead: bool, pub rules_stay_out: bool, pub claude_ai: bool, pub group_by_workspace: bool, pub font_px: u8, pub show_events: bool, pub chat_detail: bool, pub show_hidden: bool, // view settings
@@ -417,7 +417,7 @@ impl App {
                     self.ui.flash = None;
                     self.dirty |= self.hover_tip_pressed();
                     let hit = self.ui.controls.hit_at(x, y);
-                    if !matches!(&hit, Some(Action::Session(_) | Action::Tab(_))) { self.ui.clicked = None; }
+                    if !matches!(&hit, Some(Action::Session(_) | Action::Tab(_) | Action::Toolbar("chat_verbosity"))) { self.ui.clicked = None; }
                     if !matches!(hit, Some(Action::Item(..) | Action::Menu(_) | Action::Toolbar("copy"))) && (self.ui.menu_open.is_some() || hit.is_some() || !self.ed.contains(x, y)) { self.ed.clear_selection(); } // the menus and the Copy button act on the selection (Copy, Cut): a click on them keeps it (M22-P04a, M28-P09)
                     if self.chatmenu_click(hit.clone()) || (self.ui.menu_open.is_none() && self.panel_bar_press(&hit, x, y)) || (matches!(hit, None | Some(Action::ModalBackdrop | Action::OverChat(_))) && self.card_name_press(false)) {
                     } else if let Some(open) = self.ui.menu_open {

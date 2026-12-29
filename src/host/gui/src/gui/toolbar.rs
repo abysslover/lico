@@ -250,13 +250,16 @@ impl App {
         fold_btn.active = !self.ui.block_fold.start_open;
         fold_btn.at_right = true;
         out.push(fold_btn);
-        let mut verbosity = icon_btn(
-            if self.ui.chat_detail { "Chat view: detail (tools shown)" } else { "Chat view: chat only (tools hidden)" },
-            "chat_verbosity",
-            Cmd::ToggleChatVerbosity,
-            if self.ui.chat_detail { Icon::ChatDetail } else { Icon::ChatOnly },
-        );
-        verbosity.active = self.ui.chat_detail;
+        // the internal events lie over the chat view and leave its setting out of account: while they are shown the button says so and ends them, and the chat view is what it was (`M33-P60`)
+        let (says, cmd, icon) = if self.ui.show_events {
+            ("Internal events: shown (click to hide)", Cmd::ToggleEvents, Icon::ChatEvents)
+        } else if self.ui.chat_detail {
+            ("Chat view: detail (tools shown)", Cmd::ToggleChatVerbosity, Icon::ChatDetail)
+        } else {
+            ("Chat view: chat only (tools hidden)", Cmd::ToggleChatVerbosity, Icon::ChatOnly)
+        };
+        let mut verbosity = icon_btn(says, "chat_verbosity", cmd, icon);
+        verbosity.active = self.ui.chat_detail || self.ui.show_events;
         verbosity.at_right = true;
         out.push(verbosity);
         let mut theme = icon_btn(&self.ui.theme.label(), "theme", Cmd::CycleTheme, self.ui.theme.icon());
@@ -270,6 +273,12 @@ impl App {
         let entries = self.toolbar_entries();
         let Some(btn) = entries.iter().find(|b| b.id == id) else { return };
         let (cmd, label, reason) = (btn.cmd, btn.label.clone(), btn.reason);
+        // the press that ends the internal events is remembered: one that follows it at once (a double click, or a conversation that is drawn late) is part of it and does not go on to the chat view, which would be kept (`M33-P60`)
+        let again = cmd == Cmd::ToggleChatVerbosity && self.clicked_again(id);
+        self.ui.clicked = (again || cmd == Cmd::ToggleEvents).then(|| (std::time::Instant::now(), id.to_string()));
+        if again {
+            return;
+        }
         self.menu_close();
         self.close_files_host_popup();
         if let Some(why) = reason {
@@ -288,6 +297,7 @@ impl App {
                     | Cmd::ToggleFoldAnswers
                     | Cmd::ToggleCallTab
                     | Cmd::ToggleChatVerbosity
+                    | Cmd::ToggleEvents
                     | Cmd::CycleTheme
                     | Cmd::Words
                     | Cmd::Files

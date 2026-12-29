@@ -5,23 +5,23 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 7.1,
+    "compile_s": 1.9,
     "peak_mib": 0.0,
     "wall_s": 0.01
   },
   "date": "2026-12-29",
-  "hash": "7ad041c5e793eb223e30bc3e401454c02cf357e4f0e3b35f341f2a42ce0367c5",
+  "hash": "282e2f4dd9046d50b4fdf459002254ea1735baade6f66f561a90f29faebf67d6",
   "inputs": {
     "dependencies": [],
     "externals": [],
     "files": [
       [
         "Cargo.toml",
-        "7dbe6095d964ae054f1c1556d9700c195e3190446757973923581b3fb7fdeb04"
+        "d23b6c568cc96c712b6c45d0b3be7d61c98b3e9a62b6d6e1e80912ccfe8d8ba5"
       ],
       [
         "SPEC.md",
-        "884ea3fc1faabf8369a9906e8fde883b5e6bc590f5fd7d50f8cc60ce09c6194a"
+        "09dbe1a3470fe1ffa1df5b9933e4c02e6f2ecc849f4b92fdb16d175e46717ad5"
       ],
       [
         "lang/en.txt",
@@ -29,7 +29,7 @@
       ],
       [
         "lang/ko.txt",
-        "52f7aef834da5c6f527d4d4f1e8847f81919fff910b495a65e105b8e568eb56e"
+        "fcd9df6162617b1dd66b450ab7f99e9e987d4246709599ba6ffa271c85585f12"
       ],
       [
         "src/controls.rs",
@@ -37,11 +37,11 @@
       ],
       [
         "src/icons.rs",
-        "c189c909e67b7d6accf0eb39449d42f6cb5511429b52045fd0f67d3ea145ce09"
+        "20d76e25d089ae325abce0b8fc3e460ae71902f540a574ac55522279a31eb772"
       ],
       [
         "src/icons_tests.rs",
-        "7e2cf25f982031810dbb9d3fb89a22051174706684abad205ca9250ce39999a1"
+        "c3b5c358f8424cacb91aeedaaf0fdc7f9be35144e1fdc3ab1780f3b65a2b4a4b"
       ],
       [
         "src/lang.rs",
@@ -85,19 +85,19 @@
       ],
       [
         "tests/contract.rs",
-        "018afa9889be0d341cc882d3ffd63d02a68c52648f2c2342dac842a47e864a24"
+        "d84064d3e518657c2da323240bec2e08849831a9f231fd6229c2f4e20a016017"
       ]
     ],
     "lock": "d7efd0a7a7eb25218a7ce848b1eb6928465a7569604a6f4a3189e9480e0adf8c",
     "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
   },
   "result": {
-    "count": 51,
+    "count": 52,
     "failed": 0,
     "ignored": 0,
-    "passed": 51
+    "passed": 52
   },
-  "surface_hash": "8527255ef33917e5435dd9a903c55b1d5e848b9805775d01a4184584a7f44e6c",
+  "surface_hash": "10425566a3b683dcb0eaa3526552f0a31736176a5875f60b1879d4bbb45aeffb",
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.37"
+  "version": "0.0.38"
 }

@@ -329,6 +329,46 @@ mod block_fold_click {
     }
 
     #[test]
+    fn the_bubble_says_that_internal_events_are_shown_and_ends_them_over_both_chat_views_and_with_a_panel_open() {
+        use crate::gui::ui::icons::Icon;
+        use lico_gui_primitives::lang::{say, scoped, Lang};
+        let mut a = app(1.0, false);
+        a.ui.block_fold.set_start_open(true);
+        for (seq, line) in [(1, ">> pwd?"), (2, "[tool pane] done (type)"), (3, "> result: {\"ok\":true}"), (4, "Checked."), (5, "[turn completed]")] {
+            a.push_line(seq, line.to_string());
+        }
+        for detail in [false, true] {
+            a.ui.chat_detail = detail;
+            let of = |a: &App| a.toolbar_entries().into_iter().find(|b| b.id == "chat_verbosity").map(|b| (b.label, b.cmd, b.icon, b.active)).unwrap();
+            let (button, lines) = (of(&a), a.shown_lines_dump());
+            assert!(button.1 == Cmd::ToggleChatVerbosity && button.3 == detail && !lines.iter().any(|l| l == "[turn completed]"));
+            for panel in [false, true] {
+                a.run_cmd(Cmd::ToggleEvents);
+                assert!(a.shown_lines_dump().iter().any(|l| l == "[turn completed]"));
+                assert_eq!(of(&a), ("Internal events: shown (click to hide)".to_string(), Cmd::ToggleEvents, Some(Icon::ChatEvents), true));
+                let note = a.ui.flash.clone().unwrap();
+                if panel {
+                    a.panel_open(Step::Accounts);
+                }
+                a.ui.sel = Some((4, 4)); // the line of the turn's end, which nobody sees afterwards
+                a.toolbar_click("chat_verbosity");
+                assert!(!a.ui.show_events && a.ui.chat_detail == detail && a.ui.panel.is_some() == panel && a.ui.sel.is_none());
+                let end = a.ui.flash.clone().unwrap();
+                assert_eq!((of(&a), a.shown_lines_dump()), (button.clone(), lines.clone()), "one press, and the chat view is what it was");
+                a.toolbar_click("chat_verbosity");
+                assert_eq!(of(&a), button, "the second press of a double click belongs to the first");
+                a.panel_close();
+                let _korean = scoped(Lang::Korean);
+                assert_eq!([say(&note), say("Internal events: shown (click to hide)"), say(&end)], ["오른쪽 위 말풍선을 누르면 내부 기록을 숨깁니다.", "내부 기록: 표시 중 (누르면 숨김)", "내부 기록을 숨겼습니다."]);
+            }
+        }
+        assert!((0..5).flat_map(|menu| a.menu_entries(menu)).filter(|e| e.cmd == Cmd::ToggleEvents).all(|e| e.key.is_empty()), "no key does it");
+        a.ui.clicked = Some((std::time::Instant::now() - std::time::Duration::from_secs(1), "chat_verbosity".into()));
+        a.toolbar_click("chat_verbosity");
+        assert!(!a.ui.chat_detail && a.ui.clicked.is_none(), "a press of its own changes the chat view again");
+    }
+
+    #[test]
     fn fold_answers_toolbar_icon_toggles_folded_and_expanded_beside_verbosity() {
         use crate::gui::ui::icons::Icon;
         let mut a = app(1.0, false);

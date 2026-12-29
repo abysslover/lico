@@ -290,7 +290,7 @@ impl App {
                     Entry { label: format!("Call tab: {}", if self.ui.calls.hidden { "hidden" } else { "shown" }), key: "", cmd: Cmd::ToggleCallTab, reason: panel_reason },
                     Entry {
                         label: format!("Internal events: {}", if self.ui.show_events { "shown" } else { "hidden" }),
-                        key: "Ctrl+Shift+E",
+                        key: "",
                         cmd: Cmd::ToggleEvents,
                         reason: panel_reason,
                     },

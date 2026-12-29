@@ -2,7 +2,7 @@
 //! mouse-selection auto-copy to CLIPBOARD across panels, and persistent Directories Back/Forward + Bookmarks.
 
 use lico_stage::accounts::account;
-use lico_stage::menus::{FILE, SESSION};
+use lico_stage::menus::{FILE, MORE, SESSION};
 use lico_stage::{centre, lines, protocol, wait_until, Conn, Desk, Programs};
 use serde_json::{json, Value};
 use std::ffi::OsString;
@@ -133,7 +133,7 @@ fn approved_peer_send_hides_unsolicited_turn_in_receiver_and_auto_routes_reply_t
         shown_lines(u).iter().filter_map(Value::as_str).filter(|ln| ln.starts_with(">> [peer reply from 'CodexWorker'")).count() >= 2
     });
 
-    // 6. Switch to CodexWorker: unsolicited peer turns are hidden except one header line each; Ctrl+Shift+E reveals them.
+    // 6. Switch to CodexWorker: unsolicited peer turns are hidden except one header line each; `Internal events` of the menu reveals them.
     window.click(window.tab_body(&s_codex));
     let u_codex = window.until(|u| u["selected"] == s_codex.as_str() && has_line(u, |ln| ln.contains("사용자가 직접 질문한 항목")));
     assert!(!has_line(&u_codex, |ln| ln.contains("안녕하세요 Codex!")));
@@ -141,10 +141,10 @@ fn approved_peer_send_hides_unsolicited_turn_in_receiver_and_auto_routes_reply_t
     let named: Vec<&str> = shown_lines(&u_codex).iter().filter_map(Value::as_str).filter(|ln| ln.contains("[from session 'ClaudeMain'")).collect();
     assert!(named.len() == 2 && named.iter().all(|ln| ln.starts_with(">> [from session")), "{named:?}");
     assert!(lines(&log_dir, &s_codex).iter().any(|r| r.contains("안녕하세요 Codex!")));
-    window.key("ctrl+shift+e");
+    window.menu_click(MORE, "Internal events: hidden");
     let u_ev = window.until(|u| u["settings"]["show_events"] == true);
     assert!(has_line(&u_ev, |ln| ln.contains("안녕하세요 Codex!")) && has_line(&u_ev, |ln| ln.contains("[peer turn started]")));
-    window.key("ctrl+shift+e");
+    window.click(window.tool_button("chat_verbosity"));
     window.until(|u| u["settings"]["show_events"] == false);
 
     // Background-tab modal: create CodexExtra, stay on CodexWorker, trigger ClaudeMain -> CodexExtra.

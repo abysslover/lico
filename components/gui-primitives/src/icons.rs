@@ -50,6 +50,8 @@ pub enum Icon {
     ChatOnly,
     /// Speech bubble with interior detail lines for detailed transcript mode (`M29-P08`).
     ChatDetail,
+    /// A solid speech bubble with a line in square brackets cut out of it, as `[turn completed]`: the internal events are shown (`M33-P60`).
+    ChatEvents,
     /// Top/bottom bars with inward chevrons for folded answers (default, `M29-P10`).
     Fold,
     /// Center bar with outward chevrons for expanded answers (`M29-P10`).
@@ -103,6 +105,7 @@ impl Icon {
             Icon::Dashboard => "dashboard",
             Icon::ChatOnly => "chat_only",
             Icon::ChatDetail => "chat_detail",
+            Icon::ChatEvents => "chat_events",
             Icon::Fold => "fold",
             Icon::Unfold => "unfold",
             Icon::Up => "up",
@@ -128,7 +131,7 @@ impl Icon {
         }
     }
 
-    pub const ALL: [Icon; 41] = [Icon::Phone, Icon::Decides, Icon::Up, Icon::Folder, Icon::Sheet, Icon::TextSheet, Icon::Picture, Icon::Film, Icon::Sound, Icon::Box, Icon::Plus, Icon::Bot, Icon::Browser, Icon::Account, Icon::Claude, Icon::Codex, Icon::Local, Icon::Terminal, Icon::Agy, Icon::Key, Icon::Pencil, Icon::Star, Icon::Trash, Icon::TrashX, Icon::Back, Icon::Forward, Icon::Reload, Icon::Moon, Icon::Sun, Icon::Auto, Icon::Check, Icon::Cross, Icon::Copy, Icon::Paste, Icon::Level(2, 4), Icon::Search, Icon::Dashboard, Icon::ChatOnly, Icon::ChatDetail, Icon::Fold, Icon::Unfold];
+    pub const ALL: [Icon; 42] = [Icon::Phone, Icon::Decides, Icon::Up, Icon::Folder, Icon::Sheet, Icon::TextSheet, Icon::Picture, Icon::Film, Icon::Sound, Icon::Box, Icon::Plus, Icon::Bot, Icon::Browser, Icon::Account, Icon::Claude, Icon::Codex, Icon::Local, Icon::Terminal, Icon::Agy, Icon::Key, Icon::Pencil, Icon::Star, Icon::Trash, Icon::TrashX, Icon::Back, Icon::Forward, Icon::Reload, Icon::Moon, Icon::Sun, Icon::Auto, Icon::Check, Icon::Cross, Icon::Copy, Icon::Paste, Icon::Level(2, 4), Icon::Search, Icon::Dashboard, Icon::ChatOnly, Icon::ChatDetail, Icon::ChatEvents, Icon::Fold, Icon::Unfold];
 }
 
 type Put<'a> = dyn FnMut(f32, f32, f32, f32, u32) + 'a;
@@ -174,6 +177,23 @@ fn draw_chat_bubble(put: &mut Put, x0: f32, y0: f32, x1: f32, y1: f32, side: f32
             put(ix0, l2, (ix0 + (ix1 - ix0) * 0.72).round().max(ix0 + lt), l2 + lt, ink);
         }
     }
+}
+
+/// The speech bubble of the internal events: solid where the two of the chat view are an outline, so that it is told from them at the size of a button, with `[-]` cut out of it.
+fn draw_events_bubble(put: &mut Put, (x0, y0, x1, y1): (f32, f32, f32, f32), side: f32, ink: u32, ground: u32) {
+    let by1 = (y1 - (side * 0.18).round().max(2.0)).round();
+    put(x0, y0, x1, by1, ink);
+    polygon(put, &[(x0 + side * 0.18, by1 - 1.0), (x0 + side * 0.46, by1 - 1.0), (x0 + side * 0.18, y1)], ink);
+    let (t, arm, pad) = ((side * 0.09).round().max(1.0), (side * 0.16).round().max(2.0), (side * 0.21).round().max(1.0));
+    let (left, right, top, bottom) = (x0 + pad, x1 - pad, y0 + pad - t * 0.5, by1 - pad + t * 0.5); // a wide rim: the bubble is to look solid, not like a frame
+    put(left, top, left + t, bottom, ground);
+    put(right - t, top, right, bottom, ground);
+    for y in [top, bottom - t] {
+        put(left, y, left + arm, y + t, ground);
+        put(right - arm, y, right, y + t, ground);
+    }
+    let middle = ((top + bottom - t) * 0.5).round();
+    put(left + arm, middle, right - arm, middle + t, ground); // (as far as the arms reach: any shorter it is a dot at the size of a button)
 }
 
 /// A sheet of paper that is taller than wide, its upper right corner turned down; `lines` for one with writing on it.
@@ -530,6 +550,7 @@ pub fn draw(buf: &mut [u32], width: usize, height: usize, icon: Icon, r: Rect, i
         }
         Icon::ChatOnly => draw_chat_bubble(&mut put, x0, y0, x1, y1, side, ink, ground, false),
         Icon::ChatDetail => draw_chat_bubble(&mut put, x0, y0, x1, y1, side, ink, ground, true),
+        Icon::ChatEvents => draw_events_bubble(&mut put, (x0, y0, x1, y1), side, ink, ground),
         Icon::Fold => draw_fold_toggle(&mut put, x0, y0, x1, y1, cx, cy, side, ink, false),
         Icon::Unfold => draw_fold_toggle(&mut put, x0, y0, x1, y1, cx, cy, side, ink, true),
         Icon::Phone => {

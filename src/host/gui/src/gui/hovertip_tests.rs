@@ -80,14 +80,14 @@ fn the_other_parts_of_a_card_say_what_they_are_and_its_title_says_the_whole_of_i
 fn every_picture_of_the_toolbar_says_its_name_and_its_use_inside_the_window_and_never_over_itself() {
     for scale in [1.0f32, 2.0] {
         let (mut a, mut buf) = window(scale);
-        let pictures: Vec<(&'static str, String)> = a.toolbar_entries().into_iter().filter(|b| b.icon.is_some()).map(|b| (b.id, b.label)).collect();
+        let pictures: Vec<(&'static str, String, &'static str)> = a.toolbar_entries().into_iter().filter(|b| b.icon.is_some()).map(|b| (b.id, b.label.clone(), use_of(&b))).collect();
         assert!(pictures.len() >= 11);
-        for (id, label) in pictures {
+        for (id, label, what) in pictures {
             let r = a.ui.controls.hits.iter().find(|h| h.action == Action::Toolbar(id)).unwrap_or_else(|| panic!("{id} is drawn")).rect;
             let (x, y) = middle(r);
             let (lines, tip) = at(&mut a, &mut buf, x, y);
             let tip = tip.unwrap_or_else(|| panic!("{id} says nothing"));
-            assert!(lines.len() >= 2 && lines[0] == label && lines[1] == use_of(id) && !lines[1].is_empty(), "{id}: {lines:?}");
+            assert!(lines.len() >= 2 && lines[0] == label && lines[1] == what && !lines[1].is_empty(), "{id}: {lines:?}");
             assert!(tip[0] >= 0.0 && tip[1] >= 0.0 && tip[2] <= W as f32 && tip[3] <= H as f32 && apart(tip, r), "{id}: {tip:?} against {r:?}");
         }
     }
@@ -117,8 +117,11 @@ fn every_button_that_is_only_a_sign_says_what_it_does_and_one_with_a_word_does_n
 
 #[test]
 fn every_line_of_the_pictures_has_its_korean_words() {
-    let a = app(1.0, false);
-    let mut lines: Vec<String> = a.toolbar_entries().iter().filter(|b| b.icon.is_some()).map(|b| use_of(b.id).to_string()).collect();
+    let mut a = app(1.0, false);
+    let of = |a: &super::super::App| -> Vec<String> { a.toolbar_entries().iter().filter(|b| b.icon.is_some()).map(|b| use_of(b).to_string()).collect() };
+    let mut lines = of(&a);
+    a.ui.show_events = true; // the speech bubble has another use then
+    lines.extend(of(&a));
     lines.extend(["1 sub-agent", "2 sub-agents", "The tab is closed; a click opens it again", "The session ended", "Web page", "Terminal", "Local LLM"].map(String::from));
     lines.extend(["The account new sessions run on", "The account is signed in", "Load the page again", "Less than 5% of the quota is left", "Less than 20% of the quota is left", "20% of the quota or more is left"].map(String::from));
     let _frame = lang::scoped(Lang::Korean);

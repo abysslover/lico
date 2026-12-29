@@ -1,4 +1,4 @@
-# lico-gui-primitives 0.0.37: the specification
+# lico-gui-primitives 0.0.38: the specification
 
 **Purpose.** Provide the Layer-0 rendering primitives for the Lico window: software pixel blitting and clipping, dark/light/system theme colour mapping, scroll-step shift planning, cached `cosmic-text` labels/buttons/hitboxes, and drawn pixel icons, with no dependency on the window state (`App`, `UiState`), host, or OS windowing crates.
 
@@ -14,7 +14,7 @@
 | `words` | `known(code) -> Option<&str>`, `clause(code)`, `sentence(code)`, `tail(line)` |
 | `scroll` | `Cause` (18 variants, `Cause::ALL`, `Cause::name`), `Extent`, `Key`, `LineRec`, `Overlay`, `Composed`, `Now`, `Shift`, `decide` |
 | `controls` | `Rect`, `Action`, `Dress`, `Hit`, `Controls` (`begin`, `label_buffer`, `glyph_spans`, `width`, `text`, `dressed_width`, `dressed`, `button`, `row`, `target`, `hit_at`, `hit_box_at`, `note(rect, text)`, `note_at(x, y)`: what a picture that is no button is, unless a box drawn later lies over it), `fill`, `wrap_cols` |
-| `icons` | `Icon` (40 variants, `Icon::ALL`, `Icon::name`, `Icon::of_agent`), `draw` |
+| `icons` | `Icon` (42 variants, `Icon::ALL`, `Icon::name`, `Icon::of_agent`), `draw` |
 
 ## Invariants
 
@@ -32,11 +32,13 @@
 - 31 unit tests moved from `src/host/gui/src/gui/`:
   - `theme_tests.rs` (12): choice cycling, word parsing, system theme parsing/resolution, lightness mirroring involution, alpha preservation, thread-local isolation, `Scope` restoration, and `tone_ink`.
   - `scroll.rs` (5): upward shift geometry, bottom-only additions, all 17 non-shift `Cause` branches, dropped-line overhang bounds, and prompt/header overhang clamping.
-  - `icons_tests.rs` (16): bounds clipping, visual/name uniqueness across all 40 icons, bar counts/holes on `Level`, speech bubble interior detail comparison, fold/unfold bars, centering, piece counts, `of_agent`, and too-small rectangles.
+  - `icons_tests.rs` (17): bounds clipping, visual/name uniqueness across all 42 icons, bar counts/holes on `Level`, speech bubble interior detail comparison, fold/unfold bars, centering, piece counts, `of_agent`, and too-small rectangles.
 - Contract tests (`tests/contract.rs`): root constants and `wide()`, `pixels::blend`/`rect`/`keep_rows`/`blit_with`/`line_extent`, `controls::Controls` caching/hit-testing/`wrap_cols`, `theme`, `scroll`, and `icons`.
 - 0.0.6 (M31-P07r): `Action::StopTurn`.
 
 ## Changes
+
+0.0.38: `Icon::ChatEvents`, a solid speech bubble with `[-]` cut out of it, and the Korean of the button that has it, while the internal events are shown (M33-P60).
 
 0.0.37: The Korean of what goes on and what ends with Exit and Continue of Claude, and of an emptying that is not confirmed (M36-P02).
 
