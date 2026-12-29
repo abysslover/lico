@@ -9,8 +9,10 @@ below are measured on the Linux `hostd` + hand-drawn native client build
 `<= +10 MiB`), and two clean clones build byte-for-byte identical release
 binaries (`cargo xtask accept`).
 
-## 0.11.0, not released yet — 2026-12-29 (`M34`, `M33-P32`, `M33-P33`, `M33-P48`, `M33-P49`)
+## 0.11.0, not released yet — 2026-12-29 (`M34`, `M33-P32`, `M33-P33`, `M33-P48`, `M33-P49`, `M33-P50`)
 
+- **A question is answered on its first page.** A long background no longer pushes the choices of a Dashboard card out of the window: it is scrolled in an area of its own, and the choices, the note and `Send` are there from the first moment (`M33-P50`).
+- **Every scroll bar can be taken and dragged, and all behave the same**: the conversation, a card, the list of files, and a Markdown file that is read (there it was only a picture). The thumb lights up under the pointer, a press beside it brings it there, and the wheel moves what the pointer is on.
 - **Work goes on while you are away.** A switch left of the Call tab: while it is on, each question on the Dashboard is answered with what the agent recommends. Agents go on asking as before, and each such answer is marked as automatic. The number beside the switch says how many you have not looked at; a press shows them in the tab `Automatic`, where you keep or change each. A change is told to the agent also when it rests or had finished with the question. A question without a recommendation waits for you (`M33-P48`).
 - **The sessions of an account read your global rules.** What you wrote for all projects (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md`) is copied into the home of an account at every start of a session, to be read only. A file the account has of its own stays as it is. Off: More, Settings, `Accounts read my global rules`, or `lico settings --global-rules off` (`M33-P49`, card 49).
 - **`cargo` works in the sessions of an account.** The Rust programs of the person are found there; before, each build stopped because the home of the account has no toolchain.

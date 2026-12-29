@@ -1,4 +1,4 @@
-# lico-gui-filelist 0.0.1: the specification
+# lico-gui-filelist 0.0.2: the specification
 
 **Purpose.** Decide what a window that lists the files of a folder shows and does: the parts of its path, the picture of an entry, what opening one does, the order of the columns, the folders visited, the lines on the screen, the double click and the words for when a file was changed. Written in M32 for the files window of Lico.
 
@@ -16,7 +16,7 @@ It is a model only: it draws nothing, reads no folder and starts no program. The
 | `changed(at, now, offset) -> String` | `Today 14:05`, `Yesterday 23:10`, `2026-11-16`, or nothing. |
 | `Column`, `Order { by, down }`, `Order::press`, `Order::compare`, `Facts` | The order of the list. |
 | `Trail::{went, back, forward, can_back, can_forward}` | The folders visited, at most 100 each way. |
-| `scrolled`, `following`, `thumb` | The first line on the screen after a movement, or so that the selected line is seen; where the thumb of the scroll bar stands. |
+| `scrolled`, `following` | The first line on the screen after a movement, or so that the selected line is seen. |
 | `Press::{on, forget}`, `DOUBLE` | Whether a press is the second of a double click (500 ms). |
 
 ## Invariants

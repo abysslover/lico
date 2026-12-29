@@ -7,7 +7,6 @@
 
 use super::sources::{git, texts, write};
 use lico_stage::{repo, Folder};
-use std::path::Path;
 
 /// The format characters of Unicode 15.0.
 const FORMAT: [(u32, u32); 21] = [
@@ -36,9 +35,9 @@ fn reason(c: char) -> Option<&'static str> {
     }
 }
 
-fn hidden_in(root: &Path) -> Vec<String> {
+fn hidden_in(texts: &[(String, String)]) -> Vec<String> {
     let mut found = Vec::new();
-    for (path, text) in texts(root) {
+    for (path, text) in texts {
         let mut line = 1;
         for c in text.chars() {
             if let Some(why) = reason(c) {
@@ -67,9 +66,9 @@ fn spelled(text: &str) -> Option<&str> {
     braced().or_else(short).or_else(long).or_else(named).or_else(numbered).or_else(hexed).map(|length| &text[..length])
 }
 
-fn middle_dots_in(root: &Path) -> Vec<String> {
+fn middle_dots_in(texts: &[(String, String)]) -> Vec<String> {
     let mut found = Vec::new();
-    for (path, text) in texts(root) {
+    for (path, text) in texts {
         for (n, line) in text.split('\n').enumerate() {
             found.extend(line.chars().filter(|c| *c as u32 == 0xB7).map(|_| format!("{path}:{}: U+00B7", n + 1)));
             found.extend(line.match_indices(['\\', '&']).filter_map(|(at, _)| spelled(&line[at..])).map(|escape| format!("{path}:{}: U+00B7 spelled {escape}", n + 1)));
@@ -80,9 +79,9 @@ fn middle_dots_in(root: &Path) -> Vec<String> {
 
 #[test]
 fn no_source_file_holds_a_character_that_is_not_seen_or_a_middle_dot() {
-    let looked_at = texts(&repo()).len();
-    assert!(looked_at > 1000, "the files are read from the repository: {looked_at}");
-    let found = [hidden_in(&repo()), middle_dots_in(&repo())].concat();
+    let texts = texts(&repo());
+    assert!(texts.len() > 1000, "the files are read from the repository: {}", texts.len());
+    let found = [hidden_in(&texts), middle_dots_in(&texts)].concat();
     assert!(found.is_empty(), "{}", found.join("\n"));
 }
 
@@ -110,7 +109,7 @@ fn a_hidden_character_is_named_with_its_file_and_line_in_any_kind_of_file_and_es
     ]);
     std::fs::write(root.join("latin.txt"), b"\xff\xfe broken").unwrap();
     let wanted = ["build-release.sh:2: U+200B (Cf)", "gui.rs:3: U+2028 (Zl)", "note.md:1: U+3000 (Zs)", "note.md:1: U+0007 (Cc)", "table.json:1: U+202E (Cf)", "tests/a.txt:2: U+200B (Cf)"];
-    assert_eq!(hidden_in(root), wanted);
+    assert_eq!(hidden_in(&texts(root)), wanted);
 }
 
 #[test]
@@ -133,7 +132,7 @@ fn a_middle_dot_is_named_as_it_is_written_and_a_slash_its_name_and_other_dots_ar
         "a.rs:1: U+00B7".to_string(), said("a.rs", 2, &short), said("a.rs", 2, &long), said("b.txt", 1, &old), said("b.txt", 1, &wide),
         said("page.html", 1, &named), said("page.html", 1, &number), said("page.html", 1, &hexed),
     ];
-    assert_eq!(middle_dots_in(root), wanted);
+    assert_eq!(middle_dots_in(&texts(root)), wanted);
 }
 
 #[test]
@@ -146,9 +145,9 @@ fn a_tracked_file_is_looked_at_as_it_is_now_and_one_that_is_gone_is_not() {
     git(root, &["commit", "-q", "-m", "first"]);
     write(root, &[("dot.txt", &format!("a{}b\n", char::from(0xB7))), ("space.txt", "x\u{200b}y\n"), ("new.txt", "\u{200b} nobody tracks this\n")]);
     std::fs::remove_file(root.join("gone.txt")).unwrap();
-    assert_eq!(hidden_in(root), ["committed.txt:1: U+200B (Cf)", "space.txt:1: U+200B (Cf)"]);
-    assert_eq!(middle_dots_in(root), ["dot.txt:1: U+00B7"]);
+    assert_eq!(hidden_in(&texts(root)), ["committed.txt:1: U+200B (Cf)", "space.txt:1: U+200B (Cf)"]);
+    assert_eq!(middle_dots_in(&texts(root)), ["dot.txt:1: U+00B7"]);
     write(root, &[("committed.txt", "ab\n")]);
     git(root, &["checkout", "--", "dot.txt", "space.txt", "gone.txt"]);
-    assert!(hidden_in(root).is_empty() && middle_dots_in(root).is_empty());
+    assert!(hidden_in(&texts(root)).is_empty() && middle_dots_in(&texts(root)).is_empty());
 }

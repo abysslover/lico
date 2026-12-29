@@ -218,7 +218,7 @@ impl App {
 
     fn dashboard_show(&mut self, card: Option<i64>) {
         if let Some(d) = self.dashboard_mut() {
-            (d.expanded, d.chosen, d.changing, d.earlier, d.scroll, d.focus, d.tell) = (card, None, false, None, 0, None, true);
+            (d.expanded, d.chosen, d.changing, d.earlier, d.scroll, d.focus, d.tell) = (card, None, false, None, [0; 2], None, true);
             (d.line, d.earlier_note) = (String::new(), String::new());
         }
         self.ed.clear();

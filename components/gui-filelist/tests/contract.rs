@@ -1,6 +1,6 @@
 //! Public contract of `lico-gui-filelist`: what a files window may ask of its model.
 
-use lico_gui_filelist::{changed, crumbs, fit, following, is_markdown, opening, scrolled, sort_of, thumb, Column, Facts, Opening, Order, Press, Sort, Trail, DOUBLE};
+use lico_gui_filelist::{changed, crumbs, fit, following, is_markdown, opening, scrolled, sort_of, Column, Facts, Opening, Order, Press, Sort, Trail, DOUBLE};
 use std::time::Instant;
 
 #[test]
@@ -30,7 +30,6 @@ fn the_list_is_ordered_scrolled_and_pressed() {
     let of = |name, size| Facts { name, folder: false, size, changed: None };
     assert!(order.compare(&of("a", 1), &of("b", 2)).is_gt());
     assert_eq!((Column::ALL.len(), scrolled(0, 5, 100, 10), following(0, 10, 100, 10)), (3, 5, 1));
-    assert!(thumb(0, 100, 10, 200.0, 8.0).is_some());
     let (mut press, now) = (Press::default(), Instant::now());
     assert!(!press.on("a", now) && press.on("a", now + DOUBLE / 2));
     assert_eq!(changed(Some(0), 0, 0), "Today 00:00");

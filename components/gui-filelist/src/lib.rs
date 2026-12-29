@@ -227,16 +227,6 @@ pub fn following(top: usize, cursor: usize, total: usize, page: usize) -> usize 
     scrolled(top.clamp((cursor + 1).saturating_sub(page), cursor), 0, total, page)
 }
 
-/// Where the thumb of the scroll bar stands in a bar `height` high (its top and its end), at least `least` high; none when all lines are on the screen.
-pub fn thumb(top: usize, total: usize, page: usize, height: f32, least: f32) -> Option<(f32, f32)> {
-    if page == 0 || total <= page || height <= least {
-        return None;
-    }
-    let h = (height * page as f32 / total as f32).max(least);
-    let y = (height - h) * (top as f32 / (total - page) as f32).min(1.0);
-    Some((y, y + h))
-}
-
 /// The last press on an entry, to know a double click.
 #[derive(Clone, Debug, Default)]
 pub struct Press {

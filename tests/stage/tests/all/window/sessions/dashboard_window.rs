@@ -270,25 +270,31 @@ fn a_long_card_is_read_to_its_end_with_the_wheel_the_page_keys_and_the_bar_while
     let opts_str = opts.to_string();
 
     let read_through = |w: &Window, what: &str| {
-        let track = wait_for(|| {
-            let t = dashboard(w)["scroll"]["track"].clone();
-            t.is_array().then_some(t)
-        });
-        let r = [0, 1, 2, 3].map(|i| track[i].as_f64().unwrap());
-        let middle = (r[0] / 2.0 + w.ui()["layout"]["list_w"].as_f64().unwrap() / 2.0, (r[1] + r[3]) / 2.0);
+        wait_until(|| dashboard(w)["scroll"]["track"].is_array());
         shot(w, &format!("{what}_1_top.png"));
         let mut seen = String::new();
-        let mut below = 1u64;
-        for _ in 0..60 {
+        let mut look = |w: &Window| {
             let body: Vec<String> = w.ui()["panel"]["body"].as_array().unwrap().iter().filter_map(|l| l.as_str().map(str::to_string)).collect();
             assert!(body.iter().any(|l| l.contains("[ Send ]")), "{body:?}");
             seen.push_str(&body.join("\n"));
             seen.push('\n');
-            below = dashboard(w)["scroll"]["below"].as_u64().unwrap_or(0);
-            if below == 0 {
-                break;
+        };
+        let list_w = w.ui()["layout"]["list_w"].as_f64().unwrap();
+        for area in ["", "/choices"] {
+            let of = |w: &Window, key: &str| dashboard(w).pointer(&format!("/scroll{area}/{key}")).cloned().unwrap();
+            if !of(w, "track").is_array() {
+                continue; // (its choices fit)
             }
-            w.clicks(middle, 5, 1);
+            let r = [0, 1, 2, 3].map(|i| of(w, "track")[i].as_f64().unwrap());
+            let middle = (r[0] / 2.0 + list_w / 2.0, (r[1] + r[3]) / 2.0);
+            for _ in 0..60 {
+                look(w);
+                if of(w, "below") == 0 {
+                    break;
+                }
+                w.clicks(middle, 5, 1);
+            }
+            assert_eq!(of(w, "below"), 0, "{what}{area}");
         }
         shot(w, &format!("{what}_2_end.png"));
         let mut expected: Vec<String> = (1..=40).map(|n| format!("Point {n}:")).collect();
@@ -298,9 +304,12 @@ fn a_long_card_is_read_to_its_end_with_the_wheel_the_page_keys_and_the_bar_while
             }
         }
         let missing: Vec<&String> = expected.iter().filter(|word| !seen.contains(word.as_str())).collect();
-        assert!(below == 0 && missing.is_empty(), "below={below} missing={missing:?}");
-        w.click(((r[0] + r[2]) / 2.0, r[1] + 2.0));
+        assert!(missing.is_empty(), "missing={missing:?}");
+        let r = [0, 1, 2, 3].map(|i| dashboard(w)["scroll"]["track"][i].as_f64().unwrap());
+        let x = (r[0] + r[2]) / 2.0;
+        w.drag((x, r[3] - 4.0), (x, r[1] - 30.0), 6);
         wait_until(|| dashboard(w)["scroll"]["above"] == 0);
+        w.key("Prior"); // (the choices first, then nothing is above any more)
         w.key("Next");
         wait_until(|| dashboard(w)["scroll"]["above"].as_u64().unwrap_or(0) > 0);
     };
@@ -459,4 +468,40 @@ fn the_person_keeps_or_changes_each_automatic_decision_afterwards() {
     click_line(&w, "Rename the module?");
     says("first decided automatically");
     shot(&w, "automatic_6_put_right.png");
+}
+
+/// The owner's words of 2026-12-29 (`M33-P50`): the background was so long that the choices stood under it and had to be scrolled to. Now they are there on the first page, and a card is answered without a turn of the wheel.
+#[test]
+fn a_card_with_a_long_background_is_answered_on_its_first_page() {
+    let (desk, work, w, mut conn) = start_project_desk();
+    let (sid, _) = new_session(&mut conn, "claude", json!({"cwd": work}));
+    wait_until(|| desk.state().join(format!("tools/{sid}.mcp.json")).exists());
+    w.click(w.tab_body(&sid));
+    w.until(|u| u["selected"] == sid);
+    let background: String = (1..=80).map(|n| format!("Point {n}: what was measured, and why it matters for the choice.")).collect::<Vec<_>>().join("\n");
+    let opts = json!([{"id": "A", "text": "ARM64 first", "pro": "It runs on the machine that is here.", "con": "Two weeks more."}, {"id": "B", "text": "Metal first", "pro": "It is ready.", "con": "Slower at the end."}, {"id": "C", "text": "Both", "pro": "Nothing is put off.", "con": "Twice the work."}]);
+    asked(&desk.state(), &sid, "Which one first?", &background, &opts.to_string(), "A. it is measured", "first");
+    w.until(|u| u["panel"]["dashboard"]["solo"] == true);
+    let body = |w: &Window| -> Vec<String> { w.ui()["panel"]["body"].as_array().unwrap().iter().filter_map(|l| l.as_str().map(str::to_string)).collect() };
+    let whole = |w: &Window| {
+        let lines = body(w);
+        ["ARM64 first", "Metal first", "Both", "Twice the work.", "Other (your own words)", "[ Send ]"].iter().all(|word| lines.iter().any(|l| l.contains(word)))
+    };
+    wait_until(|| dashboard(&w)["scroll"]["below"].as_u64() > Some(20));
+    assert!(whole(&w) && dashboard(&w)["scroll"]["choices"]["track"].is_null(), "{:?}", body(&w));
+    shot(&w, "first_page_over_chat.png");
+    press(&w, "[ Later ]");
+    w.until(|u| u["panel"].is_null());
+
+    open_dashboard(&w);
+    wait_until(|| titles(&w).iter().any(|t| t == "Which one first?"));
+    click_line(&w, "Which one first?");
+    wait_until(|| dashboard(&w)["scroll"]["below"].as_u64() > Some(20));
+    assert!(whole(&w), "{:?}", body(&w));
+    shot(&w, "first_page_dashboard.png");
+    click_line(&w, "Metal first");
+    wait_until(|| dashboard(&w)["chosen"] == "B");
+    assert_eq!(dashboard(&w)["scroll"]["above"], 0, "nothing had to be scrolled");
+    click_line(&w, "[ Send ]");
+    wait_until(|| dashboard(&w)["chosen"].is_null());
 }

@@ -163,7 +163,7 @@ impl App {
         }
         let sheet = Sheet { looks: &looks, specs, ranges: &ranges, across: [x0, x1, width as f32], ground: BACKGROUND, above: self.card_sheet().and_then(|c| c.above()) };
         self.looks_paint(buf, (width, height), s, sheet);
-        self.draw_card_bar(buf, (width, height), x1 + (super::super::super::chatbar::BAR * 0.5 * s).round(), &ranges, s);
+        self.draw_card_bars(buf, (width, height), (x0, x1 + (super::super::super::scrollbar::BAR * 0.5 * s).round()), &ranges, s);
         if let Some(lines) = self.dashboard_drawn() {
             let rows = drawn_words(&lines, &ranges, x0, self.char_w() * s, s);
             self.decision_drawn(buf, (width, height), &rows);

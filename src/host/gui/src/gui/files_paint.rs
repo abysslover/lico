@@ -3,10 +3,11 @@
 //! too narrow for the columns nothing is painted and the lines show as they are.
 
 use cosmic_text::{Color, SwashCache};
-use lico_gui_filelist::{changed, fit, sort_of, thumb, Column, Sort};
+use lico_gui_filelist::{changed, fit, sort_of, Column, Sort};
 
 use super::super::board_ui::{columns, ColSpec};
 use super::super::controls::{self, Action, FileSpot, Rect};
+use super::super::scrollbar::{Place, BAR};
 use super::super::{App, BACKGROUND};
 use lico_gui_primitives::icons::{self, Icon};
 use super::files_render::{calc_page_size, clip_cols, format_bytes, HEAD};
@@ -17,7 +18,6 @@ const OVER: u32 = 0xFF1D_2735;
 const INK: u32 = 0xFFE0_E0E0;
 const DIM: u32 = 0xFF9A_A6B4;
 const OFF: u32 = 0xFF4A_5566;
-const THUMB: u32 = 0xFF4A_5D78;
 
 /// The columns in cells: the name takes what the size and the time leave.
 const COLS: [ColSpec; 3] = [ColSpec::flex(18), ColSpec::fixed(9, 11), ColSpec::fixed(15, 17)];
@@ -53,6 +53,7 @@ struct Line {
 impl App {
     pub(crate) fn files_paint(&mut self, buf: &mut [u32], width: usize, height: usize, (list_w, bottom): (usize, f32), s: f32) {
         self.ui.toolbar_geom.files.clear();
+        self.ui.files_bar.track = None; // (what is drawn below sets it again)
         if self.files_ref().is_some_and(|ex| ex.preview.is_some()) {
             return self.files_page_paint(buf, width, height, list_w, s);
         }
@@ -168,9 +169,7 @@ impl App {
             spots.push((spot, r));
         }
         if let (Some(from), Some(to)) = (lines.first().map(|l| l.y.0), lines.last().map(|l| l.y.1)) {
-            if let Some((a, b)) = thumb(start, total, page, to - from, 24.0 * s) {
-                controls::fill(buf, width, height, [x1 + 2.0 * s, from + a, x1 + 6.0 * s, from + b], THUMB);
-            }
+            self.ui.files_bar.draw(buf, (width, height), [width as f32 - BAR * s, from, width as f32, to], Place::lines(start, page, total), s);
         }
         if let Some(foot) = foot {
             veil(buf, foot);

@@ -107,13 +107,19 @@ fn with(line: &str) -> BTreeMap<i32, PathBuf> {
 
 #[test]
 fn an_input_method_that_fails_while_it_starts_leaves_no_bus_no_daemon_and_no_folder() {
+    // on a busy machine it can be up before its display is gone: then that was not the case this test is for
+    assert!((0..20).any(|_| it_failed_while_it_started()), "it was up each time before its display was gone");
+}
+
+/// Whether the input method failed with its display; in any case nothing of it is left.
+fn it_failed_while_it_started() -> bool {
     let mut display = Display::new();
     // the same display by a name that no other test uses: what is started for it is known by that
     display.name += ".0";
     let server = display.server_pid();
     let line = format!("DISPLAY={}", display.name);
     let (seen, over) = (Mutex::new(BTreeMap::new()), AtomicBool::new(false));
-    std::thread::scope(|threads| {
+    let failed = std::thread::scope(|threads| {
         threads.spawn(|| {
             let mut ended = false;
             while !over.load(Ordering::SeqCst) {
@@ -127,12 +133,13 @@ fn an_input_method_that_fails_while_it_starts_leaves_no_bus_no_daemon_and_no_fol
         });
         let failed = catch_unwind(AssertUnwindSafe(|| InputMethod::on(&display)));
         over.store(true, Ordering::SeqCst);
-        assert!(failed.is_err(), "it started without a display");
+        failed.is_err()
     });
     let seen = seen.into_inner().unwrap();
-    assert!(seen.len() >= 2, "{seen:?}");
+    assert!(!failed || seen.len() >= 2, "{seen:?}");
     assert!(with(&line).is_empty(), "{:?}", with(&line));
     for home in seen.values() {
         assert!(!home.parent().unwrap().exists(), "{} is still there", home.display());
     }
+    failed
 }

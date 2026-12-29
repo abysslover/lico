@@ -2,11 +2,11 @@
 //! lines and links. The text lines stay the model for the keys, the selection, the dump and the tests; a file that is no page keeps them as they are.
 
 use cosmic_text::{Color, SwashCache};
-use lico_gui_filelist::thumb;
 use lico_gui_primitives::icons::{self, Icon};
 use lico_markdown::{Ground, Ink, Row};
 
 use super::super::controls::{self, Action, Dress, FileSpot, Rect};
+use super::super::scrollbar::{Place, BAR};
 use super::super::ui::filelink::plain;
 use super::super::{App, BACKGROUND};
 use super::files_render::{calc_page_size, HEAD};
@@ -15,7 +15,8 @@ const FILL: u32 = 0xFF23_2E3E;
 const LIT: u32 = 0xFF2C_4A78;
 const INK: u32 = 0xFFE0_E0E0;
 const DIM: u32 = 0xFF9A_A6B4;
-const THUMB: u32 = 0xFF4A_5D78;
+/// The bar beside a quotation.
+const BESIDE: u32 = 0xFF4A_5D78;
 /// Behind the lines the person selected, as in a conversation.
 const CHOSEN: u32 = 0xFF2A_4A7A;
 const CODE: u32 = 0xFF1A_222D;
@@ -95,7 +96,7 @@ impl App {
             }
             for bar in &row.bars {
                 let x = x0 + (*bar as f32 + 0.3) * cw;
-                controls::fill(buf, width, height, [x, y.0, x + 3.0 * air, y.1], THUMB);
+                controls::fill(buf, width, height, [x, y.0, x + 3.0 * air, y.1], BESIDE);
             }
             if row.under {
                 let r = across(row.from, row.to);
@@ -130,9 +131,7 @@ impl App {
             }
         }
         if let Some((from, to)) = reach {
-            if let Some((a, b)) = thumb(top, total, page, to - from, 24.0 * s) {
-                controls::fill(buf, width, height, [x1 + 2.0 * s, from + a, x1 + 6.0 * s, from + b], THUMB);
-            }
+            self.ui.files_bar.draw(buf, (width, height), [width as f32 - BAR * s, from, width as f32, to], Place::lines(top, page, total), s);
         }
         if let (Some(foot), Some(goes)) = (foot, goes) {
             veil(buf, foot);

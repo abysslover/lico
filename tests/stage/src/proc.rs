@@ -118,6 +118,13 @@ pub fn tree(pid: i32) -> Vec<i32> {
     all
 }
 
+/// The processes that were started with this in their environment; one that has ended has none.
+pub fn with_env(name: &str, value: &str) -> Vec<i32> {
+    let line = format!("{name}={value}");
+    let pids = std::fs::read_dir("/proc").into_iter().flatten().flatten().filter_map(|entry| entry.file_name().to_str()?.parse::<i32>().ok());
+    pids.filter(|pid| std::fs::read(format!("/proc/{pid}/environ")).is_ok_and(|env| env.split(|b| *b == 0).any(|one| one == line.as_bytes()))).collect()
+}
+
 /// The environment of a process.
 pub fn environ(pid: i32) -> std::collections::BTreeMap<String, String> {
     let data = std::fs::read(format!("/proc/{pid}/environ")).unwrap_or_default();

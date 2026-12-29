@@ -377,6 +377,7 @@ impl App {
             "last_opened": ex.last_opened,
             "can": {"back": ex.trail.can_back(), "forward": ex.trail.can_forward(), "up": ex.parent.is_some()},
             "spots": self.files_spots_json(ex),
+            "bar": self.ui.files_bar.json(),
             "preview": preview,
         })
     }

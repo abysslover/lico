@@ -566,7 +566,7 @@ fn look(side: &Side, color: u32) -> u32 {
 fn gutter_plain(side: &Side) -> bool {
     let gutter = drawn(side).0 as usize;
     let (width, height) = side.size;
-    let bar = (super::chatbar::BAR * side.app.ui.scale).ceil() as usize; // the scroll bar stands in the last free column of the gutter (`M31-P07n`)
+    let bar = (super::scrollbar::BAR * side.app.ui.scale).ceil() as usize; // the scroll bar stands in the last free column of the gutter (`M31-P07n`)
     side.app.ui.hit_lines.iter().all(|&(y0, y1, _, _)| {
         (y0.floor().max(0.0) as usize..(y1.ceil() as usize).min(height)).all(|y| side.buf[y * width + width - gutter..(y + 1) * width - bar].iter().all(|&px| px == look(side, BACKGROUND)))
     })

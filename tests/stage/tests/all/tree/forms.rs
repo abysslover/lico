@@ -1,6 +1,6 @@
 //! Forms of source that are refused by their text. Each was written more than once before it was a rule. What a text cannot say is not refused: the helpers are the way.
 
-use super::sources::{names, rust, text};
+use super::sources::{names, read, rust};
 use lico_stage::repo;
 use std::collections::BTreeMap;
 
@@ -70,7 +70,8 @@ fn pressed_by_hand(files: &Sources) -> Vec<String> {
 fn no_test_works_out_the_place_of_a_session_tab() {
     let root = repo();
     let own = |name: &String| name.starts_with("tests/") && name.ends_with(".rs") && ![HERE, "tests/stage/src/window.rs"].contains(&name.as_str());
-    let files: Sources = names(&root).into_iter().filter(own).filter_map(|name| text(&root, &name).map(|text| (name, text))).collect();
+    let own: Vec<_> = names(&root).into_iter().filter(own).collect();
+    let files: Sources = read(&root, &own).into_iter().collect();
     assert!(files.len() > 50, "the tests are read from the repository: {}", files.len());
     assert_eq!(pressed_by_hand(&files), [""; 0]);
 }

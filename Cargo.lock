@@ -955,7 +955,7 @@ dependencies = [
 
 [[package]]
 name = "lico-gui-filelist"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "lico-util",
 ]

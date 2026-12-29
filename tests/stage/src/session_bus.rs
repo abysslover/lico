@@ -11,9 +11,14 @@ use crate::{proc, short_base, Display, Proc};
 
 type Env = Vec<(String, OsString)>;
 
+/// Names the bus to all that this file starts, and to no client of it: a host under test must not end with the bus.
+const MARK: &str = "LICO_STAGE_BUS";
+
 struct Bus {
     /// Its folder is short: the sockets of the daemons lie under it.
     root: PathBuf,
+    /// No other bus has it, so whoever is told it belongs to this one.
+    address: String,
     env: Env,
     procs: Vec<Proc>,
 }
@@ -57,7 +62,7 @@ impl Bus {
             ),
         )
         .unwrap();
-        let mut bus = Bus { root, env, procs: Vec::new() };
+        let mut bus = Bus { root, address, env, procs: Vec::new() };
         let mut daemon = bus.command("dbus-daemon");
         daemon.arg(format!("--config-file={}", config.display())).args(["--nofork", "--print-address"]).stdout(Stdio::piped());
         let mut daemon = Proc::start(daemon);
@@ -68,7 +73,7 @@ impl Bus {
 
     fn command(&self, program: &str) -> Command {
         let mut command = Command::new(program);
-        command.env_clear().envs(self.env.clone()).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        command.env_clear().envs(self.env.clone()).env(MARK, &self.address).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
         command
     }
 
@@ -79,8 +84,15 @@ impl Bus {
 
 impl Drop for Bus {
     fn drop(&mut self) {
-        for daemon in self.procs.iter().rev() {
-            proc::tree(daemon.pid()).into_iter().rev().for_each(|pid| proc::signal(pid, libc::SIGKILL));
+        // a daemon that still starts can start one more while it is ended, and one that is ended is there for a moment yet: all that were started for this bus are ended until there is none
+        let end = Instant::now() + Duration::from_secs(5);
+        loop {
+            let left = proc::with_env(MARK, &self.address);
+            if left.is_empty() || Instant::now() > end {
+                break;
+            }
+            left.into_iter().for_each(|pid| proc::signal(pid, libc::SIGKILL));
+            std::thread::sleep(Duration::from_millis(5));
         }
         self.procs.clear();
         let _ = std::fs::remove_dir_all(&self.root);

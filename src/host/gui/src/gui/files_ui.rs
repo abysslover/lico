@@ -232,6 +232,25 @@ impl App {
         self.dirty = true;
     }
 
+    pub(crate) fn files_bar_press(&mut self, x: f32, y: f32) -> bool {
+        let s = self.ui.scale.max(1.0);
+        !self.files_host_popup_open() && self.ui.files_bar.press(x, y, s) && self.files_bar_drag(y)
+    }
+
+    /// The pointer moved with the button down on the bar of the list or of the file that is read. True while it is held.
+    pub(crate) fn files_bar_drag(&mut self, y: f32) -> bool {
+        let Some(at) = self.ui.files_bar.line_at(y) else { return false };
+        let ps = calc_page_size(self.ui.panel_rows);
+        if let Some(ex) = self.ui.panel.as_mut().and_then(|p| p.files.as_mut()) {
+            match ex.preview.as_mut() {
+                Some(pv) => pv.top = at.min(pv.lines.len().saturating_sub(ps)),
+                None => ex.top = scrolled(at, 0, ex.nav_len(), ps),
+            }
+            self.dirty = true;
+        }
+        true
+    }
+
     pub(crate) fn files_wheel(&mut self, lines: isize) -> bool {
         let is_files = self.ui.panel.as_ref().is_some_and(|p| p.step == Step::Files);
         if !is_files {

@@ -124,7 +124,7 @@ impl FilePreview {
 
 impl Explorer {
     /// The file the host sent is shown; the one that was shown already stays where it was, and one that was opened by a link begins where the link goes.
-    pub(super) fn take_preview(&mut self, reply: &Value, path: &str, cols: usize, page: usize) {
+    pub(crate) fn take_preview(&mut self, reply: &Value, path: &str, cols: usize, page: usize) {
         let mut pv = FilePreview::new(reply, path, cols);
         let again = self.preview.take().filter(|old| old.path == pv.path).map(|old| Land::Row(old.top, old.written));
         match self.land.take().or(again) {

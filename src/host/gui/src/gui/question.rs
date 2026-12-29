@@ -15,8 +15,8 @@ use super::ui::filelink::cardlink::Drawn;
 use super::ui::toolbar::board_cards::{disc, CARD_CELLS};
 use super::App;
 
-/// The rows of the text that are shown at least, however low the window is.
-const LEAST: usize = 3;
+/// The most rows of a title that stand still above the background: a longer one is scrolled with it.
+const TITLE_ROWS: usize = 3;
 /// The pill of the number and its ink, as in the dark theme (the light one tones both).
 const BADGE: u32 = 0xFFF0_9A3E;
 const BADGE_INK: u32 = 0xFF10_1318;
@@ -50,8 +50,8 @@ impl Dashboard {
         self.card_sheet(now, name, size).lines()
     }
 
-    /// The screen of one card, over the conversation or in the Dashboard: what is asked and by whom, the background and the choices (or the answer it has) are the text, scrolled when it is longer than
-    /// the window (`cardscroll.rs`); the way back above it, the note and the buttons under it stand still.
+    /// The screen of one card, over the conversation or in the Dashboard: what is asked and by whom, the background, the choices (or the answer it has), the note and the buttons. The background is
+    /// scrolled in its own lines when they are too few for it, so that the choices are there from the first moment (`cardscroll.rs`).
     pub(crate) fn card_sheet(&self, now: u64, name: &dyn Fn(&str) -> String, (rows, cols): (usize, usize)) -> Sheet {
         let mut head = Vec::new();
         if !self.solo {
@@ -60,23 +60,29 @@ impl Dashboard {
         }
         let (rows, cols) = (if rows == 0 { 40 } else { rows }, if cols < 40 { 100 } else { cols.min(CARD_CELLS - 4) });
         let mut sheet = match self.cards.iter().find(|c| Some(c.id) == self.expanded) {
-            None => Sheet::new((head, vec![plain("This question is gone.".into())], Vec::new()), rows, LEAST, 0),
+            None => Sheet::new([head, vec![plain("This question is gone.".into())], Vec::new(), Vec::new()], rows, [0; 2]),
             Some(card) => {
                 let cols = cols - if self.solo { 0 } else { 2 }; // (the bar's room, which the box over the conversation has in its edge)
-                let mut text: Vec<Line> = wrapped("  ", &card.title, cols).into_iter().map(plain).collect();
-                text.push(dim(self.asked_line(card, now, name)));
-                text.push(plain(" ".into()));
+                let title: Vec<Line> = wrapped("  ", &card.title, cols).into_iter().map(plain).collect();
+                let (still, mut text) = if title.len() > TITLE_ROWS { (Vec::new(), title) } else { (title, Vec::new()) };
+                head.extend(still);
+                head.push(dim(self.asked_line(card, now, name)));
+                head.push(plain(" ".into()));
                 text.extend(card.body.lines().map(str::trim_end).filter(|l| !l.is_empty()).flat_map(|l| wrapped("  ", l, cols)).map(plain));
-                text.push(plain(" ".into()));
+                let mut choices = Vec::new();
                 if self.takes_a_note() {
-                    self.choices(&mut text, card, cols);
+                    text.push(plain(" ".into()));
+                    remarks(&mut text, [("If nobody decides", &card.if_undecided), ("Not approved", &card.not_approved)], cols);
+                    self.choices(&mut choices, card, cols);
                 } else if card.state != "withdrawn" {
-                    self.standing(&mut text, card, cols);
+                    self.standing(&mut choices, card, cols);
                 }
-                while text.last().is_some_and(|l| l.text == " ") {
-                    text.pop(); // (the foot begins with an empty line)
+                for part in [&mut text, &mut choices] {
+                    while part.last().is_some_and(|l| l.text == " ") {
+                        part.pop(); // (an empty line follows each of them anyway)
+                    }
                 }
-                Sheet::new((head, text, self.foot(card)), rows, LEAST, self.scroll)
+                Sheet::new([head, text, choices, self.foot(card)], rows, self.scroll)
             }
         };
         sheet.focus(self.focus, self.tab);
@@ -194,7 +200,7 @@ impl Dashboard {
         let label = "Other (your own words)".to_string();
         lines.push(Line { text: format!("      ({}) {label}", if on { "*" } else { " " }), row: Row::Option(super::dashboard_ui::OTHER.into()), look: Look::Radio { on, label, tag: String::new(), focused: false } });
         lines.push(plain(" ".into()));
-        remarks(lines, [("Recommended", if named { "" } else { &card.recommendation }), ("If nobody decides", &card.if_undecided), ("Not approved", &card.not_approved)], cols);
+        remarks(lines, [("Recommended", if named { "" } else { &card.recommendation })], cols);
     }
 }
 

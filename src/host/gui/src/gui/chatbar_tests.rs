@@ -58,38 +58,38 @@ fn a_line_that_wraps_moves_the_box_no_more_than_a_short_one() {
 fn the_thumb_says_where_the_screen_is_and_a_conversation_that_fits_has_none() {
     let mut short = conversation(0, 5);
     frame(&mut short);
-    assert_eq!(short.ui.chat_bar.track, None);
+    assert_eq!(short.ui.chat_bar.bar.track, None);
     let mut a = conversation(0, 400);
     frame(&mut a);
-    let [_, top, _, bottom] = a.ui.chat_bar.track.unwrap();
-    assert!((a.ui.chat_bar.thumb[3] - bottom).abs() < 1.0, "at the live end the thumb is at the bottom");
+    let [_, top, _, bottom] = a.ui.chat_bar.bar.track.unwrap();
+    assert!((a.ui.chat_bar.bar.thumb[3] - bottom).abs() < 1.0, "at the live end the thumb is at the bottom");
     a.scroll_rows(1000);
     frame(&mut a);
-    assert!((a.ui.chat_bar.thumb[1] - top).abs() < 1.0, "and at the first line at the top");
+    assert!((a.ui.chat_bar.bar.thumb[1] - top).abs() < 1.0, "and at the first line at the top");
     let mut part = conversation(4000, 400);
     part.scroll_rows(1000);
     frame(&mut part);
-    assert!(part.ui.chat_bar.thumb[1] > top + 100.0, "what is held is the last tenth: its first line is not the beginning");
+    assert!(part.ui.chat_bar.bar.thumb[1] > top + 100.0, "what is held is the last tenth: its first line is not the beginning");
 }
 
 #[test]
 fn a_press_and_a_drag_go_where_the_pointer_is_and_the_rest_of_the_line_is_not_the_bars() {
     let mut a = conversation(0, 400);
     frame(&mut a);
-    let [_, top, _, bottom] = a.ui.chat_bar.track.unwrap();
+    let [_, top, _, bottom] = a.ui.chat_bar.bar.track.unwrap();
     assert!(!a.chat_bar_press(W as f32 - 40.0, (top + bottom) / 2.0), "a press on the text is the text's");
     assert!(!a.chat_bar_drag(top), "nothing is held");
     assert!(a.chat_bar_press(W as f32 - 3.0, (top + bottom) / 2.0));
     frame(&mut a);
-    let place = a.ui.chat_bar.place;
+    let place = a.ui.chat_bar.bar.place;
     assert!((place.above - place.below).abs() < 6.0, "the middle: {place:?}");
     assert!(a.chat_bar_drag(top - 50.0));
     frame(&mut a);
-    assert_eq!(a.ui.chat_bar.place.above, 0.0, "past the top is the top");
+    assert_eq!(a.ui.chat_bar.bar.place.above, 0.0, "past the top is the top");
     assert!(a.chat_bar_drag(bottom + 50.0));
     frame(&mut a);
     assert_eq!(a.ui.scroll, 0, "past the bottom is the live end");
-    assert!(a.chat_bar_release() && !a.chat_bar_release());
+    assert!(a.bars_release() && !a.bars_release());
 }
 
 #[test]

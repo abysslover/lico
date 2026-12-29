@@ -111,10 +111,6 @@ fn the_list_moves_no_further_than_its_last_page_and_follows_the_selected_line() 
     assert_eq!(following(50, 10, 100, 20), 10);
     assert_eq!(following(0, 99, 100, 20), 80);
     assert_eq!(following(0, 0, 0, 20), 0);
-    assert_eq!(thumb(0, 20, 20, 100.0, 10.0), None);
-    assert_eq!(thumb(0, 200, 20, 100.0, 5.0), Some((0.0, 10.0)));
-    assert_eq!(thumb(180, 200, 20, 100.0, 5.0), Some((90.0, 100.0)));
-    assert_eq!(thumb(9980, 10_000, 20, 100.0, 12.0), Some((88.0, 100.0)), "it can always be seen");
 }
 
 #[test]

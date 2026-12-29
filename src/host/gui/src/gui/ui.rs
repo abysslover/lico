@@ -12,7 +12,7 @@ use std::time::Instant;
 use cosmic_text::{Buffer, BufferLine, Color, FontSystem, LineEnding, Metrics, Scroll, Shaping, SwashCache};
 use serde_json::{json, Value};
 use softbuffer::Surface;
-use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
+use winit::event::{ElementState, MouseButton, WindowEvent};
 use winit::keyboard::{Key, ModifiersState, NamedKey};
 use winit::window::Window;
 
@@ -114,7 +114,7 @@ pub struct UiState {
     pub list_items: Vec<ListItem>,
     pub menu: bool, // the bar is shown (the product window; the measurement client only with --menu)
     pub menu_open: Option<usize>,
-    pub(crate) questions: super::question::State, pub(crate) auto: super::auto_decide::State, pub(crate) over: super::overchat::State, pub(crate) chat_bar: super::chatbar::State, pub(crate) peek: super::imagepeek::State, pub(crate) tip: super::hovertip::Tip, pub chatmenu: Option<super::chatmenu::ChatMenu>, pub continued: Vec<super::continue_ui::Made>, // the right-click menu of the chat (`M25-P14c`); the continuations this window asked for (`M25-P19b`)
+    pub(crate) questions: super::question::State, pub(crate) auto: super::auto_decide::State, pub(crate) over: super::overchat::State, pub(crate) chat_bar: super::chatbar::State, pub(crate) files_bar: super::scrollbar::Bar, pub(crate) wheel_rest: f64, pub(crate) peek: super::imagepeek::State, pub(crate) tip: super::hovertip::Tip, pub chatmenu: Option<super::chatmenu::ChatMenu>, pub continued: Vec<super::continue_ui::Made>, // the right-click menu of the chat (`M25-P14c`); the continuations this window asked for (`M25-P19b`)
     pub menu_sel: usize,
     pub menu_geom: MenuGeom,
     pub toolbar_geom: toolbar::ToolbarGeom,
@@ -393,7 +393,7 @@ impl App {
                 self.dirty = true;
                 false // the window's own handling still runs
             }
-            WindowEvent::CursorLeft { .. } => { self.dirty |= self.hover_tip_gone(); false }
+            WindowEvent::CursorLeft { .. } => { self.dirty |= self.hover_tip_gone() | self.bars_hover(None); false }
             WindowEvent::Focused(false) => { self.dirty |= self.ui.tab_drag.take().is_some_and(|d| d.moving); false } // the release of a held tab may go to the window that took the focus: the drag ends here
             WindowEvent::ModifiersChanged(m) => {
                 self.ui.mods = m.state();
@@ -404,8 +404,8 @@ impl App {
                 self.browser_move(); self.terminal_drag();
                 self.dirty |= self.tab_drag_move();
                 self.browser_pointer();
-                self.dirty |= self.hover_moved() | self.hover_tip_moved() | self.back_hover_moved() | self.path_hover_moved() | self.window_btn_hover_moved() | self.toolbar_hover_moved() | self.file_link_moved() | self.numbers_hover_moved();
-                if self.card_bar_drag(position.y as f32) || self.chat_bar_drag(position.y as f32) || self.ed_mouse_drag(position.x as f32, position.y as f32) {
+                self.dirty |= self.bars_hover(Some((position.x as f32, position.y as f32))) | self.hover_moved() | self.hover_tip_moved() | self.back_hover_moved() | self.path_hover_moved() | self.window_btn_hover_moved() | self.toolbar_hover_moved() | self.file_link_moved() | self.numbers_hover_moved();
+                if self.bars_drag(position.y as f32) || self.ed_mouse_drag(position.x as f32, position.y as f32) {
                     return true;
                 }
                 self.main_mouse_drag(position.x as f32, position.y as f32);
@@ -418,7 +418,7 @@ impl App {
                     let hit = self.ui.controls.hit_at(x, y);
                     if !matches!(&hit, Some(Action::Session(_) | Action::Tab(_))) { self.ui.clicked = None; }
                     if !matches!(hit, Some(Action::Item(..) | Action::Menu(_) | Action::Toolbar("copy"))) && (self.ui.menu_open.is_some() || hit.is_some() || !self.ed.contains(x, y)) { self.ed.clear_selection(); } // the menus and the Copy button act on the selection (Copy, Cut): a click on them keeps it (M22-P04a, M28-P09)
-                    if self.chatmenu_click(hit.clone()) || (self.ui.menu_open.is_none() && self.card_bar_press(x, y)) || (matches!(hit, None | Some(Action::ModalBackdrop | Action::OverChat(_))) && self.card_name_press(false)) {
+                    if self.chatmenu_click(hit.clone()) || (self.ui.menu_open.is_none() && self.panel_bar_press(&hit, x, y)) || (matches!(hit, None | Some(Action::ModalBackdrop | Action::OverChat(_))) && self.card_name_press(false)) {
                     } else if let Some(open) = self.ui.menu_open {
                         match hit {
                             Some(Action::Item(m, i)) => self.menu_row_run(m, i),
@@ -465,18 +465,15 @@ impl App {
                     self.dirty = true;
                 } else {
                     self.tab_drag_drop();
-                    if !self.browser_mouse_button(false) && !self.terminal_mouse_button(false) { if !self.card_bar_release() && !self.chat_bar_release() { self.main_mouse_release(); } }
+                    if !self.browser_mouse_button(false) && !self.terminal_mouse_button(false) { if !self.bars_release() { self.main_mouse_release(); } }
                 }
                 true
             }
             WindowEvent::MouseInput { state, button, .. } if *button != MouseButton::Left => self.dirmenu_button(*state, *button) || self.chatmenu_button(*state, *button) || self.browser_other_button(*state, *button) || self.middle_press(*state, *button), // the middle button over the box pastes the primary selection
             WindowEvent::MouseWheel { delta, .. } => {
-                let lines = match delta {
-                    MouseScrollDelta::LineDelta(_, y) => (*y * 3.0) as isize,
-                    MouseScrollDelta::PixelDelta(p) => (p.y / (self.line_h() * self.ui.scale.max(1.0)) as f64) as isize,
-                };
+                let lines = self.wheel_lines(delta);
                 if self.mention_wheel(lines) || self.helpers_wheel(lines) || self.tasks_wheel(lines) || self.browser_wheel(delta) || self.terminal_wheel(delta) || self.llm_wheel(lines) || self.wizard_host_popup_wheel(lines) { return true; }
-                if !self.files_wheel(lines) && !self.sidebar_wheel(lines) && !self.card_wheel(lines) { self.scroll_rows(lines); }
+                if !self.sidebar_wheel(lines) && !self.files_wheel(lines) && !self.card_wheel(lines) { self.scroll_rows(lines); }
                 true
             }
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {

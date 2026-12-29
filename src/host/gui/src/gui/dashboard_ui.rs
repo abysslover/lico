@@ -9,6 +9,7 @@ use winit::event::KeyEvent;
 use winit::keyboard::{Key, NamedKey};
 
 use super::board_ui::{Look, Mark, TabLook};
+use super::cardscroll::CHOICES;
 use super::chatcard::age_label;
 use super::controls::wrap_cols;
 use super::numbers_ui::{Numbers, NUMBERS, TITLE};
@@ -128,8 +129,8 @@ pub struct Dashboard {
     pub held: u64,
     /// The screen of one question that came up by itself (`question.rs`): the expanded card alone.
     pub solo: bool,
-    /// How many lines of the open card are above those in sight (`cardscroll.rs`). While a card is open `focus` counts its lines whole, those out of sight too.
-    pub scroll: usize,
+    /// How many lines of the background of the open card and of its choices are above those in sight (`cardscroll.rs`). While a card is open `focus` counts its lines whole, those out of sight too.
+    pub scroll: [usize; 2],
     /// The tab after the four of the cards (`numbers_ui.rs`).
     pub numbers: Numbers,
 }
@@ -439,6 +440,7 @@ impl App {
                 if let Some(d) = self.dashboard_mut() {
                     d.changing = true;
                     d.chosen = None;
+                    d.scroll[CHOICES] = 0; // (the choices come where the answer stood)
                 }
             }
             Row::Keep => self.dashboard_keep(),

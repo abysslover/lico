@@ -27,8 +27,9 @@ pub(crate) struct State {
     pub size: (usize, usize),
     /// Where each line of the last frame can be pressed.
     lines: Vec<(usize, [f32; 4])>,
-    /// The scroll bar of the card that is open (`cardscroll.rs`).
-    pub bar: super::cardscroll::Bar,
+    /// The scroll bars of the background and of the choices of the card that is open (`cardscroll.rs`), and where its choices begin on the screen.
+    pub bars: [super::scrollbar::Bar; 2],
+    pub choices_top: Option<f32>,
 }
 
 impl App {
@@ -93,7 +94,7 @@ impl App {
         let above = self.card_sheet().and_then(|c| c.above());
         let sheet = Sheet { looks: &looks, specs: &[], ranges: &ranges, across: [x0 + pad, x1 - pad, x1 - edge], ground: MODAL_BG, above };
         self.looks_paint(buf, (width, height), s, sheet);
-        self.draw_card_bar(buf, (width, height), x1 - edge - (super::chatbar::BAR + 2.0) * s, &ranges, s);
+        self.draw_card_bars(buf, (width, height), (x0 + pad, x1 - edge - (super::scrollbar::BAR + 2.0) * s), &ranges, s);
         self.decision_drawn(buf, (width, height), &drawn_words(&lines, &ranges, x0 + pad, cw, s));
         self.draw_image_peek(buf, width, height, (left, chat_top, bottom)); // (over the question, not under it)
         self.draw_chatmenu(buf, width, height);
