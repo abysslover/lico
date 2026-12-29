@@ -75,7 +75,7 @@ impl TermHost for App {
     }
     fn overlay_open(&self) -> bool {
         self.ui.menu_open.is_some()
-            || self.files_host_popup_open()
+            || self.files_host_popup_open() || self.lang_box_open()
             || self.sidebar_host_popup_open()
             || self.sidebar_bookmarks_popup_open()
             || self.ui.sandbox.is_some()

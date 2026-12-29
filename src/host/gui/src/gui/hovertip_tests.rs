@@ -99,20 +99,17 @@ fn every_button_that_is_only_a_sign_says_what_it_does_and_one_with_a_word_does_n
     let signs = [
         Action::CloseTab(id()), Action::CloseBrowserTab(id()), Action::CloseTerminalTab(id()), Action::BotSwitch(id()), Action::AutoDecide(true), Action::AutoDecide(false), Action::AutoLeft, Action::TabScroll(-1), Action::TabScroll(1), Action::SidebarNavBack, Action::SidebarNavForward,
         Action::SidebarBookmarkToggle, Action::SidebarBookmarkRemove(0), Action::SidebarDotfiles, Action::SidebarRefresh, Action::SidebarNewHere, Action::SidebarFilterClear, Action::SidebarPage(-1),
-        Action::SidebarPage(1), Action::WindowMax, Action::SignIn(id()), Action::Files(FileSpot::Back), Action::Files(FileSpot::Forward), Action::Files(FileSpot::Up),
+        Action::SidebarPage(1), Action::LanguageBox, Action::SignIn(id()), Action::Files(FileSpot::Back), Action::Files(FileSpot::Forward), Action::Files(FileSpot::Up),
     ];
     let _frame = lang::scoped(Lang::Korean);
     for sign in &signs {
-        for maximized in [false, true] {
-            let said = word_of(sign, maximized);
-            assert!(!said[0].is_empty(), "{sign:?}");
-            for line in said.iter().filter(|l| !l.is_empty()) {
-                assert!(lang::say(line).chars().any(|c| ('가'..='힣').contains(&c)), "{line} has no Korean");
-            }
+        let said = word_of(sign);
+        assert!(!said[0].is_empty(), "{sign:?}");
+        for line in said.iter().filter(|l| !l.is_empty()) {
+            assert!(lang::say(line).chars().any(|c| ('가'..='힣').contains(&c)), "{line} has no Korean");
         }
     }
-    assert_ne!(word_of(&Action::WindowMax, false), word_of(&Action::WindowMax, true));
-    assert_eq!(word_of(&Action::Allow, false), ["", ""]);
+    assert_eq!(word_of(&Action::Allow), ["", ""]);
 }
 
 #[test]

@@ -37,7 +37,7 @@ mod llm_find;
 mod llm_rows;
 mod local_rows;
 mod pathbar;
-mod windowstate;
+mod windowstate; mod lang_box; // the maximized start; the box of the language at the right end of the menu row
 mod native_prompt;
 
 mod chatcard; mod sidebar_chats; mod terminal_host; pub(crate) use lico_gui_terminal as terminal; // the Chats tab: the list and its fetch, and what a card says and draws
@@ -633,6 +633,7 @@ impl ApplicationHandler<Ev> for App {
             }
             WindowEvent::KeyboardInput { event, .. } => self.typed_key(&event), // keys the input method did not take (space, digits, Latin text) arrive here
             WindowEvent::Ime(ime) => {
+                self.lang_box_ime(&ime);
                 match ime {
                     Ime::Preedit(text, _) => {
                         if self.stale_pending {

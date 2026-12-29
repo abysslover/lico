@@ -86,7 +86,6 @@ pub struct UiState {
     pub markers: bool,
     pub workbench: bool,
     pub maximized_requested: bool,
-    pub win_btn: super::windowstate::WindowBtn, // the icon that switches between maximized and windowed (`M14-P02`)
     pub path_bar: super::pathbar::PathBar, // the status bar of the full path on the last row (`M14`)
     pub rows: Vec<Row>,
     pub labels: HashMap<String, String>, pub ssh_hosts: HashMap<String, String>, pub account_kinds: Option<Vec<String>>, // the providers of the accounts the host listed (none until it has answered)
@@ -119,7 +118,7 @@ pub struct UiState {
     pub menu_geom: MenuGeom,
     pub toolbar_geom: toolbar::ToolbarGeom,
     pub(crate) files_back: Option<Box<super::panel::files_ui::Explorer>>, // the files window that a question of its own stands over (`files_press.rs`)
-    pub tab_scroll: usize, pub tab_ensure_visible: bool, pub tab_drag: Option<tab_drag::TabDrag>, pub folder_tabs: folder_tabs::FolderTabs, pub tabs_geom: tabs::TabsGeom, pub telemetry_geom: telemetry::TelemetryGeom, pub sidebar: super::sidebar::SidebarState, pub calls: super::call_view::CallViewState, pub mention: super::mention_popup::MentionPopupState, pub sandbox: Option<super::sandbox_ui::SandboxUi>, pub expanded_tools: std::collections::HashSet<(String, i64)>, pub block_fold: super::block_fold::State, pub theme: super::theme_host::State, pub language: lico_gui_primitives::lang::Lang, pub links: filelink::State,
+    pub tab_scroll: usize, pub tab_ensure_visible: bool, pub tab_drag: Option<tab_drag::TabDrag>, pub folder_tabs: folder_tabs::FolderTabs, pub tabs_geom: tabs::TabsGeom, pub telemetry_geom: telemetry::TelemetryGeom, pub sidebar: super::sidebar::SidebarState, pub calls: super::call_view::CallViewState, pub mention: super::mention_popup::MentionPopupState, pub sandbox: Option<super::sandbox_ui::SandboxUi>, pub expanded_tools: std::collections::HashSet<(String, i64)>, pub block_fold: super::block_fold::State, pub theme: super::theme_host::State, pub language: lico_gui_primitives::lang::Lang, pub(crate) lang_box: super::lang_box::LangBox, pub links: filelink::State,
     pub ticks: u64, pub said: super::state_line::Said, // the state line written last (`M30-P05`)
     pub copied: u64,
     pub clip_tx: Option<mpsc::Sender<clip::Job>>,
@@ -378,14 +377,14 @@ impl App {
                 return true;
             }
             WindowEvent::Resized(_) => {
-                self.ui.composed = None;
+                self.lang_box_close(); self.ui.composed = None;
                 self.ui.list_sig.clear();
                 if let Some(view) = self.view.as_ref() { self.ui.scroll = self.ui.scroll.min(view.lines.len().saturating_sub(1)); }
                 self.dirty = true;
                 false
             }
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
-                self.ui.scale = *scale_factor as f32;
+                self.lang_box_close(); self.ui.scale = *scale_factor as f32;
                 self.ui.list_sig.clear(); // every label is shaped again at the new size (the controls notice the scale)
                 let s = self.ui.scale.max(1.0);
                 let (fp, lh) = (self.font_px() * s, self.line_h() * s);
@@ -393,7 +392,7 @@ impl App {
                 self.dirty = true;
                 false // the window's own handling still runs
             }
-            WindowEvent::CursorLeft { .. } => { self.dirty |= self.hover_tip_gone() | self.bars_hover(None); false }
+            WindowEvent::CursorLeft { .. } => { self.dirty |= self.hover_tip_gone() | self.lang_box_left() | self.bars_hover(None); false }
             WindowEvent::Focused(false) => { self.dirty |= self.ui.tab_drag.take().is_some_and(|d| d.moving); false } // the release of a held tab may go to the window that took the focus: the drag ends here
             WindowEvent::ModifiersChanged(m) => {
                 self.ui.mods = m.state();
@@ -404,7 +403,7 @@ impl App {
                 self.browser_move(); self.terminal_drag();
                 self.dirty |= self.tab_drag_move();
                 self.browser_pointer();
-                self.dirty |= self.bars_hover(Some((position.x as f32, position.y as f32))) | self.hover_moved() | self.hover_tip_moved() | self.back_hover_moved() | self.path_hover_moved() | self.window_btn_hover_moved() | self.toolbar_hover_moved() | self.file_link_moved() | self.numbers_hover_moved();
+                self.dirty |= self.bars_hover(Some((position.x as f32, position.y as f32))) | self.hover_moved() | self.hover_tip_moved() | self.back_hover_moved() | self.path_hover_moved() | self.lang_box_hover_moved() | self.toolbar_hover_moved() | self.file_link_moved() | self.numbers_hover_moved();
                 if self.bars_drag(position.y as f32) || self.ed_mouse_drag(position.x as f32, position.y as f32) {
                     return true;
                 }
@@ -419,7 +418,7 @@ impl App {
                     let hit = self.ui.controls.hit_at(x, y);
                     if !matches!(&hit, Some(Action::Session(_) | Action::Tab(_) | Action::Toolbar("chat_verbosity"))) { self.ui.clicked = None; }
                     if !matches!(hit, Some(Action::Item(..) | Action::Menu(_) | Action::Toolbar("copy"))) && (self.ui.menu_open.is_some() || hit.is_some() || !self.ed.contains(x, y)) { self.ed.clear_selection(); } // the menus and the Copy button act on the selection (Copy, Cut): a click on them keeps it (M22-P04a, M28-P09)
-                    if self.chatmenu_click(hit.clone()) || (self.ui.menu_open.is_none() && self.panel_bar_press(&hit, x, y)) || (matches!(hit, None | Some(Action::ModalBackdrop | Action::OverChat(_))) && self.card_name_press(false)) {
+                    if self.chatmenu_click(hit.clone()) || self.lang_box_press(&hit) || (self.ui.menu_open.is_none() && self.panel_bar_press(&hit, x, y)) || (matches!(hit, None | Some(Action::ModalBackdrop | Action::OverChat(_))) && self.card_name_press(false)) {
                     } else if let Some(open) = self.ui.menu_open {
                         match hit {
                             Some(Action::Item(m, i)) => self.menu_row_run(m, i),
@@ -431,7 +430,7 @@ impl App {
                     } else {
                         if !matches!(&hit, Some(Action::SidebarFilter)) { self.ui.sidebar.filter_focused = false; }
                         match hit {
-                            Some(ref a) if self.bot_switch_click(a) || self.auto_click(a) || self.llm_click(a) || self.sandbox_click(a) || self.path_click(a) || self.window_btn_click(a) || self.sidebar_click(a) || self.wizard_click(a) || self.account_click(a) || self.signin_click(a) || self.choices_click(a) || self.board_click(a) || self.over_chat_click(a) => {}
+                            Some(ref a) if self.bot_switch_click(a) || self.auto_click(a) || self.llm_click(a) || self.sandbox_click(a) || self.path_click(a) || self.sidebar_click(a) || self.wizard_click(a) || self.account_click(a) || self.signin_click(a) || self.choices_click(a) || self.board_click(a) || self.over_chat_click(a) => {}
                             Some(Action::Menu(m)) => self.menu_open_at(m),
                             Some(Action::Toolbar(id)) => self.toolbar_click(id),
                             Some(Action::Tab(id)) => { self.tab_drag_arm(&id, x, y); self.row_click(id) }
@@ -451,7 +450,7 @@ impl App {
                             Some(Action::Allow) => self.answer_approval(true),
                             Some(Action::Deny) => self.answer_approval(false),
                             Some(Action::ReadCard) => self.card_open(),
-                            Some(Action::BotSwitch(_) | Action::AutoDecide(_) | Action::AutoLeft | Action::AccountAct(_) | Action::LoginAct(_) | Action::SignIn(_) | Action::ChatMenuItem(_) | Action::ChoiceModel(_) | Action::ChoiceEffort(_) | Action::ChoiceWho(_) | Action::BoardTab(_) | Action::OverChat(_) | Action::ProviderPick(_) | Action::ModalBackdrop | Action::LlmScan | Action::LlmClose | Action::LlmAllUsers | Action::LlmMore | Action::LlmHostPrev | Action::LlmHostNext | Action::LlmHostPopup | Action::LlmHostItem(_) | Action::LlmPick(_) | Action::SandboxAct(_) | Action::SandboxPick(_) | Action::WizardPick(_) | Action::WizardChoose(..) | Action::WizardChipStep(..) | Action::WizardHostPopup | Action::WizardHostItem(_) | Action::PathCopy | Action::WindowMax) => {}
+                            Some(Action::BotSwitch(_) | Action::AutoDecide(_) | Action::AutoLeft | Action::AccountAct(_) | Action::LoginAct(_) | Action::SignIn(_) | Action::ChatMenuItem(_) | Action::ChoiceModel(_) | Action::ChoiceEffort(_) | Action::ChoiceWho(_) | Action::BoardTab(_) | Action::OverChat(_) | Action::ProviderPick(_) | Action::ModalBackdrop | Action::LlmScan | Action::LlmClose | Action::LlmAllUsers | Action::LlmMore | Action::LlmHostPrev | Action::LlmHostNext | Action::LlmHostPopup | Action::LlmHostItem(_) | Action::LlmPick(_) | Action::SandboxAct(_) | Action::SandboxPick(_) | Action::WizardPick(_) | Action::WizardChoose(..) | Action::WizardChipStep(..) | Action::WizardHostPopup | Action::WizardHostItem(_) | Action::PathCopy | Action::LanguageBox | Action::LanguageItem(_)) => {}
                             Some(Action::StopRealScreen) => self.stop_real_screen(),
                             Some(Action::StopTurn) => self.turn_stop(),
                             Some(Action::StepBack) => self.step_back(),
@@ -470,17 +469,17 @@ impl App {
                 }
                 true
             }
-            WindowEvent::MouseInput { state, button, .. } if *button != MouseButton::Left => { self.dirty |= *state == ElementState::Pressed && self.hover_tip_pressed(); self.dirmenu_button(*state, *button) || self.chatmenu_button(*state, *button) || self.browser_other_button(*state, *button) || self.middle_press(*state, *button) } // the middle button over the box pastes the primary selection
+            WindowEvent::MouseInput { state, button, .. } if *button != MouseButton::Left => { self.dirty |= *state == ElementState::Pressed && self.hover_tip_pressed(); self.lang_box_button(*state) || self.dirmenu_button(*state, *button) || self.chatmenu_button(*state, *button) || self.browser_other_button(*state, *button) || self.middle_press(*state, *button) } // the middle button over the box pastes the primary selection
             WindowEvent::MouseWheel { delta, .. } => {
                 let lines = self.wheel_lines(delta);
-                if self.mention_wheel(lines) || self.helpers_wheel(lines) || self.tasks_wheel(lines) || self.browser_wheel(delta) || self.terminal_wheel(delta) || self.llm_wheel(lines) || self.wizard_host_popup_wheel(lines) { return true; }
+                if self.lang_box_covers(self.ui.mouse.0 as f32, self.ui.mouse.1 as f32) || self.mention_wheel(lines) || self.helpers_wheel(lines) || self.tasks_wheel(lines) || self.browser_wheel(delta) || self.terminal_wheel(delta) || self.llm_wheel(lines) || self.wizard_host_popup_wheel(lines) { return true; }
                 if !self.sidebar_wheel(lines) && !self.files_wheel(lines) && !self.card_wheel(lines) { self.scroll_rows(lines); }
                 true
             }
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
                 self.dirty |= self.ui.flash.is_some();
                 (self.ui.flash, self.ui.clicked) = (None, None);
-                if self.tab_drag_key(event) || self.chatmenu_key(event) || self.sandbox_key(event) || self.browser_hotkey(event) || self.terminal_hotkey(event) || self.llm_key(event) || self.real_screen_hotkey(event) || self.menu_key(event) || self.sidebar_key(event) || self.panel_key(event) || self.search_key(event) || self.paste_key(event) || self.approval_key(event) || self.call_hotkey(event) || self.mention_key(event) || self.helpers_key(event) || self.tasks_key(event) || self.edit_key(event) || self.nav_key(event) {
+                if self.tab_drag_key(event) || self.chatmenu_key(event) || self.lang_box_key(event) || self.sandbox_key(event) || self.browser_hotkey(event) || self.terminal_hotkey(event) || self.llm_key(event) || self.real_screen_hotkey(event) || self.menu_key(event) || self.sidebar_key(event) || self.panel_key(event) || self.search_key(event) || self.paste_key(event) || self.approval_key(event) || self.call_hotkey(event) || self.mention_key(event) || self.helpers_key(event) || self.tasks_key(event) || self.edit_key(event) || self.nav_key(event) {
                     return true;
                 }
                 let ctrl = self.ui.mods.control_key() && !self.ui.mods.alt_key();
@@ -638,7 +637,7 @@ impl App {
             "first_seq": view.and_then(|v| v.lines.front().map(|l| l.0)), "history_requests": self.ui.history_requests, "history_lines": self.ui.history_lines,
             "visible": [self.ui.window_span.0, self.ui.window_span.1], "selection": self.selection_text(), "copied": self.ui.copied,
             "panel": self.panel_json(), "menu": self.menu_json(), "toolbar": self.toolbar_json(), "tabs": self.tabs_json(), "telemetry": self.telemetry_json(), "sidebar": self.sidebar_json(), "calls": self.calls_json(), "mention_popup": self.mention_popup_json(), "frame": frame,
-            "path_bar": self.path_bar_json(), "window_btn": self.window_btn_json(), "hint": self.hint_text(1200 * 2, 1.0), "list_text": self.ui.list_sig, "window_title": self.desired_window_title(),
+            "path_bar": self.path_bar_json(), "language_box": self.lang_box_json(), "hint": self.hint_text(1200 * 2, 1.0), "list_text": self.ui.list_sig, "window_title": self.desired_window_title(),
             "search": self.search_json(), "memory": memory, "settings": super::pane_cue::with_pause(settings, self.ui.agent_panes_paused), "workspace_state": self.workspace_state_json(), "real_screen": self.real_screen_json(),
             "input": self.shown_input(), "editor": self.editor_json(),
             "start_screen": if self.ui.panel.is_none() && self.session.is_empty() && !self.active_call_open() { self.start_lines().join("\n") } else { String::new() },

@@ -44,7 +44,7 @@ impl App {
         let header = if panel_view.is_none() && self.terminal_active() { self.terminal_header_row(&header, cols) } else { header };
         let menu_open = self.ui.menu_open;
         let sb_mode = self.sidebar_shown();
-        let overlay_menu = menu_open.is_some() || self.hover_tip_shown() || self.files_host_popup_open() || self.sidebar_host_popup_open() || self.sidebar_bookmarks_popup_open() || self.active_call_open() || self.mention_popup_shown() || self.helpers_open() || self.tasks_open() || self.ui.sandbox.is_some() || self.ui.chatmenu.is_some() || self.ui.sidebar.dirmenu.is_some() || self.ui.sidebar.llm.is_some();
+        let overlay_menu = menu_open.is_some() || self.hover_tip_shown() || self.files_host_popup_open() || self.lang_box_open() || self.sidebar_host_popup_open() || self.sidebar_bookmarks_popup_open() || self.active_call_open() || self.mention_popup_shown() || self.helpers_open() || self.tasks_open() || self.ui.sandbox.is_some() || self.ui.chatmenu.is_some() || self.ui.sidebar.dirmenu.is_some() || self.ui.sidebar.llm.is_some();
         let menu_sel = self.ui.menu_sel;
         let menu_entries = menu_open.map(|m| self.menu_rows(m)).unwrap_or_default();
         let tool_entries = if self.ui.menu { self.toolbar_entries() } else { Vec::new() };
@@ -372,7 +372,7 @@ impl App {
         self.draw_tasks(&mut buf, width, height, [list_w as f32, telem_y_f], s);
         self.draw_llm_find(&mut buf, width, height, top, chat_top, hint_y);
         self.draw_sandbox_modal(&mut buf, (width, height), [top, chat_top, hint_y]);
-        self.draw_top_bars(&mut buf, width, height, list_w as f32, menu_h, bar_h, menu_open, menu_sel, &menu_entries, &tool_entries);
+        self.draw_top_bars(&mut buf, width, height, list_w as f32, menu_h, bar_h, menu_open, menu_sel, &menu_entries, &tool_entries); self.draw_lang_list(&mut buf, width, height, menu_h);
         self.draw_hover_tip(&mut buf, width, height);
         let framed = self.draw_drop_frame(&mut buf, width, height, [list_w as f32, top + tab_h, width as f32, if show_telem { telem_y_f } else { hint_y_f }], s);
         let painted = Instant::now();

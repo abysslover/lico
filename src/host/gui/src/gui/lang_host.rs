@@ -1,4 +1,4 @@
-//! The language of the window (`M33-P06`): the line of the menu that goes round the languages, what it asks of the host, and which lines of a panel are somebody's own words, which no language touches.
+//! The language of the window (`M33-P06`): the line of the menu that goes round the languages, what a choice asks of the host (there and in the box of `lang_box.rs`), and which lines of a panel are somebody's own words, which no language touches.
 //! The words themselves are `lico_gui_primitives::lang`.
 
 use lico_gui_primitives::lang::{self, Lang};
@@ -26,15 +26,19 @@ fn own_lines(p: &Panel, lines: usize) -> std::ops::Range<usize> {
 }
 
 impl App {
-    /// A press on the line of the menu: the next language at once, kept by the host. When the host does not answer the window still changes, and says that it was not kept.
+    /// A press on the line of the menu: the next language.
     pub(crate) fn cycle_language(&mut self) {
-        let next = self.ui.language.next();
-        let reply = self.host_call(json!({"op": "settings.set", "language": next.word()}));
+        self.choose_language(self.ui.language.next());
+    }
+
+    /// The words of the window are `lang` at once, kept by the host. When the host does not answer the window still changes, and says that it was not kept.
+    pub(crate) fn choose_language(&mut self, lang: Lang) {
+        let reply = self.host_call(json!({"op": "settings.set", "language": lang.word()}));
         if reply["ok"] == json!(1) {
             self.sync_settings(&reply["settings"]);
             self.ui.flash = Some(format!("{}.", label(self.ui.language)));
         } else {
-            self.set_language(next);
+            self.set_language(lang);
             self.ui.flash = Some(format!("{} (not kept: the host did not answer).", label(self.ui.language)));
         }
         self.dirty = true;

@@ -40,6 +40,14 @@ impl Lang {
         }
     }
 
+    /// Its name in two letters or one, where the row has no room for the whole of it.
+    pub fn short(self) -> &'static str {
+        match self {
+            Lang::English => "EN",
+            Lang::Korean => "\u{d55c}",
+        }
+    }
+
     /// What a press on the line of the menu changes to.
     pub fn next(self) -> Lang {
         let at = Lang::ALL.iter().position(|l| *l == self).unwrap_or(0);

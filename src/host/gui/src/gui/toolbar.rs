@@ -319,7 +319,7 @@ impl App {
     /// Moves the hover to the button under the pointer; true when it changed (the window then redraws).
     pub(crate) fn toolbar_hover_moved(&mut self) -> bool {
         let (x, y) = (self.ui.mouse.0 as f32, self.ui.mouse.1 as f32);
-        let over = self.ui.toolbar_geom.rects.iter().position(|r| x >= r[0] && x < r[2] && y >= r[1] && y < r[3]).and_then(|at| self.ui.toolbar_geom.ids.get(at).copied());
+        let over = self.ui.toolbar_geom.rects.iter().filter(|_| !self.lang_box_covers(x, y)).position(|r| x >= r[0] && x < r[2] && y >= r[1] && y < r[3]).and_then(|at| self.ui.toolbar_geom.ids.get(at).copied());
         let tile = self.ui.toolbar_geom.tiles.iter().position(|r| x >= r[0] && x < r[2] && y >= r[1] && y < r[3]);
         let changed = over != self.ui.toolbar_geom.hover || tile != self.ui.toolbar_geom.tile_hover;
         (self.ui.toolbar_geom.hover, self.ui.toolbar_geom.tile_hover) = (over, tile);
@@ -381,7 +381,7 @@ impl App {
             return;
         }
         let host_popup = if menu_open.is_none() { self.files_host_popup_draw_state() } else { None };
-        let (maximized, over_icon) = (self.window_is_maximized(), self.ui.win_btn.hover); let badge = self.questions_badge();
+        let badge = self.questions_badge();
         let s = self.ui.scale.max(1.0);
         let line_h = self.line_h();
         let lh = line_h * s;
@@ -408,9 +408,7 @@ impl App {
         }
         controls::fill(buf, width, height, [x0, menu_h - 1.0, width as f32, menu_h], 0xFF2B_3646); // the line under the menu bar, level with the one under the left column's tabs (`M24-P11g`)
 
-        let icon = crate::gui::windowstate::button_rect(width, menu_h, s);
-        crate::gui::windowstate::draw_icon(controls, buf, width, height, icon, maximized, over_icon, s);
-        self.ui.win_btn.rect = Some(icon);
+        self.ui.lang_box.draw((&mut *controls, &mut *fs, &mut *swash), (&mut *buf, width, height), (x, menu_h), self.ui.language, s);
 
         // 2. Action toolbar (y = menu_h .. bar_h)
         controls::fill(buf, width, height, [x0, menu_h, width as f32, bar_h], 0xFF16_1D27);

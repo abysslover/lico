@@ -1,4 +1,4 @@
-# lico-gui-primitives 0.0.38: the specification
+# lico-gui-primitives 0.0.39: the specification
 
 **Purpose.** Provide the Layer-0 rendering primitives for the Lico window: software pixel blitting and clipping, dark/light/system theme colour mapping, scroll-step shift planning, cached `cosmic-text` labels/buttons/hitboxes, and drawn pixel icons, with no dependency on the window state (`App`, `UiState`), host, or OS windowing crates.
 
@@ -9,7 +9,7 @@
 | root (`lico_gui_primitives`) | `FONT_PX` (`14.0`), `BACKGROUND` (`0xFF10_1418`), `wide(c: char) -> bool` |
 | `pixels` | `keep_rows`, `line_extent`, `Mode`, `Lines`, `rect`, `blit`, `blit_with`, `blend` |
 | `theme` | `Choice` (`Dark`, `Light`, `System`), `Mode` (`Dark`, `Light`), `resolve`, `tone_with`, `set_mode`, `mode`, `Scope`, `scoped`, `tone`, `tone_ink`, `ALIKE`, `parse_system` |
-| `lang` | `Lang` (`English`, `Korean`; `ALL`, `word`, `of_word`, `name`, `next`), `Scope`, `scoped(lang)`, `as_is()` (what a person, an agent or a disk wrote), `say(text)`: the text of the language, or the text itself when the table does not have it |
+| `lang` | `Lang` (`English`, `Korean`; `ALL`, `word`, `of_word`, `name`, `short` (`EN`, `한`), `next`), `Scope`, `scoped(lang)`, `as_is()` (what a person, an agent or a disk wrote), `say(text)`: the text of the language, or the text itself when the table does not have it |
 | `look` | `Table`, `Scope`, `scoped`, `chosen`, `parse` |
 | `words` | `known(code) -> Option<&str>`, `clause(code)`, `sentence(code)`, `tail(line)` |
 | `scroll` | `Cause` (18 variants, `Cause::ALL`, `Cause::name`), `Extent`, `Key`, `LineRec`, `Overlay`, `Composed`, `Now`, `Shift`, `decide` |
@@ -37,6 +37,8 @@
 - 0.0.6 (M31-P07r): `Action::StopTurn`.
 
 ## Changes
+
+0.0.39: `Lang::short`, a name for a place too narrow for the whole one; `Action::LanguageBox` and `Action::LanguageItem` in place of `Action::WindowMax`, and the Korean of the box (M33-P61).
 
 0.0.38: `Icon::ChatEvents`, a solid speech bubble with `[-]` cut out of it, and the Korean of the button that has it, while the internal events are shown (M33-P60).
 

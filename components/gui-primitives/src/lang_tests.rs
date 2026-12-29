@@ -13,6 +13,7 @@ fn a_language_has_a_word_a_name_and_a_next_one_and_all_come_round() {
     assert_eq!((Lang::of_word("KO"), Lang::of_word("")), (None, None));
     assert_eq!((Lang::default(), Lang::English.next(), Lang::Korean.next()), (Lang::English, Lang::Korean, Lang::English));
     assert_eq!((Lang::English.name(), Lang::Korean.name()), ("English", "한국어"));
+    assert_eq!((Lang::English.short(), Lang::Korean.short()), ("EN", "한"));
 }
 
 #[test]

@@ -400,13 +400,11 @@ impl App {
     }
 
     pub(crate) fn menu_close(&mut self) {
-        if self.ui.menu_open.take().is_some() {
-            self.dirty = true;
-        }
+        self.dirty |= self.ui.menu_open.take().is_some();
     }
 
     pub(crate) fn menu_open_at(&mut self, menu: usize) {
-        self.close_files_host_popup();
+        self.close_files_host_popup(); self.lang_box_close();
         self.ui.menu_open = Some(menu);
         self.ui.menu_geom.groups_open.clear(); // a dropdown opens with its groups closed
         self.ui.menu_sel = self.menu_rows(menu).iter().position(|r| r.reason.is_none()).unwrap_or(0);

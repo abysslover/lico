@@ -66,7 +66,9 @@ pub enum Action {
     SandboxAct(u8),
     SandboxPick(usize),
     PathCopy,
-    WindowMax,
+    /// The box of the language at the right end of the menu row, and line `.0` of the list it opens (`M33-P61`).
+    LanguageBox,
+    LanguageItem(usize),
     LlmPick(usize),
     WizardPick(usize),
     WizardChipStep(usize, i8),

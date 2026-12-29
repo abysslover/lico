@@ -2,6 +2,7 @@
 
 mod browser_light_theme;
 mod icon_toolbar_wizard;
+mod language_box;
 mod menu_bar;
 mod menu_tree;
 mod status_at_bottom;

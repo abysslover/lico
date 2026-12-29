@@ -272,7 +272,7 @@ impl App {
     /// Nothing is typed, chosen or answered in the window at this moment, so a screen that comes up takes no key that was meant for something else.
     fn free_for_a_question(&self) -> bool {
         let ui = &self.ui;
-        ui.workbench && ui.panel.is_none() && ui.menu_open.is_none() && ui.chatmenu.is_none() && !ui.sidebar.filter_focused && !ui.dragging && !ui.search.open && ui.sandbox.is_none()
+        ui.workbench && ui.panel.is_none() && ui.menu_open.is_none() && ui.chatmenu.is_none() && !ui.sidebar.filter_focused && !ui.dragging && !ui.search.open && ui.sandbox.is_none() && !self.lang_box_open()
             && self.modal_approval_row().is_none() && !self.page_active() && self.ed.text().is_empty() && self.preedit.is_empty()
     }
 

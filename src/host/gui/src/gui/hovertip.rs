@@ -92,7 +92,7 @@ pub(super) fn program(provider: &str) -> &'static str {
 }
 
 /// What a button that has only a sign on it is, and what a click does; empty for one that has its word.
-fn word_of(action: &Action, maximized: bool) -> [&'static str; 2] {
+fn word_of(action: &Action) -> [&'static str; 2] {
     match action {
         Action::CloseTab(_) => ["Close this tab", "The conversation stays in Chats"],
         Action::CloseBrowserTab(_) | Action::CloseTerminalTab(_) => ["Close this tab", ""],
@@ -109,7 +109,7 @@ fn word_of(action: &Action, maximized: bool) -> [&'static str; 2] {
         Action::SidebarNewHere => ["New session in this folder", ""],
         Action::SidebarFilterClear => ["Clear the filter", ""],
         Action::SidebarPage(d) => [if *d < 0 { "The page before" } else { "The next page" }, ""],
-        Action::WindowMax => [if maximized { "Make the window smaller" } else { "Fill the screen" }, ""],
+        Action::LanguageBox => ["Language of the window (\u{c5b8}\u{c5b4})", "A click shows the languages"], // (in both, for whoever cannot read the one)
         Action::SignIn(_) => ["The login of this account is lost", "A click signs in again"],
         Action::Files(FileSpot::Back) => ["Back", ""],
         Action::Files(FileSpot::Forward) => ["Forward", ""],
@@ -197,7 +197,8 @@ impl App {
             Action::Context(_) if self.ui.sidebar.chats.entries_geom.iter().any(|g| inside(g.rect, x, y)) => self.said_of_card(x, y),
             Action::Context(id) => under(self.marks_of(id)), // the `Ctx` of the line at the bottom
             Action::Tab(_) | Action::BrowserTab(_) | Action::TerminalTab(_) => under(self.lines_of_tab(&hit.action)),
-            action => under(words(&word_of(action, self.window_is_maximized()))),
+            Action::LanguageBox if self.lang_box_open() => None, // (it would lie over the list)
+            action => under(words(&word_of(action))),
         };
         said.filter(|s| !s.lines.is_empty())
     }

@@ -213,12 +213,12 @@ fn the_sidebar_runs_from_the_top_and_the_menu_toolbar_and_dropdowns_stay_to_its_
     assert!(dir_r[1] <= 4.0 && chats_r[1] <= 4.0, "dir={dir_r:?} chats={chats_r:?}");
     assert!(dir_r[0] < list_w && chats_r[2] <= list_w, "dir={dir_r:?} chats={chats_r:?} list_w={list_w}");
 
-    // Menu bar, toolbar, and window button all sit to the right of the left column.
+    // Menu bar, toolbar, and the box of the language all sit to the right of the left column.
     let titles = u["menu"]["titles"].as_array().unwrap();
     assert!(titles.iter().all(|t| rect(&t["rect"])[0] >= list_w), "{titles:?} list_w={list_w}");
     let buttons = u["toolbar"]["buttons"].as_array().unwrap();
     assert!(buttons.iter().all(|b| rect(&b["rect"])[0] >= list_w), "{buttons:?} list_w={list_w}");
-    assert!(rect(&u["window_btn"]["rect"])[0] >= list_w, "{} list_w={list_w}", u["window_btn"]);
+    assert!(rect(&u["language_box"]["rect"])[0] >= list_w, "{} list_w={list_w}", u["language_box"]);
 
     // Clicking Chats at the very top reaches the sidebar, not the menu bar.
     window.click(centre(&sb["chats_tab_rect"]));

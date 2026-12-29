@@ -5,23 +5,23 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 1.9,
+    "compile_s": 1.4,
     "peak_mib": 0.0,
     "wall_s": 0.01
   },
   "date": "2026-12-29",
-  "hash": "282e2f4dd9046d50b4fdf459002254ea1735baade6f66f561a90f29faebf67d6",
+  "hash": "43670b43c3c53e4e48c8243003c6fda87dbcd1294b101e69aead28dd278b4f68",
   "inputs": {
     "dependencies": [],
     "externals": [],
     "files": [
       [
         "Cargo.toml",
-        "d23b6c568cc96c712b6c45d0b3be7d61c98b3e9a62b6d6e1e80912ccfe8d8ba5"
+        "d171c1cb40f19766729043f77291be87c565405c0881e7cb868f85275c22140e"
       ],
       [
         "SPEC.md",
-        "09dbe1a3470fe1ffa1df5b9933e4c02e6f2ecc849f4b92fdb16d175e46717ad5"
+        "bad40a93abfce74df2400c098e653cead798bc1600061dad780164a442dc3db7"
       ],
       [
         "lang/en.txt",
@@ -29,11 +29,11 @@
       ],
       [
         "lang/ko.txt",
-        "fcd9df6162617b1dd66b450ab7f99e9e987d4246709599ba6ffa271c85585f12"
+        "3fa61eadbddae9c7377f3b756a5c215b1fe88aa9c028558bcccf18f449bfa123"
       ],
       [
         "src/controls.rs",
-        "eb7bc5cd8c896c12b702a2ea9a7847aab2d827d0b62ecffabb9ffa68b0db75c8"
+        "88347626ec9f331241c14cfbc57eacc9f4573f8851e69f0e1bc0f32f8cc06af4"
       ],
       [
         "src/icons.rs",
@@ -45,11 +45,11 @@
       ],
       [
         "src/lang.rs",
-        "68caf7fe31e8fc92e43e48847d683bebacd046b07ce004eba9d211eba1bfe95c"
+        "27d98c74f21738edf57720a1326b6854203b2483c5a9432bb3a0ce66e9beda87"
       ],
       [
         "src/lang_tests.rs",
-        "1337882e3e2fd364e27cdaf36a3e106d238c5746d8b513fa6117bd7387e5717d"
+        "84b43b0fb76aee87291dfb8d702510a8933f26da19a5e09d116b78d3792c68eb"
       ],
       [
         "src/lib.rs",
@@ -97,7 +97,7 @@
     "ignored": 0,
     "passed": 52
   },
-  "surface_hash": "10425566a3b683dcb0eaa3526552f0a31736176a5875f60b1879d4bbb45aeffb",
+  "surface_hash": "39ef81155fa41ba22a7d92ba99bf49c64a7093d04a98b8e53e2f7d2be84f3e25",
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.38"
+  "version": "0.0.39"
 }

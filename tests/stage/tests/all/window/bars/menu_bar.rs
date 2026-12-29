@@ -61,12 +61,12 @@ fn a_closed_bar_with_five_titles_is_drawn_inside_the_window_and_not_clipped() {
 
     let shot = window.shot();
     let (y0, y1) = (rects[0][1] as usize, rects[0][3] as usize);
-    let icon = rect(&state["window_btn"]["rect"]); // M14-P02: the right end of the menu row holds the maximize/restore icon
-    let limit = (icon[0] as usize).saturating_sub(2);
+    let language = rect(&state["language_box"]["rect"]); // M33-P61: the right end of the menu row holds the box of the language
+    let limit = (language[0] as usize).saturating_sub(2);
     let lit: Vec<usize> = (0..limit).filter(|&x| (y0..y1).any(|y| shot.gray(x, y) > LIGHT)).collect();
     assert!(
         !lit.is_empty() && lit[0] >= 2 && *lit.last().unwrap() < shot.width / 2,
-        "first letter whole and left of the icon only the titles are lit: {lit:?}"
+        "first letter whole and left of the language only the titles are lit: {lit:?}"
     );
     assert!(shot.bright((0, y0, shot.width, y1), LIGHT) > 100);
 }
@@ -177,8 +177,8 @@ fn at_scale_two_the_bar_and_the_open_menu_keep_inside_the_window_and_do_not_over
     client.key("F10");
     let m = drawn(&client, FILE);
     let titles: Vec<_> = m["titles"].as_array().unwrap().iter().map(|t| rect(&t["rect"])).collect();
-    let icon = rect(&client.ui()["window_btn"]["rect"]); // the window is 2400 pixels wide at scale 2: the titles end before its own icon
-    assert!(titles.windows(2).all(|pair| pair[0][2] <= pair[1][0]) && titles[0][0] >= 8.0 && titles[titles.len() - 1][2] <= icon[0], "{titles:?} icon={icon:?}");
+    let language = rect(&client.ui()["language_box"]["rect"]); // the window is 2400 pixels wide at scale 2: the titles end before the box of the language
+    assert!(titles.windows(2).all(|pair| pair[0][2] <= pair[1][0]) && titles[0][0] >= 8.0 && titles[titles.len() - 1][2] <= language[0], "{titles:?} language={language:?}");
     let items = m["items"].as_array().unwrap();
     for entry in items {
         let r = rect(&entry["rect"]);

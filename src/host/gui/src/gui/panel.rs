@@ -164,7 +164,7 @@ impl App {
     }
 
     pub(crate) fn panel_open(&mut self, step: Step) {
-        self.search_close();
+        self.search_close(); self.lang_box_close();
         self.ui.files_back = None;
         self.panel_close(); // one panel at a time: the one that was open gives back the draft it took and ends its sign-in
         (self.ui.sel, self.ui.dragging, self.ui.drag_origin, self.ui.drag_moved) = (None, false, None, false);
