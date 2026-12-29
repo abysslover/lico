@@ -42,7 +42,7 @@ pub(super) fn lines(row: &Row, now: u64) -> Vec<(Mark, String)> {
     }
     out.push(match (ctxrow::level(row), ctxrow::hint(row)) {
         (Some(level), Some(hint)) => (Mark::Context(level), hint.replacen('c', "C", 1)),
-        _ => (Mark::None, "Context not known yet".to_string()),
+        _ => (Mark::None, "Context fill not known yet".to_string()),
     });
     out
 }

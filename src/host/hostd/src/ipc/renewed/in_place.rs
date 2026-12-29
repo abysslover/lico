@@ -102,7 +102,7 @@ pub(crate) fn emptied(shared: &Shared, s: &mut Session, given: Given, done: bool
         let since = said_since(s, known, &given);
         crate::tokens::forget_fill(&s.id);
         s.begins_anew = true;
-        s.append(BEGINS.as_bytes().to_vec());
+        s.begins_context(Begins::HandedOver);
         crate::ipc::smooth::given(shared, s);
         if let Some((program, since)) = crate::program::of_link(s).zip(since) { program.adds(s, &since); } // (one that is started later is told it with the words, `smooth::words_for`)
         s.needs_no_compact();
@@ -142,7 +142,7 @@ fn said_since(s: &Session, known: i64, given: &Given) -> Option<String> {
 /// `went`: a program before it had the words and is gone without a turn, so that what was said below the line of the new conversation went with it.
 pub(crate) fn left_behind(s: &Session, known: i64, went: bool) -> Option<String> {
     let mut records = s.window_after(known);
-    let begins = |(_, line): &(i64, Vec<u8>)| line == BEGINS.as_bytes();
+    let begins = |(_, line): &(i64, Vec<u8>)| begun_by(line).is_some();
     if went { records.retain(|record| !begins(record)) } else { records.truncate(records.iter().position(begins).unwrap_or(records.len())) }
     since(s, records, &Given::default(), true)
 }

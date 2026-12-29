@@ -417,6 +417,7 @@ fn main_says(s: &mut Session, method: &str, params: &Value) -> bool {
         }
         "turn/completed" => {
             crate::tokens::observe_codex(&s.id, method, params, true);
+            if text("/turn/status") == "completed" { s.model_answered(); } // (before a choice that waited is taken)
             after_turn::over(s, &text("/turn/status"));
             s.set_busy(false);
             record(s, &format!("[turn {}]", text("/turn/status")));

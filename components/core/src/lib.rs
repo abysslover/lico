@@ -2,6 +2,7 @@
 //! the modules by name; nothing here names a module of the host.
 
 pub mod approvals;
+pub mod contexts;
 pub mod core;
 pub mod echo;
 pub mod flags;

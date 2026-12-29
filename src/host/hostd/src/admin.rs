@@ -349,7 +349,7 @@ pub fn account_default(shared: &Shared, account: &str) -> Reply {
     Ok(obj(json!({"account": account})))
 }
 
-/// Move a session whose provider is gone to another account: a new thread, a new generation. A
+/// Move a session whose provider is gone to another account: a new thread and with it a new context (M33-P59), a new generation. A
 /// session that is running (in a turn or idle) is never rebound: its provider holds its account's login.
 pub fn session_rebind(shared: &Arc<Shared>, session: &str, generation: i64, account: &str) -> Reply {
     let found = find(shared, session).ok_or("unknown_session")?;
@@ -367,7 +367,9 @@ pub fn session_rebind(shared: &Arc<Shared>, session: &str, generation: i64, acco
         if bound.2 != s.provider || !matches!(s.provider, "claude" | "codex") {
             return Err("unknown_account"); // an account of another provider, or a program (`agy`) whose session keeps the account it started with
         }
-        let previous = (s.account.clone(), s.credential_generation, s.codex_thread.take());
+        let (earlier, held) = (s.earlier.clone(), s.codex_thread.take());
+        s.went_on(held.clone()); // (it is remembered with the account it was held with)
+        let previous = (s.account.clone(), s.credential_generation, held, earlier);
         s.account = Some(bound.0.clone());
         s.credential_generation = bound.1;
         s.account_issue = None; // a failure of the old account is not shown against the new one
@@ -379,13 +381,14 @@ pub fn session_rebind(shared: &Arc<Shared>, session: &str, generation: i64, acco
         s.generation -= 1;
         s.account = previous.0;
         s.credential_generation = previous.1;
-        s.codex_thread = previous.2;
+        (s.codex_thread, s.earlier) = (previous.2, previous.3);
         s.set_state(State::Disconnected);
         return Err(code);
     }
     crate::core::open_tab(shared, &found);
     let mut s = found.lock().unwrap();
     crate::program::of_kind(s.provider).note(&mut s, "[account changed]");
+    if !s.begins_anew { s.begins_context(crate::contexts::Begins::OtherAccount(previous.0)); } // (one that stood at the beginning of a context already begins the same one)
     let done = obj(json!({"session": s.id, "generation": s.generation}));
     drop(s);
     crate::input::started(shared, session); // what a change of the program left for the next start (M36-P01)

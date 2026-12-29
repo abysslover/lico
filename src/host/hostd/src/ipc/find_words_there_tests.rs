@@ -172,7 +172,7 @@ fn a_conversation_claude_or_codex_wrote_there_is_a_hit_with_its_account_that_ope
     let reply = sought(&w.shared, HOST, "mango", None, None).unwrap();
     assert_eq!(handles(&reply), vec![format!("claude:{TALK}@{claude}"), format!("codex:{THREAD}@{codex}"), format!("local:{A}")], "the three kinds as one list, the newest first; only the accounts of this host on that computer");
     assert_eq!((reply["matched"].clone(), reply["looked"].clone(), reply["next"].clone(), reply["cut"].clone()), (json!(3), json!(3), Value::Null, json!([])));
-    let talk = json!({"handle": format!("claude:{TALK}@{claude}"), "program": "claude", "at": 1_700_000_300u64, "title": "Release plan", "folder": "/srv/work", "account": claude, "session": "s_holds_talk", "said": "agent: The mango is ripe.", "ssh_host": HOST});
+    let talk = json!({"handle": format!("claude:{TALK}@{claude}"), "program": "claude", "at": 1_700_000_300u64, "title": "Release plan", "folder": "/srv/work", "account": claude, "session": "s_holds_talk", "said": "agent: The mango is ripe.", "ssh_host": HOST, "context": {"number": 0, "program": "claude", "models": []}});
     assert_eq!(reply["hits"][0], talk, "the title of the tab that holds it, and so the saying that holds the word");
     let thread = json!({"handle": format!("codex:{THREAD}@{codex}"), "program": "codex", "at": 1_700_000_200u64, "title": "ship the mango crate", "folder": "/srv/crate", "account": codex, "session": null, "said": null, "ssh_host": HOST});
     assert_eq!(reply["hits"][1], thread, "it is named by the id its first line gives; its first words are its title: what Codex wrote for itself is not");
@@ -190,10 +190,12 @@ fn a_conversation_there_that_a_session_went_on_from_opens_that_session() {
         s.provider = "claude";
         s.account = Some(claude.clone());
         s.holds(OTHER);
+        s.begins_context(crate::contexts::Begins::HandedOver);
         s.holds(TALK);
     });
     let reply = sought(&w.shared, HOST, "papaya", None, None).unwrap();
     assert_eq!((handles(&reply), reply["hits"][0]["session"].clone()), (vec![format!("claude:{OTHER}@{claude}")], json!("s_went_on")));
+    assert_eq!(reply["hits"][0]["context"], json!({"number": 0, "program": "claude", "models": []}), "the context it was, before the session went on");
 }
 
 #[test]

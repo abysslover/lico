@@ -88,18 +88,23 @@ fn of_record(shared: &Shared, id: &str) -> (Vec<String>, Vec<String>) {
     (back, after)
 }
 
-/// Looks back once, on a thread of its own.
+/// Looks back once, on a thread of its own; then the contexts of the sessions that were not counted yet get their numbers, for which the conversations have to be known (M33-P59).
 pub fn find_again(shared: &Arc<Shared>) {
     let Some(state) = shared.cfg.registry_dir.parent().map(Path::to_path_buf) else { return };
-    if state.join(DONE).exists() {
-        return;
-    }
+    let done = state.join(DONE).exists();
     let shared = shared.clone();
     let _ = std::thread::Builder::new().name("earlier".into()).spawn(move || {
-        let found = look_back(&shared);
-        crate::registry::save(&shared);
-        let written = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(state.join(DONE)).and_then(|mut f| writeln!(f, "{found}"));
-        eprintln!("lico-host: looked back for the conversations sessions went on from: {found} found{}", if written.is_err() { " (it is looked for again at the next start)" } else { "" });
+        if !done {
+            let found = look_back(&shared);
+            crate::registry::save(&shared);
+            let written = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(state.join(DONE)).and_then(|mut f| writeln!(f, "{found}"));
+            eprintln!("lico-host: looked back for the conversations sessions went on from: {found} found{}", if written.is_err() { " (it is looked for again at the next start)" } else { "" });
+        }
+        let counted = crate::contexts_before::count(&shared);
+        if counted > 0 {
+            crate::registry::save(&shared);
+            eprintln!("lico-host: counted the contexts of {counted} sessions");
+        }
     });
 }
 

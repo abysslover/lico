@@ -40,7 +40,7 @@ fn starts(w: &World) -> (bool, usize) {
     w.with(ONE, |s| {
         s.set_state(State::Disconnected);
         starts_again(&w.shared, s);
-        (s.begins_anew, s.window_after(-1).iter().filter(|(_, line)| line == BEGINS.as_bytes()).count())
+        (s.begins_anew, s.window_after(-1).iter().filter(|(_, line)| crate::contexts::begun_by(line).is_some()).count())
     })
 }
 

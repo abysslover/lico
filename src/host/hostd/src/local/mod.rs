@@ -350,6 +350,7 @@ impl Surface for HostSurface {
                 crate::program::of_kind("codex").note(&mut s, line);
             }
             let peer_done = if ok {
+                s.model_answered();
                 let label = crate::transfer::session_label(&s);
                 let id = s.id.clone();
                 s.peer_turn.finish(&id, label)

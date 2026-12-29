@@ -24,10 +24,12 @@ use lico_sayings::injected;
 use lico_search::bot_find::{self, Terms};
 use lico_ssh::ssh_kept_find::{self, Ask, Found, Said, Search, Source, Theirs};
 
+use super::super::find_contexts::{contexts_of, named, tag};
 use super::super::bots_read::{when, FINDERS, FINDING};
 use super::{too_late, within, TIME};
 use crate::chats::kept::{self, KIND};
 use crate::chats::{clean_title, ChatItem};
+use crate::contexts::Of;
 use crate::core::{Reply, Shared};
 use crate::session::{now_secs, obj};
 use crate::transfer;
@@ -45,6 +47,7 @@ struct Hit {
     folder: String,
     open: Option<String>,
     said: Option<String>,
+    context: Option<Of>,
 }
 
 /// What a saying that came back says here, none when the person did not say it: in a record of Claude Code or Codex the side of the person also holds what a
@@ -83,7 +86,7 @@ fn judged(found: &Found, program: &str, title: &str, folder: &str, terms: &Terms
 /// The hit a record Lico keeps there is, with the item the list of its folder would show for it.
 fn kept_hit(found: &Found, item: ChatItem, terms: &Terms) -> Option<Hit> {
     let (title, folder, said) = judged(found, KIND, &item.title, item.cwd.as_deref().unwrap_or("~"), terms)?;
-    Some(Hit { handle: found.key.clone(), program: KIND.into(), account: None, at: item.updated_at, title, folder, open: item.open_session, said })
+    Some(Hit { handle: found.key.clone(), program: KIND.into(), account: None, at: item.updated_at, title, folder, open: item.open_session, said, context: None })
 }
 
 /// The session of this host that holds the conversation `theirs`, or else the one that went on from it (M33-P34), and the title a person or its first words gave that session.
@@ -111,14 +114,14 @@ fn theirs_hit(shared: &Shared, found: &Found, theirs: &Theirs, terms: &Terms) ->
     let (title, folder, said) = judged(found, &theirs.program, &clean_title(&raw, &theirs.program, &theirs.session), theirs.cwd.as_deref().unwrap_or("~"), terms)?;
     // the name of the conversation is the id the program gave it, which the card is opened by; `found.key` names its place in the list of the far end
     let handle = format!("{}:{}@{}", theirs.program, theirs.session, theirs.account);
-    Some(Hit { handle, program: theirs.program.clone(), account: Some(theirs.account.clone()), at: theirs.changed_at, title, folder, open: open.map(|o| o.0), said })
+    Some(Hit { handle, program: theirs.program.clone(), account: Some(theirs.account.clone()), at: theirs.changed_at, title, folder, open: open.map(|o| o.0), said, context: None })
 }
 
 /// The answer of the call, from what the far end found. `unasked`: how many accounts of this host on that computer were more than one call names.
 fn answer(shared: &Shared, host: &str, terms: &Terms, search: Search, unasked: usize) -> Reply {
     let kept: Vec<_> = search.found.iter().filter_map(|f| if let Source::Kept(kept) = &f.source { Some(kept.clone()) } else { None }).collect();
     let mut items = kept::found(shared, host, kept).into_iter();
-    let hits: Vec<Hit> = search
+    let mut hits: Vec<Hit> = search
         .found
         .iter()
         .filter_map(|found| match &found.source {
@@ -126,6 +129,9 @@ fn answer(shared: &Shared, host: &str, terms: &Terms, search: Search, unasked: u
             Source::Theirs(theirs) => theirs_hit(shared, found, theirs, terms),
         })
         .collect();
+    let asked: Vec<_> = hits.iter().map(|hit| (hit.program.as_str(), named(&hit.handle).unwrap_or_default().1, hit.open.as_deref())).collect();
+    let contexts = contexts_of(shared, &asked);
+    hits.iter_mut().zip(contexts).for_each(|(hit, of)| hit.context = of);
     let matched = search.matched.saturating_sub(search.found.len() - hits.len());
     // more hold the words than came back in full: the page that follows starts after the last one that did; else, when the far end stopped early, where it stopped
     let next = if search.matched > search.found.len() { search.found.last().map(|f| f.key.clone()) } else { search.last.clone().filter(|_| search.cut.is_some() && search.more) };
@@ -133,7 +139,8 @@ fn answer(shared: &Shared, host: &str, terms: &Terms, search: Search, unasked: u
     let mut text = format!("find: {} in the chats kept on {host}\nchats: {} of {matched} that hold every word ({} looked at)\n", terms.words().join(" "), hits.len(), search.looked);
     for hit in &hits {
         let said = hit.said.as_ref().map(|s| format!(" - {s}")).unwrap_or_default();
-        text.push_str(&format!("  {} {} \"{}\" ({}){said}\n", hit.handle, when(hit.at as i64, offset), hit.title, hit.folder));
+        let context = tag(hit.context.as_ref());
+        text.push_str(&format!("  {} {}{context} \"{}\" ({}){said}\n", hit.handle, when(hit.at as i64, offset), hit.title, hit.folder));
     }
     if matched == 0 {
         text.push_str(&if search.cut.is_some() { "no evidence yet: the search ended before the end of the list\n".to_string() } else { format!("no evidence: no chat kept on {host} holds every word\n") });
@@ -151,7 +158,11 @@ fn answer(shared: &Shared, host: &str, terms: &Terms, search: Search, unasked: u
     super::next_line(&mut text, next.as_deref());
     let hits: Vec<Value> = hits
         .iter()
-        .map(|hit| json!({"handle": hit.handle, "program": hit.program, "at": hit.at, "title": hit.title, "folder": hit.folder, "account": hit.account, "session": hit.open, "said": hit.said, "ssh_host": host}))
+        .map(|hit| {
+            let mut said = json!({"handle": hit.handle, "program": hit.program, "at": hit.at, "title": hit.title, "folder": hit.folder, "account": hit.account, "session": hit.open, "said": hit.said, "ssh_host": host});
+            if let Some(of) = &hit.context { said["context"] = of.json(); }
+            said
+        })
         .collect();
     Ok(obj(json!({"words": terms.words(), "cut": cut, "text": text, "hits": hits, "matched": matched, "looked": search.looked, "unreadable": 0, "next": next, "history": Value::Null, "ssh_host": host})))
 }

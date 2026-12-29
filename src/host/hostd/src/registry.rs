@@ -85,6 +85,7 @@ pub fn load(dir: &Path, accounts: &crate::accounts::Accounts) -> Result<Vec<crat
             keeps_waiting: value["keeps_waiting"] == true,
             made_by: text_of(&value["made_by"]),
             earlier: earlier_read(&value["earlier"]),
+            contexts: crate::contexts::read(&value["contexts"]),
             hops: (value["hops"][0].as_u64().map_or(0, |n| n.min(1000) as u32), value["hops"][1].as_u64().unwrap_or(0)),
             mode: if value["mode"] == "default" { "default" } else { "auto" },
         });
@@ -133,6 +134,9 @@ pub fn save(shared: &Shared) {
             }
             if !s.earlier.is_empty() {
                 record.insert("earlier".into(), earlier_written(&s.earlier));
+            }
+            if !s.is_uncounted() {
+                record.insert("contexts".into(), crate::contexts::written(&s.contexts()));
             }
             if s.incoming_hops > 0 {
                 record.insert("hops".into(), json!([s.incoming_hops, s.hops_set_at]));

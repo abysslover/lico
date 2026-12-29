@@ -232,6 +232,7 @@ impl Surface for HostSurface {
                         s.drop_program_approvals(); // a request the turn left unanswered is over with it
                         wire.forget_asked();
                         if ok {
+                            s.model_answered();
                             let label = crate::transfer::session_label(&s);
                             let sid = s.id.clone();
                             peer_done.push(s.peer_turn.finish(&sid, label));

@@ -8,6 +8,7 @@
 //! | `.apart` | it does one thing that waits in its own line between the next `/clear` and what came with it, once |
 //! | `.no_clear` | it knows no `/clear`; with `back` it does not begin on what came with it before that is taken back |
 //! | `.die_at_clear` | it ends when it is to look at `/clear` |
+//! | `.trigger` with `plan_mode_exit` | the next `/clear` is said as an emptying of another kind, once |
 //! | `.task_end`, `.tick` | the first task ends, or the timer of `cron` comes: each begins a turn, once |
 
 use serde_json::{json, Value};
@@ -47,7 +48,7 @@ impl Claude {
         format!("{}.{name}", self.received)
     }
 
-    fn once(&self, name: &str) -> Option<String> {
+    pub(super) fn once(&self, name: &str) -> Option<String> {
         let text = std::fs::read_to_string(self.beside(name)).ok().filter(|_| !self.received.is_empty())?;
         std::fs::remove_file(self.beside(name)).ok().map(|()| text.trim().to_string())
     }

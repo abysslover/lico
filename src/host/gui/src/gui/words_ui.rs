@@ -19,10 +19,15 @@ use serde_json::{json, Value};
 use winit::event::KeyEvent;
 use winit::keyboard::{Key, NamedKey};
 
+#[path = "words_hit.rs"]
+mod words_hit;
+
+use self::words_hit::{folder_shown, program_cell, program_word, Hit};
+#[cfg(test)]
+use self::words_hit::{RECORD_GONE, STARTER_GONE, STARTER_UNKNOWN};
 use super::board_ui::{Look, Mark, TabLook};
 use super::chatcard::age_label;
 use super::panel::{Panel, Step};
-use super::sidebar_chats::ChatEntry;
 use super::App;
 
 /// How many hits a page asks for: a hit is two or three lines and the screen has no scrolling, so the page is what fits a small window.
@@ -42,13 +47,6 @@ const INDEX_UPDATING: &str = "The index of your conversations is updating: check
 /// What the screen says if the index is still updating after the automatic re-query (`M33-P32`).
 const INDEX_STILL_UPDATING: &str = "The index of your conversations is still updating, so this may not be all of it: ask again in a moment.";
 
-/// What the screen says of a hit whose record is gone, when the person wants to open it.
-/// It does not say who removed the record: the program may have, or the person did with the account (`accounts.remove` takes the home with it).
-const RECORD_GONE: &str = "The record of this conversation is gone, so it cannot be opened. What was said is kept here and stays searchable.";
-/// What it says of a sub-agent when nothing tells which conversation started it.
-const STARTER_UNKNOWN: &str = "The conversation that started this sub-agent is not known, so it cannot be opened.";
-/// What it says of a sub-agent whose starter is known, but has no record any more to go on with.
-const STARTER_GONE: &str = "The record of the conversation that started this sub-agent is gone, so it cannot be opened. What was said is kept here and stays searchable.";
 /// What the screen says when the host does not know the sorts, which only one of another build does not.
 const SORTS_UNKNOWN: &str = "This host is another build than this window and does not know the kinds of conversations; run `lico host stop`, then reopen the window.";
 
@@ -124,29 +122,6 @@ fn unreadable_line(count: u64) -> String {
     } else {
         format!("{count} conversations could not be read.")
     }
-}
-
-/// One conversation the host named.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Hit {
-    pub handle: String,
-    pub program: String,
-    pub at: u64,
-    pub title: String,
-    pub folder: Option<String>,
-    pub account: Option<String>,
-    /// The session of Lico that holds the conversation, if one does.
-    pub session: Option<String>,
-    /// The saying that holds the words, when the title and the folder do not.
-    pub said: Option<String>,
-    /// The computer the conversation is kept on, when it is not this one (`M30-P03`).
-    pub ssh_host: Option<String>,
-    /// What the conversation is, whether its record is gone, and of a sub-agent the handle of the conversation a person can go on with, at the root of those that started it, and whether the record of that one
-    /// is gone (`M33-P52`).
-    pub sort: Sort,
-    pub gone: bool,
-    pub parent: Option<String>,
-    pub parent_gone: bool,
 }
 
 /// What the screen holds: the page on the screen, how to get to the next and the earlier ones, and where the keys are.
@@ -256,120 +231,6 @@ pub(crate) fn refusal(code: &str) -> String {
         "record_refused" => "The folder of the chats on that computer is open to other people, so it is not read.".into(),
         "remote_failed" => "That computer could not search its chats.".into(),
         other => format!("Not searched: {}.", lico_gui_primitives::words::clause(other)),
-    }
-}
-
-fn program_word(program: &str) -> &str {
-    match program {
-        "claude" => "Claude",
-        "codex" => "Codex",
-        "local" => "Local LLM",
-        other => other,
-    }
-}
-
-/// The word of the program in the narrow first cell of a drawn line: "Local LLM" does not fit there and would be cut in the middle of a word.
-fn program_cell(program: &str) -> &str {
-    match program {
-        "local" => "Local",
-        other => program_word(other),
-    }
-}
-
-/// `text` on one line and at most `SHOWN` characters, the cut marked; the host has cleaned it already, and this is the window's own bound.
-fn shown(text: &str) -> String {
-    lico_search::bot_find::clean(text, SHOWN)
-}
-
-/// The folder as the screen shows it: a long one keeps its end, which is the name of the project.
-fn folder_shown(folder: &str) -> String {
-    let one = lico_search::bot_find::clean(folder, usize::MAX); // whole first: the end of it is what is kept
-    let count = one.chars().count();
-    if count <= 80 {
-        return one;
-    }
-    let tail: String = one.chars().skip(count - 77).collect();
-    format!("...{tail}")
-}
-
-/// `program:ID` or `program:ID@ACCOUNT` in its parts.
-fn handle_parts(handle: &str) -> (&str, &str, Option<&str>) {
-    let (program, rest) = handle.split_once(':').unwrap_or(("", handle));
-    let (id, account) = rest.split_once('@').map_or((rest, None), |(id, account)| (id, Some(account)));
-    (program, id, account)
-}
-
-impl Hit {
-    fn from_json(value: &Value) -> Option<Hit> {
-        let text = |key: &str| value[key].as_str().map(str::to_string);
-        Some(Hit {
-            handle: text("handle").filter(|h| !h.is_empty())?,
-            program: text("program").unwrap_or_default(),
-            at: value["at"].as_u64().unwrap_or(0),
-            title: shown(value["title"].as_str().unwrap_or("")),
-            folder: text("folder").filter(|f| !f.is_empty()),
-            account: text("account"),
-            session: text("session"),
-            said: text("said").filter(|s| !s.is_empty()).map(|s| shown(&s)),
-            ssh_host: text("ssh_host").filter(|h| !h.is_empty()),
-            sort: Sort::from_word(value["sort"].as_str()),
-            gone: value["gone"] == json!(true),
-            parent: text("parent").filter(|p| matches!(handle_parts(p), (program, id, _) if !program.is_empty() && !id.is_empty())),
-            parent_gone: value["parent_gone"] == json!(true), // (a host that does not send it says nothing of it: the starter is opened as before)
-        })
-    }
-
-    /// What the hit is, in words, when it is not a main conversation with its record: empty for that one.
-    fn what(&self) -> String {
-        let sort = match self.sort {
-            Sort::Main => None,
-            Sort::Between => Some("agents"),
-            Sort::Sub => Some("sub-agent"),
-        };
-        sort.into_iter().chain(self.gone.then_some("record gone")).collect::<Vec<_>>().join(", ")
-    }
-
-    /// Why the hit cannot be opened, if it cannot. Of a sub-agent only the starter counts: that is what would be opened, and its own line says already that its record is gone.
-    fn stuck(&self) -> Option<&'static str> {
-        match self.sort {
-            _ if self.held().is_some() => None,
-            Sort::Sub if self.parent_gone => Some(STARTER_GONE),
-            Sort::Sub if self.parent.is_none() => Some(STARTER_UNKNOWN),
-            Sort::Sub => None,
-            _ if self.gone => Some(RECORD_GONE),
-            _ => None,
-        }
-    }
-
-    /// The session of Lico that still holds the conversation although its record is gone: its tab shows what was said, and there is nothing else to open.
-    fn held(&self) -> Option<&str> {
-        self.session.as_deref().filter(|_| self.gone)
-    }
-
-    /// The card this hit is: what a click on a card of Chats would open. A sub-agent is the card of the conversation that started it, in the folder the sub-agent worked in.
-    pub(crate) fn entry(&self) -> ChatEntry {
-        let starter = self.parent.as_deref().filter(|_| self.sort == Sort::Sub).map(handle_parts);
-        let (provider, id, account) = match starter {
-            Some((program, id, account)) => (program, id, account.or(self.account.as_deref())),
-            None => (self.program.as_str(), handle_parts(&self.handle).1, self.account.as_deref()),
-        };
-        let cwd = self.folder.clone().filter(|f| !f.contains("<hidden>")); // the host hid a secret in the name: it is no folder to go to
-        ChatEntry {
-            provider: provider.to_string(),
-            provider_session: id.to_string(),
-            account: account.map(str::to_string),
-            account_label: None,
-            ssh_host: self.ssh_host.clone(),
-            cwd,
-            global: false,
-            title: self.title.clone(),
-            updated_at: self.at,
-            open_session: self.session.clone(),
-            open_state: None,
-            running_elsewhere: false,
-            subagents: 0,
-            deleted: false, archived: false,
-        }
     }
 }
 
@@ -781,7 +642,7 @@ impl App {
     /// The screen in the window's dump: what was asked and of which sort, where the sorts are drawn, the hits by name and where the keys are.
     pub(crate) fn words_json(&self) -> Value {
         let Some(w) = self.words_ref() else { return Value::Null };
-        let hits: Vec<Value> = w.hits.iter().map(|h| json!({"handle": h.handle, "program": h.program, "title": h.title, "folder": h.folder, "said": h.said, "open": h.session, "ssh_host": h.ssh_host, "sort": h.sort.word(), "gone": h.gone, "parent": h.parent, "parent_gone": h.parent_gone})).collect();
+        let hits: Vec<Value> = w.hits.iter().map(|h| json!({"handle": h.handle, "program": h.program, "title": h.title, "folder": h.folder, "said": h.said, "open": h.session, "ssh_host": h.ssh_host, "sort": h.sort.word(), "gone": h.gone, "parent": h.parent, "parent_gone": h.parent_gone, "context": h.context, "models": h.models})).collect();
         let word = |sort: Option<Sort>| sort.map_or("all", Sort::word);
         let sorts: Vec<Value> = self.words_sort_boxes().into_iter().map(|(at, r)| json!({"sort": word(CHOICES[at].0), "name": CHOICES[at].1, "rect": r})).collect();
         json!({"there": w.there, "sort": word(w.sort), "sorts": sorts, "on_sorts": w.on_sorts, "asked": w.asked, "page": w.trail.len(), "matched": w.matched, "hits": hits, "next": w.next, "focus": w.focus, "pending": w.pending != 0, "cut": w.cut, "unindexed": w.index_state == IndexState::NotReady, "updating": w.index_state == IndexState::Updating, "index_state": w.index_state.as_str(), "unreadable": w.unreadable, "retry_scheduled": w.retry_at.is_some(), "failure": w.failure})

@@ -1,6 +1,6 @@
 # Bot index: what a pinned Bot searches, what its two indexes keep, and what they give back
 
-Version: 3.0.0
+Version: 3.1.0
 
 Kind: a general specification of a part of the product. It is not a dated artifact (it follows no `YYYYMM/YYYYMMDD/NNNNN_title` path) and it is changed in place; the `Version` line moves with every change (section 15).
 
@@ -399,13 +399,14 @@ The reply is an object:
 | `hits[].gone` | the record of the conversation is gone, and only what was said in it is kept |
 | `hits[].parent` | of a sub-agent the conversation at the root of those that started it, by its name: the one a person can go on with; none when it is not known, and for every other conversation |
 | `hits[].parent_gone` | the record of that one is gone too |
+| `hits[].context` | since 0.11.0, only where a session of this host held the conversation and it is known: the context of the session it was, `number`, `program` and `models` (those that answered in it), and `first` when more than one context was in it; of a sub-agent the context it worked for |
 | `matched` | how many of the conversations looked at held every word |
 | `looked` | how many conversations were looked at |
 | `unreadable` | how many of them have a record that could not be read |
 | `next` | the name to ask the next page with: the last hit of this page when there are more hits than the page holds, or the last conversation looked at when the time, or the budget of the call for long records (section 8.5), ended the page before the end of the list; none when this is the last page |
 | `cut` | the lines of what was left out, as in section 6.1 |
 | `history` | the note of the conversation index (section 6.3) |
-| `text` | the same as lines: `find: <words>`, the `chats:` line, the `history:` line, the hits as in section 6.1 with the folder of each and, where it applies, `[between agents]` or `[sub-agent]` and `[its record is gone]`, `no evidence: no conversation of this machine holds every word`, `limits: <cut>`, and, when a page follows, `next page: --after <next>` as its last line (since 0.10.8) |
+| `text` | the same as lines: `find: <words>`, the `chats:` line, the `history:` line, the hits as in section 6.1 with the folder of each and, where it applies, `[between agents]` or `[sub-agent]` and `[its record is gone]`, `[context #23, Claude, claude-opus-5-6]` where `hits[].context` is known, `no evidence: no conversation of this machine holds every word`, `limits: <cut>`, and, when a page follows, `next page: --after <next>` as its last line (since 0.10.8) |
 
 Errors: `bad_request` (no word, too many, too long; an empty `sorts`, one with another word or the same word twice, or one together with `ssh_host`), `busy` (also for a page after a conversation that only the store knows, while the store is being opened), `record_not_found`. A search that ran out of time, or of the budget for long records, is not an error: `cut` says it (`chats: time`, `chats: budget`) and `next` names where to go on.
 

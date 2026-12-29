@@ -41,7 +41,7 @@ fn a_disc_that_is_orange_because_the_session_is_silent_says_that_and_not_its_mem
 
 #[test]
 fn what_is_not_known_is_said_so_and_a_session_that_does_not_run_says_nothing() {
-    assert_eq!(said(&row(100, None))[1], "Context not known yet");
+    assert_eq!(said(&row(100, None))[1], "Context fill not known yet");
     let unmeasured = Row { rss_kb: 0, memory_kb: 0, max_rss_kb: 0, processes: 0, ..row(0, Some(5_000)) };
     assert_eq!(said(&unmeasured)[0], "Memory not known yet");
     assert_eq!(said(&Row { processes: 1, ..row(100, None) })[0], "Memory 900 MiB, 1 process");

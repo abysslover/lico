@@ -26,6 +26,7 @@ mod bots_ops; // `bot.pin`, `bot.unpin`, `bot.list` and the keep-alive of the pi
 mod bots_refresh; // the listener of slash commands that asks a pinned Bot to bring its note up to date, and `bot.refresh` (`ipc/bots_refresh.rs`, M25-P28c-3): a part of this module too
 mod bots_chats; // the index of the conversations of this machine as the host uses it: the plan of a search and the build in the background (`ipc/bots_chats.rs`, M25-P28c-4b): a part of this module too
 mod find_words; // `find.words`: the search of the conversations of this machine, for the window's word search and `lico find` (`ipc/find_words.rs`, M25-P28e)
+mod find_contexts; // the number of the context that a found conversation is (M33-P59)
 mod said_sources; // every record of a conversation of this machine, for the store of what was said (`ipc/said_sources.rs`, M33-P52)
 pub(crate) mod said_live; // what is said in every conversation, kept in the store of `lico-said` while it is said (`ipc/said_live.rs`, M33-P52)
 mod numbers; // `numbers.read`: the tokens of the days, the sessions and the search index in numbers, for the Dashboard (`ipc/numbers.rs`, M33-P21)

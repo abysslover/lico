@@ -238,3 +238,30 @@ fn the_tab_of_a_page_and_of_a_terminal_say_their_whole_title_and_what_they_are()
     a.ui.terminal.tabs[0].screen.title = title.into();
     assert_eq!(a.lines_of_tab(&Action::TerminalTab("t1".into())), [(Mark::Name, title.to_string()), (Mark::Name, "/work/me/a-folder-with-a-long-name".to_string()), (Mark::None, "Terminal".to_string())]);
 }
+
+/// The contexts of a session, as the status of a host names them (M33-P59).
+fn counted(a: &mut App) -> [String; 2] {
+    let status = json!({"provider": "claude", "contexts": {"number": 2, "provider": "claude", "account": "a1", "since": NOW - 60, "models": ["m-2"], "before": [{"number": 1, "provider": "codex", "account": null, "since": NOW - 120, "until": NOW - 60, "models": ["m-1"]}]}});
+    a.ui.rows[0].contexts = Row::of_status(&status).unwrap().contexts;
+    a.ui.labels.insert("a1".into(), "work".into());
+    let back = |ago| crate::gui::ui::back_at(NOW, NOW - ago);
+    [format!("Context #2, Claude, work, m-2, since {}", back(60)), format!("#1, Codex, m-1, {} - {}", back(120), back(60))]
+}
+
+#[test]
+fn a_tab_a_card_and_the_marks_say_which_context_of_the_session_goes_on_and_who_answered_before() {
+    let (mut a, mut buf) = window(1.0);
+    let [now, before] = counted(&mut a);
+    a.ui.rows[0].name = "Lead".into();
+    assert!(a.compose(&mut buf, W, H, 1).is_some());
+    let (x, y) = title_of(&a, "s1");
+    assert_eq!(at(&mut a, &mut buf, x, y).0, ["Lead", &now, &before, "Memory 900 MiB, 3 processes", "Context 120k"], "the name of the tab is what it was");
+    let layout = a.ui.sidebar.chats.entries_geom[0].card.layout;
+    let (x, y) = middle(layout.title);
+    assert_eq!(at(&mut a, &mut buf, x, y).0, ["A question", &now, &before], "the card");
+    let (x, y) = middle(layout.glyph);
+    assert_eq!(at(&mut a, &mut buf, x, y).0, ["Memory 900 MiB, 3 processes", "Context 120k", &now, &before], "its marks");
+    a.ui.rows[0].state = "disconnected".into();
+    let (x, y) = middle(layout.title);
+    assert_eq!(at(&mut a, &mut buf, x, y).0, ["A question", &now, &before], "a session that does not run has them too");
+}

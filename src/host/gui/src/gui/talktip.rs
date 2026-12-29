@@ -53,6 +53,7 @@ impl App {
         if it.provider == "browser" {
             out.extend(rows(&it.provider_session, TITLE).into_iter().map(|row| (Mark::None, row))); // a remembered page: its address
         }
+        out.extend(it.open_session.as_deref().map(|id| self.contexts_of(id)).unwrap_or_default().into_iter().map(|(mark, line)| (mark, lang::say(&line).into_owned())));
         for (person, text) in self.ui.tip.talk.known.get(&name_of(it)).into_iter().flatten() {
             let (who, most) = if *person { (lang::say("You").into_owned(), PERSON) } else { (program(&it.provider).to_string(), AGENT) };
             out.extend(rows(&format!("{who}: {text}"), most).into_iter().map(|row| (Mark::Said { person: *person }, row)));

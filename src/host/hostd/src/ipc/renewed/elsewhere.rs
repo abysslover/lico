@@ -121,10 +121,11 @@ fn takes_its_place(shared: &Shared, found: &Arc<Mutex<Session>>, begun: &Arc<Mut
     let holds = old.gives_all();
     (old.cut, old.going_on, old.keeps_waiting, old.tab_closed) = (false, false, false, true);
     let from = Earlier { provider: old.provider.to_string(), account: old.account.clone(), conversation: old.codex_thread.clone().unwrap_or_else(|| old.id.clone()) };
-    let (since, from, title, named) = (old.window_after(last), old.earlier.iter().cloned().chain([from]).collect(), old.auto_title.clone(), old.settings.name.clone());
+    let (since, from, contexts, title, named) = (old.window_after(last), old.earlier.iter().cloned().chain([from]).collect(), old.contexts(), old.auto_title.clone(), old.settings.name.clone());
     drop((old, list)); // (what is asked about the new one from here on waits for its lock)
     new.made_for_it = false;
     new.went_on_from_all(from);
+    new.counts_on_from(contexts);
     new.auto_title = new.auto_title.take().or(title);
     if named.is_some() {
         new.settings.name = named; // (it may have been renamed while the program came)
@@ -132,7 +133,7 @@ fn takes_its_place(shared: &Shared, found: &Arc<Mutex<Session>>, begun: &Arc<Mut
     for (_, line) in since.into_iter().filter(|(_, line)| line != CLOSED) {
         new.append(line);
     }
-    new.append(BEGINS.as_bytes().to_vec());
+    new.begins_context(Begins::HandedOver);
     new.takes_all(holds);
     new.told = Some(told);
     opens(shared, &mut new); // (it stands before all that waits, also for a host that ends now)

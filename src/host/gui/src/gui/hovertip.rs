@@ -6,6 +6,7 @@ use cosmic_text::{Color, SwashCache};
 use serde_json::{json, Value};
 
 use super::chatcard::{self, State};
+use super::contextlines;
 use super::controls::{self, Action, FileSpot, Rect};
 use super::marktip::{self, Mark};
 use super::menu::Cmd;
@@ -134,6 +135,18 @@ impl App {
         self.ui.rows.iter().find(|r| r.session == session).map_or_else(Vec::new, |r| marktip::lines(r, self.clock_now()))
     }
 
+    /// The contexts of a session, the one that goes on first (`M33-P59`). A session that does not run has them too.
+    pub(super) fn contexts_of(&self, session: &str) -> Vec<(Mark, String)> {
+        let row = self.ui.rows.iter().find(|r| r.session == session);
+        row.map_or_else(Vec::new, |r| contextlines::lines(r, self.clock_now(), |account| self.label_of(account))).into_iter().map(|line| (Mark::None, line)).collect()
+    }
+
+    /// What the marks of a session say, and then its contexts.
+    fn marks_and_contexts(&self, session: &str) -> Vec<(Mark, String)> {
+        let marks = self.marks_of(session);
+        if marks.is_empty() { marks } else { [marks, self.contexts_of(session)].concat() }
+    }
+
     /// The parts of a card of the Chats tab: its picture at the left, and the marks at its right end (as wide as the click on the square is).
     fn said_of_card(&self, x: f32, y: f32) -> Option<Said> {
         let s = self.ui.scale.max(1.0);
@@ -145,7 +158,7 @@ impl App {
         } else if lay.count[2] > 0.0 && inside(lay.count, x, y) {
             words(&[&format!("{} sub-agent{}", g.card.count, if g.card.count == "1" { "" } else { "s" })])
         } else if x >= marks && x < lay.time[0] && g.card.state != "none" {
-            match (g.open_session.as_deref().map(|id| self.marks_of(id)).unwrap_or_default(), g.card.state) {
+            match (g.open_session.as_deref().map(|id| self.marks_and_contexts(id)).unwrap_or_default(), g.card.state) {
                 (lines, _) if !lines.is_empty() => lines,
                 (_, "closed") => vec![(Mark::Memory(State::Closed), "The tab is closed; a click opens it again".to_string())],
                 (_, "ended") => vec![(Mark::Memory(State::Ended), "The session ended".to_string())],
@@ -166,7 +179,12 @@ impl App {
         }
         let named = |name: &str| -> Vec<(Mark, String)> { talktip::rows(name.trim(), NAME).into_iter().filter(|row| !row.is_empty()).map(|row| (Mark::Name, row)).collect() };
         match action {
-            Action::Tab(id) => self.ui.rows.iter().find(|r| r.session == *id).map_or_else(Vec::new, |row| [named(&row.name()), words(&[program(&row.provider)]), self.marks_of(id)].concat()),
+            Action::Tab(id) => self.ui.rows.iter().find(|r| r.session == *id).map_or_else(Vec::new, |row| {
+                let mut contexts = self.contexts_of(id);
+                let before = contexts.split_off(contexts.len().min(1));
+                let stands = if contexts.is_empty() { words(&[program(&row.provider)]) } else { contexts }; // (its line names the program)
+                [named(&row.name()), stands, before, self.marks_of(id)].concat()
+            }),
             Action::BrowserTab(id) => {
                 let row = self.ui.browser.tabs.iter().find(|t| t.id == *id).map(|t| &t.row);
                 let name = row.and_then(|row| ["title", "url"].into_iter().find_map(|key| row[key].as_str().filter(|text| !text.is_empty())));
@@ -195,7 +213,7 @@ impl App {
             }
             Action::SidebarChatEntry(_) => self.said_of_card(x, y),
             Action::Context(_) if self.ui.sidebar.chats.entries_geom.iter().any(|g| inside(g.rect, x, y)) => self.said_of_card(x, y),
-            Action::Context(id) => under(self.marks_of(id)), // the `Ctx` of the line at the bottom
+            Action::Context(id) => under(self.marks_and_contexts(id)), // the `Ctx` of the line at the bottom
             Action::Tab(_) | Action::BrowserTab(_) | Action::TerminalTab(_) => under(self.lines_of_tab(&hit.action)),
             Action::LanguageBox if self.lang_box_open() => None, // (it would lie over the list)
             action => under(words(&word_of(action))),

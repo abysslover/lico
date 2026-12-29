@@ -25,7 +25,7 @@ use crate::transfer;
 /// The most of the record put in the file: the newest part, as the text the window shows it.
 const FILE_CAP: usize = 8 << 20;
 /// The most raw bytes read for it: records fold (a run of tool lines is one line), so more is read than is kept.
-const RAW_CAP: usize = 3 * FILE_CAP;
+const RAW_CAP: usize = crate::contexts_before::RAW_CAP;
 /// Records read at a time, newest page first.
 const PAGE: i64 = 1000;
 /// Reads of a record at once, and sessions waited for at once.

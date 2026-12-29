@@ -111,7 +111,7 @@ fn a_search_that_ran_out_of_time_says_so_and_a_page_that_follows_starts_after_th
     let said = answer(&terms, &ended, Some("claude:c3".into())).unwrap();
     assert!(said["text"].as_str().unwrap().ends_with("limits: chats: time\nnext page: --after claude:c3\n"), "the command line prints the text, so the text names the place the page that follows starts after: {}", said["text"]);
     let cut = |matched, looked, hits: usize| {
-        let hit = |n: usize| bots_read::ChatHit { handle: handle_of(&items[n]), at: T0, title: String::new(), folder: None, account: None, open: None, said: None, sort: Sort::Main, gone: false, parent: None, parent_gone: false };
+        let hit = |n: usize| bots_read::ChatHit { handle: handle_of(&items[n]), at: T0, title: String::new(), folder: None, account: None, open: None, said: None, sort: Sort::Main, gone: false, parent: None, parent_gone: false, context: None };
         let mut out = Chats::default();
         (out.cut, out.matched, out.looked, out.hits) = (Some("time"), matched, looked, (0..hits).map(hit).collect());
         out
@@ -306,4 +306,39 @@ fn a_conversation_without_a_record_names_the_session_that_holds_it() {
     let mut items = vec![item("x", false), item("y", false), item("x", true)];
     held_by_sessions(&w.shared, &mut items);
     assert_eq!(items.iter().map(|item| (item.open_session.as_deref(), item.open_state)).collect::<Vec<_>>(), [(Some(one), Some("disconnected")), (None, None), (None, None)]);
+    // a session that went on in another program names the open one, not the closed one that ended, whichever comes first
+    for order in [[one, two], [two, one]] {
+        let w = world(&order);
+        w.with(one, |s| {
+            (s.provider, s.codex_thread, s.state, s.tab_closed) = ("claude", Some("c1".into()), State::Disconnected, true);
+            s.earlier = vec![crate::kept::Earlier { provider: "claude".into(), account: None, conversation: "c0".into() }];
+        });
+        w.with(two, |s| {
+            (s.provider, s.codex_thread, s.state, s.tab_closed) = ("agy", Some("a0".into()), State::Running, false);
+            s.earlier = ["c0", "c1"].map(|c| crate::kept::Earlier { provider: "claude".into(), account: None, conversation: c.into() }).to_vec();
+        });
+        let mut items = vec![ChatItem { recorded: false, ..chat("c0", None, "needle", T0) }, ChatItem { recorded: false, ..chat("c1", None, "needle", T0) }];
+        held_by_sessions(&w.shared, &mut items);
+        assert_eq!(items.iter().map(|item| (item.open_session.as_deref(), item.open_state)).collect::<Vec<_>>(), [(Some(two), Some("running")), (Some(two), Some("running"))]);
+    }
+}
+
+/// M33-P59: which context of its session a hit is, and which agent answered in it.
+#[test]
+fn a_hit_says_the_number_of_the_context_and_the_agent_that_answered_in_it_and_nothing_where_it_is_not_known() {
+    let w = world(&["s1"]);
+    w.with("s1", |s| {
+        (s.provider, s.state) = ("claude", State::Running);
+        s.holds("a");
+        s.answered_by("claude-one");
+        s.begins_context(crate::contexts::Begins::HandedOver);
+        s.holds("b");
+        s.answered_by("claude-two");
+    });
+    let items = [chat("b", None, "needle", T0), chat("a", None, "needle", T0 - 1), chat("other", None, "needle", T0 - 2)];
+    let reply = find_in(&w.shared, &items, &Terms::parse("needle").unwrap(), None, None, later(), Wanted::ALL).unwrap();
+    let said: Vec<Value> = reply["hits"].as_array().unwrap().iter().map(|hit| hit["context"].clone()).collect();
+    assert_eq!(said, [json!({"number": 1, "program": "claude", "models": ["claude-two"]}), json!({"number": 0, "program": "claude", "models": ["claude-one"]}), Value::Null]);
+    let text = reply["text"].as_str().unwrap();
+    assert!(text.contains("[context #1, Claude, claude-two] \"needle\"") && text.contains("[context #0, Claude, claude-one] \"needle\"") && text.matches("[context").count() == 2, "{text}");
 }

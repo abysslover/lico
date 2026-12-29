@@ -465,3 +465,40 @@ fn a_long_title_ends_before_the_words_that_say_what_the_hit_is_and_no_letter_lea
         assert!(inside(last + cw, last + 9 * cw).len() > 1, "{scale} {width}: then the words");
     }
 }
+
+// which context of its session a hit is (M33-P59)
+
+#[test]
+fn a_hit_says_the_number_of_the_context_and_who_answered_in_it() {
+    let of = |sort: &str, gone: bool, context: Value| {
+        let mut found = of_sort("claude:a", sort, gone, Some("claude:b"));
+        found["context"] = context;
+        Hit::from_json(&found).unwrap()
+    };
+    let context = json!({"number": 23, "program": "claude", "models": ["claude-opus-5-6"]});
+    assert_eq!(of("main", false, context.clone()).what(), "#23, claude-opus-5-6");
+    assert_eq!(of("between", true, context.clone()).what(), "agents, record gone | #23, claude-opus-5-6");
+    assert_eq!(of("sub", false, context.clone()).what(), "sub-agent of #23", "the models are those of the one it worked for");
+    assert_eq!(of("main", false, json!({"number": 4, "first": 3, "program": "agy", "models": []})).what(), "#3-#4");
+    assert_eq!((of("main", false, Value::Null).what(), of("sub", false, Value::Null).what()), (String::new(), "sub-agent".to_string()), "what the host does not know is not said");
+    let _ko = lico_gui_primitives::lang::scoped(lico_gui_primitives::lang::Lang::Korean);
+    let ko = |hit: Hit| lico_gui_primitives::lang::say(&hit.what()).into_owned();
+    assert_eq!(ko(of("sub", false, context.clone())), "#23의 하위 에이전트");
+    assert_eq!(ko(of("sub", true, context.clone())), "기록 삭제됨 | #23의 하위 에이전트");
+    assert_eq!(ko(of("between", true, context)), "에이전트끼리, 기록 삭제됨 | #23, claude-opus-5-6");
+}
+
+#[test]
+fn the_number_stands_on_the_line_of_the_hit_and_on_its_picture() {
+    let dir = Scratch::new("words-context");
+    let mut found = hit_json("claude:a", "One", None, None);
+    found["context"] = json!({"number": 23, "program": "claude", "models": ["claude-opus-5-6"]});
+    let (socket, host) = fake_host(&dir, vec![page(vec![found], 1, None)]);
+    let mut a = open_window(&socket);
+    a.words_ask("alpha");
+    host.join().unwrap();
+    let line = words(&a).rows(NOW).into_iter().find(|r| r.1 == Row::Hit(0)).unwrap().0;
+    assert!(line.ends_with("Claude  #23, claude-opus-5-6  One"), "{line}");
+    assert!(words(&a).looks(NOW).iter().any(|look| matches!(look, Look::Row { tail, .. } if tail == "#23, claude-opus-5-6")));
+    assert_eq!((a.words_json()["hits"][0]["context"].clone(), a.words_json()["hits"][0]["models"].clone()), (json!("#23"), json!("claude-opus-5-6")));
+}

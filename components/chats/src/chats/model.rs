@@ -127,6 +127,24 @@ pub(super) fn spoken(file: &Path) -> Option<u64> {
     spoken_in_file(&mut record, len)
 }
 
+/// How much of the beginning of a line is looked at for the name of a model: the programs write it before what was said.
+const NEAR: usize = 4096;
+
+/// The model that `line` of a record says answered, when it is none of `known` (M33-P59): for Claude Code an answer of the conversation itself, for Codex the settings of a turn.
+pub(super) fn answered(provider: &str, line: &[u8], known: &[String]) -> Option<String> {
+    let near = String::from_utf8_lossy(&line[..line.len().min(NEAR)]);
+    if provider == "claude" {
+        let (_, rest) = near.split_once("\"model\":")?;
+        let named = rest.trim_start().strip_prefix('"')?.split('"').next()?;
+        if known.iter().any(|one| one == named) { return None; } // (nearly every line: it is not read as JSON)
+        return of_line(line)?.model.filter(|model| !known.contains(model));
+    }
+    if !near.contains("turn_context") { return None; }
+    let said: Value = serde_json::from_slice(line).ok()?;
+    let model = said["payload"]["model"].as_str().filter(|name| said["type"] == "turn_context" && valid(name))?;
+    (!known.iter().any(|one| one == model)).then(|| model.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

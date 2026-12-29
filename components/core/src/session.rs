@@ -207,6 +207,7 @@ pub struct Session {
     pub settings: crate::kept::Settings, // what the person chose: folder, name, model, effort
     pub codex_thread: Option<String>,
     pub earlier: Vec<crate::kept::Earlier>, // the conversations it went on from (M33-P34), the oldest first; `went_on` adds to it
+    counted: Vec<crate::contexts::Context>, // its contexts, the oldest first and the one that goes on last (M33-P59); `begins_context` adds to them
     window: VecDeque<(i64, Vec<u8>)>,
     window_cap: usize,
     pub next_seq: i64,
@@ -306,6 +307,7 @@ impl Session {
             mode: "auto",
             codex_thread: None,
             earlier: Vec::new(),
+            counted: vec![crate::contexts::Context { began: now, ..Default::default() }],
             producing,
             state: State::Running,
             state_at: now,
@@ -391,11 +393,13 @@ impl Session {
     pub fn holds(&mut self, conversation: &str) {
         let before = self.codex_thread.replace(conversation.to_string());
         self.went_on(before);
+        self.context_holds(conversation);
         crate::flags::mark_dirty();
     }
 
     /// Remembers `before` as a conversation this session went on from, unless it is the one it holds.
     pub fn went_on(&mut self, before: Option<String>) {
+        self.names_context(before.clone());
         let one = |conversation| crate::kept::Earlier { provider: self.provider.to_string(), account: self.account.clone(), conversation };
         let before = before.map(one);
         self.went_on_from_all(before.into_iter().collect());
@@ -467,9 +471,8 @@ impl Session {
         s.generation = entry.generation;
         s.provider = if entry.provider == "claude" { "claude" } else { lico_driver::get(&entry.provider).map_or("codex", |d| d.kind()) };
         s.codex_thread = entry.provider_session.clone();
-        s.earlier = entry.earlier.clone();
-        if s.codex_thread.is_none() { s.leads_back(); } // (the host ended in the middle of a change)
-        s.account = entry.account.clone();
+        s.account = entry.account.clone(); // (before the next step, which asks for a conversation of the same account)
+        (s.earlier, s.counted) = (entry.earlier.clone(), entry.contexts.clone());
         s.mode = entry.mode;
         s.settings = entry.settings.clone();
         s.credential_generation = entry.credential_generation;
@@ -486,6 +489,8 @@ impl Session {
         if let Ok(records) = s.log.view().read(from, next, window_cap) {
             s.window = records.into_iter().collect();
         }
+        if s.codex_thread.is_none() && !s.stands_on_another_account() { s.leads_back(); } // (the host ended in the middle of a change)
+        s.counts_its_lines();
         if s.auto_title.is_none() {
             let mut derived = None;
             let _ = s.log.view().scan_each(|_, bytes| {
@@ -713,6 +718,7 @@ impl Session {
 }
 mod changing;
 mod choice;
+mod counted;
 mod handed;
 pub mod tasks;
 #[cfg(test)] #[path = "session_log_tests.rs"] mod log_tests;

@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 
 use super::bots_chats::{self, handle_of, listed, Tuning as HistTuning};
 use super::bots_read::{chats_text, history_json, search_in_folder, Ask, Chats, Wanted, FINDERS, FINDING, READERS, READING};
+use super::find_contexts::{contexts_of, named};
 use super::said_live;
 use lico_said::{About, Sort, Sorts};
 use lico_search::bot_find::{self, Terms};
@@ -47,7 +48,9 @@ fn hits_json(out: &Chats) -> Vec<Value> {
     out.hits
         .iter()
         .map(|hit| {
-            json!({"handle": hit.handle, "program": hit.handle.split(':').next().unwrap_or(""), "at": hit.at, "title": hit.title, "folder": hit.folder, "account": hit.account, "session": hit.open, "said": hit.said, "sort": sort_word(hit.sort), "gone": hit.gone, "parent": hit.parent, "parent_gone": hit.parent_gone})
+            let mut said = json!({"handle": hit.handle, "program": hit.handle.split(':').next().unwrap_or(""), "at": hit.at, "title": hit.title, "folder": hit.folder, "account": hit.account, "session": hit.open, "said": hit.said, "sort": sort_word(hit.sort), "gone": hit.gone, "parent": hit.parent, "parent_gone": hit.parent_gone});
+            if let Some(of) = &hit.context { said["context"] = of.json(); }
+            said
         })
         .collect()
 }
@@ -131,7 +134,12 @@ fn in_order(listed: Vec<ChatItem>, mut others: Vec<(ChatItem, About)>, sorts: So
 /// Names the session of Lico that holds a conversation without a record, where there is one: its tab still shows what was said. The account is not asked for, since a session outlives the account it had.
 fn held_by_sessions(shared: &Shared, items: &mut [ChatItem]) {
     let sessions = shared.sessions.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
-    let mut held = HashMap::new();
+    let mut held: HashMap<(String, String), (u8, String, &'static str)> = HashMap::new();
+    let mut takes = |key: (String, String), rank: u8, id: &str, state: &'static str| {
+        if held.get(&key).is_none_or(|(was, ..)| rank > *was) {
+            held.insert(key, (rank, id.to_string(), state));
+        }
+    };
     for session in sessions {
         let s = session.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let state = match s.state {
@@ -139,12 +147,16 @@ fn held_by_sessions(shared: &Shared, items: &mut [ChatItem]) {
             State::Disconnected => "disconnected",
             _ => continue,
         };
-        if let Some(thread) = s.codex_thread.clone().filter(|_| !s.purged) {
-            held.insert((s.provider.to_string(), thread), (s.id.clone(), state));
+        if s.purged { continue; }
+        // one it went on from is in its tab too, unless another session holds it now; an open session comes before one that ended on a change of program (M33-P59)
+        let open = u8::from(!s.tab_closed) * 2;
+        for before in &s.earlier { takes((before.provider.clone(), before.conversation.clone()), open, &s.id, state); }
+        if let Some(thread) = s.codex_thread.as_deref() {
+            takes((s.provider.to_string(), thread.to_string()), open + 1, &s.id, state);
         }
     }
     for item in items.iter_mut().filter(|item| !item.recorded && item.open_session.is_none()) {
-        if let Some((session, state)) = held.get(&(item.provider.clone(), item.provider_session.clone())) {
+        if let Some((_, session, state)) = held.get(&(item.provider.clone(), item.provider_session.clone())) {
             (item.open_session, item.open_state) = (Some(session.clone()), Some(*state));
         }
     }
@@ -161,6 +173,13 @@ fn root_of(sub: &str, abouts: &HashMap<String, About>) -> Option<String> {
         }
     }
     None
+}
+
+/// Says of each hit which context of a session it is; of a sub-agent the one it worked for.
+fn say_contexts(shared: &Shared, out: &mut Chats) {
+    let asked: Vec<_> = out.hits.iter().map(|hit| { let (program, number) = named(hit.parent.as_deref().unwrap_or(&hit.handle)).unwrap_or_default(); (program, number, hit.open.as_deref()) }).collect();
+    let found = contexts_of(shared, &asked);
+    for (hit, of) in out.hits.iter_mut().zip(found) { hit.context = of; }
 }
 
 /// The last line of the text when a page follows: what to add to the command to ask it (`lico find` prints the text, and a person at a terminal has no other
@@ -238,7 +257,8 @@ pub(super) fn find(shared: &Arc<Shared>, query: &str, limit: Option<usize>, afte
 fn find_in(shared: &Arc<Shared>, items: &[ChatItem], terms: &Terms, limit: Option<usize>, after: Option<&str>, deadline: Instant, wanted: Wanted) -> Reply {
     let limit = limit.unwrap_or(bot_find::DEFAULT_LIMIT).clamp(1, bot_find::MAX_LIMIT);
     let from = page_start(items, after).ok_or("record_not_found")?;
-    let out = search_in_folder(shared, items, &Ask { dir: None, former: &[], from, terms, limit, deadline, wanted }, &HistTuning::host(), bots_chats::now_ms());
+    let mut out = search_in_folder(shared, items, &Ask { dir: None, former: &[], from, terms, limit, deadline, wanted }, &HistTuning::host(), bots_chats::now_ms());
+    say_contexts(shared, &mut out);
     answer(terms, &out, next_after(&out, items, from))
 }
 

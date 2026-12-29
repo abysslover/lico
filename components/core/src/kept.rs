@@ -31,6 +31,23 @@ pub struct Earlier {
 /// The most of them a session remembers; the oldest is let go.
 pub const MOST_EARLIER: usize = 200;
 
+/// One context of a session (M33-P59): `contexts` says how they are counted and shown.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Context {
+    pub number: u64,
+    /// The program, and the account of Lico (none: the program's own home). Of the one that goes on they are the session's.
+    pub provider: String,
+    pub account: Option<String>,
+    /// None while the program has not named it, and where nothing tells it surely. Two contexts can have one: a program that makes its conversation shorter goes on in it.
+    pub conversation: Option<String>,
+    /// Unix seconds; 0 when it is not known.
+    pub began: u64,
+    /// None while it goes on.
+    pub ended: Option<u64>,
+    /// The models that answered in it, as the program reported them.
+    pub models: Vec<String>,
+}
+
 /// What the registry file holds of one session (`registry::load` reads it, `registry::save` writes it, `Session::recovered` takes its place from it).
 pub struct Entry {
     pub session: String,
@@ -51,5 +68,6 @@ pub struct Entry {
     pub keeps_waiting: bool, // a change of the program left it for the next start, whoever asks for that (`Session::keeps_waiting`)
     pub made_by: Option<String>, // the session whose agent asked for this one
     pub earlier: Vec<Earlier>, // the conversations it went on from, the oldest first
+    pub contexts: Vec<Context>, // its contexts, the oldest first (M33-P59); none: not counted yet
     pub hops: (u32, u64), // how many sessions in a row forwarded the text it works on, and when that was said
 }

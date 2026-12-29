@@ -30,6 +30,7 @@ use lico_search::bot_index::{self, Note, Place};
 use lico_bots::bots::{self, Bot};
 use crate::chats::{norm_path, ChatItem};
 use crate::continuation::{self, Head, Times};
+use crate::contexts::Of;
 use crate::core::{Reply, Shared};
 use crate::records;
 use lico_records::{Found, Refusal};
@@ -150,6 +151,8 @@ pub(super) struct ChatHit {
     pub(super) gone: bool,
     pub(super) parent: Option<String>,
     pub(super) parent_gone: bool,
+    /// Which context of a session it is, or for a sub-agent the one that started it (M33-P59); the search of the whole machine says it.
+    pub(super) context: Option<Of>,
 }
 
 /// Which sorts of sayings a search looks in, and what the conversations are that no list has beside the store (M33-P52), by their name.
@@ -421,6 +424,7 @@ pub(super) fn search_sorts_in(items: &[ChatItem], terms: &Terms, limit: usize, d
                     handle: handle_of(item), at: item.updated_at, title: bot_find::clean(&title, 80).replace('"', "'"), folder: folder.as_deref().map(|f| bot_find::clean(f, 200)), account: item.account.clone(),
                     open: item.open_session.clone(), said, sort, gone: about.is_some_and(|about| about.gone), parent,
                     parent_gone: wanted.orphans.is_some_and(|orphans| orphans.contains(&handle_of(item))),
+                    context: None,
                 });
             }
         }
@@ -538,8 +542,9 @@ pub(super) fn chats_text(chats: &Chats, offset: i64, text: &mut String, cut: &mu
         let said = hit.said.as_ref().map(|s| format!(" - {s}")).unwrap_or_default();
         let folder = hit.folder.as_ref().map(|f| format!(" ({f})")).unwrap_or_default();
         let sort = match hit.sort { Sort::Main => "", Sort::Between => " [between agents]", Sort::Sub => " [sub-agent]" };
+        let context = super::find_contexts::tag(hit.context.as_ref());
         let gone = if hit.gone { " [its record is gone]" } else { "" };
-        text.push_str(&format!("  {} {}{sort}{gone} \"{}\"{folder}{said}\n", hit.handle, when(hit.at as i64, offset), hit.title));
+        text.push_str(&format!("  {} {}{sort}{context}{gone} \"{}\"{folder}{said}\n", hit.handle, when(hit.at as i64, offset), hit.title));
     }
     cut.extend(chats.cut.map(|why| format!("chats: {why}")));
     if chats.spent > 0 {

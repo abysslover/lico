@@ -33,6 +33,7 @@ pub mod board_ops; // the operations of the board on the socket (M27-P01, moved 
 mod claude;
 // The kernel is the component `lico-core` (M28-P07f); the modules keep their paths in the host (`crate::core::...`) through these names.
 pub use lico_core::{approvals, core, echo, flags, grants, hooks, kept, peer_turn, pending_state, program, session, slot, stamps, wire};
+pub use lico_core::contexts; // the contexts of a session, told apart by their order (M33-P59)
 mod parts;
 #[cfg(test)]
 mod hooks_tests;
@@ -51,6 +52,7 @@ mod pane;
 mod place;
 mod create;
 mod earlier; // the conversations a session went on from: kept in the registry, and found again for the ones of before (M33-P34)
+mod contexts_before; // the numbers of the contexts that sessions had before they were counted (M33-P59)
 mod seat;
 mod file_place;
 pub mod folders;

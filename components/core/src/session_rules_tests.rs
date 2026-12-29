@@ -192,7 +192,7 @@ fn the_look_of_a_session_says_text_only_for_a_session_of_text_and_holds_its_newe
 fn kept(session: &str, provider: &str, state_at: u64) -> Entry {
     Entry {
         session: session.to_string(), provider: provider.to_string(), generation: 4, account: None, credential_generation: 0, provider_session: Some("thread-1".into()),
-        state_at, last_active_at: 0, auto_title: None, mode: "auto", account_removed: false, settings: Settings::default(), tokens: None, tab_closed: true, waiting: Vec::new(), keeps_waiting: false, made_by: None, earlier: Vec::new(), hops: (0, 0),
+        state_at, last_active_at: 0, auto_title: None, mode: "auto", account_removed: false, settings: Settings::default(), tokens: None, tab_closed: true, waiting: Vec::new(), keeps_waiting: false, made_by: None, earlier: Vec::new(), contexts: Vec::new(), hops: (0, 0),
     }
 }
 

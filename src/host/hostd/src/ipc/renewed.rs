@@ -22,6 +22,7 @@ use super::continued::{read_records, source_of, times_of, Source};
 use crate::continuation::handoff::{asked_for_a_swarm, last, leads, output_of, recent, words, Handoff, Last, Swarm, Way, BY_ITSELF};
 use crate::continuation::naming::session_name;
 use crate::continuation::{self, Head, Times};
+use crate::contexts::{begun_by, Begins};
 use crate::core::{self, Reply, Shared};
 use crate::kept::{Earlier, Settings};
 use crate::program::Emptied;
@@ -41,8 +42,6 @@ const BACK_WAIT: Duration = Duration::from_secs(10);
 /// How much of the last sayings a local model is told: the most, and what a server that does not say how much it holds is told.
 const LOCAL_CHARS: usize = 14_000;
 const LOCAL_UNKNOWN: usize = 4_000;
-/// The line that stands where the new context begins; the chat shows it and not the words of the hand-over.
-const BEGINS: &str = "[new context] The conversation goes on from here with an empty context; its last turns were handed over.";
 
 /// The documents of `folder` that are plain files, with the beginning of the ones that say where the work stands.
 fn documents(folder: Option<&str>) -> Vec<(String, Option<String>)> {
@@ -313,7 +312,7 @@ fn follows(shared: &Arc<Shared>, found: &Arc<Mutex<Session>>, mut before: Before
         stays(&mut s, before.earlier.take()); // Claude names a conversation with its first answer: until then the session is the one of the earlier one, and can be closed and opened
     }
     if let Some(all) = pressed { named(&mut s, all); }
-    s.append(BEGINS.as_bytes().to_vec());
+    s.begins_context(Begins::HandedOver);
     if s.told.is_some() {
         opens(shared, &mut s);
     } else {
@@ -372,7 +371,7 @@ pub(super) fn with_work(shared: &Arc<Shared>, session: &str, give: &dyn Fn() -> 
             if s.codex_thread.is_none() {
                 stays(&mut s, before.earlier.take()); // (as in `by_itself`)
             }
-            s.append(BEGINS.as_bytes().to_vec());
+            s.begins_context(Begins::HandedOver);
             s.needs_no_compact();
             super::smooth::to_the_first_that_waits(shared, &mut s);
             crate::input::changed(&mut s);
@@ -583,7 +582,7 @@ fn in_its_process(shared: &Shared, found: &Arc<Mutex<Session>>, mut s: MutexGuar
     let asked = crate::program::of_kind(s.provider).begin_anew(&mut s, Box::new(|s| {
         crate::tokens::forget_fill(&s.id);
         s.begins_anew = true;
-        s.append(BEGINS.as_bytes().to_vec());
+        s.begins_context(Begins::HandedOver);
     }));
     s.going_on = asked.is_ok();
     let asked = asked.inspect_err(|_| super::smooth::put_back(shared, &s))?;
@@ -654,7 +653,7 @@ fn answer(session: &str, generation: u64, path: &Path, kind: &str, name: Option<
 /// The line of the new context, unless it stands there already: behind the last record that the words know (they stand on the disk still, so no turn of the new conversation has begun). A turn of a conversation
 /// before that one, whole or not, says nothing about it.
 pub(super) fn stands_anew(shared: &Shared, s: &mut Session) {
-    let begins = |(_, line): &(i64, Vec<u8>)| line == BEGINS.as_bytes();
+    let begins = |(_, line): &(i64, Vec<u8>)| begun_by(line).is_some();
     let there = match super::smooth::known(shared, &s.id) {
         Some(known) => s.window_after(known).iter().any(begins),
         None => {
@@ -667,7 +666,7 @@ pub(super) fn stands_anew(shared: &Shared, s: &mut Session) {
             records.iter().rposition(begins).is_some_and(|at| !records[at..].iter().any(answered))
         }
     };
-    if !there { s.append(BEGINS.as_bytes().to_vec()); }
+    if !there { s.begins_context(Begins::HandedOver); }
 }
 
 /// A build of the host before this one ended while the program of the session was changed (`Session::take_over`, M36-P01). A new program that is there gets its words; without one the session is in the
@@ -694,7 +693,7 @@ pub(crate) fn after_a_new_build(shared: &Arc<Shared>, found: &Arc<Mutex<Session>
         if s.codex_thread.is_none() {
             stays(&mut s, last);
         }
-        s.append(BEGINS.as_bytes().to_vec());
+        s.begins_context(Begins::HandedOver);
         opens(shared, &mut s);
     } else if s.begins_anew {
         stands_anew(shared, &mut s);

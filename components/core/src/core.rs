@@ -281,6 +281,7 @@ fn status_entry(shared: &Shared, s: &Session) -> Value {
             entry["tab_closed"] = json!(true);
         }
         crate::hooks::entry(shared, &mut entry, s); // `scratch`, `cwd`, `held_by`, `worktree`, `native`, ... (the parts of `parts.rs`)
+        if let Some(said) = crate::contexts::status(&s.contexts()) { entry["contexts"] = said; } // the number of the context and who answers in it (M33-P59)
         if let Some(state) = shared.cfg.registry_dir.parent() { lico_bots::bots::annotate(state, &mut entry, &s.id); } // `bot`: the session is a pinned Bot (M25-P28a)
     }
     if let Some(model) = &s.model {

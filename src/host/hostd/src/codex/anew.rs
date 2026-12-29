@@ -16,9 +16,9 @@ pub(super) struct Asked {
 }
 
 impl Asked {
-    /// Of a host that has ended since: only the number of the new thread is taken.
+    /// Of a host that has ended since: its words for the new thread are gone (`after_a_new_build` took the session for one that stays), and the session says so.
     pub(super) fn of_another_host() -> Asked {
-        Asked { then: Box::new(|_| {}), tell: mpsc::sync_channel(1).0 }
+        Asked { then: Box::new(|s| s.begins_context(crate::contexts::Begins::Emptied)), tell: mpsc::sync_channel(1).0 }
     }
 }
 

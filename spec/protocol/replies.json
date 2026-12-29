@@ -44,6 +44,8 @@
           "closed_by?": {"type": "string", "max_length": 10}, "bot?": {"type": "string", "min_length": 12, "max_length": 12}, "bot_pinned_at?": {"type": "integer", "minimum": 0},
           "bot_dir_missing?": {"type": "boolean"}, "native?": {"type": "string", "max_length": 200}, "account_usage?": {"is": "usage"}, "tokens?": {"is": "token_counts"},
           "context?": {"is": "context"}, "finished_seq?": {"type": "integer", "minimum": -1},
+          "contexts?": {"fields": {"number": {"type": "integer", "minimum": 0}, "provider": {"type": "string", "max_length": 16}, "account": {"type": ["string", "null"], "max_length": 64}, "since": {"type": "integer", "minimum": 0}, "until?": {"type": "integer", "minimum": 0}, "models": {"type": "array", "max_items": 8, "items": {"type": "string", "max_length": 80}},
+            "before?": {"type": "array", "max_items": 4, "items": {"fields": {"number": {"type": "integer", "minimum": 0}, "provider": {"type": "string", "max_length": 16}, "account": {"type": ["string", "null"], "max_length": 64}, "since": {"type": "integer", "minimum": 0}, "until?": {"type": "integer", "minimum": 0}, "models": {"type": "array", "max_items": 8, "items": {"type": "string", "max_length": 80}}}}}}},
           "worktree?": {"fields": {"repo": {"type": "string", "max_length": 1024}, "branch": {"type": "string", "max_length": 80}, "exists": {"type": "boolean"}}},
           "archived?": {"type": "boolean"},
           "goal?": {"fields": {"state": {"type": "string", "enum": ["active", "paused", "blocked", "usage", "budget"]}, "objective": {"type": "string", "max_length": 200}}},
@@ -289,7 +291,8 @@
           "handle": {"type": "string", "max_length": 160}, "program": {"type": "string", "enum": ["claude", "codex", "agy", "local"]}, "at": {"type": "integer", "minimum": 0},
           "title": {"type": "string", "max_length": 200}, "folder": {"type": ["string", "null"], "max_length": 1024}, "account": {"type": ["string", "null"], "max_length": 64},
           "session": {"type": ["string", "null"], "max_length": 64}, "said": {"type": ["string", "null"], "max_length": 400}, "ssh_host?": {"is": "ssh_host"},
-          "sort?": {"type": "string", "enum": ["main", "between", "sub"]}, "gone?": {"type": "boolean"}, "parent?": {"type": ["string", "null"], "max_length": 160}, "parent_gone?": {"type": "boolean"}
+          "sort?": {"type": "string", "enum": ["main", "between", "sub"]}, "gone?": {"type": "boolean"}, "parent?": {"type": ["string", "null"], "max_length": 160}, "parent_gone?": {"type": "boolean"},
+          "context?": {"fields": {"number": {"type": "integer", "minimum": 0}, "first?": {"type": "integer", "minimum": 0}, "program": {"type": "string", "max_length": 16}, "models": {"type": "array", "max_items": 8, "items": {"type": "string", "max_length": 80}}}}
         }
       }
     },

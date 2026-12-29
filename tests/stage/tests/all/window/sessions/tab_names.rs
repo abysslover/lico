@@ -23,7 +23,7 @@ fn the_pointer_on_a_tab_shows_its_whole_name_and_a_press_takes_it_away() {
     w.point(centre(&tab["rect"]));
     let u = w.until(|u| u["tip"]["rect"].is_array());
     let lines = said(&u);
-    let program = lines.iter().position(|l| l == "Claude").unwrap_or_else(|| panic!("{lines:?}"));
+    let program = lines.iter().position(|l| l.starts_with("Context #0, Claude, Main")).unwrap_or_else(|| panic!("{lines:?}"));
     assert_eq!(lines[..program].join(" "), NAME);
     assert!(u["tip"]["rect"][1].as_f64().unwrap() >= tab["rect"][3].as_f64().unwrap(), "under the tab: {}", u["tip"]);
     if let Some(dir) = std::env::var_os("LICO_M25_SCREENS").filter(|v| !v.is_empty()).map(std::path::PathBuf::from) {

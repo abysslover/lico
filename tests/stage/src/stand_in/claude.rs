@@ -330,7 +330,7 @@ impl Claude {
         self.event("command_lifecycle", json!({"command_uuid": message["uuid"], "state": "started"}));
         if clears && self.knows_no_such_command(message) { return; }
         if clears {
-            self.event("conversation_reset", json!({"new_conversation_id": uuid(), "trigger": "clear", "user_message_uuid": message["uuid"]}));
+            self.event("conversation_reset", json!({"new_conversation_id": uuid(), "trigger": self.once("trigger").unwrap_or_else(|| "clear".into()), "user_message_uuid": message["uuid"]}));
             self.session = uuid();
             self.put.clear();
             self.event("system", json!({"subtype": "background_tasks_changed", "tasks": self.tasks}));

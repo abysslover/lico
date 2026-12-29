@@ -784,7 +784,7 @@ dependencies = [
 
 [[package]]
 name = "lico-chats"
-version = "0.0.28"
+version = "0.0.29"
 dependencies = [
  "lico-agy-store",
  "lico-archive",
@@ -841,7 +841,7 @@ dependencies = [
 
 [[package]]
 name = "lico-core"
-version = "0.0.52"
+version = "0.0.53"
 dependencies = [
  "lico-agy-store",
  "lico-bots",
@@ -973,7 +973,7 @@ dependencies = [
 
 [[package]]
 name = "lico-gui-primitives"
-version = "0.0.39"
+version = "0.0.40"
 dependencies = [
  "cosmic-text",
 ]

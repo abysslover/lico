@@ -1,6 +1,6 @@
 # Ending and restarting a session (세션 종료 및 재시작)
 
-Version: 1.5.0
+Version: 1.6.0
 
 This page is kept up to date. It says what the two marks of a session mean, what the ways to end or shorten a session do, and when to take which.
 
@@ -103,6 +103,18 @@ If the new program does not start, the session goes on in its earlier conversati
 **In another program** the new session has the name, the folder and the permission mode of the earlier one, and the default model, effort and account of its program. The earlier session ends only when the new one is there; before that nothing of it changes. It goes on taking messages until then, and the new one is not in the list yet. If you close or delete the earlier one meanwhile, the new one does not begin. Messages that wait, owed answers, open calls and what waits for your approval go with it to the new session. What it asked on the Dashboard and is not finished belongs to the new session. A local LLM asks for the server and the model first, and gets fewer turns when it holds little. A pinned Bot goes on in its own program only.
 
 **A session without a name** gets one: the project of its folder, and what you write before or behind the names of at least two other projects.
+
+## Which context answered
+
+The tab keeps its name, and the contexts of a session are told apart by a number, from 0 up (since M33-P59).
+
+| Where | What it says |
+|---|---|
+| The light green line in the conversation | `[new context] #24 / Claude / ...`: context 24 begins here |
+| The box on a tab or a chat card | `Context #24, Claude, Main, claude-opus-5-6, since 02:08`, and under it the ones before, the newest first |
+| The word search, and `lico find` | the number and the model of the context the words were said in |
+
+A new context begins with Exit and Continue, when a session goes on in another program (which goes on counting), with another account, with a `/clear` that you type in Claude, and when Claude carries out a plan in an empty conversation. **Compact begins none**, and a change that fails counts nothing. A session that was there before this version was counted once from its record; its old lines stay as they were written, without a number. Where it is not sure which context a conversation was, nothing is said. A session whose old record is not whole has no numbers at all.
 
 ## The programs
 

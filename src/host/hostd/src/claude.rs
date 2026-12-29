@@ -553,6 +553,7 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
         }
         Some("assistant") => {
             crate::tokens::observe_claude_assistant(&s.id, message);
+            if message["parent_tool_use_id"].is_null() { s.answered_by(message["message"]["model"].as_str().filter(|model| *model != "<synthetic>").unwrap_or("")); } // (a sub-agent has a context of its own, and a line the program made up is of no model)
             for block in message["message"]["content"].as_array().into_iter().flatten() {
                 let update = lico_sayings::claude_update(message, block); // what it says before its tools comes as `thinking`: dropped, an answer in the middle of the work was never seen (`M31-P07w`)
                 match block["type"].as_str() {
@@ -634,6 +635,8 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
                 context::taken(&mut s, &request_id);
             }
         }
+        // `/clear` of the person, or a plan that is carried out in an empty conversation (`trigger`, 2.1.358: every one of them is a new conversation, whatever it says); ours was heard above. The `init` that follows names it (M33-P59)
+        Some("conversation_reset") => s.begins_context(crate::contexts::Begins::Emptied),
         Some("system") if message["subtype"] == "compact_boundary" => {
             crate::tokens::observe_claude_compacted(&s.id, message);
             s.compacting = false;
