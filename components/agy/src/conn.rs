@@ -50,6 +50,8 @@ pub enum Effect {
     Approval(Approval),
     /// What the program offers for its model and its effort, and what it runs on (M25-P14): from the answer that opened the conversation.
     Offer(lico_offered::Offered),
+    /// The conversation is open, a new one or an earlier one: from here on the program takes prompts (M36-P01).
+    Open,
     /// The commands of the conversation, which the program says after it is open and again when they change (M31-P07y).
     Commands(Vec<lico_offered::Command>),
     /// The answer of the program to a switch of the model or of the effort (`what` is `model` or `effort`, `value` what was asked): the host call waits for `token`.
@@ -513,6 +515,7 @@ impl Conn {
                     out.push(Effect::Offer(offered));
                 }
                 self.phase = Phase::Ready;
+                out.push(Effect::Open);
                 self.pump(out);
             }
             (Phase::Ready, "session/set_config_option") => {

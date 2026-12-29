@@ -37,6 +37,7 @@ pub(crate) use decisions::{offered as offers_the_decision_tool, tool as decision
 pub(crate) use bots_ops::tool as bot_tool; // the tool `bot` of a program in the Bots place or a pinned Bot (M25-P37)
 pub(crate) mod smooth; // a conversation near its limit goes on by itself (M33-P17)
 mod renewed; // `session.renew`: a session goes on in an empty context
+pub(crate) use renewed::{after_a_new_build, under_way as change_under_way}; // what a new build of the host waits for, and what it does with a change that was not over (M36-P01)
 pub(crate) mod reopened; // a session that is off is opened again because another one asked for it by its name (M33-P51)
 mod continued; // `session.continue` (`ipc/continued.rs`): a part of this module too
 mod choices; // `session.choices` and `session.choose` (`ipc/choices.rs`): a part of this module, so the cycle of the hubs does not grow
@@ -429,7 +430,7 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
                     crate::input::again(shared, session); // what waited for the program goes first: the person's words, or a `/compact` (M31-P07x)
                     crate::input::carry_on(shared, session); // its turn was cut by the replacement of the host (M31-P07l) or by the person's choice in the question of memory (M31-P07p)
                 } else {
-                    crate::input::drop_waiting(shared, session); // the person ended it and comes back later: what waited is in the record and not sent by itself
+                    crate::input::started(shared, session); // the person ended it and comes back later: what waited is in the record and not sent by itself
                 }
             }
             r

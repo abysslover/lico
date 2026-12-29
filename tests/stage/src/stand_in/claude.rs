@@ -25,14 +25,14 @@
 //! | `This is a continuation of ...` | it opens the file named there and says the code in it; not with `--reads no` |
 //! | anything else | the words back |
 //!
-//! While the file `<received>.die` is there the program ends as soon as it starts, and while `<received>.die_at_input` is there, with the first words of the person.
+//! While the file `<received>.die` is there the program ends as soon as it starts, while `<received>.hold` is there it does not answer its first request, while `<received>.refuse_new` is there when it is to begin a new conversation, and while `<received>.die_at_input` is there, with the first words of the person.
 
 use serde_json::{json, Value};
 use std::collections::VecDeque;
 use std::process::{exit, Command};
 use std::time::Duration;
 
-use super::parts::{as_given, continuation, exists, holding, line, lingering, out, read, tool, touched, uuid, Args, Log};
+use super::parts::{as_given, continuation, exists, held_back, holding, line, lingering, out, read, tool, touched, uuid, Args, Log};
 
 /// The options the host reads from `claude --help`, as 2.1.310 prints them (wrapped the same way).
 const HELP: &str = "Usage: claude [options] [command] [prompt]
@@ -95,7 +95,7 @@ pub fn run(args: Vec<String>) {
     let session = args.get("--resume").map_or_else(uuid, str::to_string);
     log.line(&format!("ARGV {}", json!(args.0)));
     log.line(&format!("SESSION {session}\nCWD {}", std::env::current_dir().unwrap().display()));
-    if !received.is_empty() && exists(&format!("{received}.die")) {
+    if !received.is_empty() && exists(&format!("{received}.die")) || args.get("--resume").is_none() && !received.is_empty() && exists(&format!("{received}.refuse_new")) {
         exit(3);
     }
     let server = args.get("--mcp-config").map(|path| {
@@ -217,6 +217,7 @@ impl Claude {
             }
             // the models in the program's own order, each with the levels it takes; the help names three of them
             "initialize" => {
+                held_back(&format!("{}.hold", self.received));
                 self.hooks = request["hooks"]["PostToolBatch"].as_array().into_iter().flatten().flat_map(|m| m["hookCallbackIds"].as_array().cloned().unwrap_or_default()).collect();
                 let entry = |value: &str, name: &str| json!({"value": value, "resolvedModel": format!("claude-{value}-sim"), "displayName": name, "supportsEffort": true,
                     "supportedEffortLevels": ["low", "medium", "high", "xhigh", "max"]});
@@ -365,7 +366,7 @@ impl Claude {
     fn does(&mut self, text: &str) -> bool {
         let (word, rest) = text.split_once(':').unwrap_or((text, ""));
         let parts: Vec<&str> = rest.split(':').collect();
-        let from_a_peer = text.starts_with("[from session ") && text.contains("\nslow:");
+        let from_a_peer = ["[from session ", "[lico call "].iter().any(|head| text.starts_with(head)) && text.contains("\nslow:");
         match word {
             _ if text == "crash" => exit(3),
             _ if text == "fixture" => {

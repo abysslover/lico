@@ -461,3 +461,78 @@ fn an_input_that_waits_for_a_turn_of_its_own_keeps_it_when_a_later_one_joins_the
     turn.last_waits();
     assert!(!turn.answers_a_session(), "the running turn waits for nothing: a question goes into it");
 }
+
+#[test]
+fn what_is_owed_goes_over_to_another_program_with_a_turn_for_each_input_that_waits() {
+    // a turn runs that answers a; the person's words and a question of b wait behind it
+    let mut turn = PeerTurn::default();
+    question(&mut turn, "a", "c1");
+    turn.push_line("half of it");
+    turn.on_record_input(true);
+    question(&mut turn, "b", "c2");
+    assert_eq!(waiting(&turn), ["-", "P", "b"]);
+    turn.goes_over(3);
+    assert_eq!((waiting(&turn), turn.is_answering("a")), (vec!["-".to_string(), "P".into(), "b".into()], true), "the first input goes on with the turn that ran");
+    turn.push_line("the rest");
+    assert!(finish(&mut turn).starts_with(r#"reply to a from me/Me call Some("c1") round 1 text "half of it\nthe rest""#));
+    assert_eq!(finish(&mut turn), "nothing");
+    turn.push_line("yes");
+    assert!(finish(&mut turn).starts_with("reply to b"));
+    // no turn was known to run: the question that waits is not answered with the words of the first input
+    let mut none = PeerTurn::default();
+    question(&mut none, "a", "c1");
+    none.goes_over(2);
+    assert_eq!((waiting(&none), none.is_answering("a")), (vec!["-".to_string(), "a".into()], false));
+    // a call that began, whose words come while the program is changed
+    let mut late = PeerTurn::default();
+    late.begin_call("a", Some("c1".into()), 1);
+    late.goes_over(1);
+    late.on_record_question();
+    assert_eq!((waiting(&late), late.is_answering("a")), (vec!["-".to_string(), "a".into()], false));
+    // what the program had taken into its turn has no input any more: it belongs to the first
+    let mut taken = PeerTurn::default();
+    taken.on_record_input(true);
+    question(&mut taken, "a", "c1");
+    taken.goes_over(1);
+    assert!(taken.is_answering("a") && taken.turns.len() == 1);
+}
+
+#[test]
+fn an_input_that_is_not_sent_has_no_turn_but_one_that_somebody_waits_for_keeps_it() {
+    let mut turn = PeerTurn::default();
+    turn.on_record_input(true);
+    turn.on_record_input(true);
+    question(&mut turn, "a", "c1");
+    turn.not_sent(0);
+    assert_eq!(waiting(&turn), ["P", "P", "a"], "it is no input of the person");
+    turn.not_sent(1);
+    turn.not_sent(7);
+    assert_eq!(waiting(&turn), ["P", "a"]);
+    turn.all_wait(2);
+    assert_eq!(turn.turns.iter().map(|t| t.own).collect::<Vec<_>>(), [false, true]);
+    // the words of the person that somebody waits for, or that carry the reply of a call
+    turn.turns[0].ask = Some(call("a", Some("c2"), 1));
+    turn.not_sent(1);
+    turn.turns[0].ask = None;
+    turn.turns[0].carried = Some(("a".into(), "c2".into(), 1, false));
+    turn.not_sent(1);
+    assert_eq!(turn.turns.len(), 2);
+    turn.turns[0].carried = None;
+    turn.not_sent(1);
+    assert_eq!(turn.turns.len(), 1);
+}
+
+#[test]
+fn a_session_that_goes_on_as_another_one_is_owed_and_owes_as_that_one() {
+    let mut turn = PeerTurn::default();
+    question(&mut turn, "old", "c1");
+    question(&mut turn, "old", "c2");
+    question(&mut turn, "b", "c3");
+    turn.also.push((call("old", Some("c4"), 1), 0, false));
+    turn.queue.push_back(call("old", Some("c5"), 1));
+    turn.next_reply_slot = Some(("old".into(), "c6".into(), 1));
+    turn.deferred_replies.push_back(DeferredReply { request_id: "r".into(), send_text: "s".into(), shown_text: "s".into(), reply_slot: Some(("old".into(), "c7".into(), 1)) });
+    turn.goes_on_in("old", "new");
+    assert_eq!(waiting(&turn), ["-", "new", "b"]);
+    assert!(turn.active.as_ref().unwrap().0 == "new" && turn.also[0].0 .0 == "new" && turn.queue[0].0 == "new" && turn.next_reply_slot.as_ref().unwrap().0 == "new" && turn.deferred_replies[0].reply_slot.as_ref().unwrap().0 == "new");
+}

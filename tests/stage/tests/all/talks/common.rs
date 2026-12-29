@@ -262,3 +262,66 @@ pub fn answer(session: &str, generation: i64, approval: &Value, word: &str) -> V
 pub fn became(conn: &mut Conn, session: &str, id: &str) -> String {
     text(&conn.ok(json!({"op": "input.status", "session": session, "request_id": id}))["state"]).to_string()
 }
+
+/// What the other session said in a call, one entry for each answer.
+pub fn replies(conn: &mut Conn, call: &Value) -> Vec<Value> {
+    let entries = conn.ok(json!({"op": "call.get", "call": call}))["call"]["entries"].take();
+    entries.as_array().unwrap().iter().filter(|entry| entry["kind"] == "peer_reply").cloned().collect()
+}
+
+/// The lines of `record` in which the program says back `words`: where each stands.
+pub fn echoed(record: &[String], words: &str) -> Vec<usize> {
+    record.iter().enumerate().filter(|(_, line)| line.contains(words) && !line.starts_with(">> ")).map(|(at, _)| at).collect()
+}
+
+/// A session of Claude in the middle of a long turn, and all that Lico holds for it.
+pub struct Laden {
+    /// The one that waits for its answer, in `call`.
+    pub asks: String,
+    pub works: String,
+    pub call: Value,
+    /// Its own question to a third one, whose reply is there and is held back until the turn ends.
+    pub asked: Value,
+}
+
+/// `works` answers `asks` when the person writes to it and another session replies: neither has reached the program.
+#[track_caller]
+pub fn laden(conn: &mut Conn, log: &Path, project: &Path) -> Laden {
+    let [asks, works, helps] = ["asks", "works", "helps"].map(|name| flows::session_with_a_turn(conn, log, project, "claude", name).0);
+    let call = conn.ok(json!({"op": "call.start", "from": asks, "to": works, "text": "slow:900"}))["call"]["call_id"].take();
+    until_said(log, &works, "tick 0");
+    let asked = conn.ok(json!({"op": "call.start", "from": works, "to": helps, "text": "slow:1"}))["call"]["call_id"].take();
+    wait_until(|| !replies(conn, &asked).is_empty());
+    for (id, words) in [("w1", "the first that waits"), ("w2", "/compact"), ("w3", "the second that waits")] {
+        let generation = generation_of(conn, &works);
+        conn.ok(input(&works, generation, id, words));
+    }
+    assert!(!said(log, &works, "[peer reply from 'helps'"), "it is held back while the turn runs");
+    Laden { asks, works, call, asked }
+}
+
+/// All that `laden` left reached the conversation of `session` that goes on, once and in its order, and who waited for an answer has it.
+#[track_caller]
+pub fn nothing_of_it_is_lost(conn: &mut Conn, log: &Path, laden: &Laden, session: &str, begins: &str) {
+    wait_until(|| said(log, session, "peer reply from 'helps'") && conn.session(session)["activity"] == "idle");
+    wait_until(|| echoed(&lines(log, session), "peer reply from 'helps'").len() == 1);
+    let record = lines(log, session);
+    let new = &record[record.iter().rposition(begins_anew).expect("it went on")..];
+    let at = [begins, "the first that waits", "the second that waits", "peer reply from 'helps'"].map(|words| {
+        let at = echoed(new, words);
+        // (the hand-over may hold the words too, as something that was said; the program answers them once)
+        *at.iter().find(|at| words == begins || new[**at].starts_with("echo: ")).unwrap_or_else(|| panic!("{words} in {new:?}"))
+    });
+    assert!(at.is_sorted(), "in the order it came: {at:?} {new:?}");
+    for words in ["the first that waits", "the second that waits"] {
+        assert_eq!(new.iter().filter(|line| **line == format!("echo: {words}")).count(), 1, "{new:?}");
+    }
+    assert!(!new.iter().any(|line| line.starts_with("[compacted]")) && record.iter().any(|line| line.starts_with("[not sent] /compact")), "an empty context is not made shorter, and the record says so: {record:?}");
+    wait_until(|| !replies(conn, &laden.call).is_empty());
+    let answers = replies(conn, &laden.call);
+    assert!(answers.len() == 1 && answers[0].to_string().contains(begins), "one answer, of the turn that goes on: {answers:?}");
+    until_said(log, &laden.asks, "from 'works'");
+    for call in [&laden.call, &laden.asked] {
+        wait_until(|| conn.ok(json!({"op": "call.get", "call": call}))["call"]["status"] == "idle");
+    }
+}

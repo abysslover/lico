@@ -8,7 +8,7 @@ use lico_stage::{lines, new_session, wait_until, Conn, Folder};
 use serde_json::{json, Value};
 use std::path::Path;
 
-use crate::talks::common::{begins_anew, code_in, generation_of, kept_of, listed, mode, place, printed, read_the_file, refused_at_both_doors, tells, text, three_with_http, until_idle, until_said, valid};
+use crate::talks::common::{answer, asked, begins_anew, code_in, generation_of, kept_of, laden, listed, mode, nothing_of_it_is_lost, place, printed, read_the_file, refused_at_both_doors, tells, text, three_with_http, until_idle, until_said, valid, waiting};
 
 const KINDS: [&str; 3] = ["claude", "codex", "agy"];
 
@@ -212,4 +212,67 @@ fn a_session_without_a_name_gets_one_as_the_person_names_the_others_and_a_pinned
     let generation = generation_of(&mut conn, bot);
     assert_eq!(conn.refused(json!({"op": "session.renew", "session": bot, "generation": generation, "kind": "codex"})), "bot_pinned");
     assert_eq!(conn.session(bot)["state"], "running");
+}
+
+#[test]
+fn what_lico_holds_for_a_session_goes_with_it_into_another_program_and_its_calls_are_those_of_the_new_one() {
+    let folder = Folder::new();
+    let project = place(&folder, "work");
+    let run = host_of_three(&folder, "yes");
+    let mut conn = run.conn();
+    let all = laden(&mut conn, &run.log, &project);
+    let new = moved(&mut conn, &all.works, "codex", json!({}));
+    nothing_of_it_is_lost(&mut conn, &run.log, &all, &new, "| new context]");
+    // the one that asked goes on with the call, and the session that ended is asked nothing
+    let ended = lines(&run.log, &all.works).len();
+    let call = conn.ok(json!({"op": "call.get", "call": all.call}))["call"].take();
+    assert!([&call["session_a"], &call["session_b"]].contains(&&Value::from(new.as_str())), "{call}");
+    conn.ok(json!({"op": "call.say", "call": all.call, "text": "and then", "to": new}));
+    until_said(&run.log, &new, "and then");
+    assert_eq!(lines(&run.log, &all.works).len(), ended);
+}
+
+#[test]
+fn a_program_that_does_not_come_up_leaves_the_session_as_it_was_and_no_second_one_beside_it() {
+    let folder = Folder::new();
+    let project = place(&folder, "work");
+    let run = host_of_three(&folder, "yes");
+    let mut conn = run.conn();
+    let all = laden(&mut conn, &run.log, &project);
+    let (painter, _) = session_with_a_turn(&mut conn, &run.log, &project, "codex", "painter");
+    until_idle(&mut conn, &painter);
+    let before = listed(&mut conn);
+    for (session, to) in [(&all.works, "agy"), (&all.works, "codex"), (&painter, "claude")] {
+        let dies = folder.join(&format!("{to}_received.txt.die"));
+        std::fs::write(&dies, "").unwrap();
+        let was = conn.session(session);
+        conn.refused(json!({"op": "session.renew", "session": session, "generation": was["generation"], "kind": to}));
+        std::fs::remove_file(&dies).unwrap();
+        let now = conn.session(session);
+        assert_eq!(json!([now["state"], now["generation"], now["activity"], now["name"]]), json!(["running", was["generation"], was["activity"], was["name"]]), "{to}");
+        assert_eq!(listed(&mut conn), before, "{to}");
+    }
+    let new = moved(&mut conn, &all.works, "agy", json!({}));
+    nothing_of_it_is_lost(&mut conn, &run.log, &all, &new, "| new context]");
+}
+
+#[test]
+fn what_the_agent_asked_the_person_for_is_answered_in_the_session_that_goes_on_with_the_work() {
+    let folder = Folder::new();
+    let project = place(&folder, "work");
+    let run = host_of_three(&folder, "yes");
+    let mut conn = run.conn();
+    let (source, _) = session_with_a_turn(&mut conn, &run.log, &project, "claude", "writer");
+    let (helps, _) = session_with_a_turn(&mut conn, &run.log, &project, "codex", "helps");
+    conn.ok(json!({"op": "settings.set", "agent_talk": false}));
+    let sent = ToolDoor::of(folder.path(), &source).tool("send", json!({"to": helps, "text": "look at the build"}));
+    assert_ne!(sent["isError"], true, "{sent}");
+    let card = asked(&mut conn, &source)[0].clone();
+    let new = moved(&mut conn, &source, "agy", json!({}));
+    let there = asked(&mut conn, &new);
+    assert_eq!(json!([there.len(), there[0]["prompt"]]), json!([1, card["prompt"]]), "{there:?}");
+    assert!(waiting(&mut conn, &source).is_empty(), "there is one card for it");
+    let generation = generation_of(&mut conn, &new);
+    conn.ok(answer(&new, generation, &there[0]["approval_id"], "allow"));
+    until_said(&run.log, &helps, "look at the build");
 }

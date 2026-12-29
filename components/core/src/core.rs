@@ -115,7 +115,7 @@ extern "C" {
 
 pub fn state_name(s: &Session) -> &'static str {
     match s.state {
-        _ if s.going_on => "running", // its program is being changed and what is written waits for the new one (M33-P17): nobody is to open it again meanwhile
+        _ if s.going_on && !s.closes => "running", // its program is being changed and what is written waits for the new one (M33-P17): nobody is to open it again meanwhile
         State::Running => "running",
         State::Exited => "exited",
         State::Disconnected => "disconnected",
@@ -214,8 +214,23 @@ pub fn start_session(shared: &Arc<Shared>, producing: bool, rate: u64, history: 
     Ok(session)
 }
 
+/// The sessions that are made for one that goes on in them and are not the ones that go on yet (`session.renew` with another program, M36-P01). What a program needs finds them by their number; they are in no
+/// list, so nobody is told of them and none is in the registry.
+static ASIDE: Mutex<Vec<Arc<Mutex<Session>>>> = Mutex::new(Vec::new());
+
+pub fn keep_aside(session: Arc<Mutex<Session>>) {
+    ASIDE.lock().unwrap().push(session);
+}
+
+/// It is in the list now, or gone.
+pub fn aside_no_more(session: &Arc<Mutex<Session>>) {
+    ASIDE.lock().unwrap().retain(|one| !Arc::ptr_eq(one, session));
+}
+
 pub fn find(shared: &Shared, wanted: &str) -> Option<Arc<Mutex<Session>>> {
-    shared.sessions.read().unwrap().iter().find(|s| s.lock().unwrap().id == wanted).cloned()
+    let is_it = |s: &&Arc<Mutex<Session>>| s.lock().unwrap().id == wanted;
+    let listed = shared.sessions.read().unwrap().iter().find(is_it).cloned();
+    listed.or_else(|| { let aside = ASIDE.lock().unwrap().clone(); aside.iter().find(is_it).cloned() }) // (no session is locked under the lock of `ASIDE`)
 }
 
 /// Opens the tab of a session again (M29-P20, the owner's answer to the card OD-235): the tab is no longer dismissed and the session stands last in the list, as a new tab does, so
@@ -489,6 +504,7 @@ pub fn session_purge_with(shared: &Arc<Shared>, session: &str, generation: i64, 
         sub.push(crate::session::encode(obj(json!({"ev": "overflow", "session": id}))));
     }
     shared.sessions.write().unwrap().retain(|s| s.lock().unwrap().id != id);
+    aside_no_more(&found);
     shared.views.lock().unwrap().retain(|_, v| v.session != id);
     crate::hooks::removed(shared, &id, scratch);
     if remove_wt {
@@ -503,7 +519,10 @@ pub fn session_purge_with(shared: &Arc<Shared>, session: &str, generation: i64, 
 /// Bring a disconnected session back with a new provider process and a new generation. What waited for the program before it is let go: it is in the record and not sent by itself.
 pub fn session_resume(shared: &Arc<Shared>, session: &str, generation: i64) -> Reply {
     let done = session_resume_keeping(shared, session, generation)?;
-    if let Some(found) = find(shared, session) { found.lock().unwrap().drop_waiting(); }
+    if let Some(found) = find(shared, session) {
+        let mut s = found.lock().unwrap();
+        if !s.keeps_waiting { s.drop_waiting(); } // (what a change of the program left for this start is the caller's to hand over, `calls::input::started`)
+    }
     Ok(done)
 }
 
@@ -513,7 +532,8 @@ pub fn session_resume_keeping(shared: &Arc<Shared>, session: &str, generation: i
     {
         let mut s = found.lock().unwrap();
         check_generation(&s, Some(generation))?;
-        if s.codex_thread.is_none() && lico_driver::get(s.provider).is_none() { return Err("bad_request"); }
+        if s.going_on || s.renewing { return Err("busy"); } // its program is being changed: a second one is not started beside it
+        if s.codex_thread.is_none() && !s.keeps_waiting && lico_driver::get(s.provider).is_none() { return Err("bad_request"); } // (with no conversation yet, what a change left for its next start begins one, M36-P01)
         s.generation += 1; // every target of the old execution is stale from now on
     }
     let provider = found.lock().unwrap().provider;

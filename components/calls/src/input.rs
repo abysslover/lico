@@ -15,18 +15,8 @@ pub fn send(shared: &Shared, session: &str, generation: Option<i64>, request_id:
     send_with_attachments(shared, session, generation, request_id, text, origin, &attachments)
 }
 
-/// As `send` for words of the host, with a command of the program in front of them (`/swarm`, M33-P40): the program gets both, the record holds the words.
-pub fn send_led(shared: &Shared, session: &str, request_id: &str, lead: Option<&str>, text: &str) -> Reply {
-    dispatch(shared, session, None, request_id, text, Origin::Host, &[], lead)
-}
-
 /// Dispatch an input at most once per `request_id` with zero or more pasted PNG attachment names.
 pub fn send_with_attachments(shared: &Shared, session: &str, generation: Option<i64>, request_id: &str, text: &str, origin: Origin, attachments: &[String]) -> Reply {
-    dispatch(shared, session, generation, request_id, text, origin, attachments, None)
-}
-
-#[allow(clippy::too_many_arguments)]
-fn dispatch(shared: &Shared, session: &str, generation: Option<i64>, request_id: &str, text: &str, origin: Origin, attachments: &[String], lead: Option<&str>) -> Reply {
     let has_attachment = !attachments.is_empty();
     let llm_buf = if origin == Origin::Person && !has_attachment {
         match lico_core::hooks::route_person_input(shared, &lico_core::hooks::PersonInput { session, generation, request_id, text }) {
@@ -42,19 +32,18 @@ fn dispatch(shared: &Shared, session: &str, generation: Option<i64>, request_id:
         Origin::PeerReply | Origin::PeerReplySession(_) => Some(format!("{}\n{}", llm_buf.as_deref().unwrap_or(text), crate::transfer_words::ONLY_THE_PERSON)),
         _ => llm_buf,
     };
-    let llm_buf = match lead {
-        Some(lead) => Some(format!("{lead}\n{}", llm_buf.as_deref().unwrap_or(text))),
-        None => llm_buf,
-    };
     let send_text = llm_buf.as_deref().unwrap_or(text);
     let found = find(shared, session).ok_or("unknown_session")?;
     let mut s = found.lock().unwrap();
+    if s.made_for_it { return Err("unknown_session"); } // nobody was told of it: what is written is for the one that goes on in it
     if !generation.is_some_and(|g| s.went_on_from > 0 && g == s.went_on_from as i64) { check_generation(&s, generation)?; }
     if let Some(state) = s.input_state(request_id) {
         return Ok(obj(json!({"session": s.id, "request_id": request_id, "state": state.name(), "duplicate": true})));
     }
-    if s.going_on && !has_attachment {
-        s.wait(request_id, send_text.to_string()); // its program is being changed (M33-P17): handed over as soon as the new one is there
+    if s.closes { return Err("session_disconnected"); } // the person closed it while its program was changed, and that change is coming to its end
+    if s.going_on {
+        if has_attachment { return Err("busy"); } // a picture is given to a program that is there and is kept nowhere for one that is not: the sender still has it, and is told to send it again
+        if !s.wait(request_id, send_text.to_string()) { return Err("busy"); } // its program is being changed (M33-P17): handed over as soon as the new one is there
         s.record_input(request_id, text, origin, lico_core::session::now_secs());
         return Ok(obj(json!({"session": s.id, "request_id": request_id, "state": InputState::Accepted.name(), "duplicate": false})));
     }
@@ -218,18 +207,40 @@ pub fn drop_waiting(shared: &Shared, session: &str) {
 /// Hands a program that was started again what it had not taken up when the one before it ended (M31-P07x): in the order it was written, before anything else is said to it. The record shows those
 /// inputs already, so only a line says that they went once more.
 pub fn again(shared: &Shared, session: &str) {
+    lico_core::hooks::sends_again(shared, session);
     let Some(found) = find(shared, session) else { return };
     let mut s = found.lock().unwrap();
     if s.waiting.is_empty() {
         return;
     }
+    s.keeps_waiting = false;
     let waiting = s.waiting.len();
     s.append(format!("[sent again] {} that waited when the program was started again", if waiting == 1 { "the input".to_string() } else { format!("the {waiting} inputs") }).into_bytes());
     hand_over(&mut s);
 }
 
+/// The program was started for the person or for the memory, and not to go on with a turn that was cut: what waited is let go, as it is in the record. What a change of the program left (M36-P01) is no such thing: nobody ended the session, so it is sent.
+pub fn started(shared: &Shared, session: &str) {
+    let kept = find(shared, session).is_some_and(|found| found.lock().unwrap().keeps_waiting);
+    if kept { again(shared, session) } else { drop_waiting(shared, session) }
+}
+
+/// The change of the program of `s` is over, whichever way it went: what it holds goes to the program that runs now, and stays for the next start when none does (M36-P01).
+pub fn changed(s: &mut lico_core::session::Session) {
+    (s.going_on, s.made_for_it, s.cut, s.told) = (false, false, false, None);
+    if std::mem::take(&mut s.closes) { return s.ends_closed(); }
+    if s.state != State::Running { return s.keep_all(); }
+    if s.waiting.is_empty() { return; }
+    s.peer_turn.goes_over(s.waiting.len());
+    hand_over(s);
+}
+
 /// Gives the program what waits for it, in the order it was written.
 pub fn hand_over(s: &mut lico_core::session::Session) {
+    if s.state != State::Running {
+        return s.keep_all(); // (nothing is lost by a program that is not there)
+    }
+    if s.driver.is_some() { s.peer_turn.all_wait(s.waiting.len()); }
     let waiting = std::mem::take(&mut s.waiting);
     lico_core::flags::mark_dirty();
     for (request_id, text) in waiting {
@@ -282,5 +293,49 @@ mod tests {
             assert!(s.busy && record.iter().filter(|l| l.starts_with(">> ")).count() == 2, "each is in the record once: {record:?}");
         });
         assert_eq!((w.delivered(ONE).as_deref(), w.delivered(ONE).as_deref()), (Some("first"), Some("second")));
+    }
+
+    #[test]
+    fn what_a_change_left_with_no_program_goes_to_the_next_one_and_what_a_closed_session_held_does_not() {
+        let w = world(&[ONE]);
+        let refused = send_with_attachments(&w.shared, ONE, None, "p1", "look", Origin::Person, &["a".to_string()]);
+        assert!(refused.is_err());
+        w.with(ONE, |s| (s.state, s.going_on) = (State::Disconnected, true));
+        assert_eq!(send_with_attachments(&w.shared, ONE, None, "p2", "look", Origin::Person, &["a".to_string()]).unwrap_err(), "busy", "a picture cannot wait, and that is what is said");
+        send(&w.shared, ONE, None, "r1", "first", Origin::Person, None).unwrap();
+        w.with(ONE, |s| { changed(s); assert!(!s.going_on && s.keeps_waiting && s.waiting.len() == 1); });
+        assert_eq!(send(&w.shared, ONE, None, "r2", "x", Origin::Person, None).unwrap_err(), "session_disconnected");
+        w.with(ONE, |s| s.state = State::Running);
+        started(&w.shared, ONE);
+        assert_eq!(w.delivered(ONE).as_deref(), Some("first"));
+        w.with(ONE, |s| { assert!(!s.keeps_waiting); s.wait("r3", "later".into()); });
+        started(&w.shared, ONE);
+        assert!(w.delivered(ONE).is_none() && w.with(ONE, |s| s.waiting.is_empty()), "it is in the record and is not sent by itself");
+    }
+
+    #[test]
+    fn a_session_that_the_person_closes_during_the_change_takes_nothing_more_and_starts_later_with_nothing() {
+        let w = world(&[ONE]);
+        w.with(ONE, |s| (s.state, s.going_on) = (State::Disconnected, true));
+        send(&w.shared, ONE, None, "r1", "first", Origin::Person, None).unwrap();
+        w.with(ONE, |s| s.closes = true);
+        assert_eq!(send(&w.shared, ONE, None, "r2", "x", Origin::Person, None).unwrap_err(), "session_disconnected", "nobody is told that it will be read");
+        w.with(ONE, |s| { changed(s); assert!(!s.going_on && !s.closes && !s.keeps_waiting && s.state == State::Disconnected); s.state = State::Running; });
+        started(&w.shared, ONE);
+        assert!(w.delivered(ONE).is_none(), "work that the person ended does not begin again by itself");
+    }
+
+    /// The session that a change makes is nobody's before it goes on: found by its number, for its own program, and in no list and no registry. What is written to it is refused, not lost.
+    #[test]
+    fn a_session_that_is_made_for_another_one_is_told_to_nobody_and_takes_no_input() {
+        let w = world(&[ONE]);
+        let aside = std::sync::Arc::new(std::sync::Mutex::new(lico_core::session::Session::new("s00000000000a51de".into(), false, &std::env::temp_dir(), 100, 100)));
+        { let mut s = aside.lock().unwrap(); (s.state, s.going_on, s.made_for_it) = (State::Running, true, true); }
+        lico_core::core::keep_aside(aside.clone());
+        assert!(lico_core::core::find(&w.shared, "s00000000000a51de").is_some() && w.shared.sessions.read().unwrap().len() == 1);
+        assert_eq!(send(&w.shared, "s00000000000a51de", None, "r1", "x", Origin::Person, None).unwrap_err(), "unknown_session");
+        assert!(aside.lock().unwrap().waiting.is_empty());
+        lico_core::core::aside_no_more(&aside);
+        assert!(lico_core::core::find(&w.shared, "s00000000000a51de").is_none());
     }
 }

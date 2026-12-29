@@ -250,7 +250,7 @@ fn session_meta(shared: &Shared, id: &str) -> Option<(String, &'static str, Stat
     }
     let label: String = transfer::session_label(&s).chars().take(60).collect();
     let prov = normalize_provider(s.provider);
-    Some((label, prov, s.state, s.busy))
+    Some((label, prov, s.stands(), s.busy))
 }
 
 fn refresh_room_labels(shared: &Shared, room: &mut CallRoom) {
@@ -565,6 +565,32 @@ pub fn settle_call_idle(shared: &Shared, call_id: &str) {
             drop(guard);
             save_inner(&shared.cfg.registry_dir, &snapshot);
         }
+    }
+}
+
+/// The work of session `old` goes on in `new`, a session of another program (M36-P01): the calls that are open are those of the new one, whoever waits for an answer of the old one gets it from there, and
+/// what another session was allowed for the old one holds for the new one. `old` is asked nothing more.
+pub fn goes_on_in(shared: &Shared, old: &str, new: &str) {
+    let (moved, snapshot) = {
+        let mut guard = crate::call_room::of(shared).inner.lock().unwrap();
+        ensure_loaded_and_sync(shared, &mut guard);
+        let mut moved = false;
+        for room in guard.rooms.iter_mut().filter(|room| !room.closed) {
+            let side = if room.session_a == old { &mut room.session_a } else if room.session_b == old { &mut room.session_b } else { continue };
+            *side = new.to_string();
+            refresh_room_labels(shared, room);
+            moved = true;
+        }
+        (moved, guard.rooms.clone())
+    };
+    if moved { save_inner(&shared.cfg.registry_dir, &snapshot); }
+    let all = shared.sessions.read().unwrap().clone(); // (not in the `for`: the list would be held until its end)
+    for found in all {
+        let mut s = found.lock().unwrap();
+        if s.id == old || s.purged { continue; }
+        s.peer_turn.goes_on_in(old, new);
+        s.pending.records.iter_mut().filter(|record| record.target == old).for_each(|record| record.target = new.to_string());
+        s.pending.keeps.iter_mut().filter(|(_, target)| target == old).for_each(|(_, target)| *target = new.to_string()); // (what was allowed, and nothing more; what the old one was allowed goes with `Session::gives_all`)
     }
 }
 

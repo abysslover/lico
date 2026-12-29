@@ -58,7 +58,7 @@ fn lists(s: &Session, outside: &Outside) -> Vec<Model> {
 const LOCAL_EFFORTS: [&str; 5] = ["none", "low", "medium", "high", "xhigh"];
 
 /// What the session runs on now, as an id of the list: Claude's chosen alias (or the program's own choice), the others the program's word.
-fn current(s: &Session) -> (Option<String>, Option<String>) {
+pub(super) fn current(s: &Session) -> (Option<String>, Option<String>) {
     match s.provider {
         "claude" => (Some(s.settings.model.clone().unwrap_or_else(|| offered::DEFAULT.to_string())), s.settings.effort.clone().or_else(|| s.offered.effort.clone())),
         "codex" => (s.settings.model.clone().or_else(|| s.model.clone()), s.settings.effort.clone().or_else(|| s.offered.effort.clone())),

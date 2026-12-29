@@ -41,6 +41,7 @@ pub fn settings_of_request(request: &Map<String, Value>) -> Settings {
         resume_id: field("resume_id"),
         resume_latest: request.get("resume_latest").and_then(Value::as_bool).unwrap_or(false),
         without_program: request.get("start").and_then(Value::as_bool) == Some(false),
+        for_another: false,
         target: target_of_request(request),
     }
 }

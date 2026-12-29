@@ -101,3 +101,22 @@ fn a_part_that_has_no_word_waits_for_no_person_and_says_of_no_tool_that_it_works
     assert_eq!(asked(parts_of(vec![Arc::new(Says(false, true)), Arc::new(Silent)])), (false, true));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A part that writes down before whose inputs it was asked.
+struct Before(&'static str, Arc<Mutex<Vec<String>>>);
+impl Part for Before {
+    fn sends_again(&self, _: &Shared, session: &str) {
+        self.1.lock().unwrap().push(format!("{} {session}", self.0));
+    }
+}
+
+#[test]
+fn every_part_is_asked_before_what_waited_is_sent_again() {
+    let dir = scratch("sends_again");
+    let shared = shared(&dir);
+    let said: Arc<Mutex<Vec<String>>> = Arc::default();
+    let parts = parts_of(vec![Arc::new(Before("one", said.clone())), Arc::new(Silent), Arc::new(Before("two", said.clone()))]);
+    with_parts(parts, || sends_again(&shared, "s1"));
+    assert_eq!(*said.lock().unwrap(), ["one s1", "two s1"]);
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -37,7 +37,7 @@ fn collect_candidates(shared: &Shared, exclude_id: Option<&str>) -> Vec<Candidat
             name: s.settings.name.clone().filter(|n| !n.trim().is_empty()),
             auto_title: s.auto_title.clone().filter(|t| !t.trim().is_empty()),
             label: transfer::session_label(&s),
-            running: s.state == State::Running,
+            running: s.stands() == State::Running,
         });
     }
     // Prefer running sessions first when resolving case-insensitive names.
@@ -229,7 +229,7 @@ pub fn resolve_call_room_targets(
         return matched;
     }
     // Default in Call Room `⇄ A / B`: route to `B` if running, else `A`.
-    let b_running = core::find(shared, sb).is_some_and(|f| f.lock().unwrap().state == State::Running);
+    let b_running = core::find(shared, sb).is_some_and(|f| f.lock().unwrap().stands() == State::Running);
     if b_running {
         vec![sb.to_string()]
     } else {
@@ -436,12 +436,12 @@ pub fn resolve_agent_target(shared: &Shared, caller: &str, raw_to: &str) -> Resu
             continue;
         }
         if s.settings.name.as_deref().is_some_and(|n| n.to_lowercase() == low) {
-            if s.state == State::Running && s.id != caller {
+            if s.stands() == State::Running && s.id != caller {
                 running_hits.push(s.id.clone());
             }
             all_hits.push(s.id.clone());
         } else if s.settings.name.as_deref().is_some_and(|n| created_base_matches(n, &low)) {
-            if s.state == State::Running && s.id != caller {
+            if s.stands() == State::Running && s.id != caller {
                 base_running_hits.push(s.id.clone());
             }
             base_all_hits.push(s.id.clone());
@@ -472,10 +472,11 @@ fn by_header(shared: &Shared, tok: &str) -> Result<String, &'static str> {
         return Err("unknown_session");
     }
     let mut hits: Vec<(String, bool)> = Vec::new();
-    for found in shared.sessions.read().unwrap().clone() {
+    let all = shared.sessions.read().unwrap().clone(); // (not in the `for`: the list would be held until its end)
+    for found in all {
         let s = found.lock().unwrap();
         if !s.purged && s.id.starts_with(part) {
-            hits.push((s.id.clone(), s.state == State::Running));
+            hits.push((s.id.clone(), s.stands() == State::Running));
         }
     }
     if hits.len() > 1 {
@@ -494,7 +495,7 @@ pub fn resolve_explicit_named_peer(shared: &Shared, caller: &str, raw_tok: &str)
         let mut out = Vec::new();
         for arc in list {
             let s = arc.lock().unwrap();
-            if s.purged || s.id == caller || s.state != State::Running || !lico_host_guard::call_limits::takes_part(s.provider) {
+            if s.purged || s.id == caller || s.stands() != State::Running || !lico_host_guard::call_limits::takes_part(s.provider) {
                 continue;
             }
             if let Some(name) = s.settings.name.clone().filter(|n| !n.trim().is_empty()) {

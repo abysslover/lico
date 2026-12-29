@@ -1,6 +1,6 @@
 # Ending and restarting a session (세션 종료 및 재시작)
 
-Version: 1.4.0
+Version: 1.4.1
 
 This page is kept up to date. It says what the two marks of a session mean, what the ways to end or shorten a session do, and when to take which.
 
@@ -48,14 +48,14 @@ When the session in front is red, does not go on by itself (a local model, or th
 | Way | Key | The conversation | The program and its background work | Take it when |
 |---|---|---|---|---|
 | **Compact** | `C` | goes on, shortened to its gist | **lives on** | something runs or is waited for that cannot be started again |
-| **Exit and Continue** | `E` | a new, empty context that begins with a hand-over of the one before | ends, and a new program starts | nothing runs in the background: the cleanest way to go on |
+| **Exit and Continue** | `E` | a new, empty context that begins with a hand-over of the one before | ends, and a new program starts; a command of Claude or agy may go on alone | nothing runs in the background: the cleanest way to go on |
 | **Continue in** Claude, Codex, agy or a local LLM | `1` `2` `3` | a new session of the same name and folder, which begins with the hand-over | end; the new session takes the place of the tab | another program shall do the rest |
 | **Exit** | `X` | ends; it stays in Chats and can be opened again | ends | the work is done, or you go on later |
 | **Not now** | `N` | unchanged | unchanged | you decide later |
 
 A compaction asked for during a turn waits for its end. The line says `compacts after this turn`, then `compacting`, and Lico does not ask again. When Lico is updated in between, it is sent again.
 
-**Why Compact exists.** A background process, a sub-agent or an answer that a session waits for belongs to the running program. A restart ends it, and it cannot be brought back. Compact is the one way that keeps it. In every other case Exit and Continue gives the better context.
+**Why Compact exists.** A background process, a sub-agent or an answer that a session waits for belongs to the running program. A restart takes it away from the session: a sub-agent and a wait end and cannot be brought back, and a command of Claude or agy may go on with nobody who hears its end. Compact is the one way that keeps it. In every other case Exit and Continue gives the better context.
 
 ## What Exit and Continue hands over
 
@@ -67,13 +67,15 @@ The session keeps its tab, name, folder, account and model. The new context begi
 - the last sayings of the person and of the program, twelve at most, long ones cut,
 - the path of the file with the whole record, to be searched when something is missing.
 
-It says too that all background work has ended. If a turn was cut, the program goes on with the last request; otherwise it says in three lines where the work stands and waits.
+It says too what became of the background work. A command of Codex has ended with its program; one of Claude or agy may still run, and the new context is told to look at it before it starts anything again. Sub-agents and waits have ended. If a turn was cut, the program goes on with the last request; otherwise it says in three lines where the work stands and waits.
 
 A hand-over is only as good as what is written down: before Exit and Continue, let the session write its state into `STATE.md` or `continue.md`.
 
-If the new program does not start, the session is left closed on its earlier conversation, and opening it again brings that back.
+**What Lico holds goes over (since M36-P01).** Messages that wait, answers that the session owes to others and replies that were held back for it come after the hand-over, in their order. So does what is written, asked or answered on the Dashboard while the new program starts. A `/compact` that waits is dropped, with a line in the record: an empty context needs none. A picture is refused as busy during the change; send it again after it. When Lico is updated in that moment, it waits up to twelve seconds for the change.
 
-**In another program** the new session has the name, the folder and the permission mode of the earlier one, and the default model, effort and account of its program. The earlier session ends only when the new one has been told; before that nothing of it changes. What it asked on the Dashboard and is not finished belongs to the new session. A local LLM asks for the server and the model first, and gets fewer turns when it holds little. A pinned Bot goes on in its own program only.
+If the new program does not start, the session goes on in its earlier conversation, with its goal and all that waits. If that cannot be started either, the session is closed on it, and opening it again brings everything back. If you close the session while the new program starts, it stays closed, and what waited is in the record only. A second reset in that time is refused as busy.
+
+**In another program** the new session has the name, the folder and the permission mode of the earlier one, and the default model, effort and account of its program. The earlier session ends only when the new one is there; before that nothing of it changes. It goes on taking messages until then, and the new one is not in the list yet. If you close or delete the earlier one meanwhile, the new one does not begin. Messages that wait, owed answers, open calls and what waits for your approval go with it to the new session. What it asked on the Dashboard and is not finished belongs to the new session. A local LLM asks for the server and the model first, and gets fewer turns when it holds little. A pinned Bot goes on in its own program only.
 
 **A session without a name** gets one: the project of its folder, and what you write before or behind the names of at least two other projects.
 

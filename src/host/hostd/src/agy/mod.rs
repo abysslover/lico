@@ -198,6 +198,7 @@ impl Surface for HostSurface {
                         limits_of = Some(s.account.clone());
                         s.offered = lico_offered::Offered { said: std::mem::take(&mut s.offered.said), ..offer };
                     }
+                    Effect::Open => s.opened = true,
                     Effect::Commands(commands) => s.offered.said.commands = commands,
                     Effect::Chosen { token, what, value, result } => {
                         if let Ok(answer) = &result {

@@ -16,7 +16,7 @@ fn stand_in_bin() -> PathBuf {
     std::env::current_exe().unwrap().ancestors().skip(1).map(|p| p.join("lico-stand-in")).find(|p| p.exists()).expect("lico-stand-in built")
 }
 
-fn fnv(path: &Path) -> String {
+pub fn fnv(path: &Path) -> String {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     for b in std::fs::read(path).unwrap() {
         h = (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3);
@@ -33,7 +33,7 @@ fn lico_build() -> String {
     ONCE.get_or_init(|| fnv(&lico_bin())).clone()
 }
 
-fn older_build(folder: &Folder) -> PathBuf {
+pub fn older_build(folder: &Folder) -> PathBuf {
     let dir = folder.folder("older");
     let out = dir.join("lico");
     lico_testkit::copied(&lico_bin(), &out);
@@ -78,7 +78,7 @@ fn fake_old_host(folder: &Folder) -> PathBuf {
     script
 }
 
-fn try_status(socket: &Path) -> Option<Value> {
+pub fn try_status(socket: &Path) -> Option<Value> {
     let mut stream = UnixStream::connect(socket).ok()?;
     stream.set_read_timeout(Some(Duration::from_secs(10))).ok()?;
     stream.write_all(b"{\"op\":\"status\"}\n").ok()?;

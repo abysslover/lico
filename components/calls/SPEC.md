@@ -49,6 +49,8 @@ Unit tests across `transfer`, `continuation`, `call_room::ops`, `calls`, `pendin
 
 ## Changes
 
+0.0.34: an input to a session whose program is being changed waits, also with the generation before the change, and a picture is refused as `busy`; `input::changed` hands over all that waited, or keeps it for the next start; `input::started`; `call_room::goes_on_in` moves the calls of a session to the one that goes on with its work, with what the person had allowed for it and nothing more; a session that the person closes during the change takes no input and starts later with none of what waited; a session that is made for another one takes no input (`unknown_session`), and one whose change was asked for does not go on by itself (`continuation::smooth`); no loop holds the list of the sessions while it works on them; `input::again` asks the parts (`hooks::sends_again`) before it sends, so that a hand-over stands in front whichever way the program was started; the words of a hand-over say of Claude and agy that a background command may still run; `input::send_led` is gone (M36-P01).
+
 0.0.33: `handoff::recent` tells a conversation that goes on by itself about 4,000 tokens of its last sayings (it was 20,000), for the folder is the same and holds the work; the last words of the person are always among them, also when other sessions wrote more than that since (M33-P57).
 
 0.0.32: `Handoff::given`: the words for a session that was off and goes on in an empty context with the work another session gives it; they stand before that message (M33-P51).

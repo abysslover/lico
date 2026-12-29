@@ -15,6 +15,7 @@ pub struct Settings {
     pub resume_id: Option<String>,       // provider session/thread id to resume (`M07-P03`)
     pub resume_latest: bool,             // a request, not a choice that is kept: continue the latest chat of the folder and account (`M10-P02`)
     pub without_program: bool,           // a request too (`start: false`, agy only): the session is made with its record and no program, which starts at the first input (`M25-P32`)
+    pub for_another: bool,               // a request too: the session is made for one that goes on in it, and nobody is told of it before (`Session::made_for_it`)
     pub target: Option<lico_driver::Target>, // where the model of a local session is (M16-P06): a loopback endpoint, the format, the model and the window
 }
 
@@ -47,6 +48,7 @@ pub struct Entry {
     pub tokens: Option<(u64, u64)>,
     pub tab_closed: bool,
     pub waiting: Vec<(String, String)>, // what waited for the program when the host ended: request id and text
+    pub keeps_waiting: bool, // a change of the program left it for the next start, whoever asks for that (`Session::keeps_waiting`)
     pub made_by: Option<String>, // the session whose agent asked for this one
     pub earlier: Vec<Earlier>, // the conversations it went on from, the oldest first
     pub hops: (u32, u64), // how many sessions in a row forwarded the text it works on, and when that was said

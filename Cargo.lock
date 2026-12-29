@@ -671,7 +671,7 @@ dependencies = [
 
 [[package]]
 name = "lico-agy"
-version = "0.0.22"
+version = "0.0.23"
 dependencies = [
  "lico-agy-store",
  "lico-driver",
@@ -751,7 +751,7 @@ dependencies = [
 
 [[package]]
 name = "lico-calls"
-version = "0.0.33"
+version = "0.0.34"
 dependencies = [
  "lico-calls",
  "lico-chats",
@@ -841,7 +841,7 @@ dependencies = [
 
 [[package]]
 name = "lico-core"
-version = "0.0.50"
+version = "0.0.51"
 dependencies = [
  "lico-agy-store",
  "lico-bots",

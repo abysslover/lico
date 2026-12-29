@@ -40,7 +40,7 @@ fn remove(place: &Path) {
 }
 
 /// Where the hand-over of `session` stands until a turn of the new conversation has ended.
-fn place(shared: &Shared, session: &str) -> Option<PathBuf> {
+pub(crate) fn place(shared: &Shared, session: &str) -> Option<PathBuf> {
     let simple = !session.is_empty() && session.bytes().all(|b| b.is_ascii_alphanumeric());
     simple.then(|| state_dir(shared).ok().map(|state| state.join("openings").join(session))).flatten()
 }
@@ -150,6 +150,13 @@ pub(super) fn to_the_first_that_waits(shared: &Shared, s: &mut Session) {
     let Some(opening) = kept(&place) else { return };
     *first = format!("{opening}\n{first}");
     given(shared, &s.id, s.agent_pid);
+}
+
+/// The program of `session` was started and is about to get what waited: the first of it is the first message of the new conversation, when one stands there.
+pub(crate) fn opens(shared: &Shared, session: &str) {
+    if let Some(found) = core::find(shared, session) {
+        to_the_first_that_waits(shared, &mut found.lock().unwrap());
+    }
 }
 
 /// The hand-over `text` waits for the first message of `session`, whose program is about to begin an empty conversation.

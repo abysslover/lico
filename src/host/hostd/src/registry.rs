@@ -82,6 +82,7 @@ pub fn load(dir: &Path, accounts: &crate::accounts::Accounts) -> Result<Vec<crat
             provider_session, state_at: value["state_at"].as_u64().unwrap_or(0),
             last_active_at: value["last_active_at"].as_u64().unwrap_or(0),
             auto_title, account_removed, settings, tokens, tab_closed, waiting,
+            keeps_waiting: value["keeps_waiting"] == true,
             made_by: text_of(&value["made_by"]),
             earlier: earlier_read(&value["earlier"]),
             hops: (value["hops"][0].as_u64().map_or(0, |n| n.min(1000) as u32), value["hops"][1].as_u64().unwrap_or(0)),
@@ -106,7 +107,7 @@ pub fn save(shared: &Shared) {
             }
             let mut record = crate::session::obj(json!({
                 "session": s.id, "provider": s.provider, "generation": s.generation, "account": s.account,
-                "credential_generation": s.credential_generation, "provider_session": s.codex_thread,
+                "credential_generation": s.credential_generation, "provider_session": s.kept_conversation(),
                 "state_at": s.state_at, "last_active_at": s.last_active_at, "mode": s.mode,
             }));
             if let Some(title) = &s.auto_title {
@@ -123,6 +124,9 @@ pub fn save(shared: &Shared) {
             }
             if !s.waiting.is_empty() {
                 record.insert("waiting".into(), json!(s.waiting));
+                if s.keeps_waiting || (s.going_on || s.renewing && s.state == crate::session::State::Running) && !s.closes {
+                    record.insert("keeps_waiting".into(), json!(true)); // (also in the middle of a change: a host that starts again finds it so)
+                }
             }
             if let Some(by) = &s.made_by {
                 record.insert("made_by".into(), json!(by));
@@ -205,5 +209,45 @@ mod tests {
         save(&world.shared);
         assert_eq!(mode_of(&dir), 0o700);
         assert_eq!(mode_of(&dir.join("sessions.json")), 0o600);
+    }
+
+    /// What waits is said to be kept while a program is changed and after a change with no program, and by nothing else: a host that ends in that moment and starts again has it for the next start (M36-P01).
+    #[test]
+    fn what_waits_for_a_change_of_the_program_is_kept_for_a_host_that_starts_again() {
+        use crate::test_shared::{ONE, THREE, TWO};
+        let world = crate::test_shared::world(&[ONE, TWO, THREE]);
+        for id in [ONE, TWO, THREE] {
+            world.with(id, |s| {
+                (s.provider, s.codex_thread, s.going_on) = ("codex", Some(format!("conversation-{id}")), id != TWO);
+                s.closes = id == THREE;
+                s.wait("r1", "written meanwhile".into());
+            });
+        }
+        save(&world.shared);
+        let accounts = crate::accounts::Accounts::load(&world.shared.cfg.accounts_dir).unwrap();
+        let found = load(&world.shared.cfg.registry_dir, &accounts).unwrap();
+        let kept: Vec<(&str, bool, usize)> = found.iter().map(|e| (e.session.as_str(), e.keeps_waiting, e.waiting.len())).collect();
+        assert_eq!(kept, [(ONE, true, 1), (TWO, false, 1), (THREE, false, 1)]);
+    }
+
+    /// A new conversation that was not told its words is nothing to go on in: a host that ends then finds the session in the one before it, also when no number of a new one was there yet (M36-P01).
+    #[test]
+    fn a_host_that_ends_in_the_middle_of_a_change_finds_the_session_in_its_earlier_conversation() {
+        use crate::test_shared::{ONE, THREE, TWO};
+        let world = crate::test_shared::world(&[ONE, TWO, THREE]);
+        for id in [ONE, TWO, THREE] {
+            world.with(id, |s| {
+                (s.provider, s.codex_thread, s.going_on) = ("codex", Some(format!("before-{id}")), true);
+                let earlier = s.codex_thread.take();
+                s.went_on(earlier);
+                if id != ONE { s.codex_thread = Some(format!("new-{id}")); }
+                if id != THREE { s.told = Some(("c-1".into(), "the hand-over".into())); }
+            });
+        }
+        save(&world.shared);
+        let accounts = crate::accounts::Accounts::load(&world.shared.cfg.accounts_dir).unwrap();
+        let found: Vec<_> = load(&world.shared.cfg.registry_dir, &accounts).unwrap().iter().map(|entry| crate::session::Session::recovered(entry, &world.shared.cfg.log_dir, 100, 100).0).collect();
+        let held: Vec<_> = found.iter().map(|s| (s.codex_thread.clone().unwrap(), s.earlier.len())).collect();
+        assert_eq!(held, [(format!("before-{ONE}"), 0), (format!("before-{TWO}"), 0), (format!("new-{THREE}"), 1)], "the last one was told its words");
     }
 }

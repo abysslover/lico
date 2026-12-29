@@ -6,7 +6,8 @@ use lico_stage::{host, lines, new_session, seeds, wait_for, wait_until, Conn, Fo
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
-use crate::talks::common::{begins_anew, generation_of, host_that_goes_on, kept_of, known, mode, place, tells, text, until_idle, until_said, valid};
+use crate::talks::common::{begins_anew, echoed, generation_of, host_that_goes_on, input, kept_of, known, laden, mode, nothing_of_it_is_lost, place, replies, said, tells, text, until_idle, until_said, valid};
+use crate::tools::board::ok;
 
 const KINDS: [&str; 3] = ["claude", "codex", "agy"];
 
@@ -186,13 +187,16 @@ fn what_was_on_goes_on_without_the_person_the_goal_the_swarm_and_the_background_
     for part in ["you are its coordinator", "porter (neon), at work"] {
         assert!(record.join("\n").contains(part), "{part} in {record:?}");
     }
-    // what ran in the background is named, so that the program starts it again
-    let (session, _) = session_with_a_turn(&mut conn, &run.log, &project, "claude", "builder");
-    tells(&mut conn, &session, "bg:2");
-    wait_until(|| conn.session(&session)["background"] == 2);
-    renewed(&mut conn, &session);
-    wait_until(|| since(&session).iter().any(|line| line.contains("b1 (command, since ")));
-    assert!(since(&session).join("\n").contains("start it again now, without asking"), "{:?}", since(&session));
+    // what ran in the background is named with the truth of it: the commands of Codex end with the program, those of Claude (and agy) do not
+    for (kind, runs, background, name, told, not) in [("claude", "bg:2", 2, "b1 (command, since ", "may still run", "start it again now"), ("codex", "left", 1, "(command, since ", "start it again now, without asking", "may still run")] {
+        let (session, _) = session_with_a_turn(&mut conn, &run.log, &project, kind, &format!("builder-{kind}"));
+        tells(&mut conn, &session, runs);
+        wait_until(|| conn.session(&session)["background"] == background);
+        renewed(&mut conn, &session);
+        wait_until(|| since(&session).iter().any(|line| line.contains(name)));
+        let words = since(&session).join("\n");
+        assert!(words.contains(told) && !words.contains(not), "{kind}: {words}");
+    }
 }
 
 #[test]
@@ -247,13 +251,9 @@ fn work_for_another_session_that_goes_on_in_an_empty_context_still_answers_the_o
     let started = conn.ok(json!({"op": "call.start", "from": asks, "to": works, "text": "steps:9:301000"}));
     wait_until(|| lines(&run.log, &works).iter().any(begins_anew));
     let call = &started["call"]["call_id"];
-    let mut replies = || {
-        let entries = conn.ok(json!({"op": "call.get", "call": call}))["call"]["entries"].take();
-        entries.as_array().unwrap().iter().filter(|entry| entry["kind"] == "peer_reply").cloned().collect::<Vec<_>>()
-    };
-    wait_until(|| !replies().is_empty());
+    wait_until(|| !replies(&mut conn, call).is_empty());
     until_said(&run.log, &asks, "from 'works'");
-    let replies = replies();
+    let replies = replies(&mut conn, call);
     // (the stand-in says back what it was told)
     assert!(replies.len() == 1 && replies[0].to_string().contains("Go on with the work from where it stopped"), "{replies:?}");
 }
@@ -408,4 +408,144 @@ fn a_shortening_that_the_person_asks_for_is_said_in_the_record_keeps_the_program
     until_said(&run.log, &session, "stalling");
     conn.ok(json!({"op": "input", "session": session, "generation": generation, "request_id": "later", "text": "/compact"}));
     assert_eq!(conn.ok(json!({"op": "input.status", "session": session, "request_id": "later"}))["state"], "accepted", "it is no word into the turn that runs");
+}
+
+#[test]
+fn what_waits_an_answer_that_is_owed_and_a_reply_that_was_held_back_go_over_a_reset() {
+    let folder = Folder::new();
+    let project = place(&folder, "work");
+    let run = host_that_goes_on(&folder);
+    let mut conn = run.conn();
+    let all = laden(&mut conn, &run.log, &project);
+    let generation = generation_of(&mut conn, &all.works);
+    valid(&mut conn, renew(&all.works, generation));
+    nothing_of_it_is_lost(&mut conn, &run.log, &all, &all.works, "| new context]");
+}
+
+#[test]
+fn what_comes_while_a_reset_runs_waits_for_the_new_program_and_a_picture_is_refused_with_the_truth() {
+    let folder = Folder::new();
+    let project = place(&folder, "work");
+    let run = host_that_goes_on(&folder);
+    let mut conn = run.conn();
+    let (asks, _) = session_with_a_turn(&mut conn, &run.log, &project, "claude", "asks");
+    for kind in ["codex", "agy"] {
+        let (session, generation) = session_with_a_turn(&mut conn, &run.log, &project, kind, &format!("writer-{kind}"));
+        until_idle(&mut conn, &session);
+        let card = ok(&run, &project, &["board", "card", "put", &format!("Which way, {kind}?"), "--options", r#"["left","right"]"#, "--asker", &session])["card"].as_i64().unwrap();
+        let hold = folder.join(&format!("{kind}_received.txt.hold"));
+        std::fs::write(&hold, "").unwrap();
+        let (mut other, request) = (run.conn(), renew(&session, generation));
+        let call = std::thread::scope(|scope| {
+            let reset = scope.spawn(move || valid(&mut other, request));
+            wait_until(|| generation_of(&mut conn, &session) == generation + 1);
+            assert_eq!(conn.session(&session)["state"], "running", "nobody is to open it again meanwhile");
+            // (a window that has not heard of the change names the generation before it)
+            conn.ok(input(&session, generation, "m1", "written meanwhile"));
+            let call = conn.ok(json!({"op": "call.start", "from": asks, "to": session, "text": "asked meanwhile"}))["call"]["call_id"].take();
+            conn.ok(json!({"op": "transfer.send", "from": asks, "to": session, "kind": "text", "text": "sent meanwhile"}));
+            conn.ok(json!({"op": "decision.answer", "dir": project, "card": card, "option": "right", "note": "chosen meanwhile"}));
+            let mut picture = input(&session, generation + 1, "m2", "look");
+            picture["attachment"] = format!("{}.png", "0".repeat(32)).into();
+            assert_eq!(conn.refused(picture), "busy", "not that the session is closed");
+            assert!(!said(&run.log, &session, "[from lico"), "{kind}: the program is held back");
+            std::fs::remove_file(&hold).unwrap();
+            reset.join().unwrap();
+            call
+        });
+        let since = || {
+            let record = lines(&run.log, &session);
+            record[record.iter().position(begins_anew).unwrap()..].to_vec()
+        };
+        // (what was written into the first turn may be answered in it)
+        wait_until(|| ["| new context]", "written meanwhile", "asked meanwhile", "sent meanwhile"].iter().all(|words| !echoed(&since(), words).is_empty()));
+        let at = ["| new context]", "written meanwhile", "asked meanwhile", "sent meanwhile"].map(|words| echoed(&since(), words)[0]);
+        assert!(at.is_sorted(), "{kind}: {at:?} {:?}", since());
+        wait_until(|| echoed(&since(), "chosen meanwhile").len() == 1); // (the answer of the card, by the clock of the host)
+        wait_until(|| !replies(&mut conn, &call).is_empty());
+        assert!(replies(&mut conn, &call)[0].to_string().contains("asked meanwhile"), "{kind}");
+        until_idle(&mut conn, &session);
+    }
+}
+
+#[test]
+fn a_reset_whose_program_does_not_start_loses_nothing_and_the_session_goes_on_where_it_was() {
+    let folder = Folder::new();
+    let project = place(&folder, "work");
+    // the program of Claude is a link, so that it can go away
+    let mut args = three_programs(&folder, "yes");
+    let at = args.iter().position(|arg| arg == "--claude").unwrap() + 1;
+    let (real, link) = (args[at].clone(), folder.join("claude-program"));
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    args[at] = link.clone().into();
+    let run = host(&folder, Start::default().args(args).args(["--codex-arg", "--own-numbers"]));
+    let mut conn = run.conn();
+    // Codex begins no new conversation and takes the earlier one up again, with its goal
+    let (session, generation) = session_with_a_turn(&mut conn, &run.log, &project, "codex", "painter");
+    let first = known(&folder, &session);
+    tells(&mut conn, &session, "/goal a better picture");
+    wait_until(|| conn.session(&session)["goal"]["state"] == "active");
+    std::fs::write(folder.join("codex_received.txt.goal_end"), "paused").unwrap();
+    wait_until(|| conn.session(&session)["goal"]["state"] == "paused");
+    until_idle(&mut conn, &session);
+    let refuses = folder.join("codex_received.txt.refuse_new");
+    std::fs::write(&refuses, "").unwrap();
+    assert_eq!(conn.refused(renew(&session, generation)), "busy");
+    let now = conn.session(&session);
+    assert_eq!(json!([now["state"], now["goal"]["state"]]), json!(["running", "paused"]), "{now}");
+    tells(&mut conn, &session, "still here");
+    until_said(&run.log, &session, "echo: still here");
+    assert!(!lines(&run.log, &session).iter().any(begins_anew) && known(&folder, &session) == first);
+    // no program of Claude starts at all: the session is closed, and holds what it held until it is opened again
+    let all = laden(&mut conn, &run.log, &project);
+    std::fs::remove_file(&link).unwrap();
+    let generation = generation_of(&mut conn, &all.works);
+    conn.refused(renew(&all.works, generation));
+    assert_eq!(conn.session(&all.works)["state"], "disconnected");
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    let generation = generation_of(&mut conn, &all.works);
+    conn.ok(json!({"op": "session.resume", "session": all.works, "generation": generation}));
+    for words in ["echo: the first that waits", "echo: the second that waits", "echo: [peer reply from 'helps'"] {
+        wait_until(|| said(&run.log, &all.works, words));
+    }
+    assert!(!lines(&run.log, &all.works).iter().any(begins_anew));
+    wait_until(|| !replies(&mut conn, &all.call).is_empty());
+    assert!(replies(&mut conn, &all.call)[0].to_string().contains("Go on with the work from where it stopped"), "the work that was cut goes on, and its end is the answer");
+}
+
+#[test]
+fn a_session_of_agy_that_is_reset_keeps_the_model_and_the_effort_it_ran_on() {
+    let folder = Folder::new();
+    let project = place(&folder, "work");
+    let run = host_that_goes_on(&folder);
+    let mut conn = run.conn();
+    account(&mut conn, "agy", "One"); // (the planner and the executor stand in the settings of its home)
+    let (session, generation) = session_with_a_turn(&mut conn, &run.log, &project, "agy", "writer");
+    until_idle(&mut conn, &session);
+    wait_until(|| conn.ok(json!({"op": "session.choices", "session": session}))["ready"] == true);
+    let on = |folder_line: &str, conn: &mut Conn, times: usize| {
+        until_idle(conn, &session);
+        let generation = generation_of(conn, &session);
+        conn.ok(input(&session, generation, &format!("on-{times}"), "model?"));
+        wait_until(|| lines(&run.log, &session).iter().filter(|line| line.starts_with("on: ")).count() == times);
+        assert_eq!(lines(&run.log, &session).iter().rfind(|line| line.starts_with("on: ")).unwrap(), folder_line);
+    };
+    conn.ok(json!({"op": "session.choose", "session": session, "generation": generation, "model": "gemini-4-carbon", "effort": "low"}));
+    on("on: gemini-4-carbon/low", &mut conn, 1);
+    until_idle(&mut conn, &session);
+    conn.ok(json!({"op": "session.choose", "session": session, "generation": generation, "planner": "gemini-4-neon-high", "executor": "gemini-4-carbon-low"}));
+    let roles = |conn: &mut Conn| {
+        let said = conn.ok(json!({"op": "session.choices", "session": session}))["roles"].take();
+        json!([said["planner"], said["executor"]])
+    };
+    valid(&mut conn, renew(&session, generation));
+    on("on: gemini-4-carbon/low", &mut conn, 2);
+    assert_eq!(roles(&mut conn), json!(["gemini-4-neon-high", "gemini-4-carbon-low"]), "the planner and the executor of an Orchestrator too");
+    // the family it begins with, on another effort
+    let generation = generation_of(&mut conn, &session);
+    until_idle(&mut conn, &session);
+    conn.ok(json!({"op": "session.choose", "session": session, "generation": generation, "model": "gemini-4-neon", "effort": "medium"}));
+    on("on: gemini-4-neon/medium", &mut conn, 3);
+    valid(&mut conn, renew(&session, generation));
+    on("on: gemini-4-neon/medium", &mut conn, 4);
 }

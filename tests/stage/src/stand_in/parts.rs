@@ -138,6 +138,13 @@ pub fn exists(path: &str) -> bool {
     std::path::Path::new(path).exists()
 }
 
+/// Answers nothing while the file is there.
+pub fn held_back(by: &str) {
+    while exists(by) {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
 /// One JSON-RPC message to the tool server of Lico, as the real program sends it: the status and the body.
 pub fn tool(server: &Value, method: &str, params: Option<Value>, number: Option<i64>) -> (u16, String) {
     let mut message = json!({"jsonrpc": "2.0", "method": method});

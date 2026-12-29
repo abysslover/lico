@@ -29,6 +29,7 @@ pub(crate) fn end_program(s: &mut crate::session::Session) {
 /// End the process of a session that is running. A session that is already disconnected is closed (the answer is the same, so a
 /// second click or a second command does no harm); a session that cannot be resumed (its program has not
 /// told its own session id yet) is refused as `no_conversation_yet`, as closing it would be deleting it.
+/// In the middle of a change of its program (`session.renew`, M36-P01) it is closed too: the change sees it, starts nothing more and leaves the session closed on its earlier conversation.
 pub fn session_close_opts(
     shared: &Arc<Shared>,
     session: &str,
@@ -40,14 +41,34 @@ pub fn session_close_opts(
     let found = find(shared, session).ok_or("unknown_session")?;
     let (id, out_gen, repo, remove_wt) = {
         let mut s = found.lock().unwrap();
-        check_generation(&s, Some(generation))?;
+        let changes = s.going_on && !s.purged;
+        if !(changes && s.went_on_from > 0 && s.went_on_from as i64 == generation) {
+            check_generation(&s, Some(generation))?; // (a window that has not heard of the change means this session all the same)
+        }
+        if changes {
+            if worktree == Some("remove") {
+                return Err("busy"); // a program may be starting in that folder
+            }
+            s.closes = true;
+            s.tab_closed |= hide_tab;
+            if s.state == State::Running {
+                end_program(&mut s);
+            }
+            crate::program::of_kind(s.provider).note(&mut s, "[session closed]");
+            crate::flags::mark_dirty();
+            return Ok(obj(json!({"session": s.id, "generation": s.generation})));
+        }
         if (s.codex_thread.is_none() && s.driver.is_none() && lico_driver::get(s.provider).is_none()) || (hide_tab && !s.has_conversation()) {
             return Err("no_conversation_yet"); // the program has not told its session id (or a blank 0-turn tab was dismissed): a close now would be a delete
         }
         if s.state == State::Exited {
             return Err("session_exited");
         }
+        if s.renewing && worktree == Some("remove") {
+            return Err("busy"); // the program that is to go on is starting in that folder
+        }
         let remove_wt = crate::hooks::check_removal(shared, &s, worktree, force_dirty)?;
+        s.closes = s.renewing; // (a change that was asked for begins no work in a session that the person closed)
         if hide_tab && !s.tab_closed {
             s.tab_closed = true;
             crate::flags::mark_dirty();
@@ -77,6 +98,9 @@ pub fn guard_tick(shared: &Arc<Shared>, reply: &serde_json::Map<String, serde_js
         }
     }
     for (id, generation, keep_worktree) in step.close {
+        if find(shared, &id).is_some_and(|found| { let s = found.lock().unwrap(); s.going_on || s.renewing }) {
+            continue; // its program is being changed for a small one: that is no session to close
+        }
         if session_close_opts(shared, &id, generation, keep_worktree.then_some("keep"), false, false).is_ok() {
             let kb = entries.iter().find(|e| e["session"] == id.as_str()).map_or(0, |e| e["memory"]["rss_kb"].as_u64().or(e["memory"]["max_rss_kb"].as_u64()).unwrap_or(0));
             crate::guard::closed_ok(&id, step.now, kb / 1024);
@@ -93,6 +117,7 @@ pub fn guard_tick(shared: &Arc<Shared>, reply: &serde_json::Map<String, serde_js
                 let res = crate::core::session_resume(shared, &id, generation);
                 log_resume("session.resume", &id, prov_sid.as_deref(), false, false, Some("host:guard"), &res);
                 if res.is_ok() {
+                    crate::input::started(shared, &id);
                     if let Some(mb) = crate::guard::take_note(&id) {
                         let mut s = found.lock().unwrap();
                         let line = crate::guard::auto_note(mb);
@@ -163,6 +188,22 @@ pub(crate) fn log_resume(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A close while the change that was asked for still opens the other program is an ordinary close, and the change is told of it; without a change nothing is left to be told.
+    #[test]
+    fn a_close_while_a_change_was_asked_for_is_told_to_the_change() {
+        use crate::test_shared::{world, ONE, TWO};
+        let w = world(&[ONE, TWO]);
+        for (id, renewing) in [(ONE, true), (TWO, false)] {
+            let generation = w.with(id, |s| { (s.provider, s.codex_thread, s.renewing) = ("codex", Some("c".into()), renewing); s.generation as i64 });
+            if renewing {
+                assert_eq!(session_close_opts(&w.shared, id, generation, Some("remove"), false, false).unwrap_err(), "busy", "a program is starting in that folder");
+                assert_eq!(crate::core::session_resume(&w.shared, id, generation).unwrap_err(), "busy");
+            }
+            session_close_opts(&w.shared, id, generation, None, false, false).unwrap();
+            w.with(id, |s| assert!(s.state == State::Disconnected && s.closes == renewing));
+        }
+    }
 
     #[test]
     fn resume_audit_line_identifies_caller_trigger_and_ids_without_secrets() {

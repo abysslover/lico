@@ -101,6 +101,8 @@ pub trait Part: Send + Sync {
     fn input_text(&self, _shared: &Shared, _session: &str, _origin: Origin, _text: &str, llm: Option<String>) -> Option<String> {
         llm
     }
+    /// What waited for the program of a session is about to be given to the one that was started (no lock is held).
+    fn sends_again(&self, _shared: &Shared, _session: &str) {}
     /// A person's text was sent to a session (no lock is held): whoever listens for it hears it and changes nothing of it.
     fn input_sent(&self, _shared: &Shared, _session: &str, _text: &str) {}
     /// A turn of a session is over (no lock is held).
@@ -289,6 +291,11 @@ pub fn refuse_input(s: &Session) -> Result<(), &'static str> {
 /// What the parts made of the words of an input, in order, each from what the one before gave.
 pub fn input_text(shared: &Shared, session: &str, origin: Origin, text: &str, llm: Option<String>) -> Option<String> {
     parts().iter().fold(llm, |llm, p| p.input_text(shared, session, origin, text, llm))
+}
+
+/// What waited is about to be sent: every part may put something before it.
+pub fn sends_again(shared: &Shared, session: &str) {
+    parts().iter().for_each(|p| p.sends_again(shared, session));
 }
 
 /// A person's text was sent: every part hears it.

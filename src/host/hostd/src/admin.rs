@@ -183,6 +183,9 @@ pub fn session_mode(shared: &Arc<Shared>, session: &str, generation: i64, mode: 
         if s.state == State::Exited {
             return Err("session_exited");
         }
+        if s.going_on || s.renewing {
+            return Err("busy"); // the new program was started with the mode of before, and the person would believe another one (M36-P01)
+        }
         crate::held::refuse_if_held(s.provider, s.codex_thread.as_deref())?; // another process drives this conversation (M25-P30)
         if s.state == State::Running && (s.busy || !s.approvals.is_empty()) {
             return Err("busy");
@@ -358,7 +361,7 @@ pub fn session_rebind(shared: &Arc<Shared>, session: &str, generation: i64, acco
     let previous = {
         let mut s = found.lock().unwrap();
         check_generation(&s, Some(generation))?;
-        if s.state != State::Disconnected || s.codex_thread.is_none() {
+        if s.state != State::Disconnected || s.codex_thread.is_none() || s.going_on || s.renewing {
             return Err("busy");
         }
         if bound.2 != s.provider || !matches!(s.provider, "claude" | "codex") {
@@ -383,13 +386,28 @@ pub fn session_rebind(shared: &Arc<Shared>, session: &str, generation: i64, acco
     crate::core::open_tab(shared, &found);
     let mut s = found.lock().unwrap();
     crate::program::of_kind(s.provider).note(&mut s, "[account changed]");
-    Ok(obj(json!({"session": s.id, "generation": s.generation})))
+    let done = obj(json!({"session": s.id, "generation": s.generation}));
+    drop(s);
+    crate::input::started(shared, session); // what a change of the program left for the next start (M36-P01)
+    Ok(done)
 }
 
 #[cfg(test)]
 mod tests {
     use crate::accounts::Accounts;
     use crate::handoff::{mode_of, Scratch};
+
+    /// The new program was started with the mode of before the change: a mode that was chosen meanwhile would be shown and not be in force.
+    #[test]
+    fn the_mode_is_not_changed_while_the_program_of_the_session_is_changed() {
+        use crate::test_shared::{world, ONE};
+        let w = world(&[ONE]);
+        for (renewing, going_on, code) in [(true, false, Some("busy")), (false, true, Some("busy")), (false, false, None)] {
+            let generation = w.with(ONE, |s| { (s.provider, s.mode, s.renewing, s.going_on) = ("codex", "auto", renewing, going_on); s.generation as i64 });
+            assert_eq!(super::session_mode(&w.shared, ONE, generation, "default").err(), code);
+            w.with(ONE, |s| assert_eq!(s.mode, if code.is_some() { "auto" } else { "default" }));
+        }
+    }
 
     #[test]
     fn renaming_an_account_preserves_id_provider_default_and_private_permissions() {

@@ -184,7 +184,7 @@ fn reopen(shared: &Arc<Shared>, session: &str, state: &str, start: bool) -> Resu
     }
     if state == "disconnected" {
         let generation = found.lock().unwrap().generation;
-        return session_resume(shared, session, generation as i64).map(Some);
+        return session_resume(shared, session, generation as i64).inspect(|_| crate::input::started(shared, session)).map(Some);
     }
     Ok(None)
 }
@@ -284,6 +284,15 @@ fn prepare_driver_kind(shared: &Shared, driver: &dyn lico_driver::Driver, mut ch
     Ok(chosen)
 }
 
+/// The new session is in the list from now on. One that is made for another that goes on in it is not: it takes the place of that one when it is told its words (`ipc::renewed::elsewhere`).
+fn is_there(shared: &Shared, session: &Arc<Mutex<Session>>) {
+    if session.lock().unwrap().made_for_it {
+        return crate::core::keep_aside(session.clone());
+    }
+    shared.sessions.write().unwrap().push(session.clone());
+    crate::registry::save(shared);
+}
+
 /// A session backed by a provider program (or its simulator): one process, one provider session, running in the chosen
 /// folder or in a scratch workspace of its own. Nothing of one that never became ready remains: no process, no log, and
 /// no workspace the host made.
@@ -296,10 +305,12 @@ pub(crate) fn start_provider_session(shared: &Arc<Shared>, kind: &str, bound: Op
     let resume_id = chosen.resume_id.take();
     // an archived conversation is only shown (`M31-P07o`), and so is one that another program has open, a terminal for example: its program starts with the first words after that one has let it go (M31-P13)
     let without_program = std::mem::take(&mut chosen.without_program) || crate::held::refuse_if_held(kind, resume_id.as_deref()).is_err();
+    let for_another = std::mem::take(&mut chosen.for_another);
     let session = Arc::new(Mutex::new(Session::new(id, false, &shared.cfg.log_dir, shared.cfg.retain, shared.cfg.window)));
     {
         let mut s = session.lock().unwrap();
         s.text_mode = true;
+        (s.going_on, s.made_for_it) = (for_another, for_another); // (its first input is the hand-over)
         s.mode = mode;
         s.provider = if kind == "claude" { "claude" } else { "codex" };
         s.settings = chosen;
@@ -329,8 +340,7 @@ pub(crate) fn start_provider_session(shared: &Arc<Shared>, kind: &str, bound: Op
         crate::worktree::remove_checked(shared, s.settings.worktree_repo.as_deref(), &s.id);
         return Err(code);
     }
-    shared.sessions.write().unwrap().push(session.clone());
-    crate::registry::save(shared);
+    is_there(shared, &session);
     let last = {
         let s = session.lock().unwrap();
         let is_ssh = s.account.as_deref().is_some_and(|id| crate::accounts::of(shared).lock().unwrap().ssh_host(id).is_some());
@@ -346,11 +356,13 @@ pub(crate) fn start_provider_session(shared: &Arc<Shared>, kind: &str, bound: Op
 fn start_driver_session(shared: &Arc<Shared>, kind: &str, mode: &'static str, mut chosen: Settings, bound: Option<(String, u64)>) -> Result<Arc<Mutex<Session>>, &'static str> {
     let driver = lico_driver::get(kind).ok_or("bad_request")?;
     let without_program = std::mem::take(&mut chosen.without_program); // a request, not a choice that is kept
+    let for_another = std::mem::take(&mut chosen.for_another);
     let id = format!("s{}", lico_util::random::random_hex(8));
     let session = Arc::new(Mutex::new(Session::new(id, false, &shared.cfg.log_dir, shared.cfg.retain, shared.cfg.window)));
     {
         let mut s = session.lock().unwrap();
         s.text_mode = true;
+        (s.going_on, s.made_for_it) = (for_another, for_another); // (its first input is the hand-over)
         s.mode = mode; // a program that asks (`agy`) is answered by the host in `auto` (the default since `M25-P09`) and asks the person in `default`; one that asks nothing (`local`) ignores it
         s.provider = driver.kind();
         s.codex_thread = chosen.resume_id.clone(); // the conversation the driver brings back (`agy`), else none
@@ -375,8 +387,7 @@ fn start_driver_session(shared: &Arc<Shared>, kind: &str, mode: &'static str, mu
         crate::folders::remove_own(shared, &s.id, s.settings.cwd.is_none()); // the scratch workspace a program in a folder was given
         return Err(code);
     }
-    shared.sessions.write().unwrap().push(session.clone());
-    crate::registry::save(shared);
+    is_there(shared, &session);
     let last = {
         let s = session.lock().unwrap();
         let is_ssh = s.settings.target.as_ref().is_some_and(|t| t.ssh_host.is_some());

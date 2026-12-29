@@ -1,7 +1,7 @@
 //! The tools the host gives a session (MCP over HTTP on the loopback) and what sessions say to one another. A test calls a tool as the program of the session does, with the file it was given.
 
 mod agent_tools;
-mod board;
+pub mod board;
 mod clipboard_read;
 mod clipboard_write;
 mod computer_use;

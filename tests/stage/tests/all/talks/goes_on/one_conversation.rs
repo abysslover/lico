@@ -54,7 +54,7 @@ fn asked_for_by_its_name(conn: &mut Conn, session: &str) -> String {
     let (lead, _) = new_session(conn, "claude", json!({"cwd": row["cwd"], "name": "lead"}));
     tells(conn, &lead, &format!("tool:create {}", json!({"kind": row["provider"], "name": row["name"], "prompt": "what is next"})));
     wait_until(|| conn.session(session)["state"] == "running");
-    wait_until(|| conn.session(&lead)["busy"] != true);
+    wait_until(|| conn.session(&lead)["activity"] == "idle"); // (it has its answer: the work was given)
     let generation = generation_of(conn, &lead);
     conn.ok(json!({"op": "session.purge", "session": lead, "generation": generation}));
     session.to_string()

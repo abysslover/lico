@@ -247,9 +247,16 @@ pub struct Session {
     pub choosing: bool,              // the turn has ended and the program is being told of them
     pub waiting: Vec<(String, String)>, // inputs the program has not taken up yet: the request id and the text it was given (`wait`)
     pub compacting: bool,               // the program is at work on `/compact`
-    pub going_on: bool, // the program is being changed for one with an empty context (M33-P17): an input waits (`waiting`) until the new one is there; in memory only
+    pub going_on: bool, // the program is being changed for one with an empty context (M33-P17): an input waits (`waiting`) until the new one is there; the next build of the host is told of it
     pub begins_anew: bool, // the conversation that went on by itself had no turn yet: a start of the program opens a new one (`to_open`), not the full one before it
     pub went_on_from: u64, // the generation before that change: an input of a window that has not heard of it is for this session all the same (0: none)
+    pub cut: bool, // a turn was ended for that change: its work is to go on, in the new context or in the one it was in (M36-P01)
+    pub told: Option<(String, String)>, // the words of the hand-over, while the program they are for is not there yet: the request id and the text (M36-P01)
+    pub keeps_waiting: bool, // the change came to no program: what waits is for the next start, whoever asks for it (M36-P01)
+    pub opened: bool, // the program that runs has said that it is there and its conversation is open: a process that was started only may end at once (M36-P01; Claude and agy say it, a start of Codex returns with it)
+    pub closes: bool, // the person closed the session while its program is changed: the change ends as a closed session (M36-P01)
+    pub made_for_it: bool, // the session was made for another one that goes on in it, and is not the one that goes on yet: nobody is told of it (`core::keep_aside`) and it takes no input (M36-P01)
+    pub renewing: bool, // a change of its program was asked for and is not over: a second one is not begun, and a close is told to it (`closes`); its own program may be at work until the new one is there (M36-P01)
 }
 
 /// How long the count of steps in a row (`incoming_hops`) is held against a shallower text from another session, so that a third session cannot reset a chain
@@ -333,7 +340,7 @@ impl Session {
             tab_closed: false,
             peer_turn: Default::default(),
             offered: Default::default(),
-            waiting: Vec::new(), compacting: false, choice: Default::default(), choosing: false, going_on: false, begins_anew: false, went_on_from: 0,
+            waiting: Vec::new(), compacting: false, choice: Default::default(), choosing: false, going_on: false, begins_anew: false, went_on_from: 0, cut: false, told: None, keeps_waiting: false, opened: false, closes: false, made_for_it: false, renewing: false,
         }
     }
 
@@ -358,16 +365,20 @@ impl Session {
     }
 
     /// An input was handed to a program that is at work and has not taken it up yet (M31-P07x). It is kept until the program says so (`advance_input`), so that a program that is started again gets it once more.
-    pub fn wait(&mut self, request_id: &str, text: String) {
-        if self.waiting.len() < MAX_WAITING && self.waiting.iter().map(|(_, t)| t.len()).sum::<usize>() + text.len() <= MAX_WAITING_BYTES {
+    /// False when there are too many already: it is not kept.
+    pub fn wait(&mut self, request_id: &str, text: String) -> bool {
+        let kept = self.waiting.len() < MAX_WAITING && self.waiting.iter().map(|(_, t)| t.len()).sum::<usize>() + text.len() <= MAX_WAITING_BYTES;
+        if kept {
             self.waiting.push((request_id.to_string(), text));
             crate::flags::mark_dirty();
         }
+        kept
     }
 
     /// Lets go of what waited for a program that is gone.
     pub fn drop_waiting(&mut self) {
         self.waiting.clear();
+        self.keeps_waiting = false;
         crate::flags::mark_dirty();
     }
 
@@ -418,14 +429,17 @@ impl Session {
     }
 
     pub fn set_state(&mut self, state: State) {
+        let changes = self.going_on && !self.purged && !self.log_failed; // (its program is changed: the session is not over with it, and keeps what it holds, M36-P01)
+        let state = if changes && state == State::Exited { State::Disconnected } else { state };
         if self.state != state {
             let now = now_secs();
+            self.opened &= state == State::Running;
             self.state = state;
             self.state_at = now;
             if state != State::Running {
-                if state == State::Disconnected { self.keep_deferred(now); }
+                if state == State::Disconnected && !changes { self.keep_deferred(now); }
                 if state == State::Exited { self.choice = Default::default(); } else { self.settle_choice(); }
-                self.peer_turn.reset_process();
+                if !changes { self.peer_turn.reset_process(); }
                 self.background = 0; // they ended with the process
                 self.tasks.clear();
             }
@@ -448,6 +462,7 @@ impl Session {
         s.provider = if entry.provider == "claude" { "claude" } else { lico_driver::get(&entry.provider).map_or("codex", |d| d.kind()) };
         s.codex_thread = entry.provider_session.clone();
         s.earlier = entry.earlier.clone();
+        if s.codex_thread.is_none() { s.leads_back(); } // (the host ended in the middle of a change)
         s.account = entry.account.clone();
         s.mode = entry.mode;
         s.settings = entry.settings.clone();
@@ -458,6 +473,7 @@ impl Session {
         s.auto_title = entry.auto_title.as_deref().filter(|t| !t.trim_start().starts_with('/')).map(str::to_string);
         s.tab_closed = entry.tab_closed;
         s.waiting = entry.waiting.clone();
+        s.keeps_waiting = entry.keeps_waiting;
         s.made_by = entry.made_by.clone();
         (s.incoming_hops, s.hops_set_at) = entry.hops;
         let from = (next - window_cap as i64).max(0);
@@ -578,6 +594,7 @@ impl Session {
     /// The program is gone and never had the replies that were held back: they are in the record and wait for the next one, as every input it did not take up.
     fn keep_deferred(&mut self, now: u64) {
         for held in std::mem::take(&mut self.peer_turn.deferred_replies) {
+            self.peer_turn.next_reply_slot = held.reply_slot; // (its turn is the one of its call)
             self.record_flushed_peer(&held.shown_text, now);
             self.wait(&held.request_id, held.send_text);
         }
@@ -687,6 +704,7 @@ impl Session {
         }
     }
 }
+mod changing;
 mod choice;
 mod handed;
 pub mod tasks;

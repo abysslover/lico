@@ -30,6 +30,13 @@ use crate::program;
 use crate::session::{obj, Session, State};
 use crate::wire::text;
 
+/// What a new build waits for and settles: whether the program of a session is being changed now, and what becomes of a session whose change was not over when the build before ended (M36-P01).
+pub(crate) type Changes = (fn() -> bool, fn(&Arc<Shared>, &Arc<Mutex<Session>>));
+/// Set at the start of the host (`parts::register`): this module is below the socket and does not name it.
+pub(crate) static CHANGED: OnceLock<Changes> = OnceLock::new();
+/// What the sessions are is being written down for the next build: from here on none takes the place of another one (M36-P01). It is set before the list is read, and asked under the lock that changes the list.
+pub(crate) static OVER: AtomicBool = AtomicBool::new(false);
+
 /// The form of the words between two builds: a build that reads another one answers `ASK` with its number, and the programs are not handed to it.
 const FORMAT: u64 = 1;
 /// Asked of the program before anything is touched; a build that does not know the word answers with its usage and an error.
@@ -42,6 +49,8 @@ const REPLY_DELAY: Duration = Duration::from_millis(300);
 /// How long the requests under way are waited for; a session that is being made is waited for longer.
 const REQUESTS: Duration = Duration::from_secs(2);
 const CREATES: Duration = Duration::from_secs(10);
+/// How long a program that is being changed for one with an empty context is waited for (M36-P01): as long as the start of one takes. After it the new build goes on with the change where it stands.
+const CHANGES: Duration = Duration::from_secs(12);
 /// How long the programs may take to come to the end of a line and to read what they were given.
 const PROGRAMS: Duration = Duration::from_secs(5);
 /// The process is another one, or has ended, after this long.
@@ -189,6 +198,11 @@ struct Over {
     given: Given,
 }
 
+/// Whether the work under way is waited for still, after `waited`: requests, a session that is being made, a program that is being changed.
+fn to_wait_for(waited: Duration, requests: bool, creates: bool, changes: bool) -> bool {
+    requests && (waited < REQUESTS || creates && waited < CREATES) || changes && waited < CHANGES
+}
+
 fn become_it(shared: &Arc<Shared>, standing: &Standing, program: &File, exe: &str) {
     thread::spawn(|| {
         // whatever the work below waits for, the process ends and its window starts another one
@@ -197,9 +211,10 @@ fn become_it(shared: &Arc<Shared>, standing: &Standing, program: &File, exe: &st
         std::process::exit(0);
     });
     let began = Instant::now();
-    while DOORS.inside() > 0 && (began.elapsed() < REQUESTS || shared.pending_creates.load(Ordering::SeqCst) > 0 && began.elapsed() < CREATES) {
+    while to_wait_for(began.elapsed(), DOORS.inside() > 0, shared.pending_creates.load(Ordering::SeqCst) > 0, CHANGED.get().is_some_and(|changes| changes.0())) {
         thread::sleep(Duration::from_millis(5));
     }
+    OVER.store(true, Ordering::SeqCst);
     let sessions: Vec<Arc<Mutex<Session>>> = shared.sessions.read().unwrap_or_else(|e| e.into_inner()).clone();
     PIPES.shut(); // when it could not be, no reader comes to rest, and every program is ended below
     let until = Instant::now() + PROGRAMS;
@@ -268,7 +283,7 @@ fn hand(session: &Arc<Mutex<Session>>, until: Instant) -> Option<Over> {
     }
 }
 
-/// The words of one session. Its lock is taken and never given back: nothing changes in it any more. A program that does not go over ends here, and nothing of its turn is said.
+/// The words of one session. Its lock is taken and never given back: nothing changes in it any more. A program that does not go over ends here, and nothing of its turn is said, only how far a change of its program had come.
 fn say(session: &Arc<Mutex<Session>>, over: Option<Over>, until: Instant, keep: &mut Vec<RawFd>) -> Option<Value> {
     let Some(mut s) = locked(session, until) else {
         return None; // stuck behind something that does not end: its program is ended with what the new build finds and does not know
@@ -279,7 +294,7 @@ fn say(session: &Arc<Mutex<Session>>, over: Option<Over>, until: Instant, keep: 
     if cut {
         s.stop_process();
     }
-    let words = if cut { Value::Null } else { s.hand_over() };
+    let words = if !cut { s.hand_over() } else if s.going_on { s.hand_over_change() } else { Value::Null };
     let program = over.map(|over| {
         keep.extend([over.given.input, over.given.output]);
         json!({"kind": over.kind, "driver": over.driver, "pid": over.pid, "input": over.given.input, "output": over.given.output, "said": over.given.said})
@@ -351,9 +366,18 @@ impl Taken {
         if let Some(ops) = self.words["ops"].as_object() {
             lico_driver::take_over_all(ops);
         }
+        if let Some(changes) = CHANGED.get() { settle(shared, changes.1); }
         lico_procs::end_unnamed(&self.born);
         crate::flags::mark_dirty();
         Ok(())
+    }
+}
+
+/// A program was being changed when the build before ended: `end` brings each such session to where that change can end well. It may take one out of the list, so the list is not held (a `for` over the guard would hold it to its end).
+fn settle(shared: &Arc<Shared>, end: fn(&Arc<Shared>, &Arc<Mutex<Session>>)) {
+    let all = shared.sessions.read().unwrap().clone();
+    for session in all {
+        end(shared, &session);
     }
 }
 

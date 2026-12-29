@@ -112,7 +112,7 @@ fn answer_at(shared: &Arc<Shared>, session: &str, generation: i64, id: i64, answ
         }
         let expired = s.pending.records[position].expires <= now;
         if !expired {
-            if s.state == State::Disconnected {
+            if s.stands() == State::Disconnected {
                 return Some(Err("session_disconnected")); // the word could not reach it; the request waits for it to come back
             }
             if keep && (answer != "allow" || !matches!(s.pending.records[position].tool, "send" | "history")) {

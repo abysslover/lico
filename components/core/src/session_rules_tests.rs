@@ -161,7 +161,7 @@ fn the_look_of_a_session_says_text_only_for_a_session_of_text_and_holds_its_newe
 fn kept(session: &str, provider: &str, state_at: u64) -> Entry {
     Entry {
         session: session.to_string(), provider: provider.to_string(), generation: 4, account: None, credential_generation: 0, provider_session: Some("thread-1".into()),
-        state_at, last_active_at: 0, auto_title: None, mode: "auto", account_removed: false, settings: Settings::default(), tokens: None, tab_closed: true, waiting: Vec::new(), made_by: None, earlier: Vec::new(), hops: (0, 0),
+        state_at, last_active_at: 0, auto_title: None, mode: "auto", account_removed: false, settings: Settings::default(), tokens: None, tab_closed: true, waiting: Vec::new(), keeps_waiting: false, made_by: None, earlier: Vec::new(), hops: (0, 0),
     }
 }
 
@@ -345,7 +345,7 @@ fn an_input_waits_until_the_program_takes_it_up_and_a_program_started_again_can_
 fn what_is_kept_for_a_program_is_bounded_by_number_and_by_bytes() {
     let dir = scratch("waiting_bounds");
     let (mut many, mut long) = (session(&dir, 0), session(&dir, 1));
-    (0..1030).for_each(|n| many.wait(&format!("r{n}"), "words".into()));
+    (0..1030).for_each(|n| { many.wait(&format!("r{n}"), "words".into()); });
     assert_eq!((many.waiting.len(), many.waiting[1023].0.as_str()), (1024, "r1023"), "the first ones are kept");
     long.wait("a", "x".repeat(1536 * 1024));
     long.wait("b", "x".repeat(512 * 1024 + 1));
@@ -363,8 +363,9 @@ fn the_command_that_shortens_is_told_from_words_that_begin_like_it() {
 #[test]
 fn a_restart_brings_back_what_waited_and_who_made_the_session_with_the_steps_of_its_text() {
     let dir = scratch("kept_more");
-    let entry = Entry { waiting: vec![("r1".into(), "words".into())], made_by: Some("s1".into()), hops: (3, 77), ..kept("s00000000000000f1", "claude", 1) };
+    let entry = Entry { waiting: vec![("r1".into(), "words".into())], keeps_waiting: true, made_by: Some("s1".into()), hops: (3, 77), ..kept("s00000000000000f1", "claude", 1) };
     let (s, _) = Session::recovered(&entry, &dir, 1000, 4);
+    assert!(s.keeps_waiting, "what a change left for the next start is still for it");
     assert_eq!((s.waiting, s.made_by.as_deref(), s.incoming_hops, s.hops_set_at), (entry.waiting, Some("s1"), 3, 77));
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -410,6 +411,35 @@ fn a_session_remembers_each_conversation_it_went_on_from_once_and_never_the_one_
     assert_eq!((s.earlier.len(), s.earlier[0].conversation.as_str()), (crate::kept::MOST_EARLIER, "m0"), "the newest are kept");
     let entry = Entry { earlier: s.earlier.clone(), ..kept("s00000000000000f2", "claude", 1) };
     assert_eq!(Session::recovered(&entry, &dir, 1000, 4).0.earlier, s.earlier, "a restart keeps them");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// What the registry says after a host that ended in the middle of a change of the program (M36-P01).
+#[test]
+fn a_session_without_a_conversation_is_led_back_to_the_one_before_it_of_its_own_program() {
+    let dir = scratch("led_back");
+    let before = |provider: &str, conversation: &str| crate::kept::Earlier { provider: provider.into(), account: None, conversation: conversation.into() };
+    let found = |held: Option<&str>, earlier: Vec<crate::kept::Earlier>| {
+        let entry = Entry { provider_session: held.map(String::from), earlier, ..kept("s00000000000000f3", "claude", 1) };
+        let s = Session::recovered(&entry, &dir, 1000, 4).0;
+        (s.codex_thread.clone(), s.earlier.len())
+    };
+    assert_eq!(found(None, vec![before("claude", "c1"), before("claude", "c2")]), (Some("c2".into()), 1), "the newest, which is no earlier one any more");
+    assert_eq!(found(Some("c3"), vec![before("claude", "c2")]), (Some("c3".into()), 1), "one that it holds stays");
+    assert_eq!(found(None, vec![before("codex", "x1")]), (None, 1), "a number of another program is nothing to go on in");
+    let of_another = crate::kept::Earlier { account: Some("a000001".into()), ..before("claude", "c1") };
+    assert_eq!(found(None, vec![of_another]), (None, 1), "nor is one of another account, whose home this one does not read");
+    // while the words for the new conversation are not given, the registry names none and the change leads back; after them the new one is the conversation
+    let mut s = session(&dir, 7);
+    (s.provider, s.told) = ("claude", Some(("c-1".into(), "the hand-over".into())));
+    s.went_on(Some("c1".into()));
+    s.codex_thread = Some("c2".into());
+    assert!(s.kept_conversation().is_none());
+    s.told = None;
+    assert_eq!(s.kept_conversation(), Some("c2"));
+    s.told = Some(("c-1".into(), "the hand-over".into()));
+    s.leads_back();
+    assert!(s.codex_thread.as_deref() == Some("c1") && s.earlier.is_empty());
     let _ = std::fs::remove_dir_all(&dir);
 }
 

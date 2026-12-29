@@ -10,7 +10,7 @@ mod drift;
 mod folders;
 mod host_control;
 mod host_core;
-mod host_replacement;
+pub mod host_replacement;
 mod input_echo;
 mod models;
 mod other_build;

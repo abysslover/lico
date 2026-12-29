@@ -216,6 +216,9 @@ fn a_session_of_a_program_comes_back_under_a_new_generation_and_a_failed_return_
     }
     assert_eq!(resumed(&shared, Ok(()), 1), (Err("bad_request"), vec![]), "a session with no conversation of the program to come back to");
     assert_eq!(session.lock().unwrap().generation, 1);
+    session.lock().unwrap().keeps_waiting = true;
+    assert_eq!(resumed(&shared, Err("busy"), 1).1.len(), 1, "what a change left for the next start begins one");
+    session.lock().unwrap().keeps_waiting = false;
     session.lock().unwrap().codex_thread = Some("thread-1".into());
     assert_eq!(resumed(&shared, Ok(()), 9), (Err("stale_generation"), vec![]));
     assert_eq!(resumed(&shared, Err("session_disconnected"), 1), (Err("session_disconnected"), vec!["resume at generation 2".to_string()]));
@@ -242,8 +245,24 @@ fn a_session_of_a_driver_comes_back_only_when_it_is_disconnected() {
     assert_eq!(with_parts(Vec::new(), || session_resume(&shared, ID, 1)), Err("busy"), "a session that runs has nothing to come back from");
     assert!(session.lock().unwrap().generation == 1 && said.lock().unwrap().is_empty());
     session.lock().unwrap().set_state(State::Disconnected);
+    session.lock().unwrap().going_on = true;
+    assert_eq!(with_parts(Vec::new(), || session_resume(&shared, ID, 1)), Err("busy"), "its program is being changed");
+    session.lock().unwrap().going_on = false;
+    session.lock().unwrap().wait("r1", "it was closed with this".into());
     let reply = with_parts(Vec::new(), || session_resume(&shared, ID, 1)).unwrap();
     assert_eq!(Value::Object(reply), json!({"session": ID, "generation": 2}));
     assert!(session.lock().unwrap().state == State::Running && *said.lock().unwrap() == ["start"]);
+    // what waited is let go, unless a change of the program left it for this start
+    for (kept, left) in [(false, 0), (true, 1)] {
+        let generation = {
+            let mut s = session.lock().unwrap();
+            s.set_state(State::Disconnected);
+            s.wait("r2", "that waits".into());
+            s.keeps_waiting = kept;
+            s.generation as i64
+        };
+        with_parts(Vec::new(), || session_resume(&shared, ID, generation)).unwrap();
+        assert_eq!(session.lock().unwrap().waiting.len(), left);
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }

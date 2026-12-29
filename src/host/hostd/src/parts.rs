@@ -120,6 +120,9 @@ impl Part for Ipc {
         let llm = crate::ipc::with_waiting_line(shared, session, origin, text, llm); // the answers that wait, once for each session (M27-P02)
         crate::ipc::smooth::with_opening(shared, session, text, llm) // the end of the conversation before, once (M33-P17)
     }
+    fn sends_again(&self, shared: &Shared, session: &str) {
+        crate::ipc::smooth::opens(shared, session); // the hand-over that stands there goes in front of it (M36-P01)
+    }
     fn input_sent(&self, shared: &Shared, session: &str, text: &str) {
         crate::ipc::slash_heard(shared, session, text); // the listeners of slash commands hear what was sent and change nothing of it (M25-P28c-3)
     }
@@ -315,12 +318,13 @@ pub fn all() -> Vec<Arc<dyn Part>> {
     ]
 }
 
-/// Puts the parts in the registry of `hooks`, and tells three modules below the boards and the socket whom they ask.
+/// Puts the parts in the registry of `hooks`, and tells four modules below the boards and the socket whom they ask.
 pub fn register() {
     all().into_iter().for_each(crate::hooks::register);
     let _ = crate::screen_tools_host::ASK_WITH_CARD.set(crate::ipc::real_card::ask); // the question about the person's own screen is a card (M31-P07x)
     let _ = crate::board_ops::ANSWERED.set(crate::ipc::real_card::answered);
     let _ = crate::create::OPEN_AGAIN.set(crate::ipc::reopened::run); // a name is one session (M33-P51)
+    let _ = crate::renew::CHANGED.set((crate::ipc::change_under_way, crate::ipc::after_a_new_build)); // a new build waits for a session whose program is being changed (M36-P01)
 }
 
 #[cfg(test)]

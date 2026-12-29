@@ -152,7 +152,7 @@ pub fn settings_from_record(value: &Value, session: &str) -> Result<Settings, St
         }
         Some(_) => return Err(bad("local endpoint")),
     };
-    Ok(Settings { target, cwd, name, model, effort, ultracode, worktree_repo, worktree_branch, resume_id: None, resume_latest: false, without_program: false })
+    Ok(Settings { target, cwd, name, model, effort, ultracode, worktree_repo, worktree_branch, resume_id: None, resume_latest: false, without_program: false, for_another: false })
 }
 
 #[cfg(test)]

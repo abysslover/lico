@@ -17,7 +17,7 @@
 //! | `This is a continuation of ...` | it opens the file named there and says the code in it; not with `--reads no` |
 //! | anything else | the words back |
 //!
-//! Files beside `--received`: `.die` ends it at its start, `.refuse_resume` and `.held_thread` refuse a `thread/resume`, `.goal` holds the goal of the conversation (it outlives the program),
+//! Files beside `--received`: `.die` ends it at its start, `.refuse_resume` and `.held_thread` refuse a `thread/resume`, `.refuse_new` a `thread/start`, `.hold` keeps the first answer back while it is there, `.goal` holds the goal of the conversation (it outlives the program),
 //! `.goal_end` ends the turn of a goal with the state written in it, `.slow_compact` keeps the turn that makes the conversation shorter going.
 //! Options: `--survive-eof`, `--grandchild FILE`, `--resume-delay S`, `--persistent` (a model with that effort), `--refuse-thread`, `--own-numbers` (no two processes give a conversation the same number, as the real program).
 
@@ -28,7 +28,7 @@ use std::process::exit;
 use std::sync::mpsc::RecvTimeoutError;
 use std::time::{Duration, Instant};
 
-use super::parts::{as_given, continuation, exists, lingering, line, lines_of_input, out, sleeping, tool, Args, Log};
+use super::parts::{as_given, continuation, exists, held_back, lingering, line, lines_of_input, out, sleeping, tool, Args, Log};
 
 /// What is to come without a word of the host.
 enum Later {
@@ -285,6 +285,7 @@ impl Codex {
         };
         match method {
             "initialize" => {
+                held_back(&self.beside("hold"));
                 self.experimental = params["capabilities"]["experimentalApi"] == true;
                 self.reply(id, json!({"userAgent": "simulator/0.163.0", "codexHome": "<private>", "platformFamily": "unix", "platformOs": "linux"}));
             }
@@ -383,7 +384,7 @@ impl Codex {
                 return self.refuse(id, &format!("thread {} already has an active writer", given.unwrap()));
             }
         }
-        if self.args.has("--refuse-thread") || (!starts && exists(&self.beside("refuse_resume"))) {
+        if self.args.has("--refuse-thread") || (starts && exists(&self.beside("refuse_new"))) || (!starts && exists(&self.beside("refuse_resume"))) {
             let message = "This chat uses model provider \u{201c}gone-provider\u{201d}, which is no longer configured. Restore this provider\u{2019}s configuration to continue.";
             return out(&json!({"id": id, "error": {"code": -32600, "message": message, "data": {"type": "modelProviderNotConfigured", "modelProvider": "gone-provider"}}}));
         }

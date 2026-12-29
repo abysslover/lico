@@ -72,10 +72,10 @@ pub fn route_person_input(shared: &Shared, input: &PersonInput<'_>) -> PersonRou
                     "duplicate": true,
                 }))));
             }
-            if s.state == State::Disconnected {
+            if s.stands() == State::Disconnected {
                 return PersonRoute::Handled(Err("session_disconnected"));
             }
-            if s.state == State::Exited {
+            if s.stands() == State::Exited {
                 return PersonRoute::Handled(Err("session_exited"));
             }
         }

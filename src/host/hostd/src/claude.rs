@@ -507,6 +507,7 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
     }
     if message["type"] == "control_response" {
         let resp = &message["response"];
+        s.opened |= resp["request_id"] == MODELS_ID; // the answer to our first words, whatever it says: the program is there and reads (M36-P01)
         if let Some(token) = resp["request_id"].as_str().filter(|id| id.starts_with(lico_offered::TOKEN)) {
             let result = if resp["subtype"] == "success" { Ok(resp["response"].clone()) } else { Err(resp["error"].as_str().unwrap_or("refused").to_string()) };
             lico_offered::answer(token, result); // the host call that asked waits on another thread, and holds no lock while it does
@@ -535,6 +536,7 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
     let (mut peer_done, mut cut) = (None, false);
     match message["type"].as_str() {
         Some("system") if message["subtype"] == "init" => {
+            s.opened = true;
             conversation_named(&mut s, message);
             let model = clip(message["model"].as_str().unwrap_or(""), 60);
             if !model.is_empty() {
@@ -643,7 +645,7 @@ fn handle(shared: &Shared, session: &Arc<Mutex<Session>>, pid: u32, message: &Va
         Some("result") if between::cut(&mut s, message) => {
             crate::tokens::observe_claude_result(&s.id, message);
             s.set_busy(false);
-            s.going_on = true; // (what is written from now on waits for the new conversation)
+            (s.going_on, s.cut) = (true, true); // (what is written from now on waits for the new conversation, and the work is not done)
             cut = true;
         }
         Some("result") => {

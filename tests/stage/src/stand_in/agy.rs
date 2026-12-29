@@ -15,7 +15,7 @@
 //! | anything else | the words back |
 //!
 //! `session/load` says again what the session said (the conversations are in `<received>.sessions`, so a new process knows them); `session/resume` does not. Files beside `--received`: `.die` ends
-//! the program at its start, `.hang` leaves `initialize` without an answer. The first line of the log is `{"argv", "cwd", "env"}`, the last with names only. `--mark-home` writes
+//! the program at its start, `.hang` leaves `initialize` without an answer, `.hold` keeps that answer back while it is there, `.refuse_new` refuses `session/new`. The first line of the log is `{"argv", "cwd", "env"}`, the last with names only. `--mark-home` writes
 //! `$HOME/.gemini/antigravity-cli/started`, where the real program keeps its own state. `--version` and `usage --json` answer as the real ones.
 
 use serde_json::{json, Value};
@@ -26,7 +26,7 @@ use std::process::{exit, Child, Command, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
-use super::parts::{as_given, continuation, exists, lines_of_input, out, uuid, Args, Log};
+use super::parts::{as_given, continuation, exists, held_back, lines_of_input, out, uuid, Args, Log};
 
 const VERSION: &str = "1.5.28";
 /// The families of models as 1.5.28 lists them; an id is `<family>-<level>`, and a family without levels is itself an id. `xhigh` is not offered for Carbon.
@@ -230,6 +230,7 @@ impl Agy {
         match message["method"].as_str().unwrap() {
             "initialize" if exists(&self.beside("hang")) => {}
             "initialize" => {
+                held_back(&self.beside("hold"));
                 let way = |id: &str, name: &str, what: &str| json!({"id": id, "name": name, "description": what});
                 send(json!({"id": id, "result": {
                     "protocolVersion": 1,
@@ -242,6 +243,7 @@ impl Agy {
                         way("gemini-api-key", "Gemini API key", "Use an API key with Gemini Developer API"),
                         way("agent-platform", "Gemini Enterprise Agent Platform", "Use Gemini Enterprise Agent Platform with Application Default Credentials")]}}));
             }
+            "session/new" if exists(&self.beside("refuse_new")) => refuse(id, -32603, "Failed to create a session"),
             "session/new" => {
                 let session = uuid();
                 self.sessions[&session] = json!([]);

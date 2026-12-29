@@ -96,7 +96,7 @@ fn stand_of(shared: &Shared, state: &std::path::Path, session: &str, now: i64) -
     let Some(found) = core::find(shared, session) else { return Stand::Gone };
     let (st, busy, blocked, provider) = {
         let s = found.lock().unwrap();
-        (s.state, s.busy, !s.approvals.is_empty(), s.provider)
+        (s.stands(), s.busy, !s.approvals.is_empty(), s.provider)
     };
     match st {
         State::Exited => return Stand::Gone,

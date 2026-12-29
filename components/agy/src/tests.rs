@@ -291,7 +291,9 @@ fn nothing_is_sent_before_initialize_is_answered_and_the_conversation_is_opened_
     let open = sent(&next);
     assert_eq!((open.len(), method_of(&open[0])), (1, "session/new"), "the conversation is opened, the prompt still waits");
     assert_eq!(open[0]["params"], json!({"cwd": "/w", "mcpServers": []}));
+    assert!(!started.contains(&Effect::Open) && !next.contains(&Effect::Open), "a program that answers has no conversation yet");
     let opened = conn.agent(now, &reply(&open[0]["id"], opened_new()), false);
+    assert!(opened.contains(&Effect::Open));
     assert!(opened.contains(&Effect::Session("sess-1".into())) && opened.contains(&Effect::Model("gemini-4-neon-high".into())));
     assert_eq!(lines_of(&opened), ["[session started] model=gemini-4-neon-high"]);
     let prompts = sent(&opened);
@@ -415,6 +417,7 @@ fn a_stored_conversation_is_resumed_then_loaded_and_never_replaced_by_a_new_one(
     conn.input("r1", "again");
     let loaded = conn.agent(now, &reply(&load["id"], Value::Null), false);
     assert_eq!(lines_of(&loaded), ["[provider reconnected]"]);
+    assert!(loaded.contains(&Effect::Open) && !fallback.contains(&Effect::Open), "it is open when the earlier conversation is");
     assert!(!loaded.iter().any(|e| matches!(e, Effect::Session(_))), "the stored id stays");
     assert_eq!(sent(&loaded)[0]["params"]["sessionId"], "old-1");
     // a conversation that cannot come back ends the connection and says so; it is never made again under a new id

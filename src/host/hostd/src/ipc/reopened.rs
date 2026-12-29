@@ -29,5 +29,8 @@ fn as_it_was(shared: &Arc<Shared>, session: &str) -> Reply {
     let (conversation, generation) = { let s = found.lock().unwrap(); (s.codex_thread.clone(), s.generation as i64) };
     let opened = core::session_resume(shared, session, generation);
     crate::lifecycle::log_resume("session.resume", session, conversation.as_deref(), false, false, Some("host:agent_create"), &opened);
+    if opened.is_ok() {
+        crate::input::started(shared, session);
+    }
     opened
 }

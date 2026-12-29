@@ -62,7 +62,7 @@ fn party(shared: &Shared, id: &str) -> Result<Party, &'static str> {
 fn receiver_of(shared: &Shared, to: &str) -> Result<(&'static str, String, &'static str), &'static str> {
     let found = core::find(shared, to).ok_or("unknown_session")?;
     let s = found.lock().unwrap();
-    match s.state {
+    match s.stands() {
         _ if s.purged => return Err("unknown_session"),
         State::Disconnected => return Err("session_disconnected"),
         State::Exited => return Err("session_exited"),

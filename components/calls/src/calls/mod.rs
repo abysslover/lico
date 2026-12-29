@@ -104,7 +104,7 @@ pub fn send_with(shared: &Shared, caller: &str, arguments: &Map<String, Value>, 
 fn receiver_label(shared: &Shared, to: &str) -> Result<String, &'static str> {
     let found = core::find(shared, to).ok_or("unknown_session")?;
     let s = found.lock().unwrap();
-    match s.state {
+    match s.stands() {
         _ if s.purged => return Err("unknown_session"),
         lico_core::session::State::Disconnected => return Err("session_disconnected"),
         lico_core::session::State::Exited => return Err("session_exited"),

@@ -327,7 +327,7 @@ pub fn dispatch_op(shared: &Shared, op: &str, request: &Map<String, Value>) -> R
 mod tests {
     use super::*;
     use lico_host_guard::handoff::mode_of;
-    use crate::test_support::{world, ONE, TWO};
+    use crate::test_support::{world, ONE, THREE, TWO};
 
     #[test]
     fn call_room_reuses_pair_persists_0600_and_supports_say_hangup_close_and_reopen() {
@@ -408,5 +408,22 @@ mod tests {
         w.with(ONE, |s| s.peer_turn.person_since_hang_up = true);
         sent("the person wrote to it");
         assert_eq!(op_get(&w.shared, &cid).unwrap()["call"]["paused"], false);
+    }
+
+    #[test]
+    fn what_goes_on_in_another_session_takes_what_was_allowed_with_it_and_nothing_more() {
+        let w = world(&[ONE, TWO, THREE]);
+        let cid = crate::call_room::record_session_transfer(&w.shared, ONE, TWO, "a question", 1, false).unwrap().0;
+        for id in [ONE, TWO, THREE] {
+            w.with(id, |s| s.pending.keeps.clear());
+        }
+        let asks = |id: &str| w.with(id, |s| s.pending.keeps.clone());
+        w.with(ONE, |s| s.pending.keeps.push(("history", TWO.into()))); // (allowed for one tool, and by no call)
+        let new = "s3333333333333333";
+        crate::call_room::goes_on_in(&w.shared, TWO, new);
+        assert_eq!(asks(ONE), [("history", new.to_string())], "what the person allowed holds for the one that goes on");
+        assert!(asks(TWO).is_empty() && asks(THREE).is_empty(), "and nobody is allowed anything that the person was not asked for");
+        let call = op_get(&w.shared, &cid).unwrap()["call"].clone();
+        assert!(call.to_string().contains(new) && !call.to_string().contains(TWO), "{call}");
     }
 }

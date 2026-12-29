@@ -33,7 +33,7 @@ pub fn may_be_cut(s: &Session) -> bool {
 pub const LEAST: u64 = 100_000;
 
 fn undisturbed(s: &Session) -> bool {
-    let quiet = s.state == State::Running && !s.purged && !s.going_on && (s.background == 0 || matches!(s.provider, "claude" | "codex")) && s.approvals.is_empty();
+    let quiet = s.state == State::Running && !s.purged && !s.going_on && !s.renewing && (s.background == 0 || matches!(s.provider, "claude" | "codex")) && s.approvals.is_empty();
     let nothing_waits = s.waiting.is_empty() && !s.compacting && s.choice.is_empty() && !s.choosing;
     let no_goal = !s.offered.said.goal.as_ref().is_some_and(|goal| goal.active());
     matches!(s.provider, "claude" | "codex" | "agy") && s.codex_thread.is_some() && quiet && nothing_waits && no_goal
@@ -61,12 +61,13 @@ mod tests {
             s
         };
         assert!(rests(&made()));
-        let stands_in_the_way: [(&str, fn(&mut Session)); 10] = [
+        let stands_in_the_way: [(&str, fn(&mut Session)); 11] = [
             ("a turn", |s| s.busy = true),
             ("a question", |s| s.approvals.push((1, "x".into()))),
             ("an input that waits", |s| s.waiting.push(("r".into(), "x".into()))),
             ("a compaction", |s| s.compacting = true),
             ("a change that runs", |s| s.going_on = true),
+            ("a change that was asked for", |s| s.renewing = true),
             ("a model that is being chosen", |s| s.choosing = true),
             ("a program that is gone", |s| s.state = State::Disconnected),
             ("a session that waits for the answer", |s| s.peer_turn.queue.push_back(("s1".into(), None, 1))),
