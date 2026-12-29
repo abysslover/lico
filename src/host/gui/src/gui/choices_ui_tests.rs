@@ -326,6 +326,29 @@ fn what_already_runs_is_not_asked_again_and_says_so() {
 }
 
 #[test]
+fn a_model_that_runs_by_a_name_the_program_does_not_list_has_a_card_and_takes_the_efforts_the_host_takes() {
+    let listed = |provider: &str, model: Value| {
+        let mut c = Choices::asking("session-s0", 1, provider, Group::Effort, None);
+        c.absorb(&body(model, json!("max"), true, false));
+        c
+    };
+    let v = listed("claude", json!("claude-opus-5-6")).view();
+    assert_eq!(v.cards.iter().map(|k| (k.name.as_str(), k.current)).collect::<Vec<_>>(), [("Default", false), ("Opus", false), ("Haiku", false), ("claude-opus-5-6", true)]);
+    for (provider, model) in [("claude", json!("claude-opus-5-6")), ("claude", Value::Null), ("codex", json!("gpt-of-tomorrow")), ("agy", Value::Null)] {
+        assert!(listed(provider, model.clone()).view().levels.iter().all(|l| l.enabled), "{provider} {model}");
+    }
+    assert_eq!(listed("claude", Value::Null).models.len(), 3, "a session with no model of its own gets no card for it");
+
+    let runs = |effort: &str| body(json!("claude-opus-5-6"), json!(effort), true, false);
+    let (socket, host) = fake_host("unlisted", vec![runs("high"), runs("xhigh")]);
+    let mut a = window("claude", "running", &socket);
+    a.choices_open(Group::Effort, None);
+    a.choices_click_at(Group::Effort, 3);
+    assert_eq!(host.join().unwrap()[1], json!({"op": "session.choose", "session": "session-s0", "generation": 3, "effort": "xhigh"}));
+    assert_eq!((choices(&a).sentence.as_str(), choices(&a).models.len()), ("Effort is now xhigh.", 4), "and there is one card for it, not one for each answer");
+}
+
+#[test]
 fn an_effort_the_model_does_not_take_is_not_asked_and_the_sentence_says_which() {
     let (socket, host) = fake_host("grey", vec![body(json!("haiku"), json!(null), true, false)]);
     let mut a = window("claude", "running", &socket);

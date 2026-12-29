@@ -423,6 +423,7 @@ fn a_disconnected_session_is_resumed_from_the_window_by_the_menu_entry_and_by_ct
     wait_upto(Duration::from_secs(15), || (session_of(&desk.socket, &gone.0)["state"] == "running").then_some(()));
     let cur = sessions_of(&desk.socket);
     assert_eq!((&cur[&gone.0]["generation"], &cur[&running.0]["generation"]), (&json!(gone.1 + 1), &json!(running.1)));
+    w.until(|u| u["rows"].as_array().unwrap().iter().any(|r| r["session"] == gone.0.as_str() && r["state"] == "running")); // (the host knows it before the window does)
     let entry = w.menu_entry(menus::SESSION, "Resume session");
     assert!(entry["enabled"] == false && entry["reason"] == "the session is running", "{entry}");
     w.close_menu();

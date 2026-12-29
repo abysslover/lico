@@ -199,6 +199,7 @@ impl Choices {
             })
             .collect();
         self.efforts = reply["efforts"].as_array().into_iter().flatten().filter_map(word).take(8).collect();
+        self.list_what_runs();
         self.ultra = reply["ultracode"].as_bool();
         self.next = Next::of(&reply["chosen_next"]);
         self.cursors();
@@ -206,6 +207,19 @@ impl Choices {
             self.group = Group::Model;
         }
         self.roles_absorb(reply);
+    }
+
+    /// A session may run on a model by a name the program does not list (`claude-opus-5-6`, where Claude lists `opus`): it gets a card of its own after the others.
+    fn list_what_runs(&mut self) {
+        if !self.model.is_empty() && !self.models.is_empty() && self.current_offer().is_none() {
+            let efforts = self.unlisted().to_vec();
+            self.models.push(Offer { id: self.model.clone(), name: self.model.clone(), efforts });
+        }
+    }
+
+    /// The efforts of a model that is not in the list, or that nobody named, as the host sees it (`lico_offered::check`): with Claude those of the first model, with the others every effort there is.
+    fn unlisted(&self) -> &[String] {
+        if self.provider == "claude" { self.models.first().map_or(&[], |first| &first.efforts) } else { &self.efforts }
     }
 
     /// The offer of the model that runs now.
@@ -225,7 +239,7 @@ impl Choices {
 
     /// Whether that model takes effort `name`.
     pub(crate) fn takes(&self, name: &str) -> bool {
-        self.offer_to_come().is_some_and(|m| m.efforts.iter().any(|e| e == name))
+        self.offer_to_come().map_or_else(|| self.unlisted(), |m| &m.efforts).iter().any(|e| e == name)
     }
 
     /// Whether anything can be chosen now: while a turn runs too, for the time after it.

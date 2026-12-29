@@ -103,7 +103,7 @@ changes = 9
 [[solid]]
 file = "components/calls/src/transfer_words.rs"
 source = "735b54233ff9d6a97125a72fab204a640f347dd66d59937265d4cadd6dfdba36"
-tests = "1bb121b3828ea0a24d5e84aaa7259cf3c6c9cf091cdc11dfede47057e4741710"
+tests = "14f328b78810915bddcaac15069090a981b68f8554caecad343224412dc8dc63"
 changes = 13
 
 [[solid]]

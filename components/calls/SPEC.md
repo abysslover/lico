@@ -49,6 +49,8 @@ Unit tests across `transfer`, `continuation`, `call_room::ops`, `calls`, `pendin
 
 ## Changes
 
+0.0.33: `handoff::recent` tells a conversation that goes on by itself about 4,000 tokens of its last sayings (it was 20,000), for the folder is the same and holds the work; the last words of the person are always among them, also when other sessions wrote more than that since (M33-P57).
+
 0.0.32: `Handoff::given`: the words for a session that was off and goes on in an empty context with the work another session gives it; they stand before that message (M33-P51).
 
 0.0.31: built for Windows: whether a path is a whole one is asked of `lico-os` (M34).

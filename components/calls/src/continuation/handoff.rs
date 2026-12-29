@@ -14,9 +14,10 @@ pub const TOOLS: usize = 8;
 const TOOL_CHARS: usize = 120;
 /// How much of a document of the folder is shown.
 pub const EXCERPT_CHARS: usize = 360;
-/// What a conversation that goes on by itself is told of the last sayings (M33-P17), in tokens as `weight` counts them: about what a compaction leaves, and the most of one saying.
-pub const BY_ITSELF: usize = 20_000;
-const ONE_SAYING: usize = 4_000;
+/// What a conversation that goes on by itself is told of the last sayings, in tokens as `weight` counts them (a program may count about twice as many for Korean), and the most of one saying. It is little on
+/// purpose (M33-P57): the folder is the same one and holds the work, so only what was said last is in no other place.
+pub const BY_ITSELF: usize = 4_000;
+const ONE_SAYING: usize = 1_500;
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum Who {
@@ -52,6 +53,7 @@ fn weight(text: &str) -> usize {
 }
 
 /// The newest sayings that fit in `room` tokens, oldest first, each whole when it is no longer than `ONE_SAYING`: what a conversation is told that goes on by itself (M33-P17).
+/// When other sessions wrote so much since that no words of the person are among them, the last ones the person said come first.
 pub fn recent(records: &[(i64, Vec<u8>)], room: usize) -> Last {
     let mut out = whole(records);
     let mut left = room;
@@ -63,6 +65,14 @@ pub fn recent(records: &[(i64, Vec<u8>)], room: usize) -> Last {
         }
         let Some(rest) = left.checked_sub(weight(text)) else { break };
         (left, from) = (rest, from - 1);
+    }
+    let is_the_persons = |(who, text): &(Who, String)| *who == Who::Person && of_the_person(text);
+    if room > 0 && !out.said[from..].iter().any(is_the_persons) {
+        if let Some(at) = out.said[..from].iter().rposition(is_the_persons) {
+            from -= 1;
+            let words = clip(&out.said[at].1, SAID_CHARS);
+            out.said[from] = (Who::Person, words);
+        }
     }
     out.said.drain(..from);
     out
@@ -151,9 +161,13 @@ const SWARM: &str = "/swarm";
 /// How many of the person's messages with that word are told.
 const ASKED: usize = 3;
 
+/// Whether the person said it: what another session or Lico wrote begins with a header of the host.
+fn of_the_person(text: &str) -> bool {
+    !["[from session ", "[peer reply from ", "[lico call ", "[from lico "].iter().any(|lead| text.starts_with(lead))
+}
+
 /// The messages in which the person asked for a swarm; what another session or Lico wrote is none.
 pub fn asked_for_a_swarm(records: &[(i64, Vec<u8>)]) -> Vec<String> {
-    let of_the_person = |text: &str| !["[from session ", "[peer reply from ", "[lico call ", "[from lico "].iter().any(|lead| text.starts_with(lead));
     let names_it = |text: &str| text.split(|c: char| c.is_whitespace() || matches!(c, '(' | '"' | '\'' | '`')).any(|w| w.strip_prefix(SWARM).is_some_and(|rest| !rest.starts_with(|c: char| c.is_ascii_alphanumeric() || matches!(c, '/' | '-' | '_' | '.'))));
     let mut out: Vec<String> = whole(records).said.into_iter().filter(|(who, text)| *who == Who::Person && of_the_person(text) && names_it(text)).map(|(_, text)| clip(&text, SAID_CHARS)).collect();
     out.drain(..out.len().saturating_sub(ASKED));
@@ -334,7 +348,7 @@ mod tests {
     }
 
     #[test]
-    fn a_conversation_that_goes_on_by_itself_is_told_as_much_of_its_end_as_a_compaction_leaves() {
+    fn a_conversation_that_goes_on_by_itself_is_told_the_newest_sayings_that_fit() {
         assert_eq!((weight("abcdefgh"), weight("\u{ac00}\u{ac00}\u{ac00}\u{ac00}"), weight("")), (2, 3, 0));
         let lines: Vec<String> = (0..60).flat_map(|i| [format!(">> ask {i}"), format!("answer {i} {}", "x".repeat(4_000))]).collect();
         let all = records(&lines.iter().map(String::as_str).collect::<Vec<_>>());
@@ -344,6 +358,17 @@ mod tests {
         let one = recent(&records(&[&format!(">> {}", "p".repeat(40_000)), &"q".repeat(40_000)]), 10_000);
         assert!(one.said[0].1.ends_with("p...") && one.said[1].1.starts_with("...q") && one.said.iter().all(|(_, text)| weight(text) <= ONE_SAYING + 1), "one long saying does not take the room of the others");
         assert!(recent(&all, 0).said.is_empty());
+    }
+
+    #[test]
+    fn the_last_words_of_the_person_are_told_however_much_other_sessions_wrote_since() {
+        let mut lines = vec![">> an old wish".to_string(), "Done.".into(), ">> not over the network, please".into(), "I keep to it.".into()];
+        lines.extend((0..40).flat_map(|i| ["[person]".to_string(), format!(">> [from session 'B' (s1) | 10:00 | message]\n>> part {i} {}", "x".repeat(4_000)), format!("I read part {i}.")]));
+        let got = recent(&records(&lines.iter().map(String::as_str).collect::<Vec<_>>()), BY_ITSELF);
+        assert_eq!(got.said[0], (Who::Person, "not over the network, please".to_string()));
+        assert!(got.said.last().unwrap().1 == "I read part 39." && got.said.iter().map(|(_, text)| weight(text)).sum::<usize>() <= BY_ITSELF + SAID_CHARS);
+        let near = recent(&records(&[">> an old wish", "Done.", ">> a new one", "Yes."]), BY_ITSELF);
+        assert_eq!(near.said.len(), 4, "what fits is told once and in order");
     }
 
     #[test]
