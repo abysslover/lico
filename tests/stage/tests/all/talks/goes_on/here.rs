@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 use std::path::PathBuf;
 
 use crate::talks::common::{begins_anew, echoed, generation_of, host_that_goes_on, input, kept_of, known, laden, mode, nothing_of_it_is_lost, place, replies, said, tells, text, until_idle, until_said, valid};
-use crate::tools::board::ok;
+use crate::shared::board_ok as ok;
 
 const KINDS: [&str; 3] = ["claude", "codex", "agy"];
 

@@ -41,7 +41,7 @@ fn the_list_by_tabs_takes_a_tab_and_its_own_fields_and_nothing_else() {
 
 #[test]
 fn a_page_holds_slim_rows_the_counts_of_all_four_tabs_the_cursor_and_the_revision() {
-    let (boards, work, id) = world();
+    let (_dir, boards, work, id) = world();
     let dir = work.to_string_lossy().to_string();
     let first = ask(&boards, &id, "first");
     let second = ask(&boards, &id, "second");
@@ -67,7 +67,7 @@ fn a_page_holds_slim_rows_the_counts_of_all_four_tabs_the_cursor_and_the_revisio
 
 #[test]
 fn a_list_that_names_the_revision_it_saw_is_answered_at_once_when_the_board_has_moved_on() {
-    let (boards, work, id) = world();
+    let (_dir, boards, work, id) = world();
     let dir = work.to_string_lossy().to_string();
     ask(&boards, &id, "one");
     let seen = call(&boards, json!({"op": "decision.list", "dir": dir, "tab": "all"})).unwrap()["rev"].as_u64().unwrap();
@@ -80,7 +80,7 @@ fn a_list_that_names_the_revision_it_saw_is_answered_at_once_when_the_board_has_
 
 #[test]
 fn a_list_that_is_current_waits_for_a_change_and_answers_unchanged_when_none_comes() {
-    let (boards, work, id) = world();
+    let (_dir, boards, work, id) = world();
     let boards = Arc::new(boards);
     let dir = work.to_string_lossy().to_string();
     ask(&boards, &id, "one");

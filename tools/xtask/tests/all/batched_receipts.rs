@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 fn scratch(name: &str) -> PathBuf {
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("batched_receipts").join(name);
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     dir
@@ -131,7 +131,10 @@ fn batched_runner_isolates_per_component_rss_across_parallel_processes() {
     let r_tiny = outcomes.iter().find(|o| o.name == "tiny").unwrap().result.as_ref().unwrap();
     assert_eq!((r_hog.passed, r_hog.failed), (1, 0));
     assert_eq!((r_tiny.passed, r_tiny.failed), (2, 0));
-    assert!((r_hog.compile_s - 0.25).abs() < 1e-6);
+    assert!((r_hog.compile_s - 0.125).abs() < 1e-6, "expected amortized 0.25/2, got {}", r_hog.compile_s);
+    assert!((r_tiny.compile_s - 0.125).abs() < 1e-6, "expected amortized 0.25/2, got {}", r_tiny.compile_s);
+    assert_eq!(r_hog.batch_compile_s, Some(0.25));
+    assert_eq!(r_hog.batch_size, Some(2));
     assert!(r_hog.peak_mib >= 70.0, "hog peak_mib={}", r_hog.peak_mib);
     assert!(r_tiny.peak_mib < 30.0, "tiny peak_mib={} must not absorb hog's RSS", r_tiny.peak_mib);
     assert!(runner::default_jobs(0) == 1);
@@ -145,7 +148,7 @@ fn last_wall_s_reads_positive_wall_time_and_defaults_to_zero() {
     component(&root, "a", &[], &[], "pub fn f() {}\n");
     let c = components::discover(&root).unwrap().remove(0);
     assert_eq!(components::last_wall_s(&c), 0.0);
-    let run = runner::Run { passed: 1, failed: 0, ignored: 0, wall_s: 4.25, peak_mib: 10.0, compile_s: 0.5 };
+    let run = runner::Run { passed: 1, failed: 0, ignored: 0, wall_s: 4.25, peak_mib: 10.0, compile_s: 0.5, ..Default::default() };
     components::record(&root, "a", "rustc 1", &run).unwrap();
     assert!((components::last_wall_s(&c) - 4.25).abs() < 1e-6);
     fs::write(c.dir.join("RECEIPT.json"), "not json").unwrap();
@@ -227,4 +230,57 @@ fn test_stale_record_batches_only_stale_components_and_never_records_failures_or
     let w_err = String::from_utf8_lossy(&weird.stderr);
     assert!(!weird.status.success(), "test --root --stale must not run stale mode: stdout={w_out} stderr={w_err}");
     assert!(!w_out.contains("no stale receipts") && !w_out.contains("compiled "), "{w_out}");
+}
+
+#[test]
+fn compile_s_is_attributed_per_component_in_batches_and_distinguished_in_receipt() {
+    let root = workspace("compile-attribution");
+    component(&root, "fresh-c", &[], &[], "pub fn a() {}\n");
+    component(&root, "built-a", &[], &[], "pub fn b() {}\n");
+    component(&root, "built-b", &[], &[], "pub fn c() {}\n");
+    let all = components::discover(&root).unwrap();
+    let refs: Vec<&components::Component> = all.iter().collect();
+    let fresh_m = all.iter().find(|c| c.name == "fresh-c").unwrap().dir.join("Cargo.toml");
+    let built_a_m = all.iter().find(|c| c.name == "built-a").unwrap().dir.join("Cargo.toml");
+    let built_b_m = all.iter().find(|c| c.name == "built-b").unwrap().dir.join("Cargo.toml");
+    let json_lines = [
+        serde_json::json!({"reason":"compiler-artifact","manifest_path":fresh_m,"profile":{"test":true},"executable":"/bin/fresh","fresh":true}),
+        serde_json::json!({"reason":"compiler-artifact","manifest_path":built_a_m,"profile":{"test":true},"executable":"/bin/built-a","fresh":false}),
+        serde_json::json!({"reason":"compiler-artifact","manifest_path":built_b_m,"profile":{"test":true},"executable":"/bin/built-b","fresh":false}),
+    ]
+    .into_iter()
+    .map(|v| v.to_string())
+    .collect::<Vec<_>>()
+    .join("\n");
+    let (bins, non_fresh) = runner::match_test_binaries_with_freshness(&json_lines, &refs);
+    assert_eq!(bins.len(), 3);
+    assert!(!non_fresh.contains("fresh-c") && non_fresh.contains("built-a") && non_fresh.contains("built-b"));
+
+    let mixed = runner::attribute_compile_s(&refs, &non_fresh, 100.0);
+    assert!((mixed["fresh-c"] - 0.0).abs() < 1e-6);
+    assert!((mixed["built-a"] - 50.0).abs() < 1e-6);
+    assert!((mixed["built-b"] - 50.0).abs() < 1e-6);
+
+    let all_fresh = runner::attribute_compile_s(&refs, &std::collections::BTreeSet::new(), 3.0);
+    for c in &refs {
+        assert!((all_fresh[&c.name] - 1.0).abs() < 1e-6);
+    }
+
+    let single = runner::attribute_compile_s(&[refs[0]], &non_fresh, 12.5);
+    assert!((single[&refs[0].name] - 12.5).abs() < 1e-6);
+
+    // Receipt records amortized compile_s + batch metadata for batches, and omits batch metadata for single runs.
+    let batch_run = runner::Run { passed: 1, failed: 0, ignored: 0, wall_s: 0.2, peak_mib: 8.0, compile_s: 2.1, batch_compile_s: Some(118.1), batch_size: Some(57) };
+    components::record(&root, "built-a", "rustc 1", &batch_run).unwrap();
+    let rec_a: serde_json::Value = serde_json::from_str(&fs::read_to_string(root.join("components/built-a/RECEIPT.json")).unwrap()).unwrap();
+    assert_eq!(rec_a["cost"]["compile_s"], 2.1);
+    assert_eq!(rec_a["cost"]["batch_compile_s"], 118.1);
+    assert_eq!(rec_a["cost"]["batch_size"], 57);
+
+    let single_run = runner::Run { passed: 1, failed: 0, ignored: 0, wall_s: 0.2, peak_mib: 8.0, compile_s: 4.5, ..Default::default() };
+    components::record(&root, "built-b", "rustc 1", &single_run).unwrap();
+    let rec_b: serde_json::Value = serde_json::from_str(&fs::read_to_string(root.join("components/built-b/RECEIPT.json")).unwrap()).unwrap();
+    assert_eq!(rec_b["cost"]["compile_s"], 4.5);
+    assert!(rec_b["cost"].get("batch_compile_s").is_none());
+    assert!(rec_b["cost"].get("batch_size").is_none());
 }

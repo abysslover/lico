@@ -17,3 +17,4 @@ lico-testkit = { path = "../../components/testkit" }
 [[bin]]
 name = "xtask"
 path = "src/main.rs"
+test = false

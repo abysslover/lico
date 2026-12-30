@@ -58,10 +58,12 @@ fn a_host_that_was_not_started_as_one_is_not_renewed() {
 
 #[test]
 fn a_program_that_is_being_changed_is_waited_for_and_not_for_ever() {
-    let after = |seconds: u64, requests, creates, changes| to_wait_for(Duration::from_secs(seconds), requests, creates, changes);
+    let after = |seconds: u64, requests, creates, changes| to_wait_for(Duration::from_secs(seconds), requests, creates, changes, CHANGES);
     assert!(!after(0, false, false, false) && after(1, true, false, false) && !after(3, true, false, false) && after(3, true, true, false));
     assert!(after(3, false, false, true) && after(11, true, false, true), "also when nobody waits for its answer: it goes on by itself");
     assert!(!after(13, true, true, true) && CHANGES + PROGRAMS < DEADLINE);
+    assert!(to_wait_for(Duration::from_secs(1), false, false, true, Duration::from_millis(2500)));
+    assert!(!to_wait_for(Duration::from_secs(3), false, false, true, Duration::from_millis(2500)));
 }
 
 /// What the build before says of a session whose program was being changed, and the session as the next build has it then.

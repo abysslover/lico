@@ -11,7 +11,7 @@
 //!   solid  measure|survey|verify|again|list     which source files the tests of their own component hold (solid.rs)
 //!   cage   [--write DIR]... [--limit S] -- PROGRAM  runs a program that writes and signals nowhere else (cage.rs)
 //!   stage  [--release] [WORD...]                build the program and run the tests with the real program (tests/stage)
-//!   gate   [--staged]                           all that must hold for a commit: the files, the components with their receipts, the tests of the program, the tools and the stage, within their budget
+//!   gate   [--staged | --changed [BASE]]        all that must hold for a commit: the files, the components with their receipts, the tests of the program, the tools and the stage, within their budget
 //!   files                                       the files of the tree that no crate declares and nothing names (tests/files.toml)
 //!   keep   MILLISECONDS FOLDER -- PROGRAM...    run a job with everything it starts (used by stage and gate)
 //!   notices [--root DIR] [--write]              whether the third-party notices are what the crates say; --write writes them again
@@ -38,6 +38,21 @@ fn has_flag(args: &[String], flag: &str) -> bool {
         }
     }
     false
+}
+
+fn parse_changed(args: &[String]) -> Option<Option<String>> {
+    let mut it = args.iter().peekable();
+    while let Some(a) = it.next() {
+        if matches!(a.as_str(), "--root" | "--jobs" | "-j" | "--json" | "--script" | "--artifact" | "--scratch") {
+            let _ = it.next();
+            continue;
+        }
+        if a == "--changed" {
+            let base = it.peek().filter(|next| !next.starts_with('-')).map(|s| (*s).clone());
+            return Some(base);
+        }
+    }
+    None
 }
 
 fn parse_jobs(args: &[String]) -> Result<Option<usize>, String> {
@@ -67,7 +82,7 @@ fn ended(result: Result<(), stage::Refused>) -> ExitCode {
 }
 
 fn target_dir(root: &Path) -> PathBuf {
-    std::env::var_os("CARGO_TARGET_DIR").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| root.join("target").join("components"))
+    std::env::var_os("CARGO_TARGET_DIR").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| runner::resolve_build_root(root).join("components"))
 }
 
 fn run_batch(root: &Path, all_mode: bool, record: bool, jobs: Option<usize>) -> ExitCode {
@@ -127,7 +142,7 @@ fn run_batch(root: &Path, all_mode: bool, record: bool, jobs: Option<usize>) -> 
             .then_with(|| a.name.cmp(&b.name))
     });
     let target = target_dir(root);
-    let (binaries, compile_s) = match runner::compile_many(root, &selected, &target) {
+    let batch = match runner::compile_many_attributed(root, &selected, &target) {
         Ok(res) => res,
         Err(e) => {
             eprintln!("{e}");
@@ -136,14 +151,18 @@ fn run_batch(root: &Path, all_mode: bool, record: bool, jobs: Option<usize>) -> 
     };
     let workers = jobs.unwrap_or_else(|| runner::default_jobs(selected.len())).clamp(1, selected.len());
     let label = if all_mode { "component" } else { "stale component" };
-    println!("compiled {} {label}(s) in {:.1} s (jobs={workers})", selected.len(), compile_s);
-    let outcomes = runner::run_compiled_many(&selected, &binaries, compile_s, workers);
+    println!("compiled {} {label}(s) in {:.1} s (jobs={workers})", selected.len(), batch.total_s);
+    let outcomes = runner::run_compiled_batch(&selected, &batch, workers);
     let by_name: BTreeMap<&str, &components::Component> = selected.iter().map(|c| (c.name.as_str(), *c)).collect();
     for out in outcomes {
         let c = by_name[out.name.as_str()];
         match out.result {
             Ok(run) => {
-                println!("{}: {} passed, {} failed, {} ignored; tests {:.2} s, peak {:.1} MiB (budget {} MiB, {} s); compile {:.1} s", c.name, run.passed, run.failed, run.ignored, run.wall_s, run.peak_mib, c.budget_mib, c.budget_s, run.compile_s);
+                let batch_note = match (run.batch_compile_s, run.batch_size) {
+                    (Some(bs), Some(bn)) if bn > 1 => format!(" (batch {bs:.1} s / {bn})"),
+                    _ => String::new(),
+                };
+                println!("{}: {} passed, {} failed, {} ignored; tests {:.2} s, peak {:.1} MiB (budget {} MiB, {} s); compile {:.1} s{batch_note}", c.name, run.passed, run.failed, run.ignored, run.wall_s, run.peak_mib, c.budget_mib, c.budget_s, run.compile_s);
                 if !out.failure_text.is_empty() {
                     eprintln!("{}", out.failure_text);
                 }
@@ -346,7 +365,7 @@ fn main() -> ExitCode {
                 return ExitCode::FAILURE;
             }
             let only = args.iter().skip(2).find(|a| !a.starts_with("--")).cloned();
-            let target = std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from).unwrap_or_else(|| root.join("private/build/system"));
+            let target = std::env::var_os("CARGO_TARGET_DIR").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| runner::resolve_build_root(&root).join("system"));
             let binary = match std::env::var("LICO_BIN") {
                 Ok(b) => PathBuf::from(b),
                 Err(_) => {
@@ -414,7 +433,11 @@ fn main() -> ExitCode {
             let words: Vec<String> = args[1..].iter().filter(|word| *word != "--release").cloned().collect();
             ended(stage::run(&root, &words, has_flag(&args[1..], "--release")))
         }
-        "gate" => ended(gate::run(&root, &toolchain(), has_flag(&args[1..], "--staged"))),
+        "gate" => {
+            let changed = parse_changed(&args[1..]);
+            let changed_ref = changed.as_ref().map(|b| b.as_deref());
+            ended(gate::run_with_options(&root, &toolchain(), has_flag(&args[1..], "--staged"), changed_ref))
+        }
         "files" => ended(files::of_the_tree(&root).and_then(|all| files::problems(&root, &all)).map_err(stage::Refused::from).and_then(|wrong| if wrong.is_empty() { Ok(()) } else { Err(stage::Refused { failed: wrong, broken: Vec::new() }) })),
         "notices" => match notices::run(&root, has_flag(&args[1..], "--write")) {
             Ok(count) => {

@@ -1,20 +1,22 @@
 {
   "component": "lico-gui-transcript",
   "cost": {
+    "batch_compile_s": 32.4,
+    "batch_size": 13,
     "budget": {
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 19.0,
-    "peak_mib": 20.3,
-    "wall_s": 0.22
+    "compile_s": 2.5,
+    "peak_mib": 18.3,
+    "wall_s": 0.23
   },
   "date": "2026-12-30",
-  "hash": "8184a294b3aa05cddac2fc3516c491d3f6d2703de87e48e22d5b31440a8fc336",
+  "hash": "3349b02111ea0d697352f8dde336750ea0477140e184f10c60205c8f096bbc20",
   "inputs": {
     "dependencies": [
       {
-        "hash": "a162ce379357eebd499a80f7b80d848a01b471150d42921dfaa2896c04af2bcd",
+        "hash": "6f427756f0f2e3c474563da3653cb4663fbe870d05882093a3a5c36db3869fa5",
         "name": "lico-core"
       },
       {
@@ -110,7 +112,7 @@
     "ignored": 0,
     "passed": 107
   },
-  "surface_hash": "b3042bbb58dbad59ffc18db221662999d489eff85f0d457530fc7d0972e25bd4",
+  "surface_hash": "f41aecf8762b0734bdfe2fb2d974eaffb7eb0356f402a90b95ebf1a2a7afd6bd",
   "tool": "lico-xtask 0.1.0",
   "version": "0.0.13"
 }

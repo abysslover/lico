@@ -577,13 +577,13 @@ fn a_held_enter_opens_nothing() {
 #[test]
 fn enter_on_a_hit_closes_the_screen_and_asks_the_host_to_resume_that_conversation_in_its_folder() {
     let dir = Scratch::new("words-open");
-    let (socket, host) = fake_host(&dir, vec![page(vec![hit_json("codex:abc-1", "Alpha", Some("/work/proj"), None)], 1, None), json!({"ok": 0, "error": "unknown"}), json!({"ok": 0, "error": "unknown"}), json!({"ok": 0, "error": "unknown"})]);
+    let (socket, host) = super::sorts_tests::stoppable_host(&dir, vec![page(vec![hit_json("codex:abc-1", "Alpha", Some("/work/proj"), None)], 1, None), json!({"ok": 0, "error": "unknown"}), json!({"ok": 0, "error": "unknown"}), json!({"ok": 0, "error": "unknown"})]);
     let mut a = open_window(&socket);
     a.words_ask("alpha");
     a.words_press(&Key::Named(NamedKey::ArrowDown), false);
     assert!(a.words_press(&Key::Named(NamedKey::Enter), false));
     assert!(a.ui.panel.is_none(), "the screen is gone");
-    let asked = host.join().unwrap();
+    let asked = host.finish();
     let create = asked.iter().find(|r| r["op"] == "session.create").unwrap_or_else(|| panic!("no session.create in {asked:?}"));
     assert_eq!((create["kind"].as_str(), create["resume_id"].as_str(), create["cwd"].as_str(), create["via"].as_str()), (Some("codex"), Some("abc-1"), Some("/work/proj"), Some("gui:search")));
 }

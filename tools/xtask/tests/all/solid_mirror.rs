@@ -1,10 +1,8 @@
 //! The copies of the tree the measure of solid files works in (`src/solid_mirror.rs`): by content, only what changed, and mended when a copy drifted.
 
-mod solid_tree;
-
 use lico_xtask::solid_mirror::{digests, listed, mirror, Reader};
 use serde_json::Value;
-use solid_tree::*;
+use super::solid_tree::*;
 use std::fs;
 use std::path::Path;
 use std::time::{Duration, SystemTime};

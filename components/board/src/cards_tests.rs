@@ -1,13 +1,13 @@
 //! Tests of the card as an agent asks it (M27-P02, `cards.rs`): the request key, the options, the asker's own rights, and the replace. Each test works in a temporary folder of its own.
 
 use super::cards::{option_ids, Ask, MAX_OPEN_PER_ASKER};
-use crate::testing::scratch;
+use crate::testing::{test_board, TestBoard};
 use super::*;
 
 const YES_NO: &str = r#"[{"id":"A","text":"yes, deploy now","pro":"fast","con":"unreviewed"},{"id":"B","text":"no"}]"#;
 
-fn board() -> Board {
-    Board::open(&scratch().join("board.sqlite")).unwrap()
+fn board() -> TestBoard {
+    test_board()
 }
 
 fn ask<'a>(title: &'a str, asker: &'a str, req: &'a str) -> Ask<'a> {

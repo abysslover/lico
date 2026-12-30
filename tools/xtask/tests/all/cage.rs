@@ -1,12 +1,8 @@
 //! The cage of the measure of solid files (`src/cage.rs`): a program built from a source that was changed on purpose writes only where it was told to, signals only what
 //! was started inside, and ends with its time. Each test runs a small program in a real cage and looks at the machine after. The program is this file itself, called for
 //! one of the `deeds`.
-#![cfg(all(target_os = "linux", target_arch = "x86_64"))]
-
-mod solid_tree;
-
 use lico_xtask::cage::{BROKEN, NO_END};
-use solid_tree::scratch;
+use super::solid_tree::scratch;
 use std::fs;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::Path;
@@ -42,7 +38,7 @@ fn caged(deed: &str, at: &Path, limit: &str, write: bool) -> (i32, String) {
     let inside = at.join("in");
     let mut args = if write { vec!["--write", inside.to_str().unwrap()] } else { vec![] };
     let me = std::env::current_exe().unwrap();
-    args.extend(["--limit", limit, "--", me.to_str().unwrap(), "--exact", "deeds", "--nocapture"]);
+    args.extend(["--limit", limit, "--", me.to_str().unwrap(), "--exact", "cage::deeds", "--nocapture"]);
     let done = cage(&args).env(DEED, deed).current_dir(at).output().unwrap();
     (done.status.code().unwrap(), said(&done))
 }
@@ -220,7 +216,7 @@ fn the_cage_ends_as_its_program_ended_and_takes_with_it_what_the_program_left_be
 fn the_cage_ends_when_the_one_who_started_it_is_gone() {
     let me = std::env::current_exe().unwrap();
     let mut begun = Command::new("sh");
-    begun.arg("-c").arg("\"$@\" & read -r _").arg("sh").arg(env!("CARGO_BIN_EXE_xtask")).args(["cage", "--limit", "60", "--"]).arg(me).args(["--exact", "deeds", "--nocapture"]).env(DEED, "spin");
+    begun.arg("-c").arg("\"$@\" & read -r _").arg("sh").arg(env!("CARGO_BIN_EXE_xtask")).args(["cage", "--limit", "60", "--"]).arg(me).args(["--exact", "cage::deeds", "--nocapture"]).env(DEED, "spin");
     let mut starter = begun.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
     let mut out = std::io::BufReader::new(starter.stdout.take().unwrap());
     let mut said = String::new();

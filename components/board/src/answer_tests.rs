@@ -3,13 +3,13 @@
 
 use super::answer::Delivery;
 use super::cards::Ask;
-use crate::testing::scratch;
+use crate::testing::{scratch, test_board, TestBoard};
 use super::*;
 
 const YES_NO: &str = r#"[{"id":"A","text":"yes"},{"id":"B","text":"no"}]"#;
 
-fn board() -> Board {
-    Board::open(&scratch().join("board.sqlite")).unwrap()
+fn board() -> TestBoard {
+    test_board()
 }
 
 fn asked(b: &mut Board, asker: &str) -> i64 {

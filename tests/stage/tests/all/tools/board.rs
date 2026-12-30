@@ -21,13 +21,7 @@ pub fn ran(host: &Host, at: &Path, args: &[&str]) -> (i32, String, String) {
     ended(&mut command(host, at, args))
 }
 
-/// What a command that is taken printed.
-#[track_caller]
-pub fn ok(host: &Host, at: &Path, args: &[&str]) -> Value {
-    let (end, printed, said) = ran(host, at, args);
-    assert_eq!(end, 0, "{args:?}: {printed}{said}");
-    serde_json::from_str(&printed).unwrap()
-}
+pub use crate::shared::board_ok as ok;
 
 /// The word a command is refused with by the host.
 #[track_caller]

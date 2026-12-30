@@ -2,14 +2,14 @@
 //! delivery alone, and the asker's amend reopens the card without telling the asker. Each test works in a temporary folder of its own.
 
 use super::cards::Ask;
-use crate::testing::scratch;
+use crate::testing::{test_board, TestBoard};
 use super::view::answers_view;
 use super::*;
 
 const YES_NO: &str = r#"[{"id":"A","text":"yes"},{"id":"B","text":"no"},{"id":"C","text":"later"}]"#;
 
-fn board() -> Board {
-    Board::open(&scratch().join("board.sqlite")).unwrap()
+fn board() -> TestBoard {
+    test_board()
 }
 
 fn answered_and_told(b: &mut Board) -> i64 {

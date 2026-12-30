@@ -6,22 +6,14 @@ use lico_stage::{accounts, build, host, http, menus, new_session, proc, repo, se
 use serde_json::{json, Value};
 use std::collections::{BTreeSet, HashMap};
 use std::ffi::OsString;
-use std::io::{BufRead, BufReader, Write};
-use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
+pub use crate::shared::{fnv, older_build, try_status};
+
 fn stand_in_bin() -> PathBuf {
     std::env::current_exe().unwrap().ancestors().skip(1).map(|p| p.join("lico-stand-in")).find(|p| p.exists()).expect("lico-stand-in built")
-}
-
-pub fn fnv(path: &Path) -> String {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for b in std::fs::read(path).unwrap() {
-        h = (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    format!("{h:016x}")
 }
 
 fn lico_bin() -> PathBuf {
@@ -31,15 +23,6 @@ fn lico_bin() -> PathBuf {
 fn lico_build() -> String {
     static ONCE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     ONCE.get_or_init(|| fnv(&lico_bin())).clone()
-}
-
-pub fn older_build(folder: &Folder) -> PathBuf {
-    let dir = folder.folder("older");
-    let out = dir.join("lico");
-    lico_testkit::copied(&lico_bin(), &out);
-    lico_testkit::copied(&build().join("lico-synth-agent"), &dir.join("lico-synth-agent"));
-    std::fs::OpenOptions::new().append(true).open(&out).unwrap().write_all(&[0]).unwrap();
-    out
 }
 
 fn restarted(old: Option<&str>, n: Option<usize>) -> String {
@@ -76,16 +59,6 @@ fn fake_old_host(folder: &Folder) -> PathBuf {
     let script = folder.folder("fake").join("host");
     lico_testkit::stand_in(&script, &format!("#!/bin/sh\nexec '{}' old-host \"$@\"\n", stand_in_bin().display()));
     script
-}
-
-pub fn try_status(socket: &Path) -> Option<Value> {
-    let mut stream = UnixStream::connect(socket).ok()?;
-    stream.set_read_timeout(Some(Duration::from_secs(10))).ok()?;
-    stream.write_all(b"{\"op\":\"status\"}\n").ok()?;
-    let mut line = String::new();
-    BufReader::new(stream).read_line(&mut line).ok()?;
-    let v: Value = serde_json::from_str(&line).ok()?;
-    (v["ok"] == 1).then_some(v)
 }
 
 fn sessions_of(socket: &Path) -> HashMap<String, Value> {

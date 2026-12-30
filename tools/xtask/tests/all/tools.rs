@@ -6,7 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 fn scratch(name: &str) -> PathBuf {
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("tools").join(name);
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     dir
@@ -114,7 +114,7 @@ fn a_changed_file_invalidates_the_receipt_and_so_does_a_change_below() {
     let root = workspace("receipt");
     component(&root, "a", &[], &[], "pub fn f() {}\n");
     component(&root, "b", &["a"], &["a"], "pub fn g() {}\n");
-    let run = runner::Run { passed: 3, failed: 0, ignored: 0, wall_s: 0.5, peak_mib: 12.0, compile_s: 1.0 };
+    let run = runner::Run { passed: 3, failed: 0, ignored: 0, wall_s: 0.5, peak_mib: 12.0, compile_s: 1.0, ..Default::default() };
     components::record(&root, "a", "rustc 1", &run).unwrap();
     components::record(&root, "b", "rustc 1", &run).unwrap();
     assert_eq!(components::verify(&root, "rustc 1"), Vec::<String>::new());
@@ -275,7 +275,7 @@ fn a_changed_dev_dependency_invalidates_the_receipt_of_the_component_that_tests_
     let text = fs::read_to_string(&manifest).unwrap();
     fs::write(&manifest, text.replace("[dependencies]\n", "[dependencies]\n\n[dev-dependencies]\na = { path = \"../a\" }\nserde_json = \"=1.0.154\"\n")).unwrap();
     assert_eq!(problems_text(&root), "", "a dev-dependency is not a dependency of the component: it is not listed and not checked against `depends`");
-    let run = runner::Run { passed: 3, failed: 0, ignored: 0, wall_s: 0.5, peak_mib: 12.0, compile_s: 1.0 };
+    let run = runner::Run { passed: 3, failed: 0, ignored: 0, wall_s: 0.5, peak_mib: 12.0, compile_s: 1.0, ..Default::default() };
     components::record(&root, "a", "rustc 1", &run).unwrap();
     components::record(&root, "b", "rustc 1", &run).unwrap();
     assert_eq!(components::verify(&root, "rustc 1"), Vec::<String>::new());
@@ -354,7 +354,7 @@ fn stale_lists_only_components_whose_receipts_are_missing_or_stale_and_fails_onl
     component(&root, "a", &[], &[], "pub fn f() {}\n");
     component(&root, "b", &["a"], &["a"], "pub fn g() {}\n");
     component(&root, "c", &[], &[], "pub fn h() {}\n");
-    let run = runner::Run { passed: 1, failed: 0, ignored: 0, wall_s: 0.1, peak_mib: 8.0, compile_s: 0.2 };
+    let run = runner::Run { passed: 1, failed: 0, ignored: 0, wall_s: 0.1, peak_mib: 8.0, compile_s: 0.2, ..Default::default() };
     let tc = String::from_utf8_lossy(&std::process::Command::new("rustc").arg("-vV").output().unwrap().stdout).trim().to_string();
     for name in ["a", "b", "c"] {
         components::record(&root, name, &tc, &run).unwrap();

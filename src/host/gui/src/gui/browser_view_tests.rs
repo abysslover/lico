@@ -28,10 +28,9 @@ fn the_page_area_runs_from_the_header_to_the_prompt_and_is_never_negative() {
     assert_eq!(page_rect(10.0, 88.0, 50.0, 1200), [10.0, 88.0, 1200.0, 88.0], "a prompt above the header leaves no area");
 }
 
-fn serve_one(reply: String) -> (String, std::thread::JoinHandle<String>) {
-    let dir = std::env::temp_dir().join(format!("lico_bv_{}", lico_util::random::random_hex(6)));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("s.sock");
+fn serve_one(reply: String) -> (lico_host::handoff::Scratch, String, std::thread::JoinHandle<String>) {
+    let dir = lico_host::handoff::Scratch::new("bv");
+    let path = dir.0.join("s.sock");
     let listener = UnixListener::bind(&path).unwrap();
     let handle = std::thread::spawn(move || {
         let (mut c, _) = listener.accept().unwrap();
@@ -40,24 +39,24 @@ fn serve_one(reply: String) -> (String, std::thread::JoinHandle<String>) {
         let _ = writeln!(c, "{reply}");
         String::from_utf8_lossy(&buf[..n]).to_string()
     });
-    (path.to_string_lossy().into_owned(), handle)
+    (dir, path.to_string_lossy().into_owned(), handle)
 }
 
 #[test]
 fn a_watch_answer_gives_the_frame_as_bytes_and_the_reply_without_the_text_of_it() {
     let png = vec![137u8, 80, 78, 71, 1, 2, 3, 250];
-    let (socket, server) = serve_one(json!({"ok": 1, "seq": 7, "frame_seq": 4, "png": lico_util::base64::base64_encode(&png), "tab": {"url": "u"}}).to_string());
+    let (_dir, socket, server) = serve_one(json!({"ok": 1, "seq": 7, "frame_seq": 4, "png": lico_util::base64::base64_encode(&png), "tab": {"url": "u"}}).to_string());
     let (reply, frame) = call_watch(&socket, json!({"op": "browser.watch", "tab": "b1", "seq": 0}));
     assert!(server.join().unwrap().contains("browser.watch"));
     assert_eq!((reply["seq"].clone(), reply.get("png").is_none()), (json!(7), true), "the text of the frame is not kept in the reply: {reply}");
     assert_eq!(frame, Some((4, png)));
-    let (socket, server) = serve_one(json!({"ok": 1, "hidden": true}).to_string());
+    let (_dir, socket, server) = serve_one(json!({"ok": 1, "hidden": true}).to_string());
     let (reply, frame) = call_watch(&socket, json!({"op": "browser.watch"}));
     server.join().unwrap();
     assert_eq!((reply["hidden"].clone(), frame), (json!(true), None));
     let (reply, frame) = call_watch("/nonexistent/socket", json!({}));
     assert_eq!((reply["ok"].clone(), reply["error"].clone(), frame), (json!(0), json!("host_unreachable"), None));
-    let (socket, server) = serve_one("not json".into());
+    let (_dir, socket, server) = serve_one("not json".into());
     let (reply, _) = call_watch(&socket, json!({}));
     server.join().unwrap();
     assert_eq!(reply["error"], json!("host_unreachable"), "a garbled line is a failure, not a frame");

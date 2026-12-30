@@ -177,8 +177,16 @@ mod tests {
 
     #[test]
     fn what_a_session_holds_in_memory_is_the_same_after_it_was_handed_over() {
-        let dir = std::env::temp_dir().join(format!("lico_handed_{}", lico_util::random::random_hex(6)));
-        std::fs::create_dir_all(&dir).unwrap();
+        struct Scratch(std::path::PathBuf);
+        impl Drop for Scratch {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(crate::stamps::dir_for(&self.0));
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let dir = Scratch(std::env::temp_dir().join(format!("lico_handed_{}", lico_util::random::random_hex(6))));
+        let dir = &dir.0;
+        std::fs::create_dir_all(dir).unwrap();
         let mut old = session(&dir);
         old.set_busy(true);
         (old.busy_since, old.background, old.resting, old.model) = (77, 2, true, Some("m".into()));

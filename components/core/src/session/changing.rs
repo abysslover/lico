@@ -110,10 +110,32 @@ mod tests {
     use super::super::Origin;
     use super::*;
 
-    fn session() -> (Session, std::path::PathBuf) {
+    struct Scratch(std::path::PathBuf);
+
+    impl std::ops::Deref for Scratch {
+        type Target = std::path::Path;
+        fn deref(&self) -> &std::path::Path {
+            &self.0
+        }
+    }
+
+    impl AsRef<std::path::Path> for Scratch {
+        fn as_ref(&self) -> &std::path::Path {
+            &self.0
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(crate::stamps::dir_for(&self.0));
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn session() -> (Session, Scratch) {
         let dir = std::env::temp_dir().join(format!("lico_changing_{}", lico_util::random::random_hex(6)));
         std::fs::create_dir_all(&dir).unwrap();
-        (Session::new("s0000000000000052".to_string(), false, &dir, 100, 100), dir)
+        (Session::new("s0000000000000052".to_string(), false, &dir, 100, 100), Scratch(dir))
     }
 
     fn said(s: &mut Session, id: &str, text: &str, origin: Origin) {

@@ -1,14 +1,10 @@
 //! The measure of solid files (`src/solid.rs`) with a real, tiny crate that cargo builds in the real cage; where the end of a run is what is asked about, with a run
 //! that is only played.
-#![cfg(all(target_os = "linux", target_arch = "x86_64"))]
-
-mod solid_tree;
-
 use lico_xtask::solid::{measure, report, report_times, work_folder, Measure, Runner, Times, PATIENCE};
 use lico_xtask::solid_kept::End;
 use lico_xtask::solid_records::{record, records, Got, Results};
 use lico_xtask::solid_run::{cargo_test, own_env, Caged, Ran, Run, MEMORY};
-use solid_tree::*;
+use super::solid_tree::*;
 use std::fs;
 use std::path::Path;
 use std::process::Command;

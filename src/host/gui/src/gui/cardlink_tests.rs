@@ -37,22 +37,22 @@ fn the_same_name_said_twice_is_a_link_in_both_places() {
 }
 
 /// A question with a long path of a picture over a conversation, drawn once.
-fn scene(solo: bool) -> (App, Vec<u32>, std::path::PathBuf) {
-    let dir = std::env::temp_dir().join(format!("lico_cardlink_{}", lico_util::random::random_hex(6)));
-    let deep = dir.join("a_folder_with_a_long_name_for_the_pictures_of_this_test/and_one_more_with_a_long_name_below_it/and_a_third");
+fn scene(solo: bool) -> (App, Vec<u32>, std::path::PathBuf, lico_host::handoff::Scratch) {
+    let dir = lico_host::handoff::Scratch::new("cardlink");
+    let deep = dir.0.join("a_folder_with_a_long_name_for_the_pictures_of_this_test/and_one_more_with_a_long_name_below_it/and_a_third");
     std::fs::create_dir_all(&deep).expect("a folder");
     let picture = deep.join("fast_bringB_622.png");
     std::fs::write(&picture, "x").expect("a file");
-    std::fs::write(dir.join("notes.md"), "x").expect("a file");
+    std::fs::write(dir.0.join("notes.md"), "x").expect("a file");
     let mut a = super::super::super::super::scroll_oracle::app(1.0, false);
     a.panel_open(super::super::super::super::panel::Step::Dashboard);
     let cards = vec![card(&format!("Look at this one:\n{}\nand say.", picture.display()))];
-    a.ui.panel.as_mut().expect("a panel").dashboard = Some(Dashboard { dir: dir.to_string_lossy().into_owned(), cards, expanded: Some(3), solo, ..Dashboard::default() });
+    a.ui.panel.as_mut().expect("a panel").dashboard = Some(Dashboard { dir: dir.0.to_string_lossy().into_owned(), cards, expanded: Some(3), solo, ..Dashboard::default() });
     let mut buf = vec![0u32; 1200 * 900];
     for _ in 0..2 {
         assert!(a.compose(&mut buf, 1200, 900, 0).is_some()); // (the first frame says how many columns there are)
     }
-    (a, buf, picture)
+    (a, buf, picture, dir)
 }
 
 fn middle(r: &Rect) -> (f64, f64) {
@@ -62,7 +62,7 @@ fn middle(r: &Rect) -> (f64, f64) {
 #[test]
 fn every_row_of_the_path_of_a_picture_is_the_picture_and_a_press_opens_its_menu() {
     for solo in [true, false] {
-        let (mut a, mut buf, picture) = scene(solo);
+        let (mut a, mut buf, picture, _dir) = scene(solo);
         let spots = a.ui.links.card.clone().expect("the names of the card").spots;
         let spot = spots.iter().find(|s| matches!(&s.target, Target::Name(n) if n.path == picture.to_string_lossy())).expect("the picture is a name");
         assert!(spot.rects.len() > 1 && !spot.chooses, "the path takes more than one row: {spot:?}");
@@ -85,7 +85,7 @@ fn every_row_of_the_path_of_a_picture_is_the_picture_and_a_press_opens_its_menu(
 
 #[test]
 fn in_the_box_of_a_choice_the_left_button_chooses_and_the_right_one_opens_the_menu() {
-    let (mut a, _, _) = scene(true);
+    let (mut a, _, _, _dir) = scene(true);
     let spots = a.ui.links.card.clone().expect("the names of the card").spots;
     let spot = spots.iter().find(|s| matches!(&s.target, Target::Name(n) if n.path == "notes.md")).expect("a relative name");
     assert!(spot.chooses);
@@ -98,8 +98,8 @@ fn in_the_box_of_a_choice_the_left_button_chooses_and_the_right_one_opens_the_me
 
 #[test]
 fn a_file_that_is_named_alone_is_found_in_a_folder_the_card_names() {
-    let dir = std::env::temp_dir().join(format!("lico_cardfolder_{}", lico_util::random::random_hex(6)));
-    let (project, other) = (dir.join("project"), dir.join("other"));
+    let dir = lico_host::handoff::Scratch::new("cardfolder");
+    let (project, other) = (dir.0.join("project"), dir.0.join("other"));
     for folder in [&project, &other] {
         std::fs::create_dir_all(folder).expect("a folder");
         std::fs::write(folder.join("both.png"), "x").expect("a file");
@@ -107,7 +107,7 @@ fn a_file_that_is_named_alone_is_found_in_a_folder_the_card_names() {
     std::fs::write(other.join("made.png"), "x").expect("a file");
     let texts = [format!("Three are in {}/ now.\n1. made.png (688KB)\n2. both.png\n3. gone.png\n4. sub/made.png", other.display())];
     let targets = targets(&texts);
-    let ctx = Ctx { cwd: project.to_string_lossy().into_owned(), home: dir.to_string_lossy().into_owned(), elsewhere: false, images_dir: None };
+    let ctx = Ctx { cwd: project.to_string_lossy().into_owned(), home: dir.0.to_string_lossy().into_owned(), elsewhere: false, images_dir: None };
     let mut card = Card { ctx, folders: folders(&targets), spots: Vec::new() };
     let mut state = State::default();
     let mut at = |card: &Card, name: &str| {
@@ -119,7 +119,6 @@ fn a_file_that_is_named_alone_is_found_in_a_folder_the_card_names() {
     assert_eq!((at(&card, "gone.png"), at(&card, "sub/made.png")), (None, None), "a name with a folder of its own stays where it says");
     card.folders = vec!["~/other".into()];
     assert_eq!(at(&card, "made.png"), Some(other.join("made.png")), "from the home folder");
-    std::fs::remove_dir_all(&dir).expect("removed");
 }
 
 #[test]
@@ -132,7 +131,7 @@ fn the_folders_of_a_card_are_those_of_its_whole_paths() {
 
 #[test]
 fn a_card_that_is_gone_leaves_no_name_behind() {
-    let (mut a, mut buf, _) = scene(true);
+    let (mut a, mut buf, _, _dir) = scene(true);
     a.panel_close();
     assert!(a.compose(&mut buf, 1200, 900, 0).is_some());
     assert!(a.ui.links.card.is_none() && a.ui.links.hover.is_none());

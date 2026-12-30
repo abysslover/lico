@@ -2,14 +2,14 @@
 //! folder of its own.
 
 use super::cards::Ask;
-use crate::testing::scratch;
+use crate::testing::{scratch, test_board, TestBoard};
 use super::tabs::{tab_of, Cursor, Tab, ANSWER_SHOWN, MAX_PAGE};
 use super::*;
 
 const YES_NO: &str = r#"[{"id":"A","text":"yes"},{"id":"B","text":"no"}]"#;
 
-fn board() -> Board {
-    Board::open(&scratch().join("board.sqlite")).unwrap()
+fn board() -> TestBoard {
+    test_board()
 }
 
 fn asked(b: &mut Board, title: &str) -> i64 {

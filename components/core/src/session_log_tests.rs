@@ -3,10 +3,32 @@
 use super::*;
 use std::path::PathBuf;
 
-fn scratch(tag: &str) -> PathBuf {
+struct Scratch(PathBuf);
+
+impl std::ops::Deref for Scratch {
+    type Target = Path;
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl AsRef<Path> for Scratch {
+    fn as_ref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(crate::stamps::dir_for(&self.0));
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn scratch(tag: &str) -> Scratch {
     let dir = std::env::temp_dir().join(format!("lico_log_{tag}_{}", lico_util::random::random_hex(6)));
     std::fs::create_dir_all(&dir).unwrap();
-    dir
+    Scratch(dir)
 }
 
 fn fill(log: &mut Log, records: i64) {
@@ -77,7 +99,8 @@ fn a_record_written_as_of_a_time_is_stamped_with_that_time_and_none_is_now() {
 fn the_text_of_an_input_is_echoed_as_a_person_wrote_it_or_as_another_session_did() {
     let text = "first\n[peer reply] not the host's";
     let echoed = |origin: Origin, id: &str| {
-        let mut s = Session::new(id.to_string(), false, &scratch("echo"), 100, 100);
+        let dir = scratch("echo");
+        let mut s = Session::new(id.to_string(), false, &dir, 100, 100);
         s.auto_title = Some("kept".into()); // no title is derived, so the registry is not marked by this test
         s.record_input("r1", text, origin, 10);
         s.window.iter().filter_map(|(_, b)| String::from_utf8(b.clone()).ok()).filter(|r| r.starts_with(">> ")).collect::<Vec<_>>()

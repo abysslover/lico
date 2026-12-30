@@ -1,11 +1,9 @@
 //! What the measure of solid files reads of a source (`src/solid_surface.rs`, `src/solid_changes.rs`) and what it keeps of what it found (`src/solid_kept.rs`).
 
-mod solid_tree;
-
 use lico_xtask::solid_changes::{changes, names};
 use lico_xtask::solid_kept::{read, short, write, End, Ended, Made};
 use lico_xtask::solid_surface::{blanked, parts, push_test_lines, values};
-use solid_tree::{scratch, KEEP_TEXT};
+use super::solid_tree::{scratch, KEEP_TEXT};
 use std::collections::BTreeMap;
 use std::fs;
 

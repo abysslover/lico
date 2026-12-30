@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 use std::time::Duration;
 
 use super::stays::{LONG, SHORT};
-use crate::host::host_replacement::{fnv, older_build, try_status};
+use crate::shared::{fnv, older_build, try_status};
 use crate::talks::common::{answer, asked, begins_anew, generation_of, input, kept_of, known, place, tells, text, until_idle, until_said, valid};
 
 struct Agy {

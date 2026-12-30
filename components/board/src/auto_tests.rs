@@ -4,12 +4,12 @@ use super::auto::{decides, recommended, set, since, AUTO, GRACE_MS};
 use super::cards::Ask;
 use super::tabs::Tab;
 use super::*;
-use crate::testing::scratch;
+use crate::testing::{scratch, test_board, TestBoard};
 
 const TWO: &str = r#"[{"id":"A","text":"ship it"},{"id":"B","text":"wait"}]"#;
 
-fn board() -> Board {
-    Board::open(&scratch().join("board.sqlite")).unwrap()
+fn board() -> TestBoard {
+    test_board()
 }
 
 fn asked(b: &mut Board, title: &str, recommendation: &str) -> i64 {

@@ -102,12 +102,27 @@ pub(super) fn of(shared: &Shared, it: &ChatItem) -> Value {
 mod tests {
     use super::*;
 
-    fn record(name: &str, lines: &[Value]) -> std::path::PathBuf {
+    struct TempRecord(std::path::PathBuf, std::path::PathBuf);
+
+    impl std::ops::Deref for TempRecord {
+        type Target = Path;
+        fn deref(&self) -> &Path {
+            &self.1
+        }
+    }
+
+    impl Drop for TempRecord {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn record(name: &str, lines: &[Value]) -> TempRecord {
         let dir = std::env::temp_dir().join(format!("lico_last_said_{}", lico_util::random::random_hex(6)));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join(name);
         std::fs::write(&path, lines.iter().map(|l| format!("{l}\n")).collect::<String>()).unwrap();
-        path
+        TempRecord(dir, path)
     }
 
     fn said(who: &str, text: &str) -> Value {

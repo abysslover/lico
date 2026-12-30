@@ -1,6 +1,6 @@
 //! Tests of the operations of the board (M27-P01): what the host accepts, what each operation does to the stores, and that none of them answers a card or writes in a project's folder.
 
-use lico_board::testing::scratch;
+use lico_board::testing::{scratch, Scratch};
 use lico_board::Boards;
 use super::{run, valid, NAMES};
 use std::path::PathBuf;
@@ -21,13 +21,13 @@ pub(super) fn call(boards: &Boards, v: Value) -> Result<Map<String, Value>, &'st
 }
 
 /// A state folder, a project folder (with a `.git`), and the id of its project.
-pub(super) fn world() -> (Boards, PathBuf, String) {
+pub(super) fn world() -> (Scratch, Boards, PathBuf, String) {
     let dir = scratch();
     let work = dir.join("work").join("repo");
     std::fs::create_dir_all(work.join(".git")).unwrap();
     let boards = Boards::new(&dir.join("state"));
     let id = call(&boards, json!({"op": "project.show", "dir": work})).unwrap()["project"].as_str().unwrap().to_string();
-    (boards, work, id)
+    (dir, boards, work, id)
 }
 
 #[test]
@@ -69,7 +69,7 @@ fn a_request_is_accepted_only_with_its_own_fields_and_a_scope_that_fits_its_oper
 
 #[test]
 fn a_damaged_board_is_reported_and_is_put_aside_only_when_asked_and_the_next_use_makes_a_new_one() {
-    let (boards, _work, id) = world();
+    let (_dir, boards, _work, id) = world();
     call(&boards, json!({"op": "board.card.put", "project": id, "title": "before"})).unwrap();
     let state = boards.state().to_path_buf();
     drop(boards);
@@ -88,7 +88,7 @@ fn a_damaged_board_is_reported_and_is_put_aside_only_when_asked_and_the_next_use
 
 #[test]
 fn a_healthy_board_that_is_put_aside_is_left_by_the_open_connection_and_the_next_use_makes_a_new_one() {
-    let (boards, _work, id) = world();
+    let (_dir, boards, _work, id) = world();
     call(&boards, json!({"op": "board.card.put", "project": id, "title": "before"})).unwrap();
     assert_eq!(call(&boards, json!({"op": "board.show", "project": id})).unwrap()["cards"], json!(1));
     call(&boards, json!({"op": "board.aside", "project": id, "confirm": id})).unwrap();
@@ -107,7 +107,7 @@ fn a_purge_is_asked_for_by_naming_the_project_twice_and_never_by_folder() {
 
 #[test]
 fn the_project_of_a_folder_is_made_once_found_from_below_and_nothing_is_written_in_the_folder() {
-    let (boards, work, id) = world();
+    let (_dir, boards, work, id) = world();
     let before: Vec<_> = std::fs::read_dir(&work).unwrap().map(|e| e.unwrap().file_name()).collect();
     std::fs::create_dir_all(work.join("src").join("deep")).unwrap();
     let again = call(&boards, json!({"op": "project.show", "dir": work.join("src").join("deep")})).unwrap();
@@ -121,7 +121,7 @@ fn the_project_of_a_folder_is_made_once_found_from_below_and_nothing_is_written_
 
 #[test]
 fn a_move_keeps_the_project_and_its_cards_says_where_it_was_and_refuses_the_folder_of_another_project() {
-    let (boards, work, id) = world();
+    let (_dir, boards, work, id) = world();
     call(&boards, json!({"op": "board.card.put", "project": id, "title": "kept"})).unwrap();
     let left = call(&boards, json!({"op": "project.show", "dir": work})).unwrap()["dir"].clone();
     let new = work.parent().unwrap().join("renamed");
@@ -141,7 +141,7 @@ fn a_move_keeps_the_project_and_its_cards_says_where_it_was_and_refuses_the_fold
 
 #[test]
 fn a_card_is_made_read_listed_changed_at_its_version_and_withdrawn_and_a_stale_change_is_refused() {
-    let (boards, _work, id) = world();
+    let (_dir, boards, _work, id) = world();
     let made = call(&boards, json!({"op": "board.card.put", "project": id, "title": "Which?", "body": "b", "options": ["A", "B"], "asker": "s1"})).unwrap();
     assert_eq!((made["card"].clone(), made["ver"].clone(), made["state"].clone(), made["options"].clone()), (json!(1), json!(1), json!("open"), json!(["A", "B"])));
     let changed = call(&boards, json!({"op": "board.card.put", "project": id, "title": "Which one?", "card": 1, "ver": 1})).unwrap();
@@ -158,7 +158,7 @@ fn a_card_is_made_read_listed_changed_at_its_version_and_withdrawn_and_a_stale_c
 
 #[test]
 fn a_page_of_cards_names_the_next_one_only_when_it_may_have_more() {
-    let (boards, _work, id) = world();
+    let (_dir, boards, _work, id) = world();
     for n in 0..3 {
         call(&boards, json!({"op": "board.card.put", "project": id, "title": format!("card {n}")})).unwrap();
     }
@@ -170,7 +170,7 @@ fn a_page_of_cards_names_the_next_one_only_when_it_may_have_more() {
 
 #[test]
 fn a_note_is_replaced_at_its_version_and_a_stale_replacement_is_refused() {
-    let (boards, _work, id) = world();
+    let (_dir, boards, _work, id) = world();
     let first = call(&boards, json!({"op": "board.note.put", "project": id, "key": "plan", "text": "one"})).unwrap();
     assert_eq!(first["ver"], json!(1));
     assert_eq!(call(&boards, json!({"op": "board.note.put", "project": id, "key": "plan", "text": "two", "ver": 1})).unwrap()["ver"], json!(2));
@@ -180,7 +180,7 @@ fn a_note_is_replaced_at_its_version_and_a_stale_replacement_is_refused() {
 
 #[test]
 fn a_word_search_finds_a_card_a_note_and_a_korean_word_with_an_ending_and_never_an_answer_it_did_not_have() {
-    let (boards, _work, id) = world();
+    let (_dir, boards, _work, id) = world();
     call(&boards, json!({"op": "board.card.put", "project": id, "title": "deploy the staging build", "body": "결정을 기다립니다"})).unwrap();
     call(&boards, json!({"op": "board.note.put", "project": id, "key": "plan", "text": "rollback plan for the staging build"})).unwrap();
     let hits = |q: &str| call(&boards, json!({"op": "board.search", "project": id, "query": q})).unwrap()["hits"].as_array().unwrap().len();
@@ -192,7 +192,7 @@ fn a_word_search_finds_a_card_a_note_and_a_korean_word_with_an_ending_and_never_
 
 #[test]
 fn the_board_is_checked_shown_and_survives_a_restart_and_a_purge_takes_everything_of_that_project_only() {
-    let (boards, work, id) = world();
+    let (_dir, boards, work, id) = world();
     call(&boards, json!({"op": "board.card.put", "project": id, "title": "kept"})).unwrap();
     assert_eq!(call(&boards, json!({"op": "board.check", "project": id})).unwrap()["result"], json!(["ok"]));
     let state = boards.state().to_path_buf();
@@ -229,7 +229,7 @@ fn the_change_and_the_answer_take_their_own_fields_and_a_source_of_the_window_or
 
 #[test]
 fn an_answer_is_written_by_its_source_and_a_change_keeps_the_history_the_revision_and_the_untold_mark() {
-    let (boards, work, id) = world();
+    let (_dir, boards, work, id) = world();
     let card = card_with_options(&boards, &id);
     let dir = work.to_string_lossy().to_string();
     let answered = call(&boards, json!({"op": "decision.answer", "dir": dir, "card": card, "option": "A", "via": "window"})).unwrap();
@@ -253,7 +253,7 @@ fn an_answer_is_written_by_its_source_and_a_change_keeps_the_history_the_revisio
 
 #[test]
 fn an_amended_card_is_open_has_no_answer_and_all_its_answers_are_earlier() {
-    let (boards, work, id) = world();
+    let (_dir, boards, work, id) = world();
     let card = card_with_options(&boards, &id);
     let dir = work.to_string_lossy().to_string();
     call(&boards, json!({"op": "decision.answer", "dir": dir, "card": card, "option": "A"})).unwrap();
@@ -269,7 +269,7 @@ fn the_switch_of_the_automatic_decisions_belongs_to_no_project_and_stays_since_i
     assert!(ok(json!({"op": "decision.auto", "on": true})) && ok(json!({"op": "decision.auto", "on": false})));
     assert!(!ok(json!({"op": "decision.auto"})) && !ok(json!({"op": "decision.auto", "on": "yes"})));
     assert!(!ok(json!({"op": "decision.auto", "on": true, "dir": "/work/a"})) && !ok(json!({"op": "decision.auto", "on": true, "card": 1})));
-    let (boards, _, _) = world();
+    let (_dir, boards, _, _) = world();
     assert_eq!(lico_board::auto::since(boards.state()), None, "off until the person turns it on");
     let first = call(&boards, json!({"op": "decision.auto", "on": true})).unwrap();
     let since = lico_board::auto::since(boards.state());

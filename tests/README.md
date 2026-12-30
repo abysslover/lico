@@ -6,7 +6,7 @@ The tests are in Rust and need nothing but cargo (M33-P42; until then the ones w
 - **Of a program's modules** (`src/host/*`, `tools/xtask`): beside the code.
 - **With the real program** (`tests/stage`, the crate `lico-stage`): a private folder, the built `lico` as a host in it, a private X display, and stand-ins of Claude, Codex, agy, ssh and the model servers. `src/` holds what the
   tests share, `tests/all/` the tests in folders of what belongs together: `accounts`, `agy`, `cli`, `far` (other computers and model servers), `host`, `isolation`, `talks` (conversations and bots), `tools` (what an agent
-  can call), `tree` (the rules of the source tree) and `window`.
+  can call), `tree` (the rules of the source tree) and `window`. They link into three integration test targets (`stage_fast`, `stage_talks`, `stage_window`) with per-target thread caps in `tests/budget.toml` so a domain edit relinks only its own target and Xvfb+ibus memory stays bounded.
 
 They use synthetic fixtures and never look at the person's own home, settings, sign-ins or memory. No real account and no real model is used.
 

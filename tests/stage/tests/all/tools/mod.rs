@@ -20,29 +20,14 @@ mod transfer;
 mod words;
 
 use lico_stage::http::ToolDoor;
-use lico_stage::{build, host, lines, new_session, said_by_the_person, wait_for, wait_until, wait_upto, Conn, Folder, Host, Programs, Start};
+use lico_stage::{host, lines, new_session, said_by_the_person, wait_for, wait_until, wait_upto, Conn, Folder, Host, Programs, Start};
 use serde_json::{json, Value};
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::Output;
 use std::time::Duration;
 
-/// The program as a script runs it: nothing of this machine's environment, no host and no display that it could find, and nobody at a terminal.
-pub fn alone(args: &[&str]) -> Command {
-    let mut command = Command::new(build().join("lico"));
-    command.env_clear().env("PATH", "/usr/bin:/bin").env("LANG", "C.UTF-8").env("HOME", "/CANARY-no-home");
-    // the fault a run is told to have is one of the command too
-    command.envs(std::env::var_os("LICO_FAULT").map(|named| ("LICO_FAULT", named)));
-    command.args(args).stdin(Stdio::null());
-    command
-}
-
-/// How a command ended, what it printed, and what it said on the side.
-#[track_caller]
-pub fn ended(command: &mut Command) -> (i32, String, String) {
-    let done = lico_stage::proc::run(command, Duration::from_secs(30));
-    (done.status.code().unwrap(), String::from_utf8(done.stdout).unwrap(), String::from_utf8(done.stderr).unwrap())
-}
+pub use crate::shared::{alone, ended};
 
 pub struct Session {
     pub id: String,

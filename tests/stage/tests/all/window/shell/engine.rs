@@ -1,7 +1,7 @@
 //! The window with the engine of the browser itself. What needs the real engine or a build with the feature `install_seam` is ignored in a run of the suite and is started by hand:
 //!
-//!     LICO_REAL_ENGINE_DIR=FOLDER [LICO_PICTURES=FOLDER] cargo test -p lico-stage --test all -- --ignored --nocapture shell::engine::real
-//!     [LICO_SEAM_BIN=PROGRAM] [LICO_PICTURES=FOLDER] cargo test -p lico-stage --test all -- --ignored --nocapture shell::engine::install
+//!     LICO_REAL_ENGINE_DIR=FOLDER [LICO_PICTURES=FOLDER] cargo test -p lico-stage --test stage_window -- --ignored --nocapture shell::engine::real
+//!     [LICO_SEAM_BIN=PROGRAM] [LICO_PICTURES=FOLDER] cargo test -p lico-stage --test stage_window -- --ignored --nocapture shell::engine::install
 //!
 //! `FOLDER` holds `moli` of the pinned release; the program with the seam is what `cargo xtask system` builds. Every page and every download comes from this machine.
 

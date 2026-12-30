@@ -1,11 +1,11 @@
 //! Tests of the verbs of the board (M27-P01): versions, states, answers and notes. Each test works in a temporary folder of its own.
 
-use crate::testing::scratch;
+use crate::testing::{scratch, test_board, TestBoard};
 use super::store::{NewCard, MAX_CARDS};
 use super::*;
 
-fn board() -> Board {
-    Board::open(&scratch().join("board.sqlite")).unwrap()
+fn board() -> TestBoard {
+    test_board()
 }
 
 fn new_card<'a>(title: &'a str) -> NewCard<'a> {
@@ -155,8 +155,10 @@ fn a_board_is_full_at_the_most_cards_and_says_so() {
 fn the_boards_of_two_projects_are_apart_and_a_project_that_is_purged_is_gone() {
     let state = scratch();
     let boards = Boards::new(&state);
-    let a = project::for_folder(&state, &scratch()).unwrap();
-    let b2 = project::for_folder(&state, &scratch()).unwrap();
+    let dir_a = scratch();
+    let dir_b = scratch();
+    let a = project::for_folder(&state, &dir_a).unwrap();
+    let b2 = project::for_folder(&state, &dir_b).unwrap();
     boards.with(&a.id, |b| b.card_put(&new_card("in a")).map(|_| ())).unwrap();
     assert_eq!(boards.with(&b2.id, |b| b.counts().map(|c| c.cards)).unwrap(), 0);
     assert_eq!(boards.with("../etc", |_| Ok(())).err(), Some(Error::Refused("bad_project")));

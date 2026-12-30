@@ -32,6 +32,8 @@ pub struct Caged {
     env: Env,
     /// The program that is the cage when it is called with the word `cage`.
     cage: PathBuf,
+    /// Short base folder for per-run `scratch` (`HOME`, `TMPDIR`, `XDG_RUNTIME_DIR`) so Unix sockets stay within 108 bytes.
+    job_tmp: PathBuf,
 }
 
 fn there(name: &str, path: &str) -> bool {
@@ -59,7 +61,12 @@ impl Caged {
         let linker = runner::lld_rustflags("", Path::new(&rustc(&["--print", "sysroot"])), &host);
         env.insert(format!("CARGO_TARGET_{}_RUNNER", host.to_uppercase().replace('-', "_")), format!("setsid -w prlimit --data={memory}"));
         env.extend(linker.map(|flags| ("RUSTFLAGS".to_string(), flags)));
-        Ok(Caged { env, cage: cage.to_path_buf() })
+        let job_tmp = runner::resolve_job_tmp_from(
+            root,
+            own.get("LICO_JOB_TMP").map(std::ffi::OsStr::new),
+            own.get("TMPDIR").map(std::ffi::OsStr::new),
+        );
+        Ok(Caged { env, cage: cage.to_path_buf(), job_tmp })
     }
 
     pub fn env(&self, scratch: &Path) -> Env {
@@ -173,11 +180,16 @@ pub fn arguments(run: &Run) -> Vec<String> {
     args.into_iter().map(str::to_string).collect()
 }
 
-/// The component's own tests, built and run in the cage: nothing is written outside `place`, and no signal leaves it.
+/// The component's own tests, built and run in the cage: nothing is written outside `place` and its short scratch folder, and no signal leaves it.
 pub fn cargo_test(caged: &Caged, run: &Run) -> Result<Ran, String> {
-    let (target, scratch) = (run.place.join("target"), run.place.join("scratch"));
-    empty(&scratch)?;
-    for folder in [target.clone(), scratch.join("home"), scratch.join("tmp"), scratch.join("run")] {
+    let target = run.place.join("target");
+    let scratch_holder = runner::JobTmpDir::create(&caged.job_tmp)?;
+    let scratch = scratch_holder.path().join("scratch");
+    let tmp_dir = scratch.join("tmp");
+    if tmp_dir.as_os_str().len() > runner::LONGEST {
+        return Err(format!("{} is too long for the path of a socket: name a shorter folder as job_tmp in private/gate.toml", tmp_dir.display()));
+    }
+    for folder in [target.clone(), scratch.join("home"), tmp_dir, scratch.join("run")] {
         fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
     }
     let said = |e: std::io::Error| format!("the cage: {e}");

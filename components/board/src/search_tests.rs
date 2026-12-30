@@ -1,12 +1,12 @@
 //! Tests of the word search of a board (M27-P01): what it finds, the Korean endings, and that a caller's words are never the query language of the engine.
 
-use crate::testing::scratch;
+use crate::testing::{test_board, TestBoard};
 use super::search::query_of;
 use super::store::NewCard;
 use super::*;
 
-fn board() -> Board {
-    Board::open(&scratch().join("board.sqlite")).unwrap()
+fn board() -> TestBoard {
+    test_board()
 }
 
 fn card(b: &mut Board, title: &str, body: &str) -> i64 {

@@ -80,7 +80,8 @@ fn a_change_is_told_only_into_a_turn_that_runs_and_never_wakes_compacts_or_reach
 }
 
 fn card_and_answer(options: &str, option: &str, note: &str, not_approved: &str) -> (Card, Answer) {
-    let mut b = Board::open(&scratch().join("board.sqlite")).unwrap();
+    let dir = scratch();
+    let mut b = Board::open(&dir.join("board.sqlite")).unwrap();
     let id = b.ask(&Ask { title: "Deploy the build?", options, not_approved, asker: "s1", ..Ask::default() }).unwrap().0.id;
     let card = b.answer(id, option, note, "terminal").unwrap();
     (card, b.answer_get(id).unwrap())
@@ -179,7 +180,8 @@ fn automatic(b: &mut Board, title: &str) -> i64 {
 
 #[test]
 fn an_automatic_decision_is_told_as_one_with_the_wish_to_go_on_asking() {
-    let mut b = Board::open(&scratch().join("board.sqlite")).unwrap();
+    let dir = scratch();
+    let mut b = Board::open(&dir.join("board.sqlite")).unwrap();
     let id = automatic(&mut b, "Deploy the build?");
     b.decide_open().unwrap();
     let (card, answer) = (b.card_get(id).unwrap(), b.answer_get(id).unwrap());

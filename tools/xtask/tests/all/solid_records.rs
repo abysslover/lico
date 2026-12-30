@@ -1,10 +1,8 @@
 //! The records of solid files (`src/solid_records.rs`), on small git trees written for the purpose: when a change inside a solid file keeps those that use it out,
 //! when a record has to be earned again, and when it goes.
 
-mod solid_tree;
-
 use lico_xtask::solid_records::{record, records, shown, shown_together, solid_change, stale, Got, HEADER};
-use solid_tree::*;
+use super::solid_tree::*;
 use std::fs;
 use std::process::Command;
 

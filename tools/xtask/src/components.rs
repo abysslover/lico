@@ -495,6 +495,18 @@ fn today() -> String {
 
 /// Writes `RECEIPT.json` next to `c` using an already-computed `Hashed` input digest.
 pub fn record_with_hash(c: &Component, h: &Hashed, toolchain: &str, run: &runner::Run) -> Result<(), String> {
+    let mut cost = json!({
+        "wall_s": (run.wall_s * 100.0).round() / 100.0,
+        "peak_mib": (run.peak_mib * 10.0).round() / 10.0,
+        "compile_s": (run.compile_s * 10.0).round() / 10.0,
+        "budget": {"mib": c.budget_mib, "seconds": c.budget_s},
+    });
+    if let (Some(batch_s), Some(batch_n)) = (run.batch_compile_s, run.batch_size) {
+        if batch_n > 1 {
+            cost["batch_compile_s"] = json!((batch_s * 10.0).round() / 10.0);
+            cost["batch_size"] = json!(batch_n);
+        }
+    }
     let receipt = json!({
         "component": c.name,
         "version": c.version,
@@ -508,7 +520,7 @@ pub fn record_with_hash(c: &Component, h: &Hashed, toolchain: &str, run: &runner
             "toolchain": toolchain,
         },
         "result": {"passed": run.passed, "failed": run.failed, "ignored": run.ignored, "count": run.passed + run.failed + run.ignored},
-        "cost": {"wall_s": (run.wall_s * 100.0).round() / 100.0, "peak_mib": (run.peak_mib * 10.0).round() / 10.0, "compile_s": (run.compile_s * 10.0).round() / 10.0, "budget": {"mib": c.budget_mib, "seconds": c.budget_s}},
+        "cost": cost,
         "tool": format!("lico-xtask {}", env!("CARGO_PKG_VERSION")),
         "date": today(),
     });

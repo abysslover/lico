@@ -15,7 +15,8 @@ fn ask(boards: &Boards, id: &str, title: &str) -> i64 {
 
 #[test]
 fn a_read_leaves_the_revision_alone_and_every_write_raises_it() {
-    let boards = Boards::new(&scratch());
+    let state = scratch();
+    let boards = Boards::new(&state);
     let first = boards.rev(ID);
     for _ in 0..3 {
         boards.with(ID, |b| b.tab_page(tabs::Tab::All, None, 50).map(|_| ())).unwrap();
@@ -34,7 +35,8 @@ fn a_read_leaves_the_revision_alone_and_every_write_raises_it() {
 
 #[test]
 fn a_refused_write_that_changed_nothing_leaves_the_revision_alone_and_a_board_has_its_own_number() {
-    let boards = Boards::new(&scratch());
+    let state = scratch();
+    let boards = Boards::new(&state);
     let card = ask(&boards, ID, "one");
     let before = boards.rev(ID);
     let other = boards.rev(OTHER);
@@ -62,7 +64,8 @@ fn a_host_that_was_restarted_does_not_repeat_a_number_a_window_may_still_hold() 
 
 #[test]
 fn a_wait_for_a_revision_that_is_not_the_current_one_ends_at_once() {
-    let boards = Boards::new(&scratch());
+    let state = scratch();
+    let boards = Boards::new(&state);
     let now = boards.rev(ID);
     let started = Instant::now();
     assert_eq!(boards.wait_change(ID, now.wrapping_sub(7), Duration::from_secs(30)), now);
@@ -71,7 +74,8 @@ fn a_wait_for_a_revision_that_is_not_the_current_one_ends_at_once() {
 
 #[test]
 fn a_wait_on_a_board_that_does_not_change_lasts_its_time_and_says_the_same_number() {
-    let boards = Boards::new(&scratch());
+    let state = scratch();
+    let boards = Boards::new(&state);
     let now = boards.rev(ID);
     let started = Instant::now();
     assert_eq!(boards.wait_change(ID, now, Duration::from_millis(150)), now);
@@ -81,7 +85,8 @@ fn a_wait_on_a_board_that_does_not_change_lasts_its_time_and_says_the_same_numbe
 
 #[test]
 fn a_wait_ends_when_another_thread_changes_the_board_and_not_when_another_board_changes() {
-    let boards = Arc::new(Boards::new(&scratch()));
+    let state = scratch();
+    let boards = Arc::new(Boards::new(&state));
     let now = boards.rev(ID);
     let writer = {
         let boards = boards.clone();
@@ -121,7 +126,8 @@ fn a_board_that_is_purged_or_set_aside_ends_the_waits_on_it() {
 
 #[test]
 fn asking_again_for_a_delivery_that_already_waits_changes_nothing_so_a_waiting_card_does_not_wake_a_window_at_every_tick() {
-    let boards = Boards::new(&scratch());
+    let state = scratch();
+    let boards = Boards::new(&state);
     let card = ask(&boards, ID, "one");
     boards.with(ID, |b| b.answer(card, "A", "", "window").map(|_| ())).unwrap();
     boards.with(ID, |b| b.delivery_wait(card, 5).map(|_| ())).unwrap();

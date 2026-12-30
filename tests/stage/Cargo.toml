@@ -9,34 +9,49 @@ description = "The tests with the real program: a host in a private folder, its 
 
 [lib]
 path = "src/lib.rs"
+test = false
 
 [[bin]]
 name = "lico-stand-in"
 path = "src/stand_in/main.rs"
+test = false
 
 [[bin]]
 name = "lico-drift"
 path = "src/drift_main.rs"
+test = false
 
 [[bin]]
 name = "make-zstd-fixtures"
 path = "src/bin/make_zstd_fixtures.rs"
+test = false
 
 [[bin]]
 name = "make-agy-fixtures"
 path = "src/bin/make_agy_fixtures.rs"
+test = false
 
 [[bin]]
 name = "lico-demo"
 path = "src/bin/lico_demo.rs"
-
-[[test]]
-name = "all"
-path = "tests/all/main.rs"
+test = false
 
 [[bin]]
 name = "jpeg-sums"
 path = "src/bin/jpeg_sums.rs"
+test = false
+
+[[test]]
+name = "stage_fast"
+path = "tests/stage_fast.rs"
+
+[[test]]
+name = "stage_talks"
+path = "tests/stage_talks.rs"
+
+[[test]]
+name = "stage_window"
+path = "tests/stage_window.rs"
 
 [dependencies]
 lico-png = { path = "../../components/png", features = ["testing"] }

@@ -1,12 +1,12 @@
 //! Tests of the tool `decision` (M27-P02): what each action does to the board, who may do it, and what the agent reads back. The board is a real one in a temporary folder.
 
 use super::{run, LIST_LIMIT};
-use crate::testing::scratch;
+use crate::testing::{test_board, TestBoard};
 use crate::Board;
 use serde_json::{json, Map, Value};
 
-fn board() -> Board {
-    Board::open(&scratch().join("board.sqlite")).unwrap()
+fn board() -> TestBoard {
+    test_board()
 }
 
 fn args(v: Value) -> Map<String, Value> {

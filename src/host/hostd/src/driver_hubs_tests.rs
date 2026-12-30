@@ -53,12 +53,12 @@ impl Driver for Dummy {
     }
 }
 
-fn world(name: &str) -> (Arc<Shared>, Log, &'static str) {
-    let dir = std::env::temp_dir().join(format!("lico_driver_hubs_{name}_{}", lico_util::random::random_hex(6)));
+fn world(name: &str) -> (Arc<Shared>, Log, &'static str, crate::handoff::Scratch) {
+    let dir = crate::handoff::Scratch::new(name);
     let kind: &'static str = Box::leak(format!("dummy-{name}").into_boxed_str());
     let log: Log = Default::default();
     lico_driver::register(Arc::new(Dummy { kind, log: log.clone() }));
-    (shared(&dir), log, kind)
+    (shared(&dir.0), log, kind, dir)
 }
 
 fn settings(model: &str) -> Settings {
@@ -76,7 +76,7 @@ fn entries(log: &Log) -> Vec<String> {
 
 #[test]
 fn a_session_of_a_driver_kind_is_started_by_the_driver_kept_by_the_host_and_written_to_the_registry() {
-    let (shared, log, kind) = world("create");
+    let (shared, log, kind, _dir) = world("create");
     let (id, generation) = create(&shared, kind);
     assert_eq!(entries(&log), ["start"]);
     let found = crate::core::find(&shared, &id).unwrap();
@@ -95,7 +95,7 @@ fn a_session_of_a_driver_kind_is_started_by_the_driver_kept_by_the_host_and_writ
 
 #[test]
 fn what_a_driver_session_cannot_have_is_refused_before_anything_starts() {
-    let (shared, log, kind) = world("refuse");
+    let (shared, log, kind, _dir) = world("refuse");
     let ask = |chosen: Settings, account: Option<&str>| crate::new_session::session_create(&shared, kind, 0, 0, 4096, account, "auto", chosen);
     assert_eq!(ask(Settings { target: None, ..settings("m") }, None).unwrap_err(), "bad_request", "no target");
     assert_eq!(ask(Settings { model: None, ..settings("m") }, None).unwrap_err(), "bad_request", "the target's model and the chosen model must agree");
@@ -113,7 +113,7 @@ fn what_a_driver_session_cannot_have_is_refused_before_anything_starts() {
 
 #[test]
 fn an_input_reaches_the_link_marks_the_session_busy_and_is_not_sent_twice() {
-    let (shared, log, kind) = world("input");
+    let (shared, log, kind, _dir) = world("input");
     let (id, generation) = create(&shared, kind);
     let sent = |request: &str, text: &str| crate::input::send(&shared, &id, Some(generation), request, text, Origin::Person, None);
     let reply = sent("r1", "hello there").unwrap();
@@ -129,7 +129,7 @@ fn an_input_reaches_the_link_marks_the_session_busy_and_is_not_sent_twice() {
 
 #[test]
 fn close_stops_the_link_and_keeps_the_session_resume_starts_it_again_and_purge_removes_what_the_driver_kept() {
-    let (shared, log, kind) = world("life");
+    let (shared, log, kind, _dir) = world("life");
     let (id, generation) = create(&shared, kind);
     assert_eq!(crate::core::session_resume(&shared, &id, generation).unwrap_err(), "busy", "a running session is not resumed");
     let closed = crate::lifecycle::session_close_opts(&shared, &id, generation, None, false, false).unwrap();
@@ -153,7 +153,7 @@ fn close_stops_the_link_and_keeps_the_session_resume_starts_it_again_and_purge_r
 
 #[test]
 fn a_restart_brings_the_session_back_disconnected_with_its_target_and_resume_starts_the_driver() {
-    let (shared, log, kind) = world("restart");
+    let (shared, log, kind, _dir) = world("restart");
     let (id, _) = create(&shared, kind);
     let accounts = crate::accounts::Accounts::load(&shared.cfg.accounts_dir).unwrap();
     let loaded = crate::registry::load(&shared.cfg.registry_dir, &accounts).unwrap();
@@ -172,7 +172,7 @@ fn a_restart_brings_the_session_back_disconnected_with_its_target_and_resume_sta
 
 #[test]
 fn a_damaged_target_in_the_registry_stops_the_load() {
-    let (shared, _log, kind) = world("damage");
+    let (shared, _log, kind, _dir) = world("damage");
     create(&shared, kind);
     let accounts = crate::accounts::Accounts::load(&shared.cfg.accounts_dir).unwrap();
     let path = shared.cfg.registry_dir.join("sessions.json");
@@ -189,7 +189,7 @@ fn a_damaged_target_in_the_registry_stops_the_load() {
 
 #[test]
 fn the_request_checks_accept_the_new_arguments_of_a_registered_kind_and_nothing_loose() {
-    let (_shared, _log, kind) = world("ipc");
+    let (_shared, _log, kind, _dir) = world("ipc");
     let request = |extra: Value| -> Map<String, Value> {
         let mut m = json!({"op": "session.create", "kind": kind, "endpoint": "127.0.0.1:11434", "api": "openai", "model": "qwen", "context_tokens": 8192}).as_object().unwrap().clone();
         for (k, v) in extra.as_object().unwrap() {
@@ -207,7 +207,7 @@ fn the_request_checks_accept_the_new_arguments_of_a_registered_kind_and_nothing_
 
 #[test]
 fn a_deleted_session_is_not_started_by_a_driver_and_a_deferred_reply_goes_to_the_link() {
-    let (shared, log, kind) = world("odd");
+    let (shared, log, kind, _dir) = world("odd");
     let driver = lico_driver::get(kind).unwrap();
     let ghost = Arc::new(Mutex::new(crate::session::Session::new("sdeadbeef".into(), false, &shared.cfg.log_dir, 500, 20)));
     ghost.lock().unwrap().purged = true;
@@ -233,7 +233,7 @@ fn the_socket_door_and_the_http_door_make_the_same_session_of_a_driver_kind() {
     };
     let mut answers = Vec::new();
     for via_http in [false, true] {
-        let (shared, log, kind) = world(if via_http { "door_http" } else { "door_socket" });
+        let (shared, log, kind, _dir) = world(if via_http { "door_http" } else { "door_socket" });
         let map = request(kind);
         assert!(crate::ipc::valid_request("session.create", &map), "the one check serves both doors");
         let reply = crate::ipc::dispatch_request(&shared, "session.create", &map, via_http).expect("the operation is served at this door").unwrap();
@@ -247,8 +247,8 @@ fn the_socket_door_and_the_http_door_make_the_same_session_of_a_driver_kind() {
 
 #[test]
 fn the_last_local_choice_is_remembered_for_the_form_with_no_key_and_no_response_and_a_scan_never_is() {
-    let dir = std::env::temp_dir().join(format!("lico_driver_hubs_last_{}", lico_util::random::random_hex(6)));
-    let shared = shared(&dir);
+    let dir = crate::handoff::Scratch::new("driver_hubs_last");
+    let shared = shared(&dir.0);
     let log: Log = Default::default();
     lico_driver::register(Arc::new(Dummy { kind: "local", log: log.clone() }));
     let target = Target { context_tokens: 4096, ..Target::simple("127.0.0.1:11434".parse().unwrap(), Api::Ollama, "llama3") };

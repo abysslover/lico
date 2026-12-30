@@ -10,8 +10,8 @@ fn linked(n: i64) -> String {
 
 #[test]
 fn a_hovered_name_draws_the_same_pixels_with_the_scroll_step_as_with_a_full_repaint_across_scales() {
-    let dir = std::env::temp_dir().join(format!("lico_filelink_oracle_{}", lico_util::random::random_hex(6)));
-    std::fs::create_dir_all(&dir).expect("a temporary folder");
+    let dir = lico_host::handoff::Scratch::new("filelink_oracle");
+    let dir = &dir.0;
     std::fs::write(dir.join("notes.md"), "x").expect("a file");
     for scale in [1.0f32, 1.25, 2.0] {
         let size = if scale == 1.0 { (1000, 620) } else if scale == 2.0 { (1500, 1440) } else { (1100, 800) };
@@ -49,5 +49,4 @@ fn a_hovered_name_draws_the_same_pixels_with_the_scroll_step_as_with_a_full_repa
         p.push(&[linked(next)]);
         p.shift("a line after the pointer has left");
     }
-    let _ = std::fs::remove_dir_all(dir);
 }

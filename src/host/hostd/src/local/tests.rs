@@ -25,15 +25,16 @@ impl Keys for MemKeys {
 struct World {
     shared: Arc<Shared>,
     kind: &'static str,
+    _dir: Option<crate::handoff::Scratch>,
 }
 
 fn world(name: &str) -> World {
     crate::seed_for_tests();
-    let dir = std::env::temp_dir().join(format!("lico_local_{name}_{}", lico_util::random::random_hex(6)));
-    let shared = crate::test_shared::shared(&dir);
+    let dir = crate::handoff::Scratch::new(name);
+    let shared = crate::test_shared::shared(&dir.0);
     let kind: &'static str = Box::leak(format!("local-{name}").into_boxed_str());
     lico_driver::register(Arc::new(Port::with_kind(Arc::new(MemKeys::default()), kind)));
-    World { shared, kind }
+    World { shared, kind, _dir: Some(dir) }
 }
 
 fn settings(addr: SocketAddr, api: lico_driver::Api, context: u32) -> Settings {
@@ -334,14 +335,15 @@ fn the_key_command_refuses_a_bad_endpoint_and_a_bad_command_before_it_touches_th
 fn tunneled_ssh_session_forwards_tool_call_closes_and_resumes_tunnel_and_rejects_unreachable() {
     use lico_os::unix::fs::PermissionsExt;
     crate::seed_for_tests();
-    let dir = std::env::temp_dir().join(format!("lico_local_tun_{}", lico_util::random::random_hex(6)));
-    let mut cfg = crate::test_shared::config(&dir);
-    let (mock_ssh, pid_log) = far_ssh(&dir);
+    let scratch = crate::handoff::Scratch::new("local_tun");
+    let dir = &scratch.0;
+    let mut cfg = crate::test_shared::config(dir);
+    let (mock_ssh, pid_log) = far_ssh(dir);
     cfg.ssh_bin = mock_ssh;
     let shared = Arc::new(crate::test_shared::shared_with(cfg));
     let kind: &'static str = Box::leak(format!("local-tun-{}", lico_util::random::random_hex(4)).into_boxed_str());
     lico_driver::register(Arc::new(Port::with_kind(Arc::new(MemKeys::default()), kind)));
-    let w = World { shared: shared.clone(), kind };
+    let w = World { shared: shared.clone(), kind, _dir: None };
 
     let models_json = json!({"object": "list", "data": [{"id": "fake", "context_length": 262144, "capabilities": {"limits": {"context_window": 262144, "tools": true}}}]}).to_string();
     let fake = Fake::start(
@@ -431,20 +433,21 @@ fn tunneled_ssh_session_forwards_tool_call_closes_and_resumes_tunnel_and_rejects
         assert!(Instant::now() < gone, "the record of the deleted session is still on the other computer");
         std::thread::sleep(Duration::from_millis(20));
     }
-    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
 fn a_port_that_another_program_took_meanwhile_is_not_the_tunnel_and_the_session_is_started_on_another() {
     crate::seed_for_tests();
-    let dir = std::env::temp_dir().join(format!("lico_local_taken_{}", lico_util::random::random_hex(6)));
-    let mut cfg = crate::test_shared::config(&dir);
-    let (mock_ssh, pid_log) = far_ssh(&dir);
+    let scratch = crate::handoff::Scratch::new("local_taken");
+    let dir = &scratch.0;
+    let mut cfg = crate::test_shared::config(dir);
+    let (mock_ssh, pid_log) = far_ssh(dir);
     cfg.ssh_bin = mock_ssh;
     let shared = Arc::new(crate::test_shared::shared_with(cfg));
     let kind: &'static str = Box::leak(format!("local-taken-{}", lico_util::random::random_hex(4)).into_boxed_str());
     lico_driver::register(Arc::new(Port::with_kind(Arc::new(MemKeys::default()), kind)));
-    let w = World { shared: shared.clone(), kind };
+    let w = World { shared: shared.clone(), kind, _dir: None };
     let fake = Fake::start(Script::new().on("POST", CHAT, sse(&[text("said through the tunnel"), Piece::Finish("stop".into()), Piece::End]))).unwrap();
     let mut chosen = settings(fake.addr(), lico_driver::Api::OpenAi, 0);
     chosen.target.as_mut().unwrap().ssh_host = Some("taken-box".into());
@@ -457,7 +460,6 @@ fn a_port_that_another_program_took_meanwhile_is_not_the_tunnel_and_the_session_
     wait_idle(&w, &id);
     assert!(has(&log(&w, &id), "said through the tunnel"), "{:?}", log(&w, &id));
     crate::core::session_purge(&shared, &id, generation).unwrap();
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

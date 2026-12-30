@@ -9,7 +9,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use super::stays::{Stays, LONG, SHORT};
-use crate::host::host_replacement::{fnv, older_build, try_status};
+use crate::shared::{fnv, older_build, try_status};
 use crate::talks::common::{begins_anew, generation_of, host_that_goes_on, kept_of, known, place, tells, text, until_idle, until_said, valid};
 
 const LAST: &str = "The conversation goes on from here with an empty context; its last turns were handed over.";

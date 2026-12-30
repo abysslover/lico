@@ -3,13 +3,13 @@
 //! A warning of the build is a failure, and so is a process, a folder or a display that is left behind, a test over its time and a run over its memory (`tests/budget.toml`).
 
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
 use crate::keep::{self, Ended};
-use crate::runner;
+use crate::{runner, toml};
 
 /// One executable stands for every role: the name it is started under says which.
 const ROLES: [&str; 3] = ["lico-host", "lico-cred", "lico-candidate-a2"];
@@ -84,15 +84,131 @@ fn read(log: &Path) -> Result<String, String> {
     std::fs::read(log).map(|bytes| String::from_utf8_lossy(&bytes).into_owned()).map_err(|e| format!("{}: {e}", log.display()))
 }
 
+/// A compiled test executable emitted by `cargo test --no-run`.
+#[derive(Clone, Debug)]
+pub struct TestBin {
+    pub package: String,
+    pub target: String,
+    pub manifest_dir: PathBuf,
+    pub executable: PathBuf,
+}
+
+/// Compiled test binaries and any build-time budget violations from `Bench::build_tests`.
+#[derive(Clone, Debug, Default)]
+pub struct BuiltTests {
+    pub bins: BTreeMap<String, Vec<TestBin>>,
+    pub broken: Vec<String>,
+}
+
+fn norm_manifest(path: &Path) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
+/// Maps each workspace member's canonical `Cargo.toml` path to its package name.
+fn package_manifests(root: &Path) -> BTreeMap<PathBuf, String> {
+    let mut out = BTreeMap::new();
+    let Ok(text) = std::fs::read_to_string(root.join("Cargo.toml")) else { return out };
+    let Ok(ws) = toml::parse(&text) else { return out };
+    let mut member_dirs = Vec::new();
+    for entry in ws["workspace"]["members"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+        if let Some(prefix) = entry.strip_suffix("/*") {
+            if let Ok(rd) = std::fs::read_dir(root.join(prefix)) {
+                member_dirs.extend(rd.flatten().map(|e| e.path()).filter(|p| p.join("Cargo.toml").is_file()));
+            }
+        } else {
+            member_dirs.push(root.join(entry));
+        }
+    }
+    for dir in member_dirs {
+        let manifest = dir.join("Cargo.toml");
+        let Ok(t) = std::fs::read_to_string(&manifest) else { continue };
+        let Ok(v) = toml::parse(&t) else { continue };
+        if let Some(name) = v["package"]["name"].as_str() {
+            out.insert(norm_manifest(&manifest), name.to_string());
+        }
+    }
+    out
+}
+
+/// Parses `cargo test --no-run --message-format=json-render-diagnostics` output into per-package `TestBin`s.
+fn parse_test_bins(made: &str, by_manifest: &BTreeMap<PathBuf, String>, fallback_package: Option<&str>) -> BTreeMap<String, Vec<TestBin>> {
+    let mut out: BTreeMap<String, Vec<TestBin>> = BTreeMap::new();
+    for line in made.lines() {
+        let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
+        if v["profile"]["test"] != true {
+            continue;
+        }
+        let Some(exe) = v["executable"].as_str() else { continue };
+        let manifest = PathBuf::from(v["manifest_path"].as_str().unwrap_or_default());
+        let package = by_manifest
+            .get(&norm_manifest(&manifest))
+            .cloned()
+            .or_else(|| fallback_package.map(str::to_string));
+        let Some(package) = package else { continue };
+        let target = v["target"]["name"].as_str().unwrap_or_default().to_string();
+        let manifest_dir = manifest.parent().unwrap_or(Path::new(".")).to_path_buf();
+        out.entry(package.clone()).or_default().push(TestBin {
+            package,
+            target,
+            manifest_dir,
+            executable: PathBuf::from(exe),
+        });
+    }
+    out
+}
+
+/// Queries a Rust libtest binary with `--list [words...]` to count matching tests.
+/// Returns `None` if `--list` fails or has an unexpected format (in which case the caller still runs it).
+fn matching_test_count(bin: &TestBin, words: &[String]) -> Option<u64> {
+    let out = Command::new(&bin.executable).arg("--list").args(words).output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    let summary = text.lines().rev().find(|l| l.contains(" test"))?;
+    summary.split_whitespace().next()?.parse::<u64>().ok()
+}
+
+/// Maps known `lico-stage` domain filter words to the split `[[test]]` target(s) in `tests/stage/Cargo.toml`.
+/// Returns `None` if the split targets are not declared or any word cannot be narrowed to known domains.
+pub fn stage_targets_for_words_in(root: &Path, words: &[String]) -> Option<Vec<String>> {
+    if words.is_empty() {
+        return None;
+    }
+    let text = std::fs::read_to_string(root.join("tests/stage/Cargo.toml")).ok()?;
+    let manifest = toml::parse(&text).ok()?;
+    let declared: BTreeSet<&str> = manifest["test"].as_array()?.iter().filter_map(|t| t["name"].as_str()).collect();
+    if !["stage_fast", "stage_talks", "stage_window"].iter().all(|name| declared.contains(name)) {
+        return None;
+    }
+    const FAST_DOMAINS: [&str; 9] = ["accounts", "agy", "cli", "far", "host", "isolation", "teardown", "tools", "tree"];
+    let mut chosen = BTreeSet::new();
+    for word in words {
+        if word == "talks" || word.starts_with("talks::") {
+            chosen.insert("stage_talks".to_string());
+        } else if word == "window" || word.starts_with("window::") {
+            chosen.insert("stage_window".to_string());
+        } else if FAST_DOMAINS.iter().any(|d| word == d || word.starts_with(&format!("{d}::"))) {
+            chosen.insert("stage_fast".to_string());
+        } else {
+            return None;
+        }
+    }
+    (!chosen.is_empty()).then(|| chosen.into_iter().collect())
+}
+
 impl Bench {
     pub fn new(root: &Path, release: bool) -> Result<Bench, String> {
         let root = root.canonicalize().map_err(|e| format!("{}: {e}", root.display()))?;
-        let build = std::env::var_os("LICO_BUILD_ROOT").map(PathBuf::from).unwrap_or_else(|| root.join("private/build"));
+        let build = runner::resolve_build_root(&root);
         let flags = linker(&said_by("rustc", &["-vV"]), &said_by("rustc", &["--print", "sysroot"]), &std::env::var("RUSTFLAGS").unwrap_or_default());
         let budget = Budget::read(&root)?;
         std::fs::create_dir_all(root.join("private/gate")).map_err(|e| format!("private/gate: {e}"))?;
         let target = build.join("host_hostd");
         std::fs::create_dir_all(&target).map_err(|e| format!("{}: {e}", target.display()))?;
+        if turns(&target) {
+            eprintln!("warning: build folder {} lies on a rotational disk (slow); set LICO_BUILD_ROOT or build_root in private/gate.toml to an SSD/NVMe path", build.display());
+        }
         let _alone = [alone(&root.join("private/gate/running"))?, alone(&target.join("running"))?];
         let _ = std::fs::remove_file(root.join("private/gate/summary.json")); // of the run before
         Ok(Bench { target, root, build, flags, budget, profile: if release { "release" } else { "gate" }, load: load().0, _alone })
@@ -155,30 +271,99 @@ impl Bench {
         Err(format!("{} is not the program of this tree, whose commit is {}: it says {said:?}", self.program().display(), head.trim()))
     }
 
-    /// Builds the tests of a package and runs each of its test programs as a job of its own, held to the budget.
-    pub fn tests(&self, package: &str, words: &[String]) -> Result<Ran, String> {
-        let (made, broken) = self.cargo(&format!("build_{package}"), "gate", &["test", "-p", package, "--tests", "--no-run"])?;
-        let made: Vec<Value> = made.lines().filter_map(|line| serde_json::from_str(line).ok()).filter(|v: &Value| v["profile"]["test"] == true && v["executable"].is_string()).collect();
+    pub fn stage_targets_for_words(&self, words: &[String]) -> Option<Vec<String>> {
+        stage_targets_for_words_in(&self.root, words)
+    }
+
+    /// Builds the test binaries of `packages` in one batched `cargo test --no-run` invocation (or splits out named `lico-stage` targets when `stage_targets` narrows the stage build).
+    pub fn build_tests(&self, packages: &[String], stage_targets: Option<&[String]>) -> Result<BuiltTests, String> {
+        if packages.is_empty() {
+            return Ok(BuiltTests::default());
+        }
+        let by_manifest = package_manifests(&self.root);
+        let mut all_bins: BTreeMap<String, Vec<TestBin>> = BTreeMap::new();
+        let mut all_broken = Vec::new();
+        let has_stage = packages.iter().any(|p| p == crate::gate::STAGE);
+        let narrowed_stage = stage_targets.filter(|t| !t.is_empty() && has_stage);
+
+        if let Some(targets) = narrowed_stage {
+            let non_stage: Vec<&String> = packages.iter().filter(|p| p.as_str() != crate::gate::STAGE).collect();
+            if !non_stage.is_empty() {
+                let mut args: Vec<String> = vec!["test".to_string()];
+                for p in &non_stage {
+                    args.push("-p".to_string());
+                    args.push((*p).clone());
+                }
+                args.extend(["--tests".to_string(), "--no-run".to_string()]);
+                let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+                let (made, broken) = self.cargo("build_tests", "gate", &refs)?;
+                all_broken.extend(broken);
+                for (pkg, bins) in parse_test_bins(&made, &by_manifest, None) {
+                    all_bins.entry(pkg).or_default().extend(bins);
+                }
+            }
+            let mut stage_args: Vec<String> = vec!["test".to_string(), "-p".to_string(), crate::gate::STAGE.to_string()];
+            for t in targets {
+                stage_args.push("--test".to_string());
+                stage_args.push(t.clone());
+            }
+            stage_args.push("--no-run".to_string());
+            let refs: Vec<&str> = stage_args.iter().map(String::as_str).collect();
+            let (made, broken) = self.cargo("build_lico-stage", "gate", &refs)?;
+            all_broken.extend(broken);
+            for (pkg, bins) in parse_test_bins(&made, &by_manifest, Some(crate::gate::STAGE)) {
+                all_bins.entry(pkg).or_default().extend(bins);
+            }
+        } else {
+            let mut args: Vec<String> = vec!["test".to_string()];
+            for p in packages {
+                args.push("-p".to_string());
+                args.push(p.clone());
+            }
+            args.extend(["--tests".to_string(), "--no-run".to_string()]);
+            let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+            let log_name = if packages.len() == 1 { format!("build_{}", packages[0]) } else { "build_tests".to_string() };
+            let fallback = (packages.len() == 1).then_some(packages[0].as_str());
+            let (made, broken) = self.cargo(&log_name, "gate", &refs)?;
+            all_broken.extend(broken);
+            all_bins = parse_test_bins(&made, &by_manifest, fallback);
+        }
+        Ok(BuiltTests { bins: all_bins, broken: all_broken })
+    }
+
+    /// Runs already-compiled test binaries for `package`, skipping zero-test or zero-matching executables and applying per-target thread and job limits.
+    pub fn run_package_tests(&self, package: &str, bins: &[TestBin], words: &[String], broken: Vec<String>) -> Result<Ran, String> {
         let mut all = Ran { name: package.to_string(), broken, ..Ran::default() };
-        for (n, v) in made.iter().enumerate() {
-            let manifest = PathBuf::from(v["manifest_path"].as_str().unwrap_or_default());
-            let at = manifest.parent().unwrap_or(&self.root);
-            let mut test = Command::new(v["executable"].as_str().unwrap_or_default());
+        let runnable: Vec<&TestBin> = bins.iter().filter(|bin| matching_test_count(bin, words) != Some(0)).collect();
+        let mut target_counts: BTreeMap<&str, usize> = BTreeMap::new();
+        for bin in &runnable {
+            *target_counts.entry(bin.target.as_str()).or_default() += 1;
+        }
+        for (n, bin) in runnable.iter().enumerate() {
+            let at = &bin.manifest_dir;
+            let mut test = Command::new(&bin.executable);
             // the time of each test: the option is held back for the nightly toolchain, and the variable opens it for this one program
             test.args(["-Z", "unstable-options", "--report-time"]).args(words).env("RUSTC_BOOTSTRAP", "1").current_dir(at);
-            if let Some(threads) = self.budget.threads.get(package) {
+            if let Some(threads) = self.budget.threads_for(package, &bin.target) {
                 test.args(["--test-threads", &threads.to_string()]);
             }
             test.env("CARGO_MANIFEST_DIR", at).env("CARGO_PKG_NAME", package).env("LICO_BUILD_ROOT", &self.build).env("LICO_BUILD_PROFILE", self.profile).env("LICO_BIN", self.program());
             let folder = self.folder()?;
             let kept = folder.path().join("s");
-            if kept.as_os_str().len() > LONGEST {
+            if kept.as_os_str().len() > runner::LONGEST {
                 return Err(format!("{} is too long for the path of a socket: name a shorter folder as job_tmp in private/gate.toml", folder.path().display()));
             }
             test.env("LICO_STAGE_FOLDERS", &kept);
-            home_of_its_own(&mut test, &folder.path().join("h"))?;
-            let log = self.log(&if made.len() == 1 { package.to_string() } else { format!("{package}_{n}") });
-            let limit = self.budget.jobs.get(package).copied().unwrap_or(self.budget.job_s);
+            home_of_its_own(&self.root, &mut test, &folder.path().join("h"))?;
+            let log_name = if runnable.len() == 1 {
+                package.to_string()
+            } else if !bin.target.is_empty() && target_counts.get(bin.target.as_str()).copied().unwrap_or(0) == 1 {
+                format!("{package}_{}", bin.target)
+            } else {
+                format!("{package}_{n}")
+            };
+            let log = self.log(&log_name);
+            let limit = self.budget.job_limit_for(package, &bin.target);
             let mut ended = keep::run(&own_program(), &test, Duration::from_secs(limit), folder.path(), &log)?;
             ended.left.extend(left_in(&kept));
             ended.left.extend(still_there(folder));
@@ -189,16 +374,28 @@ impl Bench {
         }
         Ok(all)
     }
+
+    /// Builds the tests of a package and runs each of its non-empty test programs as a job of its own, held to the budget.
+    pub fn tests(&self, package: &str, words: &[String]) -> Result<Ran, String> {
+        let stage_targets = (package == crate::gate::STAGE).then(|| self.stage_targets_for_words(words)).flatten();
+        let built = self.build_tests(&[package.to_string()], stage_targets.as_deref())?;
+        let bins = built.bins.get(package).map(Vec::as_slice).unwrap_or(&[]);
+        self.run_package_tests(package, bins, words, built.broken)
+    }
 }
 
 /// Tests are not to read what the person keeps: a list of accounts counted all their conversations, which took 20 seconds. The tests that start cargo still find it.
-pub(crate) fn home_of_its_own(test: &mut Command, home: &Path) -> Result<(), String> {
+pub(crate) fn home_of_its_own(root: &Path, test: &mut Command, home: &Path) -> Result<(), String> {
     std::fs::create_dir(home).map_err(|e| format!("{}: {e}", home.display()))?;
     let theirs = std::env::var_os("HOME").map(PathBuf::from);
-    for (name, folder) in [("CARGO_HOME", ".cargo"), ("RUSTUP_HOME", ".rustup")] {
-        if let (None, Some(theirs)) = (std::env::var_os(name), &theirs) {
-            test.env(name, theirs.join(folder));
-        }
+    let private_cargo = root.join("private").join("cargo-home");
+    if private_cargo.exists() {
+        test.env("CARGO_HOME", private_cargo);
+    } else if let (None, Some(theirs)) = (std::env::var_os("CARGO_HOME"), &theirs) {
+        test.env("CARGO_HOME", theirs.join(".cargo"));
+    }
+    if let (None, Some(theirs)) = (std::env::var_os("RUSTUP_HOME"), &theirs) {
+        test.env("RUSTUP_HOME", theirs.join(".rustup"));
     }
     for name in ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "CLAUDE_CONFIG_DIR", "CODEX_HOME"] {
         test.env_remove(name);
@@ -206,9 +403,6 @@ pub(crate) fn home_of_its_own(test: &mut Command, home: &Path) -> Result<(), Str
     test.env("HOME", home);
     Ok(())
 }
-
-/// The path of a socket ends at 108 characters, and a test puts its own names below its folder.
-const LONGEST: usize = 57;
 
 /// This program by its open file: it is found also after it was built anew.
 fn own_program() -> PathBuf {
@@ -298,6 +492,26 @@ impl Budget {
             threads: table("threads"),
             allowed,
         })
+    }
+
+    /// Thread cap for a test binary: checks `package::target`, then `target`, then `package`.
+    pub fn threads_for(&self, package: &str, target: &str) -> Option<u64> {
+        if !target.is_empty() {
+            if let Some(&n) = self.threads.get(&format!("{package}::{target}")).or_else(|| self.threads.get(target)) {
+                return Some(n);
+            }
+        }
+        self.threads.get(package).copied()
+    }
+
+    /// Wall-time job limit for a test binary: checks `package::target`, then `target`, then `package`, else `job_s`.
+    pub fn job_limit_for(&self, package: &str, target: &str) -> u64 {
+        if !target.is_empty() {
+            if let Some(&n) = self.jobs.get(&format!("{package}::{target}")).or_else(|| self.jobs.get(target)) {
+                return n;
+            }
+        }
+        self.jobs.get(package).copied().unwrap_or(self.job_s)
     }
 
     /// What a test may take: the longest entry that its name begins with, else what every test may.
@@ -390,8 +604,13 @@ fn times_over(all: &[Ran]) -> bool {
 /// Everything a run found, said to the person and kept in `private/gate/summary.json`: how long, how much memory, what was slow, what was wrong. The load of the machine is in it, for the same
 /// tests take twice as long beside other work.
 pub fn tell(bench: &Bench, all: &[Ran], whole: bool) -> Result<(), Refused> {
+    tell_with_wall(bench, all, whole, None)
+}
+
+/// Like `tell`, using `elapsed_wall_s` as the test-phase wall time when parallel jobs ran.
+pub fn tell_with_wall(bench: &Bench, all: &[Ran], whole: bool, elapsed_wall_s: Option<f64>) -> Result<(), Refused> {
     let mut refused = Refused { failed: all.iter().flat_map(|ran| ran.failed.clone()).collect(), broken: all.iter().flat_map(|ran| ran.broken.clone()).collect() };
-    let wall: f64 = all.iter().map(|ran| ran.wall_s).sum();
+    let wall: f64 = elapsed_wall_s.unwrap_or_else(|| all.iter().map(|ran| ran.wall_s).sum());
     let folders = runner::resolve_job_tmp(&bench.root);
     let slow = if turns(&folders) { format!("; the folders of the jobs lie on a disk that turns ({}): name another one as job_tmp in private/gate.toml", folders.display()) } else { String::new() };
     if whole && wall > bench.budget.all_s {
@@ -459,6 +678,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn budget_resolves_per_target_threads_and_job_limits_with_package_fallback() {
+        let budget = Budget::parse(
+            "default_s = 15\ncold_run_s = 180\npeak_rss_mib = 4096\nbuild_peak_rss_mib = 3072\njob_s = 300\nbuild_jobs = 4\n[jobs]\nlico-stage = 900\nstage_window = 450\n[threads]\nlico-stage = 16\nstage_fast = 16\nstage_talks = 12\nstage_window = 8\n",
+        )
+        .unwrap();
+        assert_eq!(budget.threads_for("lico-stage", "stage_window"), Some(8));
+        assert_eq!(budget.threads_for("lico-stage", "stage_talks"), Some(12));
+        assert_eq!(budget.threads_for("lico-stage", "stage_fast"), Some(16));
+        assert_eq!(budget.threads_for("lico-stage", "other"), Some(16));
+        assert_eq!(budget.threads_for("lico-other", "other"), None);
+        assert_eq!(budget.job_limit_for("lico-stage", "stage_window"), 450);
+        assert_eq!(budget.job_limit_for("lico-stage", "stage_fast"), 900);
+        assert_eq!(budget.job_limit_for("lico-other", "other"), 300);
+    }
+
+    #[test]
     fn a_warning_is_seen_and_the_line_that_counts_them_is_not_one() {
         let said = "   Compiling a\nwarning: unused variable: `x`\n  --> a.rs:1\nwarning: `a` (lib) generated 1 warning\n";
         assert_eq!(warnings(said), ["warning: unused variable: `x`"]);
@@ -467,16 +702,28 @@ mod tests {
 
     #[test]
     fn the_linker_is_named_only_where_it_is_and_only_once() {
-        let folder = std::env::temp_dir().join(format!("lico-xtask-linker-{}", std::process::id()));
-        let place = folder.join("lib/rustlib/x/bin/gcc-ld");
+        let folder = runner::JobTmpDir::create(&std::env::temp_dir()).unwrap();
+        let place = folder.path().join("lib/rustlib/x/bin/gcc-ld");
         std::fs::create_dir_all(&place).unwrap();
-        let (says, root) = ("rustc 1\nhost: x\n", folder.to_str().unwrap());
+        let (says, root) = ("rustc 1\nhost: x\n", folder.path().to_str().unwrap());
         assert_eq!(linker(says, root, "-g"), "-g", "no lld in the toolchain");
         std::fs::write(place.join("ld.lld"), "").unwrap();
         let named = linker(says, root, "");
         assert_eq!(named, format!("-C link-arg=-B{} -C link-arg=-fuse-ld=lld", place.display()));
         assert_eq!(linker(says, root, &named), named);
         assert_eq!(linker("", root, ""), "");
-        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn home_of_its_own_prefers_private_cargo_home_over_env_and_home() {
+        let folder = runner::JobTmpDir::create(&std::env::temp_dir()).unwrap();
+        let home = folder.path().join("h");
+        let private_cargo = folder.path().join("private/cargo-home");
+        std::fs::create_dir_all(&private_cargo).unwrap();
+        let mut cmd = Command::new("true");
+        home_of_its_own(folder.path(), &mut cmd, &home).unwrap();
+        let envs: BTreeMap<_, _> = cmd.get_envs().filter_map(|(k, v)| Some((k.to_str()?.to_string(), v?.to_str()?.to_string()))).collect();
+        assert_eq!(envs.get("CARGO_HOME").map(String::as_str), private_cargo.to_str());
+        assert_eq!(envs.get("HOME").map(String::as_str), home.to_str());
     }
 }

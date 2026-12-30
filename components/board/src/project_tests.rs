@@ -114,7 +114,7 @@ fn the_former_folders_are_at_most_eight_newest_first_and_none_twice_and_never_th
     let state = scratch();
     let first = scratch();
     let p = project::for_folder(&state, &first).unwrap();
-    let homes: Vec<PathBuf> = (0..11).map(|_| scratch()).collect();
+    let homes: Vec<_> = (0..11).map(|_| scratch()).collect();
     for h in &homes {
         project::move_to(&state, &p.id, h).unwrap();
     }

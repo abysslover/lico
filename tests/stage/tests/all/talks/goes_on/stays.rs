@@ -23,9 +23,18 @@ impl Stays {
     /// A session that has answered once and does `work` now; `patience`: how long the host waits for the word that the conversation is empty.
     #[track_caller]
     pub(super) fn with(work: &str, patience: &str) -> Stays {
+        Stays::with_env(work, patience, &[])
+    }
+
+    #[track_caller]
+    pub(super) fn with_env(work: &str, patience: &str, extra: &[(&str, &str)]) -> Stays {
         let folder = Folder::new();
         let project = place(&folder, "work");
-        let run = host(&folder, Start::default().args(three_programs(&folder, "yes")).env("LICO_EMPTIES_MS", patience));
+        let mut start = Start::default().args(three_programs(&folder, "yes")).env("LICO_EMPTIES_MS", patience);
+        for &(k, v) in extra {
+            start = start.env(k, v);
+        }
+        let run = host(&folder, start);
         let mut conn = run.conn();
         let (session, _) = session_with_a_turn(&mut conn, &run.log, &project, "claude", "writer");
         until_idle(&mut conn, &session);

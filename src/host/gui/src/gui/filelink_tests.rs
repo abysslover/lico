@@ -88,10 +88,23 @@ fn a_name_is_found_where_it_is_on_the_machine() {
     assert_eq!(resolve("/a/b.rs", "", ""), Some(PathBuf::from("/a/b.rs")), "a rooted one needs none");
 }
 
-fn temp(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("lico_filelink_{tag}_{}", lico_util::random::random_hex(6)));
-    std::fs::create_dir_all(&dir).expect("a temporary folder");
-    dir
+struct Temp(lico_host::handoff::Scratch);
+
+impl std::ops::Deref for Temp {
+    type Target = Path;
+    fn deref(&self) -> &Path {
+        &self.0 .0
+    }
+}
+
+impl AsRef<Path> for Temp {
+    fn as_ref(&self) -> &Path {
+        &self.0 .0
+    }
+}
+
+fn temp(tag: &str) -> Temp {
+    Temp(lico_host::handoff::Scratch::new(tag))
 }
 
 #[test]
@@ -154,7 +167,7 @@ fn the_machine_is_asked_for_a_short_while_and_the_answers_are_kept_for_a_few_sec
     let before = calls.load(Ordering::SeqCst);
     assert_eq!(out.ask(Path::new("/mnt/slow/17.rs"), t0, Duration::from_millis(1), counted(None, 0)), None);
     assert_eq!(calls.load(Ordering::SeqCst), before, "no seventeenth look went out");
-    let _ = std::fs::remove_dir_all(dir);
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 fn row(cwd: &Path) -> Row {
@@ -292,7 +305,7 @@ fn the_name_under_the_pointer_is_found_in_the_layout_only_when_it_is_there() {
     let mut buf = vec![0u32; W * H];
     assert!(b.compose(&mut buf, W, H, 0).is_some());
     assert_eq!(over(&mut b, "notes.md"), None, "the input box has no links");
-    let _ = std::fs::remove_dir_all(dir);
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// The pixels of one frame that are not those of a frame with the pointer elsewhere.
@@ -347,7 +360,7 @@ fn the_name_is_underlined_in_the_ink_of_the_text_one_pixel_row_under_its_glyphs_
         assert!(a.compose(&mut after, W, H, 0).is_some());
         assert_eq!(after, plain, "the underline goes with the pointer ({at})");
     }
-    let _ = std::fs::remove_dir_all(dir);
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -372,7 +385,7 @@ fn a_name_that_wraps_has_a_stretch_of_underline_on_each_row_and_a_hover_makes_th
     a.ui.mouse = (3.0, 3.0);
     assert!(a.compose(&mut buf, 700, H, 1).is_some());
     assert!(!a.ui.composed.as_ref().expect("a frame").overlay.selection, "and nothing under the pointer does not");
-    let _ = std::fs::remove_dir_all(dir);
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 fn click(a: &mut App, at: (f64, f64)) {
@@ -447,7 +460,7 @@ fn a_stationary_click_on_a_name_opens_its_menu_and_any_other_click_keeps_its_mea
     assert_eq!(labels(&b), ["Open in Lico", "Open in file manager", "Open terminal here", "Copy path"]);
     b.chatmenu_run(0);
     assert!(b.ui.panel.is_none(), "the list is the host's to make: the host of this test is nobody, so the viewer asked for the list and closed itself");
-    let _ = std::fs::remove_dir_all(dir);
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -472,7 +485,7 @@ fn the_viewer_starts_at_the_line_after_the_name_and_never_past_the_last_page() {
     assert_eq!(last, 500 - page, "never past the last page: the page that ends the file starts at {last} (the viewer's page is {page} rows)");
     a.files_preview_to_line(last as u32 + 1);
     assert_eq!(top(&a), Some(last), "the first row of the last page is the last top");
-    let _ = std::fs::remove_dir_all(dir);
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -565,7 +578,7 @@ fn the_underline_and_the_names_of_the_dump_are_of_the_line_that_holds_the_name_a
         single += buffer.layout_runs().filter(|r| r.line_i == on && r.glyphs.iter().filter(|g| g.start >= at && g.end <= at + long.len()).count() == 1).count();
     }
     assert!(single > 0, "the widths tried leave a row of one glyph at the end of the name");
-    let _ = std::fs::remove_dir_all(dir);
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -590,7 +603,7 @@ fn the_underline_is_in_the_ink_it_is_given_in_each_channel_and_toned_for_the_lig
     assert_eq!(dark, 0xFF10_2030, "opaque, in the ink given: red, green and blue each in its own place");
     assert_eq!(light, 0xFF00_0000 | (tone_with(Mode::Light, 0xFF10_2030) & 0x00FF_FFFF), "the light theme tones it as it tones the text");
     assert_ne!(light, dark, "and it is another colour");
-    let _ = std::fs::remove_dir_all(dir);
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -648,7 +661,7 @@ fn transcript_image_token_resolves_for_hover_underline_menu_and_ssh_mirror() {
     assert_eq!(a.ui.links.hover.as_ref().map(|h| h.path.as_path()), Some(ssh_saved.path.as_path()));
 
     let _ = std::fs::remove_dir_all(&ssh_dir);
-    let _ = std::fs::remove_dir_all(dir);
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -698,5 +711,5 @@ fn folder_menu_actions_safe_external_target_and_korean_labels() {
     ] {
         assert!(lang::say(label).chars().any(|c| ('가'..='힣').contains(&c)), "missing Korean for {label}");
     }
-    let _ = std::fs::remove_dir_all(dir);
+    let _ = std::fs::remove_dir_all(&dir);
 }

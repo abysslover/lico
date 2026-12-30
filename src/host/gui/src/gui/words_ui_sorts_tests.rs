@@ -1,5 +1,10 @@
 //! `M33-P52`: the sorts of the word search (all, main, between agents, sub-agents): what is asked, where the keys are, what a hit says of itself and what opens it, and how all of it is drawn.
 
+use std::io::{BufRead, BufReader, Write};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use lico_os::unix::net::UnixListener;
+
 use lico_host::handoff::Scratch;
 use serde_json::{json, Value};
 use winit::keyboard::{Key, NamedKey};
@@ -8,6 +13,49 @@ use super::super::panel::sendto::tests::fake_host;
 use super::super::scroll_oracle::app;
 use super::tests::*;
 use super::*;
+
+/// A test host like `fake_host`, but stoppable once synchronous GUI calls have finished so tests that supply spare replies to catch spurious extra requests do not wait out a 3 s accept timeout.
+pub(super) struct StopHost {
+    stop: Arc<AtomicBool>,
+    handle: std::thread::JoinHandle<Vec<Value>>,
+}
+
+impl StopHost {
+    pub(super) fn finish(self) -> Vec<Value> {
+        self.stop.store(true, Ordering::Release);
+        self.handle.join().unwrap()
+    }
+}
+
+pub(super) fn stoppable_host(dir: &Scratch, replies: Vec<Value>) -> (String, StopHost) {
+    let path = dir.0.join("h.sock");
+    let _ = std::fs::remove_file(&path);
+    let listener = UnixListener::bind(&path).unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let stop = Arc::new(AtomicBool::new(false));
+    let stop_flag = stop.clone();
+    let handle = std::thread::spawn(move || {
+        let mut asked = Vec::new();
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(3);
+        for reply in replies {
+            let stream = loop {
+                match listener.accept() {
+                    Ok((stream, _)) => break stream,
+                    Err(_) if stop_flag.load(Ordering::Acquire) => return asked,
+                    Err(_) if std::time::Instant::now() < end => std::thread::sleep(std::time::Duration::from_millis(1)),
+                    Err(_) => return asked,
+                }
+            };
+            stream.set_nonblocking(false).unwrap();
+            let mut line = String::new();
+            BufReader::new(&stream).read_line(&mut line).unwrap();
+            asked.push(serde_json::from_str(&line).unwrap());
+            (&stream).write_all(format!("{reply}\n").as_bytes()).unwrap();
+        }
+        asked
+    });
+    (path.to_string_lossy().into_owned(), StopHost { stop, handle })
+}
 
 // the sorts (M33-P52)
 
@@ -51,7 +99,7 @@ fn sorts_chosen_while_the_host_is_asked_are_one_question_for_the_last_of_them_wh
     for (first, keys) in answers.into_iter().flat_map(|first| [(first.clone(), true), (first, false)]) {
         let dir = Scratch::new("words-sorts-quick");
         let of_last = page(vec![of_sort("claude:z", "sub", false, Some("claude:a"))], 1, None);
-        let (socket, host) = fake_host(&dir, vec![of_last.clone(), of_last]);
+        let (socket, host) = stoppable_host(&dir, vec![of_last.clone(), of_last]);
         let mut a = asking(&socket);
         a.words_mut().unwrap().on_sorts = keys;
         for sort in [Sort::Main, Sort::Between, Sort::Sub] {
@@ -67,7 +115,7 @@ fn sorts_chosen_while_the_host_is_asked_are_one_question_for_the_last_of_them_wh
         let w = words(&a);
         assert_eq!((w.hits.iter().map(|h| h.handle.as_str()).collect::<Vec<_>>(), w.failure.as_deref(), w.pending), (vec!["claude:z"], None, 0), "the hits are those of the sort the person stopped at");
         assert_eq!((w.on_sorts, w.focus), (keys, None), "the keys stay where they were");
-        assert_eq!(host.join().unwrap(), [json!({"op": "find.words", "query": "alpha", "limit": 6, "sorts": ["sub"]})]);
+        assert_eq!(host.finish(), [json!({"op": "find.words", "query": "alpha", "limit": 6, "sorts": ["sub"]})]);
     }
 }
 
@@ -85,13 +133,13 @@ fn a_sort_chosen_while_the_host_is_asked_is_asked_for_behind_a_closed_screen_too
 
     let dir = Scratch::new("words-sorts-new-words");
     let found = page(vec![hit_json("claude:b", "Two", None, None)], 1, None);
-    let (socket, host) = fake_host(&dir, vec![found.clone(), found]);
+    let (socket, host) = stoppable_host(&dir, vec![found.clone(), found]);
     let mut a = asking(&socket);
     a.words_sort(Some(Sort::Main), false);
     a.words_ask("beta");
     a.on_words_async(42, page(vec![], 0, None)); // of the words before: too late
     assert_eq!((words(&a).asked.as_str(), words(&a).hits.len()), ("beta", 1));
-    assert_eq!(host.join().unwrap(), [json!({"op": "find.words", "query": "beta", "limit": 6, "sorts": ["main"]})]);
+    assert_eq!(host.finish(), [json!({"op": "find.words", "query": "beta", "limit": 6, "sorts": ["main"]})]);
 }
 
 #[test]
@@ -218,13 +266,13 @@ fn enter_on_a_sub_agent_resumes_the_conversation_that_started_it_also_when_its_o
     for gone in [false, true] {
         let dir = Scratch::new("words-open-parent");
         let refused = json!({"ok": 0, "error": "unknown"});
-        let (socket, host) = fake_host(&dir, vec![page(vec![of_sort("claude:d", "sub", gone, Some("claude:abc@claude_work"))], 1, None), refused.clone(), refused.clone(), refused]);
+        let (socket, host) = stoppable_host(&dir, vec![page(vec![of_sort("claude:d", "sub", gone, Some("claude:abc@claude_work"))], 1, None), refused.clone(), refused.clone(), refused]);
         let mut a = open_window(&socket);
         a.words_ask("alpha");
         a.words_press(&Key::Named(NamedKey::ArrowDown), false);
         a.words_press(&Key::Named(NamedKey::Enter), false);
         assert!(a.ui.panel.is_none(), "{gone}");
-        let asked = host.join().unwrap();
+        let asked = host.finish();
         let create = asked.iter().find(|r| r["op"] == "session.create").unwrap_or_else(|| panic!("no session.create in {asked:?}"));
         assert_eq!((create["resume_id"].as_str(), create["account"].as_str()), (Some("abc"), Some("claude_work")));
     }

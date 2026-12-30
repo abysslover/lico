@@ -1,10 +1,31 @@
 use super::*;
 use lico_os::unix::fs::PermissionsExt;
 
-fn scratch(tag: &str) -> PathBuf {
+struct Scratch(PathBuf);
+
+impl std::ops::Deref for Scratch {
+    type Target = Path;
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl AsRef<Path> for Scratch {
+    fn as_ref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn scratch(tag: &str) -> Scratch {
     let dir = std::env::temp_dir().join(format!("lico_stamps_{tag}_{}", lico_util::random::random_hex(6)));
     std::fs::create_dir_all(&dir).unwrap();
-    dir
+    Scratch(dir)
 }
 
 fn runs_of(secs: &[(i64, u64)]) -> Stamps {
@@ -212,7 +233,8 @@ fn drop_before_trims_and_the_file_is_rewritten_when_it_is_twice_what_is_kept() {
     assert_eq!((book.stamps().len(), file_bytes(&log, "s1").len()), (15, 20 * 16), "after a rewrite the file holds 20 and 15 are kept: not twice, so it stays (the count of what the file holds is the new one)");
     book.note(1000, 5000);
     assert_eq!(Book::new(&log, "s1").stamps().at(1000), Some(5000), "the file still takes new records after a rewrite");
-    let small_log = scratch("small").join("log");
+    let small_root = scratch("small");
+    let small_log = small_root.join("log");
     let mut small = Book::new(&small_log, "s1");
     for n in 0..10 {
         small.note(n, 1000 + n as u64);
@@ -335,7 +357,8 @@ fn a_link_in_the_place_of_the_file_is_never_followed_and_a_stale_work_file_does_
     assert_eq!(book.stamps().at(5), Some(100), "the time stays in memory");
     assert_eq!(std::fs::read(&target).unwrap(), record(0, 7), "and nothing is written through the link");
 
-    let other = scratch("stale").join("log");
+    let other_root = scratch("stale");
+    let other = other_root.join("log");
     std::fs::create_dir_all(dir_for(&other)).unwrap();
     std::fs::write(dir_for(&other).join("s1.times"), [record(0, 1), record(3, 2), vec![9, 9, 9]].concat()).unwrap();
     std::fs::write(dir_for(&other).join("s1.times.tmp"), vec![0xAB; 4000]).unwrap();

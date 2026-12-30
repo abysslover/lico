@@ -1,4 +1,4 @@
-# lico-board 0.0.15 - specification
+# lico-board 0.0.16 - specification
 
 Written for: `lico-board 0.0.2` (M28-P03; 0.0.2, M31-P07n: `ask` and `replace` are refused unless they have options, each option has both `pro` and `con` filled in, and `recommend` begins with the id of one; so since 0.0.9). The code is the three modules that lived in the host library as `board`, `tools_decision` and `decision_tell`, moved verbatim with their 112 unit tests (84, 13 and 15).
 
@@ -12,7 +12,7 @@ The modules are `pub`; what a caller outside the component may name is below (SE
 
 | Module | Names | Meaning |
 |---|---|---|
-| root | `Error` (and `Error::code`), `Boards` (`new`, `path`, `with`, `rev`, `wait_change`, `forget`, `purge`, `aside`, `state`), `boards_for`, `release_all`, `now_ms`; with the feature `testing`: `testing::scratch` | the boards a host has open (one connection for each project, one writer at a time), the revision a window waits on, the one set of boards for each state folder |
+| root | `Error` (and `Error::code`), `Boards` (`new`, `path`, `with`, `rev`, `wait_change`, `forget`, `purge`, `aside`, `state`), `boards_for`, `release_all`, `now_ms`; with the feature `testing`: `testing::Scratch`, `testing::scratch`, `testing::TestBoard`, `testing::test_board` | the boards a host has open (one connection for each project, one writer at a time), the revision a window waits on, the one set of boards for each state folder |
 | `store` | `Board` and its verbs `open`, `changes`, `check`, `counts`, `card_get`, `card_list`, `card_put`, `card_withdraw`, `event_add`, `note_get`, `note_put`; `Card`, `NewCard`, `Note`, `Counts`; the limits `MAX_TITLE`, `MAX_BODY`, `MAX_OPTIONS`, `MAX_EVENT_BODY`, `MAX_NOTE`, `MAX_CARDS` | one open board and its cards, events and notes, every write carrying the version it read |
 | `cards` | `Ask`, `ask`, `replace`, `withdraw_own`, `hand_over`, `cards_of`, `option_ids`, `OTHER`; `MAX_ASK_OPTIONS`, `MAX_OPTION_TEXT`, `MAX_NOTE_TEXT`, `MAX_OPEN_PER_ASKER` | what an agent asks, with retry protection by request key |
 | `answer` | `Answer`, `Delivery`; `answer`, `answer_get`, `delivery_get`, `deliveries_live`, `deliveries_of`, `delivery_told`, `delivery_change_told`, `delivery_wait`, `ack`, `waiting_not_shown` | the person's answer and the delivery of it to the asker |
@@ -49,13 +49,15 @@ All of them are what the 114 unit tests pin today and none changes with the move
 
 ## Versioning
 
-Adding a name is a patch. Changing the schema version, a file the component writes, a limit, or what a verb returns for an input it already accepted is a minor and needs the owner's word. The host pins the version in its manifest and takes a new one on purpose. The feature `testing` carries `testing::scratch` (a folder of its own for a test) and is never in the production build.
+Adding a name is a patch. Changing the schema version, a file the component writes, a limit, or what a verb returns for an input it already accepted is a minor and needs the owner's word. The host pins the version in its manifest and takes a new one on purpose. The feature `testing` carries `testing::Scratch`, `testing::scratch`, `testing::TestBoard`, and `testing::test_board` (RAII temp folders removed on drop) and is never in the production build.
 
 ## Contract tests
 
 `tests/contract.rs` has five tests: the names the host uses with their shapes, the owner-only file and the path of a card from ask to answer to told, the refusals of a wrong or second answer, the stale write, and the shared boards with their revision. The behaviour behind the names is pinned by the 114 unit tests that live with their module (`store` 14, `cards` 10, `answer` 10, `revise` 8, `search` 7, `tabs` 8, `project` 9, `rev` 8, `db` 12, `tools_decision` 13, `decision_tell` 15).
 
 ## Changes
+
+0.0.16: `testing::Scratch`, `testing::TestBoard`, and `testing::test_board`: RAII `Drop` cleanup guards with recursive writability restore for decision board test directories (M33-P76).
 
 0.0.15: Migration V5 (`answers_at_by` index on `answers(at, by)`) and `stats` module (`DecisionCounts`, `ByFilter`, `DecidedRow`, `Board::{auto_count_since, decision_totals, answers_since, decided_in_range}`) for Dashboard Decision Analytics (M33-P66).
 

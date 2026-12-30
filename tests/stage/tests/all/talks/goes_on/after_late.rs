@@ -5,7 +5,7 @@ use lico_stage::{lines, wait_until, wait_upto, Conn};
 use serde_json::json;
 use std::time::Duration;
 
-use crate::host::host_replacement::{fnv, older_build, try_status};
+use crate::shared::{older_build_with_hash, try_status};
 use crate::talks::common::{begins_anew, kept_of, known, until_idle, until_said};
 use super::stays::{words_of, Stays, LONG, SHORT};
 
@@ -134,11 +134,11 @@ fn a_press_in_the_moment_of_the_late_sign_gives_no_second_hand_over() {
 /// The host does not wait so long for the change that its programs go over in the middle of it: the one that was asked says to the next build that its conversation is empty, and no second one is started.
 #[test]
 fn a_new_build_goes_on_with_a_change_that_still_waits_for_its_word() {
-    let mut all = Stays::with("slow:900", LONG);
+    let mut all = Stays::with_env("slow:900", LONG, &[("LICO_RENEW_CHANGES_MS", "2500")]);
     until_said(&all.run.log, &all.session, "tick 0");
     all.gives("w1", "the first");
-    let exe = older_build(&all.folder);
-    let (build, was) = (fnv(&exe), all.conn.ok(json!({"op": "status"}))["build"].clone());
+    let (exe, build) = older_build_with_hash(&all.folder);
+    let was = all.conn.ok(json!({"op": "status"}))["build"].clone();
     all.sets("deaf", "");
     let (request, mut other) = (all.request(), all.run.conn());
     other.send(&request);

@@ -11,7 +11,7 @@ const HOST: &str = "gpu-box";
 fn host(state: &Path, ssh: &Path, kind: &'static str) -> World {
     let mut cfg = crate::test_shared::config(state);
     cfg.ssh_bin = ssh.to_path_buf();
-    World { shared: Arc::new(crate::test_shared::shared_with(cfg)), kind }
+    World { shared: Arc::new(crate::test_shared::shared_with(cfg)), kind, _dir: None }
 }
 
 /// The files of this computer that hold lines of the session, or their times.
@@ -30,7 +30,7 @@ fn line_files(w: &World, id: &str) -> Vec<String> {
 }
 
 struct Rig {
-    dir: std::path::PathBuf,
+    dir: crate::handoff::Scratch,
     ssh: std::path::PathBuf,
     kind: &'static str,
     fake: Fake,
@@ -39,8 +39,8 @@ struct Rig {
 impl Rig {
     fn new(tag: &str) -> Rig {
         crate::seed_for_tests();
-        let dir = std::env::temp_dir().join(format!("lico_local_lines_{tag}_{}", lico_util::random::random_hex(6)));
-        let (ssh, _) = far_ssh(&dir.join("far"));
+        let dir = crate::handoff::Scratch::new(tag);
+        let (ssh, _) = far_ssh(&dir.0.join("far"));
         let kind: &'static str = Box::leak(format!("local-lines-{}", lico_util::random::random_hex(4)).into_boxed_str());
         lico_driver::register(Arc::new(Port::with_kind(Arc::new(MemKeys::default()), kind)));
         let models = json!({"object": "list", "data": [{"id": "fake", "context_length": 262144, "capabilities": {"limits": {"context_window": 262144, "tools": true}}}]}).to_string();
@@ -53,11 +53,11 @@ impl Rig {
 
     /// A host over the one state of this computer: made again, it is the host started again.
     fn host(&self) -> World {
-        host(&self.dir.join("state"), &self.ssh, self.kind)
+        host(&self.dir.0.join("state"), &self.ssh, self.kind)
     }
 
     fn record(&self, name: &str) -> std::path::PathBuf {
-        self.dir.join("far/far_home/.local/state/lico/kept/local").join(format!("{name}.jsonl"))
+        self.dir.0.join("far/far_home/.local/state/lico/kept/local").join(format!("{name}.jsonl"))
     }
 
     /// A conversation of one turn, made by `w`, closed and written to the registry: what a host that ends leaves.
@@ -82,12 +82,6 @@ impl Rig {
         assert_eq!(crate::registry::recover(&w.shared), Ok(1));
         let generation = w.shared.sessions.read().unwrap()[0].lock().unwrap().generation as i64;
         (w, generation)
-    }
-}
-
-impl Drop for Rig {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
 
@@ -226,7 +220,7 @@ fn a_log_stays_while_the_record_there_cannot_be_read_or_is_not_the_conversation_
     drop(one);
 
     // the other computer does not answer: the start fails and nothing is removed
-    let off = host(&rig.dir.join("state"), Path::new("/nonexistent/ssh"), rig.kind);
+    let off = host(&rig.dir.0.join("state"), Path::new("/nonexistent/ssh"), rig.kind);
     assert_eq!(crate::registry::recover(&off.shared), Ok(1));
     let gen = off.shared.sessions.read().unwrap()[0].lock().unwrap().generation as i64;
     assert!(crate::core::session_resume(&off.shared, &a, gen).is_err());
@@ -398,10 +392,10 @@ fn a_computer_that_does_not_answer_is_said_once_and_a_look_after_it_answers_agai
     let rig = Rig::new("away");
     let a = ended_after_one_turn(&rig);
     // an `ssh` that reaches nothing while the file `off` is there
-    let (switch, off) = (rig.dir.join("switch_ssh"), rig.dir.join("off"));
+    let (switch, off) = (rig.dir.0.join("switch_ssh"), rig.dir.0.join("off"));
     lico_testkit::stand_in(&switch, &format!("#!/bin/sh\n[ -e {off:?} ] && exit 255\nexec {:?} \"$@\"\n", rig.ssh));
     std::fs::write(&off, b"").unwrap();
-    let two = host(&rig.dir.join("state"), &switch, rig.kind);
+    let two = host(&rig.dir.0.join("state"), &switch, rig.kind);
     assert_eq!(crate::registry::recover(&two.shared), Ok(1));
 
     let looked = looked_at(&two, &a);

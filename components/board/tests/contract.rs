@@ -66,7 +66,8 @@ fn a_board_is_owner_only_and_a_card_goes_from_ask_to_answer_to_told() {
 
 #[test]
 fn an_answer_is_never_made_for_a_person_by_a_wrong_option_and_never_twice() {
-    let mut board = Board::open(&scratch().join("board.sqlite")).unwrap();
+    let dir = scratch();
+    let mut board = Board::open(&dir.join("board.sqlite")).unwrap();
     let card = board.ask(&ask("Which?")).unwrap().0;
     assert!(matches!(board.answer(card.id, "Z", "", "window"), Err(Error::Refused(_))), "an option the card does not offer is refused");
     board.answer(card.id, "B", "", "window").unwrap();
@@ -76,7 +77,8 @@ fn an_answer_is_never_made_for_a_person_by_a_wrong_option_and_never_twice() {
 
 #[test]
 fn a_write_carries_the_version_it_read() {
-    let mut board = Board::open(&scratch().join("board.sqlite")).unwrap();
+    let dir = scratch();
+    let mut board = Board::open(&dir.join("board.sqlite")).unwrap();
     let card = board.card_put(&NewCard { id: None, expect_ver: None, title: "Which?", body: "", options: "[]", asker: "s" }).unwrap();
     let again = board.card_put(&NewCard { id: Some(card.id), expect_ver: Some(card.ver + 5), title: "Which now?", body: "", options: "[]", asker: "s" });
     assert!(matches!(again, Err(Error::Stale { .. })), "{again:?}");

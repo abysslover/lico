@@ -51,6 +51,11 @@ const REQUESTS: Duration = Duration::from_secs(2);
 const CREATES: Duration = Duration::from_secs(10);
 /// How long a program that is being changed for one with an empty context is waited for (M36-P01): as long as the start of one takes. After it the new build goes on with the change where it stands.
 pub(crate) const CHANGES: Duration = Duration::from_secs(12);
+/// The same, as this host uses it: `LICO_RENEW_CHANGES_MS` (from 200 ms to `CHANGES`, never longer) lets a test host reach the limit sooner; read once.
+fn changes_limit() -> Duration {
+    static D: OnceLock<Duration> = OnceLock::new();
+    *D.get_or_init(|| lico_util::knob::shortened("LICO_RENEW_CHANGES_MS", Duration::from_millis(200), CHANGES))
+}
 /// How long the programs may take to come to the end of a line and to read what they were given.
 const PROGRAMS: Duration = Duration::from_secs(5);
 /// The process is another one, or has ended, after this long.
@@ -199,8 +204,8 @@ struct Over {
 }
 
 /// Whether the work under way is waited for still, after `waited`: requests, a session that is being made, a program that is being changed.
-fn to_wait_for(waited: Duration, requests: bool, creates: bool, changes: bool) -> bool {
-    requests && (waited < REQUESTS || creates && waited < CREATES) || changes && waited < CHANGES
+fn to_wait_for(waited: Duration, requests: bool, creates: bool, changes: bool, limit: Duration) -> bool {
+    requests && (waited < REQUESTS || creates && waited < CREATES) || changes && waited < limit
 }
 
 fn become_it(shared: &Arc<Shared>, standing: &Standing, program: &File, exe: &str) {
@@ -210,8 +215,9 @@ fn become_it(shared: &Arc<Shared>, standing: &Standing, program: &File, exe: &st
         lico_procs::end_listed_groups();
         std::process::exit(0);
     });
+    let limit = changes_limit();
     let began = Instant::now();
-    while to_wait_for(began.elapsed(), DOORS.inside() > 0, shared.pending_creates.load(Ordering::SeqCst) > 0, CHANGED.get().is_some_and(|changes| changes.0())) {
+    while to_wait_for(began.elapsed(), DOORS.inside() > 0, shared.pending_creates.load(Ordering::SeqCst) > 0, CHANGED.get().is_some_and(|changes| changes.0()), limit) {
         thread::sleep(Duration::from_millis(5));
     }
     OVER.store(true, Ordering::SeqCst);

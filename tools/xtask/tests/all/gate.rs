@@ -299,3 +299,75 @@ fn the_packages_of_the_real_tree_are_all_run() {
     }
     assert_eq!(found.last().map(String::as_str), Some("lico-stage"));
 }
+
+struct TempDir(PathBuf);
+
+impl TempDir {
+    fn new(name: &str) -> Self {
+        let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
+        let _ = std::fs::remove_dir_all(&path);
+        std::fs::create_dir_all(&path).unwrap();
+        Self(path)
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+#[test]
+fn build_root_prefers_env_then_gate_toml_then_default() {
+    let dir = TempDir::new("gate_build_root_pref");
+    let root = &dir.0;
+    std::fs::create_dir_all(root.join("private")).unwrap();
+    assert_eq!(lico_xtask::runner::resolve_build_root_from(root, None), root.join("private/build"));
+    std::fs::write(root.join("private/gate.toml"), "build_root = \"/nvme/lico-build\"\n").unwrap();
+    assert_eq!(lico_xtask::runner::resolve_build_root_from(root, None), PathBuf::from("/nvme/lico-build"));
+    assert_eq!(lico_xtask::runner::resolve_build_root_from(root, Some(std::ffi::OsStr::new(""))), PathBuf::from("/nvme/lico-build"));
+    assert_eq!(lico_xtask::runner::resolve_build_root_from(root, Some(std::ffi::OsStr::new("/env/build"))), PathBuf::from("/env/build"));
+}
+
+#[test]
+fn gate_changed_skips_clean_tree_refuses_staged_and_filters_changed_ref() {
+    let small = Small::new("changed");
+    // Clean tree relative to HEAD: nothing to run, exits 0 without building.
+    says(&small.xtask(&["gate", "--changed"]), 0, &["no changed files; nothing to run"]);
+    assert!(!small.built());
+
+    // --staged and --changed cannot be combined.
+    says(&small.xtask(&["gate", "--staged", "--changed"]), 1, &["--staged and --changed cannot be combined"]);
+
+    // Modify a doc file (uncommitted): maps to lico-stage tree:: only, skips lico and build_program.
+    small.write("stage/tests/all.rs", "mod tree {\n    #[test]\n    fn checks_docs() {}\n}\nmod window {\n    #[test]\n    fn never_runs_for_docs() { panic!(\"should be filtered out\"); }\n}\n");
+    small.commit();
+    small.write("doc/note.md", "# note\n");
+    small.write("tests/files.toml", "[[apart]]\nfiles = \"doc/**\"\nreason = \"docs\"\n[release]\nfiles = [\"Cargo.lock\"]\n");
+    small.commit();
+    small.write("doc/note.md", "# updated note\n");
+    let ran = small.xtask(&["gate", "--changed"]);
+    says(&ran, 0, &["stage_filter=[tree::]", "lico-stage: 1 passed, 0 failed"]);
+    assert!(!ran.1.contains("lico: 1 passed"), "doc change must skip non-stage packages: {}", ran.1);
+
+    // Passing explicit BASE (HEAD~1) picks up committed change in HEAD.
+    small.commit();
+    says(&small.xtask(&["gate", "--changed"]), 0, &["no changed files; nothing to run"]);
+    let by_ref = small.xtask(&["gate", "--changed", "HEAD~1"]);
+    says(&by_ref, 0, &["gate --changed (HEAD~1)", "stage_filter=[tree::]", "lico-stage: 1 passed, 0 failed"]);
+}
+
+#[test]
+fn empty_bin_test_harnesses_are_skipped_without_running_empty_jobs() {
+    let small = Small::new("empty_bin");
+    // Add an extra bin target with zero tests to lico-stage; only the real test target should run.
+    small.write("stage/Cargo.toml", "[package]\nname = \"lico-stage\"\nversion = \"1.0.0\"\nedition = \"2021\"\n[[bin]]\nname = \"helper-bin\"\npath = \"src/helper.rs\"\n");
+    small.write("stage/src/helper.rs", "fn main() {}\n");
+    small.write("stage/tests/all.rs", GREEN);
+    small.commit();
+    let ran = small.xtask(&["stage"]);
+    says(&ran, 0, &["lico-stage: 1 passed, 0 failed"]);
+    // Because helper-bin has 0 tests, only 1 runnable binary ran, so its log is lico-stage.log (not lico-stage_0 / lico-stage_1).
+    assert!(small.root.join("private/gate/lico-stage.log").is_file());
+    assert!(!small.root.join("private/gate/lico-stage_0.log").exists());
+}

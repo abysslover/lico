@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 fn scratch(name: &str) -> PathBuf {
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("surface_receipts").join(name);
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     dir
@@ -56,7 +56,7 @@ fn write_solid_record(root: &Path, comp_dir: &str, rel: &str, changes: u64) {
 }
 
 fn pass_run() -> runner::Run {
-    runner::Run { passed: 2, failed: 0, ignored: 0, wall_s: 0.1, peak_mib: 10.0, compile_s: 0.2 }
+    runner::Run { passed: 2, failed: 0, ignored: 0, wall_s: 0.1, peak_mib: 10.0, compile_s: 0.2, ..Default::default() }
 }
 
 fn stale_names(root: &Path) -> Vec<String> {

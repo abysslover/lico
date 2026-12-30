@@ -5,7 +5,7 @@ use lico_stage::{registered, wait_until, wait_upto, Conn};
 use serde_json::{json, Value};
 use std::time::Duration;
 
-use crate::host::host_replacement::{fnv, older_build, try_status};
+use crate::shared::{fnv, older_build, try_status};
 use crate::talks::common::{begins_anew, generation_of, input, known, text, until_idle, until_said};
 use super::stays::{words_of, Stays, LONG, SHORT};
 

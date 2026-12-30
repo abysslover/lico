@@ -9,7 +9,7 @@ const HOST: &str = "gpu-box";
 fn host(dir: &Path, name: &str, ssh: &Path, kind: &'static str) -> World {
     let mut cfg = crate::test_shared::config(&dir.join(name));
     cfg.ssh_bin = ssh.to_path_buf();
-    World { shared: Arc::new(crate::test_shared::shared_with(cfg)), kind }
+    World { shared: Arc::new(crate::test_shared::shared_with(cfg)), kind, _dir: None }
 }
 
 /// `session.create` as the socket takes it: the request is completed from the note there first.
@@ -35,14 +35,15 @@ fn number_of(w: &World, id: &str) -> Option<String> {
 #[test]
 fn a_second_lico_opens_the_conversation_the_first_made_shows_what_was_said_and_goes_on_with_it() {
     crate::seed_for_tests();
-    let dir = std::env::temp_dir().join(format!("lico_local_two_{}", lico_util::random::random_hex(6)));
+    let scratch = crate::handoff::Scratch::new("local_two");
+    let dir = &scratch.0;
     let (ssh, _) = far_ssh(&dir.join("far"));
     let work = dir.join("far/far_home/work");
     std::fs::create_dir_all(&work).unwrap();
     let work = lico_os::real_path(&work).unwrap().to_str().unwrap().to_string();
     let kind: &'static str = Box::leak(format!("local-two-{}", lico_util::random::random_hex(4)).into_boxed_str());
     lico_driver::register(Arc::new(Port::with_kind(Arc::new(MemKeys::default()), kind)));
-    let (one, two) = (host(&dir, "one", &ssh, kind), host(&dir, "two", &ssh, kind));
+    let (one, two) = (host(dir, "one", &ssh, kind), host(dir, "two", &ssh, kind));
     let models = json!({"object": "list", "data": [{"id": "fake", "context_length": 262144, "capabilities": {"limits": {"context_window": 262144, "tools": true}}}]}).to_string();
     let fake = Fake::start(
         Script::new()
@@ -119,7 +120,7 @@ fn a_second_lico_opens_the_conversation_the_first_made_shows_what_was_said_and_g
     assert_eq!(crate::core::session_resume(&one.shared, &a, gen_a).unwrap_err(), "record_not_found");
     assert!(has(&log(&one, &a), &format!("[the conversation kept on {HOST} is no longer there")), "{:?}", log(&one, &a));
     assert_eq!(std::fs::read_dir(&kept).unwrap().count(), 0, "no new record in its place");
-    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 /// A stand-in before the stand-in: the questions about a held record and the removals are written down, and while the file `silent` is there the other computer
@@ -139,15 +140,16 @@ fn watched_ssh(dir: &Path, ssh: &Path) -> (std::path::PathBuf, std::path::PathBu
 #[test]
 fn a_conversation_another_lico_has_open_is_not_deleted_and_one_whose_computer_is_silent_is_said_to_stay_there() {
     crate::seed_for_tests();
-    let dir = std::env::temp_dir().join(format!("lico_local_delete_{}", lico_util::random::random_hex(6)));
+    let scratch = crate::handoff::Scratch::new("local_delete");
+    let dir = &scratch.0;
     let (mock, _) = far_ssh(&dir.join("far"));
-    let (ssh, calls, silent) = watched_ssh(&dir, &mock);
+    let (ssh, calls, silent) = watched_ssh(dir, &mock);
     let work = dir.join("far/far_home/work");
     std::fs::create_dir_all(&work).unwrap();
     let work = lico_os::real_path(&work).unwrap().to_str().unwrap().to_string();
     let kind: &'static str = Box::leak(format!("local-delete-{}", lico_util::random::random_hex(4)).into_boxed_str());
     lico_driver::register(Arc::new(Port::with_kind(Arc::new(MemKeys::default()), kind)));
-    let (one, two) = (host(&dir, "one", &ssh, kind), host(&dir, "two", &ssh, kind));
+    let (one, two) = (host(dir, "one", &ssh, kind), host(dir, "two", &ssh, kind));
     let models = json!({"object": "list", "data": [{"id": "fake", "context_length": 262144, "capabilities": {"limits": {"context_window": 262144, "tools": true}}}]}).to_string();
     let fake = Fake::start(Script::new().on("GET", "/v1/models", Behaviour::Answer(Reply::json(200, &models))).on("POST", CHAT, sse(&[text("an answer"), Piece::Finish("stop".into()), Piece::End]))).unwrap();
     let kept = dir.join("far/far_home/.local/state/lico/kept/local");
@@ -223,5 +225,5 @@ fn a_conversation_another_lico_has_open_is_not_deleted_and_one_whose_computer_is
     assert!(reply.get("kept_there").is_none() && asked_there("held") == asked_before + 1, "{reply:?}");
     wait("the record of a conversation nobody had open is still there", || std::fs::read_dir(&kept).unwrap().count() == 0);
     assert_eq!(asked_there("remove"), 2);
-    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(dir);
 }

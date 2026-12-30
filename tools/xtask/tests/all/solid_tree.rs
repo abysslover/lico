@@ -36,7 +36,7 @@ pub const CONTRACT_TEXT: &str = "#[test]\nfn a_count_under_the_cap_is_taken() { 
 pub const LIB: &str = "components/tiny/src/lib.rs";
 
 pub fn scratch(name: &str) -> PathBuf {
-    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("solid_tree").join(name);
     lico_xtask::solid_run::empty(&folder).unwrap();
     fs::create_dir_all(&folder).unwrap();
     folder
