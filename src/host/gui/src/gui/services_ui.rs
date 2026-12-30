@@ -39,6 +39,10 @@ enum Mode {
     Keep,
 }
 
+#[path = "services_verify_ui.rs"]
+mod verify;
+pub use verify::VerifyBadge;
+
 /// What the screen holds. The order of the names is the host's (the allowed ones first) and stays as it was read, so a name does not move away under the pointer when it is switched.
 #[derive(Default)]
 pub struct Services {
@@ -52,6 +56,10 @@ pub struct Services {
     users: Vec<(String, u64)>, // whose entries the chosen service has, and when each was changed
     user: String,
     keeping: bool,
+    pub verify_busy: Option<String>,
+    pub verify_req_id: u64,
+    pub verify_results: std::collections::HashMap<String, VerifyBadge>,
+    pub host_auth_notice: Option<String>,
 }
 
 /// A name as the credential command takes one: a key that was typed by mistake is longer than that and is not offered as a name.
@@ -164,7 +172,8 @@ impl Services {
         let (page, focus, count) = self.page(filter);
         for (at, &i) in page.iter().enumerate() {
             let (name, entries, on) = &self.names[i];
-            lines.push(format!("{} [{}]  {name}  ({entries})", if at == focus % PAGE { ">" } else { " " }, if *on { "x" } else { " " }));
+            let suffix = verify::badge_suffix(self, name);
+            lines.push(format!("{} [{}]  {name}  ({entries}){suffix}", if at == focus % PAGE { ">" } else { " " }, if *on { "x" } else { " " }));
         }
         if page.is_empty() {
             lines.push(match (self.reading, self.failure.as_str(), self.state.as_str()) {
@@ -184,6 +193,12 @@ impl Services {
         }
         if matches!(self.state.as_str(), "ready") {
             lines.push(ADD.into());
+        }
+        if let Some(notice) = self.host_auth_notice.as_deref().filter(|n| !n.is_empty()) {
+            lines.push(notice.to_string());
+        }
+        if let Some((_, line)) = verify::verify_action_line(self, filter) {
+            lines.push(line);
         }
         if !cfg!(windows) && self.failure != "option_unavailable" {
             lines.push("Type to filter   Arrows  move   Enter or a click  allow, take away".into());
@@ -242,7 +257,18 @@ impl App {
             s.names[i].2 = !on;
         }
         if let Some(p) = self.ui.panel.as_mut() {
-            p.notice = if done { String::new() } else { format!("Not changed: {}.", lico_gui_primitives::words::clause(reply["error"].as_str().unwrap_or("unknown"))) };
+            let err = reply["error"].as_str().unwrap_or("unknown");
+            p.notice = if done || err == "plaintext_disallowed" {
+                String::new()
+            } else {
+                format!("Not changed: {}.", lico_gui_primitives::words::clause(err))
+            };
+        }
+        if !done && reply["error"] == json!("plaintext_disallowed") {
+            let msg = verify::plaintext_guidance(verify::gh_host_of(&name).unwrap_or("github.com"));
+            if let Some(s) = self.services_mut() {
+                s.host_auth_notice = Some(msg);
+            }
         }
         self.dirty = true;
     }
@@ -436,6 +462,14 @@ impl App {
                 self.services_mode(Mode::Pick);
                 return true;
             }
+            Key::Character(c) if c.as_str() == "V" => {
+                let target = verify::verify_target(s, &filter);
+                if let Some(host) = target {
+                    self.services_verify(&host);
+                    return true;
+                }
+                return false;
+            }
             Key::Named(NamedKey::Enter) => {
                 if let (false, Some(&i)) = (repeat, page.get(focus % PAGE)) {
                     self.services_switch(i);
@@ -455,6 +489,13 @@ impl App {
         match s.mode {
             Mode::Allow if clicked == ADD => {
                 self.services_mode(Mode::Pick);
+                return true;
+            }
+            Mode::Allow if verify::verify_action_line(s, &filter).is_some_and(|(_, line)| clicked == line) => {
+                let host = verify::verify_target(s, &filter);
+                if let Some(host) = host {
+                    self.services_verify(&host);
+                }
                 return true;
             }
             Mode::Allow => {}

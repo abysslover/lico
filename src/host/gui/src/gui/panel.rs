@@ -151,6 +151,7 @@ impl App {
             AsyncJob::Services { account } => self.on_services_async(&account, &done.reply),
             AsyncJob::ServiceUsers { account, service } => self.on_service_users(&account, &service, &done.reply),
             AsyncJob::KeyKept { account } => self.on_key_kept(&account, &done.reply),
+            AsyncJob::ServicesVerify { req_id, account, host } => self.on_services_verify_done(req_id, &account, &host, done.reply),
             AsyncJob::Dashboard { req_id } => self.on_dashboard_async(req_id, done.reply),
             AsyncJob::Reports { req_id } => self.on_reports_async(req_id, done.reply),
             AsyncJob::ProviderInstallStart { .. } | AsyncJob::ProviderInstallStatus { .. } | AsyncJob::ProviderInstallCancel { .. } => self.on_provider_install_async(done.job, done.reply),
@@ -367,7 +368,7 @@ impl App {
 
     pub(crate) fn panel_json(&self) -> Value {
         match (self.panel_view(), self.ui.panel.as_ref()) {
-            (Some((title, body)), Some(p)) => json!({"open": true, "back": self.back_json(), "acct": self.acct_json(), "title": title, "body": body, "text_entry": self.text_mode(), "step": p.step as u8, "input": self.shown_input(), "input_len": self.ed.text().chars().count(), "error": p.last_error, "form": self.form_json(), "files": self.files_json(), "choices": self.choices_json(), "words": self.words_json(), "dashboard": self.dashboard_json(), "over_chat": self.over_chat_json(), "provider_install": self.provider_install_json(), "migrate": self.migrate_json()}),
+            (Some((title, body)), Some(p)) => json!({"open": true, "back": self.back_json(), "acct": self.acct_json(), "title": title, "body": body, "text_entry": self.text_mode(), "step": p.step as u8, "input": self.shown_input(), "input_len": self.ed.text().chars().count(), "error": p.last_error, "form": self.form_json(), "files": self.files_json(), "choices": self.choices_json(), "words": self.words_json(), "dashboard": self.dashboard_json(), "over_chat": self.over_chat_json(), "provider_install": self.provider_install_json(), "migrate": self.migrate_json(), "services": self.services_json()}),
             _ => Value::Null,
         }
     }

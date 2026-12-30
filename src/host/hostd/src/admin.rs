@@ -30,6 +30,7 @@ pub const SOCKET_ONLY_OPS: &[&str] = &[
     "account.keys", // it reads the names of the entries of the keyring (M33-P28)
     "account.keys.set",
     "account.keys.entries",
+    "account.keys.verify",
     "address.open", // it brings a page up on the person's screen (M33-P27)
     "session.focus", // it switches the active session tab in a running window (socket-only)
     "transfer.broadcast", // requires Unix-socket SO_PEERCRED caller identity so agent sessions cannot bypass human approval (M33-P74)

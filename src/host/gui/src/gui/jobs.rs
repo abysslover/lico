@@ -26,6 +26,8 @@ pub(crate) enum AsyncJob {
     Services { account: String },
     /// The entries of one service (`account.keys.entries`), and the end of a key that was given to the keyring (`M33-P29`).
     ServiceUsers { account: String, service: String }, KeyKept { account: String },
+    /// Non-blocking `account.keys.verify` check for `gh:<host>` (`M33-P79`).
+    ServicesVerify { req_id: u64, account: String, host: String },
     SessionOptions { req_id: u64 },
     InitialDir,
     SessionStart { req_id: u64, created_cwd: Option<String>, one_touch: bool, renew_session: Option<String> },

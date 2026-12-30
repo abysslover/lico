@@ -22,7 +22,7 @@ use lico_driver::{Opaque, Ops};
 use crate::core::Shared;
 use crate::key_door::{Credential, Door};
 
-const NAMES: [&str; 3] = ["account.keys", "account.keys.set", "account.keys.entries"];
+const NAMES: [&str; 4] = ["account.keys", "account.keys.set", "account.keys.entries", "account.keys.verify"];
 const MANAGED_GITCONFIG: &str = "# managed by lico\n";
 
 /// The doors that are open, by the folder of their account.
@@ -36,7 +36,7 @@ fn credential(shared: &Shared) -> Credential {
 }
 
 /// The services an account may read (none for one that is not there), its private folder, and its account `HOME`.
-fn allowed(shared: &Shared, account: &str) -> (Vec<String>, PathBuf, Option<PathBuf>) {
+pub(crate) fn allowed(shared: &Shared, account: &str) -> (Vec<String>, PathBuf, Option<PathBuf>) {
     let accounts = crate::accounts::of(shared).lock().unwrap_or_else(|p| p.into_inner());
     let services = accounts.get(account).map(|a| a.services.clone()).unwrap_or_default();
     let folder = accounts.folder(account);
@@ -77,6 +77,92 @@ pub(crate) fn sync_agy_chrome_all(shared: &Shared) {
     }
 }
 
+/// Ensures a live `keys.sock` door exists for `account` (reopening if missing or unlinked) and returns its D-Bus address.
+#[cfg(not(windows))]
+pub(crate) fn ensure_door_for(shared: &Arc<Shared>, account: &str) -> Option<String> {
+    let (names, folder, _) = allowed(shared, account);
+    if names.is_empty() {
+        return None;
+    }
+    let sock = folder.join("keys.sock");
+    let mut doors = doors().lock().unwrap_or_else(|p| p.into_inner());
+    let needs_open = match doors.get(&folder) {
+        Some(_) => !sock.exists(),
+        None => true,
+    };
+    if needs_open {
+        doors.remove(&folder);
+        let (of, id) = (Arc::downgrade(shared), account.to_string());
+        let names = move || of.upgrade().map(|shared| allowed(&shared, &id).0).unwrap_or_default();
+        match Door::open(&sock, credential(shared), names) {
+            Ok(door) => drop(doors.insert(folder.clone(), door)),
+            Err(error) => {
+                eprintln!("lico-host: no door to the keyring for account={account}: {error}");
+                return None;
+            }
+        }
+    }
+    doors.get(&folder).map(Door::address)
+}
+
+/// Reopens `keys.sock` doors for every local account with allowed keyring services (e.g. after live `hostd` handover, `M33-P79`).
+pub(crate) fn ensure_doors_all(shared: &Arc<Shared>) {
+    #[cfg(not(windows))]
+    {
+        let ids: Vec<String> = {
+            let accounts = crate::accounts::of(shared).lock().unwrap_or_else(|p| p.into_inner());
+            accounts
+                .list_snapshot()
+                .into_iter()
+                .filter(|a| a.ssh_host.is_none())
+                .map(|a| a.id)
+                .filter(|id| !accounts.get(id).map(|a| a.services.is_empty()).unwrap_or(true))
+                .collect()
+        };
+        for id in ids {
+            let _ = ensure_door_for(shared, &id);
+        }
+    }
+    #[cfg(windows)]
+    {
+        let _ = shared;
+    }
+}
+
+/// Re-synthesizes token-free `gh/hosts.yml` and managed `.gitconfig` for every local account with allowed `gh:*` services (`M33-P79`).
+pub(crate) fn sync_gh_all(shared: &Shared) {
+    #[cfg(not(windows))]
+    {
+        let targets: Vec<(Vec<String>, PathBuf, Option<PathBuf>)> = {
+            let accounts = crate::accounts::of(shared).lock().unwrap_or_else(|p| p.into_inner());
+            accounts
+                .list_snapshot()
+                .into_iter()
+                .filter(|a| a.ssh_host.is_none())
+                .filter_map(|a| {
+                    let entry = accounts.get(&a.id)?;
+                    if !entry.services.iter().any(|s| s.starts_with("gh:")) {
+                        return None;
+                    }
+                    Some((entry.services.clone(), accounts.folder(&a.id), accounts.homes(&a.id).map(|h| h.home)))
+                })
+                .collect()
+        };
+        let owner_hosts = owner_gh_hosts_path();
+        let owner_cfgs = owner_git_config_paths();
+        for (names, folder, home) in targets {
+            let (_, gh_hosts) = sync_gh_dir_from(&folder, &names, owner_hosts.as_deref());
+            if let Some(home) = home.as_deref() {
+                sync_gitconfig_from(home, &owner_cfgs, &gh_hosts);
+            }
+        }
+    }
+    #[cfg(windows)]
+    {
+        let _ = shared;
+    }
+}
+
 /// What a session of `account` is given when it starts: refreshes the account's read-only global skills mirror (`M34-P10`), and on Unix gives the address of the account's door in place of
 /// the bus of the person (when allowed any service), a private read-only `GH_CONFIG_DIR` (when allowed a `gh:<host>` service), and safe git identity (`user.name`/`user.email` only).
 pub(crate) fn given(shared: &Arc<Shared>, account: &str) -> Vec<(&'static str, String)> {
@@ -96,20 +182,8 @@ pub(crate) fn given(shared: &Arc<Shared>, account: &str) -> Vec<(&'static str, S
         if names.is_empty() {
             return Vec::new();
         }
-        let mut doors = doors().lock().unwrap_or_else(|p| p.into_inner());
-        if !doors.contains_key(&folder) {
-            let (of, id) = (Arc::downgrade(shared), account.to_string());
-            let names = move || of.upgrade().map(|shared| allowed(&shared, &id).0).unwrap_or_default();
-            match Door::open(&folder.join("keys.sock"), credential(shared), names) {
-                Ok(door) => drop(doors.insert(folder.clone(), door)),
-                Err(error) => {
-                    eprintln!("lico-host: no door to the keyring for account={account}: {error}");
-                    return Vec::new(); // the session starts, as one without keys
-                }
-            }
-        }
-        let Some(door) = doors.get(&folder) else { return Vec::new() };
-        let mut env = vec![("DBUS_SESSION_BUS_ADDRESS", door.address())];
+        let Some(addr) = ensure_door_for(shared, account) else { return Vec::new() };
+        let mut env = vec![("DBUS_SESSION_BUS_ADDRESS", addr)];
         if let Some(dir) = gh_dir {
             env.push(("GH_CONFIG_DIR", dir.to_string_lossy().into_owned()));
         }
@@ -135,15 +209,16 @@ pub(crate) fn changed(shared: &Shared, account: &str) {
     }
 }
 
-/// Non-secret metadata for one host in `gh`'s `hosts.yml`. Tokens (`oauth_token`) are never parsed or written.
+/// Non-secret metadata for one host in `gh`'s `hosts.yml`. Tokens (`oauth_token`) are never stored or written.
 #[derive(Debug, Default, PartialEq, Eq)]
-struct GhHost {
+pub(crate) struct GhHost {
     git_protocol: Option<String>,
     user: Option<String>,
     users: Vec<String>,
+    pub has_plaintext_token: bool,
 }
 
-fn valid_gh_host(host: &str) -> bool {
+pub(crate) fn valid_gh_host(host: &str) -> bool {
     !host.is_empty()
         && host.len() <= 128
         && !host.starts_with('-')
@@ -152,7 +227,7 @@ fn valid_gh_host(host: &str) -> bool {
         && host.bytes().all(|b| b.is_ascii_alphanumeric() || b".-:".contains(&b))
 }
 
-fn owner_gh_hosts_path() -> Option<PathBuf> {
+pub(crate) fn owner_gh_hosts_path() -> Option<PathBuf> {
     if let Some(dir) = std::env::var_os("GH_CONFIG_DIR").filter(|v| !v.is_empty()) {
         return Some(PathBuf::from(dir).join("hosts.yml"));
     }
@@ -191,7 +266,7 @@ fn strip_yaml_scalar(raw: &str) -> Option<String> {
     (!val.is_empty() && !val.chars().any(char::is_control)).then_some(val)
 }
 
-fn parse_gh_hosts(text: &str) -> BTreeMap<String, GhHost> {
+pub(crate) fn parse_gh_hosts(text: &str) -> BTreeMap<String, GhHost> {
     let mut hosts = BTreeMap::<String, GhHost>::new();
     let mut current: Option<String> = None;
     let mut host_indent: Option<usize> = None;
@@ -232,8 +307,12 @@ fn parse_gh_hosts(text: &str) -> BTreeMap<String, GhHost> {
                             }
                         }
                     }
+                } else if let Some((key, _)) = trimmed.split_once(':') {
+                    if key.trim() == "oauth_token" {
+                        hosts.entry(host.clone()).or_default().has_plaintext_token = true;
+                    }
                 }
-                continue; // deeper keys under a user (e.g. oauth_token) are always ignored
+                continue; // deeper keys under a user (e.g. oauth_token value) are always ignored
             }
             users_indent = None;
             user_entry_indent = None;
@@ -258,7 +337,10 @@ fn parse_gh_hosts(text: &str) -> BTreeMap<String, GhHost> {
                 users_indent = Some(indent);
                 user_entry_indent = None;
             }
-            _ => {} // oauth_token and all other keys are intentionally ignored
+            "oauth_token" => {
+                hosts.entry(host.clone()).or_default().has_plaintext_token = true;
+            }
+            _ => {} // all other keys are intentionally ignored
         }
     }
     hosts
@@ -327,7 +409,7 @@ fn clear_gh_dir(gh_dir: &Path) {
 }
 
 /// Synthesizes `<folder>/gh` with read-only (`0o400`) token-free `hosts.yml` and `config.yml` for the allowed `gh:<host>` services only.
-fn sync_gh_dir_from(folder: &Path, names: &[String], owner_hosts: Option<&Path>) -> (Option<PathBuf>, Vec<String>) {
+pub(crate) fn sync_gh_dir_from(folder: &Path, names: &[String], owner_hosts: Option<&Path>) -> (Option<PathBuf>, Vec<String>) {
     let gh_dir = folder.join("gh");
     let mut wanted = Vec::new();
     for name in names {
@@ -368,7 +450,7 @@ fn sync_gh_dir_from(folder: &Path, names: &[String], owner_hosts: Option<&Path>)
     (Some(gh_dir), hosts)
 }
 
-fn owner_git_config_paths() -> Vec<PathBuf> {
+pub(crate) fn owner_git_config_paths() -> Vec<PathBuf> {
     if let Some(global) = std::env::var_os("GIT_CONFIG_GLOBAL").filter(|v| !v.is_empty()) {
         return vec![PathBuf::from(global)];
     }
@@ -490,7 +572,7 @@ fn git_quote(value: &str) -> String {
 }
 
 /// Writes a safe, managed `.gitconfig` into the account's private `HOME` (never touching a user-authored `.gitconfig` and never leaking host credentials/helpers).
-fn sync_gitconfig_from(home: &Path, owner_configs: &[PathBuf], gh_hosts: &[String]) {
+pub(crate) fn sync_gitconfig_from(home: &Path, owner_configs: &[PathBuf], gh_hosts: &[String]) {
     if !home.is_dir() {
         return;
     }
@@ -537,7 +619,7 @@ fn sync_gitconfig_from(home: &Path, owner_configs: &[PathBuf], gh_hosts: &[Strin
 }
 
 /// What the credential command answers to `words`, each thing as a name and a number, and in what state the keyring is: `ready`, `closed` (locked, or none there), or `unknown`.
-fn in_the_keyring(shared: &Shared, words: &[&str], name: &str, number: &str) -> (Vec<(String, u64)>, &'static str) {
+pub(crate) fn in_the_keyring(shared: &Shared, words: &[&str], name: &str, number: &str) -> (Vec<(String, u64)>, &'static str) {
     let Ok(output) = credential(shared).command(words).stdout(Stdio::piped()).output() else { return (Vec::new(), "unknown") };
     match (output.status.code(), serde_json::from_slice::<Value>(&output.stdout)) {
         (Some(0), Ok(Value::Array(list))) => (list.iter().filter_map(|e| Some((e[name].as_str()?.to_string(), e[number].as_u64()?))).collect(), "ready"),
@@ -553,7 +635,7 @@ fn together(found: Vec<(String, u64)>, allowed: &[String]) -> Vec<Value> {
     on.chain(found.iter().filter(|(name, _)| !allowed.contains(name)).map(|(name, entries)| json!({"name": name, "entries": entries, "on": false}))).collect()
 }
 
-struct Keys;
+pub(crate) struct Keys;
 
 impl Ops for Keys {
     fn names(&self) -> &'static [&'static str] {
@@ -561,6 +643,9 @@ impl Ops for Keys {
     }
 
     fn valid(&self, op: &str, request: &Map<String, Value>) -> bool {
+        if op == "account.keys.verify" {
+            return verify::valid_request(request);
+        }
         let own: &[&str] = match op {
             "account.keys" => &["account"],
             "account.keys.entries" => &["account", "name"],
@@ -588,8 +673,22 @@ impl Ops for Keys {
         if far {
             return Err("option_unavailable"); // its sessions run on another computer, where this keyring is not
         }
+        if op == "account.keys.verify" {
+            return verify::handle(&shared, account, request);
+        }
         if op == "account.keys.set" {
             let (name, on) = (text("name")?, request.get("on").and_then(Value::as_bool).ok_or("bad_request")?);
+            if on {
+                if let Some(host) = name.strip_prefix("gh:").filter(|h| valid_gh_host(h)) {
+                    let lower = host.to_ascii_lowercase();
+                    let has_plain = owner_gh_hosts_path()
+                        .and_then(|p| std::fs::read_to_string(p).ok())
+                        .is_some_and(|t| parse_gh_hosts(&t).get(&lower).is_some_and(|h| h.has_plaintext_token));
+                    if has_plain && in_the_keyring(&shared, &["entries", "--service", name], "user", "changed").0.is_empty() {
+                        return Err("plaintext_disallowed");
+                    }
+                }
+            }
             crate::accounts::of(&shared).lock().unwrap_or_else(|p| p.into_inner()).set_service(account, name, on)?;
             changed(&shared, account);
             eprintln!("lico-host: audit account.keys.set account={account} {}", if on { "allowed" } else { "refused" });
@@ -615,6 +714,9 @@ impl Ops for Keys {
 pub fn register() {
     lico_driver::register_ops(Arc::new(Keys));
 }
+
+#[path = "account_keys_verify.rs"]
+pub(crate) mod verify;
 
 #[cfg(test)]
 #[path = "account_keys_tests.rs"]

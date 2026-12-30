@@ -43,7 +43,7 @@ fn capabilities_matches_across_socket_cli_and_http() {
 
     let expected_socket_only = [
         "host.renew", "subscribe", "unsubscribe", "view.attach", "clipboard.write", "clipboard.done", "picture.slot", "files.place",
-        "account.keys", "account.keys.set", "account.keys.entries", "address.open", "session.focus", "transfer.broadcast",
+        "account.keys", "account.keys.set", "account.keys.entries", "account.keys.verify", "address.open", "session.focus", "transfer.broadcast",
         "fleet.pause", "fleet.renew", "fleet.continue_stopped", "fleet.status", "fleet.cancel",
         "terminal.open", "terminal.list", "terminal.close", "terminal.input", "terminal.resize", "terminal.watch", "terminal.text",
         "project.show", "project.move", "project.migrate", "session.move",

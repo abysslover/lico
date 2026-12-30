@@ -23,6 +23,7 @@ mod calls_host;
 
 pub mod account_chrome; // managed regular-file DevToolsActivePort bridge for isolated agy account homes (M33-P68)
 pub mod account_chrome_watch; // zero-polling Linux inotify watcher keeping DevToolsActivePort copies live (M33-P68)
+pub mod account_gh_watch; // zero-polling Linux inotify watcher keeping token-free gh hosts.yml copies live (M33-P79)
 pub mod account_keys; // the entries of the keyring an account may read (M33-P28)
 pub mod account_rules; // the global rules of the person in the home of an account (M33-P49)
 pub mod account_skills; // read-only global skills mirror for isolated account homes (M34-P10)
