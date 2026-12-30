@@ -30,7 +30,7 @@
     "session.continue": {"in": "host", "changes": true}, "bot.pin": {"in": "host", "changes": true}, "bot.unpin": {"in": "host", "changes": true},
     "bot.move": {"in": "host", "changes": true}, "bot.list": {"in": "host", "changes": false}, "bot.find": {"in": "host", "changes": false}, "bot.session": {"in": "host", "changes": false},
     "bot.memory": {"in": "host", "changes": false}, "bot.refresh": {"in": "host", "changes": true}, "find.words": {"in": "host", "changes": false},
-    "numbers.read": {"in": "host", "changes": false}, "provider.install": {"in": "host", "changes": true}, "provider.install.status": {"in": "host", "changes": false},
+    "numbers.read": {"in": "host", "changes": false}, "reports.read": {"in": "host", "changes": false}, "provider.install": {"in": "host", "changes": true}, "provider.install.status": {"in": "host", "changes": false},
     "provider.install.cancel": {"in": "host", "changes": true}, "account.credential": {"in": "host", "changes": true}, "account.affected": {"in": "host", "changes": false},
     "account.remove": {"in": "host", "changes": true}, "history": {"in": "host", "changes": false}, "stamps": {"in": "host", "changes": false}, "host.stop": {"in": "host", "changes": true},
     "host.renew": {"in": "host", "changes": true}, "session.options": {"in": "host", "changes": false}, "session.rename": {"in": "host", "changes": true},

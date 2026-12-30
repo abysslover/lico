@@ -305,7 +305,7 @@ fn while_the_person_is_away_a_card_is_answered_as_its_asker_recommends_and_says_
     let asks = |title: &str, body: &str| w.asks(&s, json!({"title": title, "body": body, "options": options(), "recommend": "B, nobody is in a hurry", "not_approved": "a push"}));
     let now = |card: i64| get(&w.host, &work, card);
     let automatic = || w.ok(json!({"op": "status"}))["automatic"].take();
-    assert_eq!(automatic(), json!({"on": false, "left": []}), "off until the person turns it on");
+    assert_eq!(automatic(), json!({"on": false, "since": null, "decided_since": 0, "left": []}), "off until the person turns it on");
     w.call(&s, "decision", json!({"action": "auto", "on": "true"})).unwrap_err();
 
     // one that waited already, and one with no recommendation, which nobody can follow
@@ -328,7 +328,10 @@ fn while_the_person_is_away_a_card_is_answered_as_its_asker_recommends_and_says_
     let second = asks("Rename the module?", "");
     w.until_told(&s, second, "decided automatically");
     w.answer(&s, "decision", json!({"action": "ack", "card": second.to_string(), "kind": "done"}));
-    wait_until(|| automatic() == json!({"on": true, "left": [{"dir": work, "cards": 2}]}));
+    wait_until(|| {
+        let a = automatic();
+        a["on"] == true && a["since"].is_i64() && a["decided_since"] == 2 && a["left"] == json!([{"dir": work, "cards": 2}])
+    });
 
     // the person is back: the next card waits, one decision is kept and the other is put right, though its card is closed and its session rests
     w.ok(json!({"op": "decision.auto", "on": false}));
@@ -343,7 +346,7 @@ fn while_the_person_is_away_a_card_is_answered_as_its_asker_recommends_and_says_
     assert!(change.contains("was B, now A. Note: we ship today. It was decided automatically while they were away, and is not what they want: put right what you built on it"), "{change}");
     let card = now(second);
     assert!(card["earlier"][0]["by"] == "auto" && card["answer"]["by"] == "window", "who decided what can always be read: {card}");
-    wait_until(|| automatic() == json!({"on": false, "left": []}));
+    wait_until(|| automatic() == json!({"on": false, "since": null, "decided_since": 0, "left": []}));
     std::thread::sleep(A_TICK);
     assert_eq!((w.told(&s, first).len(), w.told(&s, second).len()), (1, 2), "one that is kept disturbs nobody, a correction is told once");
     assert!(now(third)["state"] == "open" && w.told(&s, third).is_empty(), "with the switch off a card waits for the person");

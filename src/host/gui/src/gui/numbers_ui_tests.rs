@@ -75,11 +75,12 @@ fn the_tab_asks_the_host_for_the_numbers_and_the_cross_and_the_spans_are_not_tab
     a.ui.sidebar.ssh_host = None;
     a.ui.sidebar.cwd = "/work/repo".into();
     a.dashboard_toggle();
-    assert_eq!(a.dashboard_ref().unwrap().shown_tabs(), [0, 2, 3, NUMBERS], "the last tab, always there");
+    assert_eq!(a.dashboard_ref().unwrap().shown_tabs(), [0, 2, 3], "card sub-tabs inside Decisions");
+    assert_eq!(super::super::dashboard_ui::Dashboard::main_tabs(), [super::super::reports_view::MAIN_DECISIONS, NUMBERS, super::super::reports_view::SEARCH]);
     assert!(a.board_click(&Action::BoardTab(NUMBERS)));
     let d = a.dashboard_ref().unwrap();
     assert_eq!((d.tab, d.numbers.sessions, d.numbers.asking), (NUMBERS, Some([12, 3, 1340, 25]), false));
-    assert_eq!(a.dashboard_rows()[0].0, "Unanswered 1   Decided 4   All 5   [Usage]");
+    assert_eq!(a.dashboard_rows()[0].0, "Decisions 1   [Usage]   Search");
     a.ui.toolbar_geom.board = vec![("tab", 0, [0.0, 0.0, 50.0, 9.0]), ("column", 0, [0.0, 10.0, 20.0, 90.0]), ("column", 1, [20.0, 10.0, 40.0, 90.0])];
     let mut moved = |x: f64| (a.ui.mouse = (x, 50.0), a.numbers_hover_moved()).1;
     assert_eq!([moved(5.0), moved(15.0), moved(25.0), moved(60.0), moved(70.0)], [true, false, true, true, false], "drawn again only for another column");

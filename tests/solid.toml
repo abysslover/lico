@@ -13,31 +13,31 @@ changes = 29
 [[solid]]
 file = "components/board/src/db.rs"
 source = "90fcf79d4d1b21abda8b82527d2a73a5c2dfc31a43de0869ebe0c79b7a48b653"
-tests = "c89a4d1da7a478b4b7706c0ad1c084c878749e8914a807bc1506c090a93ac742"
+tests = "4aa2d5378f5a97534d50fda13735ca4a3dccb46e58f7fd7d5f50671826267cfa"
 changes = 4
 
 [[solid]]
 file = "components/board/src/revise.rs"
 source = "4726a256b8105b2123b67f1392788f01673c2eddc141f2da9338ad91682c019d"
-tests = "c89a4d1da7a478b4b7706c0ad1c084c878749e8914a807bc1506c090a93ac742"
+tests = "4aa2d5378f5a97534d50fda13735ca4a3dccb46e58f7fd7d5f50671826267cfa"
 changes = 6
 
 [[solid]]
 file = "components/board/src/search.rs"
 source = "a3e07fdf725b2a4eff189caee1cb9d0bf589bb457781f7bd877d96035c6c0ff1"
-tests = "c89a4d1da7a478b4b7706c0ad1c084c878749e8914a807bc1506c090a93ac742"
+tests = "4aa2d5378f5a97534d50fda13735ca4a3dccb46e58f7fd7d5f50671826267cfa"
 changes = 3
 
 [[solid]]
 file = "components/board/src/store.rs"
 source = "17d3cd548cadba33ebfd190c2cd605058865334fd5d4d2c72180e1aab45a174d"
-tests = "c89a4d1da7a478b4b7706c0ad1c084c878749e8914a807bc1506c090a93ac742"
+tests = "4aa2d5378f5a97534d50fda13735ca4a3dccb46e58f7fd7d5f50671826267cfa"
 changes = 22
 
 [[solid]]
 file = "components/board/src/tabs.rs"
 source = "1f3a2387818e45f9dffd8062ee567b9ea0ada541bfadfc175fdf83d8e758cf4a"
-tests = "c89a4d1da7a478b4b7706c0ad1c084c878749e8914a807bc1506c090a93ac742"
+tests = "4aa2d5378f5a97534d50fda13735ca4a3dccb46e58f7fd7d5f50671826267cfa"
 changes = 7
 
 [[solid]]
@@ -115,36 +115,36 @@ changes = 9
 [[solid]]
 file = "components/cli/src/choices_cli.rs"
 source = "6d8ff0c0b92a435ff9df890d4f8faf706447bc286037204342f54d1ca02705bc"
-tests = "9330030953db7a2d4087dad7c9ff9ff179ee77bb815bbbd3d4b67fed09c09f1e"
+tests = "1fb6cb802422125029b1699e99f5725c4705fabc3ae250fa4952ca58e4306e2f"
 changes = 4
 
 [[solid]]
 file = "components/cli/src/continue_cli.rs"
 source = "c3b84fddd3a4700c847dd3630e843f851b3fc7dc958ebfc0d37a54a9fd7f837c"
-tests = "9330030953db7a2d4087dad7c9ff9ff179ee77bb815bbbd3d4b67fed09c09f1e"
+tests = "1fb6cb802422125029b1699e99f5725c4705fabc3ae250fa4952ca58e4306e2f"
 changes = 4
 
 [[solid]]
 file = "components/cli/src/find_cli.rs"
 source = "331b215833bb59960d8143be512bbd56a5e83a08bbb532cdead40d1d125fdffa"
-tests = "9330030953db7a2d4087dad7c9ff9ff179ee77bb815bbbd3d4b67fed09c09f1e"
+tests = "1fb6cb802422125029b1699e99f5725c4705fabc3ae250fa4952ca58e4306e2f"
 changes = 6
 
 [[solid]]
 file = "components/cli/src/login_cli.rs"
 source = "1da99ff03ddf4a5ec89aba3c087205c2f3d62bc7ce80ab0695b315f98fe06467"
-tests = "9330030953db7a2d4087dad7c9ff9ff179ee77bb815bbbd3d4b67fed09c09f1e"
+tests = "1fb6cb802422125029b1699e99f5725c4705fabc3ae250fa4952ca58e4306e2f"
 changes = 4
 
 [[solid]]
 file = "components/cli/src/terminal_cli.rs"
 source = "ac3ccc274d7b37c826c550e91ee78cd73e9fec6a3a076a581332dbd6920cf542"
-tests = "9330030953db7a2d4087dad7c9ff9ff179ee77bb815bbbd3d4b67fed09c09f1e"
+tests = "1fb6cb802422125029b1699e99f5725c4705fabc3ae250fa4952ca58e4306e2f"
 changes = 9
 
 [[solid]]
 file = "components/core/src/core.rs"
-source = "d9cb6225e9db734652555dde6a96447d53115771d26342672889e975f9e37aec"
+source = "d23b0f21fc8d6ca1501690c9a9426217bd439ce2047090d93d5fffa8fde79a20"
 tests = "a5829856f045ded48a008ce1e1953662a77a39967d5affcd7fa9e286e5e04e5c"
 changes = 97
 
@@ -253,7 +253,7 @@ changes = 9
 [[solid]]
 file = "components/gui-primitives/src/theme.rs"
 source = "67c11e51dcfb71f106487a92899f6a8e6243bccf1d614c4bf9157f35500483e3"
-tests = "6301ced80155c5488531efa3f90d206623fdc8012bf479354705e80bf1f01948"
+tests = "7700da7fd56992017d20f4b0ae492d8af209cbd8fbe96f088c8dc1ccd0c6998b"
 changes = 9
 
 [[solid]]

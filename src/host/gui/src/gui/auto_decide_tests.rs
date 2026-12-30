@@ -101,7 +101,8 @@ fn the_picture_opens_the_decisions_nobody_looked_at_and_one_is_kept_without_tell
     a.socket = socket;
     a.auto_click(&Action::AutoLeft);
     let rows = a.dashboard_rows();
-    assert_eq!(rows[0].0, "Unanswered   [Automatic 1]   Decided 1   Usage", "the project in front before the others: {rows:?}");
+    assert_eq!(rows[0].0, "[Decisions]   Usage   Search", "top-level 3 tabs: {rows:?}");
+    assert_eq!(rows.iter().find(|r| r.1 == Row::SubTabs).unwrap().0, "Unanswered   [Automatic 1]   Decided 1", "the project in front before the others: {rows:?}");
     assert!(rows.iter().any(|r| r.0.contains("Which engine?   Automatic: ARM64 first")), "{rows:?}");
     a.dashboard_expand(0);
     let rows = a.dashboard_rows();

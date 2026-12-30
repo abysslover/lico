@@ -30,6 +30,7 @@ mod find_contexts; // the number of the context that a found conversation is (M3
 mod said_sources; // every record of a conversation of this machine, for the store of what was said (`ipc/said_sources.rs`, M33-P52)
 pub(crate) mod said_live; // what is said in every conversation, kept in the store of `lico-said` while it is said (`ipc/said_live.rs`, M33-P52)
 mod numbers; // `numbers.read`: the tokens of the days, the sessions and the search index in numbers, for the Dashboard (`ipc/numbers.rs`, M33-P21)
+mod reports; // `reports.read`: Dashboard decision analytics and indexed conversation reports (`ipc/reports.rs`)
 mod bots_read; // `bot.find` and `bot.session`: what a pinned Bot reads of its folder (`ipc/bots_read.rs`, M25-P28c): a part of this module too
 mod bots_pieces; // the long records read in pieces as the host uses them: what the build reads of a record, what a search reads of the pieces the index names, and what that costs (`ipc/bots_pieces.rs`, M25-P28e): a part of this module too
 pub(crate) use choices::turn_over as choice_after_turn; // what was chosen while a turn ran (M33-P05)
@@ -88,7 +89,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
         return served; // an operation of an adapter (the browser): its own check, for both doors
     }
     let required: &[&str] = match op {
-        "hello" | "capabilities" | "status" | "session.list" | "resources" | "account.list" | "host.stop" | "session.options" | "picture.slot" | "real_screen.stop" | "ssh.hosts" | "llm.discover" | "session.chats" | "call.list" | "bot.list" | "numbers.read" => &[],
+        "hello" | "capabilities" | "status" | "session.list" | "resources" | "account.list" | "host.stop" | "session.options" | "picture.slot" | "real_screen.stop" | "ssh.hosts" | "llm.discover" | "session.chats" | "call.list" | "bot.list" | "numbers.read" | "reports.read" => &[],
         "bot.pin" => &[], // two shapes, `bot_pin_shape`: a new session (`dir`, `kind`, `account`) or one that is there (`session`, `generation`, `dir`)
         "bot.unpin" => &["bot"],
         "bot.move" => &["bot", "dir"],
@@ -166,6 +167,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("bot.find", "limit") => in_range(value, 1, lico_search::bot_find::MAX_LIMIT as i64),
             ("numbers.read", "after_rev") => value.as_u64().is_some(),
             ("numbers.read", "hold_ms") => in_range(value, 0, numbers::HOLD_MAX_MS),
+            ("reports.read", field) => reports::valid_field(field, value),
             ("find.words", "query") => matches!(value, Value::String(s) if !s.is_empty() && s.chars().count() <= lico_search::bot_find::MAX_QUERY),
             ("find.words", "limit") => in_range(value, 1, lico_search::bot_find::MAX_LIMIT as i64),
             ("find.words", "after") => matches!(value, Value::String(s) if !s.is_empty() && s.chars().count() <= 160),
@@ -539,6 +541,7 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
         "bot.move" => bots_ops::move_bot(shared, text(request, "bot"), text(request, "dir")),
         "bot.list" => bots_ops::list(shared),
         "numbers.read" => numbers::read(shared, request.get("after_rev").and_then(Value::as_u64), Duration::from_millis(request.get("hold_ms").and_then(Value::as_u64).unwrap_or(0))),
+        "reports.read" => reports::read(shared, request),
         "bot.find" => bots_read::bot_of(shared, text(request, "bot")).and_then(|bot| bots_read::find(shared, &bot, text(request, "query"), request.get("kind").and_then(Value::as_str), int(request, "limit").map(|n| n as usize))),
         "find.words" => match (request.get("ssh_host").and_then(Value::as_str), int(request, "limit").map(|n| n as usize), request.get("after").and_then(Value::as_str)) {
             (Some(host), limit, after) => find_words::there::find(shared, host, text(request, "query"), limit, after), // the chats kept on that computer (M30-P03)

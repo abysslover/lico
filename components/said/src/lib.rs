@@ -9,6 +9,7 @@ mod db;
 mod find;
 mod proof;
 mod recover;
+pub mod report;
 mod torn;
 mod units;
 
@@ -16,6 +17,8 @@ mod units;
 mod anew_tests;
 #[cfg(test)]
 mod recover_tests;
+#[cfg(test)]
+mod report_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -25,6 +28,7 @@ mod torn_tests;
 
 pub use find::{Found, Hit};
 pub use recover::to_recover;
+pub use report::{ReportQuery, TalkItem, TalkReport};
 pub use units::{SEALED, TAIL};
 
 use lico_os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};

@@ -1,6 +1,6 @@
 [package]
 name = "lico-said"
-version = "0.0.1"
+version = "0.0.2"
 edition = "2021"
 description = "What was said in every conversation, found at once: one owner-only sqlite file that keeps the lines by their number, and a live FM-index over them (sealed units, small new ones, a tail that is read as it is)."
 publish = false

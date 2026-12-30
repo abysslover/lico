@@ -129,3 +129,21 @@ fn busy_archive_menu_and_confirmation_texts_translate_in_korean() {
     );
     assert_eq!(say("Last spoken: 2026-12-26 08:17:43"), "마지막 대화: 2026-12-26 08:17:43");
 }
+
+#[test]
+fn dashboard_three_tabs_and_reports_translate_in_korean() {
+    let _korean = scoped(Lang::Korean);
+    assert_eq!(say("Decisions"), "결정");
+    assert_eq!(say("Decisions 3"), "결정 3");
+    assert_eq!(say("Search"), "검색");
+    assert_eq!(say("Details"), "자세히 보기");
+    assert_eq!(say("Daily"), "일별");
+    assert_eq!(say("Weekly"), "주간별");
+    assert_eq!(say("Monthly"), "월별");
+    assert_eq!(say("Total"), "총");
+    assert_eq!(say("Manual"), "수동");
+    assert_eq!(say("Auto 4 (since 09:30)"), "자동 4 (09:30부터)");
+    assert_eq!(say("Auto 0 (Attended)"), "자동 0 (대면)");
+    assert_eq!(say("Indexed conversations"), "인덱싱된 대화");
+    assert_eq!(say("Search words..."), "말로 찾기...");
+}

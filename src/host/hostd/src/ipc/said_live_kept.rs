@@ -28,6 +28,21 @@ pub(in crate::ipc) fn ask(terms: &Terms, sorts: Sorts, deadline: Instant) -> Opt
     opened(deadline)?.ask(terms, sorts, deadline)
 }
 
+/// Runs a read-only conversation report over the live `lico-said` store (or opens `<state>/said/said.sqlite` read-only if the live threads have not started yet).
+pub(in crate::ipc) fn report(state: &Path, query: &lico_said::ReportQuery<'_>) -> Option<lico_said::TalkReport> {
+    if let Some(live) = live() {
+        if !live.store.is_damaged() {
+            return live.store.report(query).ok();
+        }
+        return None;
+    }
+    let dir = lico_said::folder(state);
+    if !dir.join("said.sqlite").exists() {
+        return None;
+    }
+    Store::open(&dir).ok()?.report(query).ok()
+}
+
 impl Kept {
     /// Whether the store answers for a conversation whose record is `now` as it is: it found the words in it, or it has all of it and was looked through to the end (what was said in the last second may be on
     /// its way), or nothing else has it. The record of any other is read.

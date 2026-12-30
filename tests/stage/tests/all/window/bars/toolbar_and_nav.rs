@@ -145,7 +145,7 @@ fn panel_session_clicks_auto_titles_fixed_tab_order_and_toolbar() {
     assert_eq!(tb["shown"], true);
     let buttons = tb["buttons"].as_array().unwrap();
     let ids: Vec<&str> = buttons.iter().map(|b| b["id"].as_str().unwrap()).collect();
-    assert_eq!(ids, ["accounts", "new_bot", "new_session", "words", "new_browser", "new_terminal", "dashboard", "call_tab", "fold_answers", "chat_verbosity", "theme"]);
+    assert_eq!(ids, ["accounts", "new_bot", "new_session", "new_browser", "new_terminal", "dashboard", "words", "call_tab", "fold_answers", "chat_verbosity", "theme"]);
     let rects: Vec<[f64; 4]> = buttons.iter().map(|b| rect(&b["rect"])).collect();
     assert!(rects.iter().all(|r| 0.0 <= r[0] && r[0] < r[2] && r[2] <= 1200.0 && r[1] > 18.0 && r[3] < 100.0), "{rects:?}");
     assert!(rects.windows(2).all(|pair| pair[0][2] <= pair[1][0]), "{rects:?}");

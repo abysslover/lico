@@ -81,9 +81,10 @@ fn click_tab(w: &Window, tab: &str) {
     let mut pressed = Instant::now() - Duration::from_secs(5);
     wait_until(|| {
         let p = w.ui()["panel"].clone();
-        let body0 = p["body"][0].as_str().unwrap_or("");
+        let body = p["body"].as_array().unwrap();
+        let sub_line = body.iter().filter_map(Value::as_str).find(|s| s.contains("Unanswered")).unwrap_or("");
         let tabs: Vec<&Value> = p["dashboard"]["tabs"].as_array().unwrap().iter().collect();
-        let drawn_now = !tabs.is_empty() && tabs.iter().all(|t| body0.contains(t["name"].as_str().unwrap_or("")) == t["rect"].is_array());
+        let drawn_now = !tabs.is_empty() && tabs.iter().all(|t| sub_line.contains(t["name"].as_str().unwrap_or("")) == t["rect"].is_array());
         let target = tabs.iter().find(|t| t["id"] == tab).unwrap();
         if target["active"] != true && drawn_now && pressed.elapsed() > Duration::from_secs(1) {
             w.click(centre(&target["rect"]));
@@ -114,7 +115,8 @@ fn the_dashboard_lists_the_cards_of_the_folder_and_one_send_answers_a_card_and_a
     });
     assert!(shown["waiting"] == 0 && shown["answered"] == 0, "{shown}");
     let body = w.ui()["panel"]["body"].clone();
-    assert_eq!(body[0], "[Unanswered 2]   Decided   Usage");
+    assert_eq!(body[0], "[Decisions 2]   Usage   Search");
+    assert!(body.as_array().unwrap().iter().any(|l| l.as_str() == Some("[Unanswered 2]   Decided")), "{body}");
     assert!(!body.as_array().unwrap().iter().any(|l| l.as_str().is_some_and(|s| s.contains("Esc"))));
     shot(&w, "dashboard_1_cards.png");
 

@@ -770,7 +770,7 @@ mod kept;
 mod reading;
 
 use kept::item_of;
-pub(in crate::ipc) use kept::{ask, Kept};
+pub(in crate::ipc) use kept::{ask, report, Kept};
 
 #[cfg(test)]
 #[path = "said_live_tests.rs"]

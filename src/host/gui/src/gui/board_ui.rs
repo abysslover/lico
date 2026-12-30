@@ -126,6 +126,8 @@ pub(crate) enum Look {
     Middle(String),
     /// The tabs, each a box that can be pressed, and at the right the cross that closes the screen.
     Tabs(Vec<TabLook>),
+    /// Secondary sub-filter tabs inside `Decisions` (without a close cross).
+    SubTabs(Vec<TabLook>),
     /// A row of the board: the mark, the words of the columns (the first is the word of the mark), what follows the title in its column, dim, and whether the arrows are on it.
     Row { mark: Mark, cells: Vec<String>, tail: String, focused: bool },
     /// A round choice with its words and the small tag after them (`recommended`, `Your answer`, `Earlier`).
@@ -144,6 +146,8 @@ pub(crate) enum Look {
     Note,
     /// The tab `Usage`: one picture over this line and the lines `Under` after it (`numbers_paint.rs`).
     Numbers(Box<super::numbers_view::View>),
+    /// Decision analytics / drill-down or Search indexed conversation report (`reports_paint.rs`).
+    Reports(Box<super::reports_view::ReportView>),
     Under,
 }
 
@@ -151,13 +155,13 @@ impl Look {
     /// Marks the line the arrows are on: the box that would be pressed gets the ring (on the tabs, the one that is on).
     pub(crate) fn focus(&mut self, active: usize) {
         match self {
-            Look::Tabs(tabs) => {
+            Look::Tabs(tabs) | Look::SubTabs(tabs) => {
                 if let Some(t) = tabs.iter_mut().find(|t| t.at == active) {
                     t.focused = true;
                 }
             }
             Look::Row { focused, .. } | Look::Radio { focused, .. } | Look::Check { focused, .. } | Look::Button { focused, .. } | Look::Pager { focused, .. } => *focused = true,
-            Look::Plain | Look::Dim(_) | Look::Middle(_) | Look::Said(_) | Look::More(_) | Look::Note | Look::Numbers(_) | Look::Under => {}
+            Look::Plain | Look::Dim(_) | Look::Middle(_) | Look::Said(_) | Look::More(_) | Look::Note | Look::Numbers(_) | Look::Reports(_) | Look::Under => {}
         }
     }
 }

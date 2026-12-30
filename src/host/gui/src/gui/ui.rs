@@ -408,7 +408,7 @@ impl App {
                 self.browser_move(); self.terminal_drag();
                 self.dirty |= self.tab_drag_move();
                 self.browser_pointer();
-                self.dirty |= self.bars_hover(Some((position.x as f32, position.y as f32))) | self.hover_moved() | self.hover_tip_moved() | self.back_hover_moved() | self.path_hover_moved() | self.lang_box_hover_moved() | self.toolbar_hover_moved() | self.file_link_moved() | self.editor_token_moved() | self.numbers_hover_moved();
+                self.dirty |= self.bars_hover(Some((position.x as f32, position.y as f32))) | self.hover_moved() | self.hover_tip_moved() | self.back_hover_moved() | self.path_hover_moved() | self.lang_box_hover_moved() | self.toolbar_hover_moved() | self.file_link_moved() | self.editor_token_moved() | self.numbers_hover_moved() | self.reports_hover_moved();
                 if self.bars_drag(position.y as f32) || self.ed_mouse_drag(position.x as f32, position.y as f32) {
                     return true;
                 }

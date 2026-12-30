@@ -108,4 +108,9 @@ CREATE INDEX deliveries_state ON deliveries(state, card);
 CREATE INDEX answers_card ON answers(card, seq);
 ";
 
-pub const MIGRATIONS: &[&str] = &[V1, V2, V3, V4];
+/// Migration 5: index on `answers(at, by)` for fast automatic-since and period decision analytics.
+const V5: &str = "
+CREATE INDEX IF NOT EXISTS answers_at_by ON answers(at, by);
+";
+
+pub const MIGRATIONS: &[&str] = &[V1, V2, V3, V4, V5];

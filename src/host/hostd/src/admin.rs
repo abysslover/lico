@@ -62,6 +62,7 @@ pub const SOCKET_ONLY_OPS: &[&str] = &[
     "decision.answer",
     "decision.change",
     "decision.auto",
+    "reports.read",
     // generic owner-configured sandbox runner (M29-P03)
     "sandbox.profiles",
     "sandbox.list",

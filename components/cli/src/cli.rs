@@ -61,6 +61,8 @@ pub const USAGE: &str = "usage: lico [--socket PATH] <command>\n\
                  the decision board of a project (a sqlite file in the state folder, never in the project): `board aside --project ID` keeps a damaged one beside a new one, `board purge --project ID` deletes it, each after you type the id; `board` never answers a card\n\
   decision list [--state S] [--limit N] | get N | answer|change N OPTION [--note TEXT] [--no-tell] [--project ID]\n\
                  the cards agents ask the person: `answer` and `change` work at a terminal only and have you type the card number again; OPTION is one of the card's option ids or `other` with a note; `change` tells the session as one line unless `--no-tell`\n\
+  report [--period day|week|month|all] [--bucket YYYY-MM-DD] [--by all|manual|automatic] [--dir PATH] [--limit N] [--offset N] [--json]\n\
+                 Dashboard decision analytics (manual vs automatic, resettable automatic_since counter, drill-down) and indexed conversation reports\n\
   session options                models and efforts the installed Claude Code offers, and the recent folders\n\
   session rename ID [NAME]       give a session a name (no name = take it away)\n\
   session place ID [BEFORE]      put the tab of a session before the tab of BEFORE (no BEFORE = last)\n\
@@ -346,6 +348,16 @@ pub fn run_with(args: Vec<String>, browser: &dyn BrowserCliPort, display: &dyn D
             expect_ok(call(&mut conn, json!({"op": "session.rebind", "session": id, "generation": generation, "account": account})));
         }
         ["find", rest @ ..] => lico_bots::bot_cli::finish(call(&mut connect(&socket), crate::find_cli::request(rest).unwrap_or_else(|_| die(1, USAGE)))),
+        ["report", rest @ ..] => {
+            let parsed = crate::report_cli::parse(rest).unwrap_or_else(|_| die(1, USAGE));
+            let reply = call(&mut connect(&socket), parsed.request);
+            if parsed.json_out {
+                expect_ok(reply);
+            } else {
+                let ok = quiet_ok(reply);
+                println!("{}", crate::report_cli::format_summary(&ok));
+            }
+        }
         ["project", "migrate", rest @ ..] => crate::migrate_cli::run_project_migrate(&socket, rest, USAGE),
         ["project", rest @ ..] => crate::board_cli::finish(call(&mut connect(&socket), crate::board_cli::project_request(rest, &std::env::current_dir().unwrap_or_default()).unwrap_or_else(|_| die(1, USAGE)))),
         ["decision", verb @ ("answer" | "change"), rest @ ..] => {

@@ -46,7 +46,8 @@ fn opening_asks_for_the_first_page_of_the_first_tab_and_keeps_the_counts_the_cur
     assert_eq!((dash.counts, dash.rev, dash.next.clone(), dash.cards.len(), dash.tab), (Some([2, 1, 4, 7, 0]), 11, Some("90-2".into()), 2, 0));
     assert_eq!(dash.cards[0].title, "second");
     let top = a.dashboard_rows();
-    assert_eq!(top[0].0, "[Unanswered 2]   Recorded 1   Decided 4   All 7   Usage");
+    assert_eq!(top[0].0, "[Decisions 2]   Usage   Search");
+    assert_eq!(top.iter().find(|r| r.1 == Row::SubTabs).unwrap().0, "[Unanswered 2]   Recorded 1   Decided 4   All 7");
     assert_eq!(a.panel_view().unwrap().0, "Dashboard  repo", "the name of the folder and not its path");
 }
 
@@ -171,16 +172,23 @@ fn left_and_right_choose_a_tab_only_when_the_arrows_are_on_the_tabs_line_and_a_p
     use winit::keyboard::{Key, NamedKey};
     let dir = Scratch::new("dash-keys");
     let one = page(vec![slim(1, "a", "open", "")], [1, 1, 0, 2], None, 1);
-    let (socket, host) = fake_host(&dir, vec![one.clone(), one.clone(), one]);
+    let usage = json!({"ok": 1, "rev": 1, "today": "2026-12-27", "counting": null, "days": [], "sessions": {"open": 0, "working": 0, "ended": 0, "archived": 0}, "index": {"building": false, "held": 0, "of": 0, "built": 0}});
+    let (socket, host) = fake_host(&dir, vec![one.clone(), one.clone(), one.clone(), usage, one]);
     let mut a = open_window(&socket);
     a.dashboard_toggle();
     assert!(!a.dashboard_press(&Key::Named(NamedKey::ArrowRight), false), "on the input line the arrow belongs to the text");
-    a.dashboard_mut().unwrap().focus = Some(0);
+    let sub_at = a.dashboard_rows().iter().position(|r| r.1 == Row::SubTabs).unwrap();
+    a.dashboard_mut().unwrap().focus = Some(sub_at);
     assert!(a.dashboard_press(&Key::Named(NamedKey::ArrowRight), false));
     assert_eq!(d(&a).tab, 1);
     assert!(a.dashboard_press(&Key::Named(NamedKey::ArrowLeft), false));
     assert_eq!(d(&a).tab, 0);
-    assert!(a.dashboard_press(&Key::Named(NamedKey::ArrowLeft), false) && d(&a).tab == 0, "the first tab has no tab before it");
+    assert!(a.dashboard_press(&Key::Named(NamedKey::ArrowLeft), false) && d(&a).tab == 0, "the first sub-tab has no tab before it");
+    a.dashboard_mut().unwrap().focus = Some(0);
+    assert!(a.dashboard_press(&Key::Named(NamedKey::ArrowRight), false));
+    assert_eq!(d(&a).tab, NUMBERS);
+    assert!(a.dashboard_press(&Key::Named(NamedKey::ArrowLeft), false));
+    assert_eq!(d(&a).tab, 0);
     host.join().unwrap();
 }
 

@@ -19,17 +19,18 @@ fn the_toolbar_is_in_the_owners_order_with_the_theme_alone_at_the_right() {
     let w = desk.open();
     let bar = buttons(&w);
     let ids: Vec<&str> = bar.iter().map(|b| b["id"].as_str().unwrap()).collect();
-    assert_eq!(ids, ["accounts", "new_bot", "new_session", "words", "new_browser", "new_terminal", "dashboard", "call_tab", "fold_answers", "chat_verbosity", "theme"]);
+    assert_eq!(ids, ["accounts", "new_bot", "new_session", "new_browser", "new_terminal", "dashboard", "words", "call_tab", "fold_answers", "chat_verbosity", "theme"]);
     let gap = |a: usize, b: usize| bar[b]["rect"][0].as_f64().unwrap() - bar[a]["rect"][2].as_f64().unwrap();
-    assert!(gap(1, 2) < gap(0, 1) && gap(2, 3) > gap(1, 2) && gap(3, 4) < gap(2, 3) && gap(4, 5) < gap(5, 6), "icons are grouped");
+    assert!(gap(1, 2) < gap(0, 1) && gap(2, 3) > gap(1, 2) && gap(3, 4) < gap(2, 3) && gap(3, 4) < gap(4, 5) && gap(6, 7) > gap(7, 8), "icons are grouped");
     let n = bar.len();
     assert!(
-        bar[n - 4]["rect"][0].as_f64().unwrap() > 900.0
+        bar[n - 5]["rect"][0].as_f64().unwrap() > 900.0
+            && bar[n - 4]["rect"][0].as_f64().unwrap() > bar[n - 5]["rect"][2].as_f64().unwrap()
             && bar[n - 3]["rect"][0].as_f64().unwrap() > bar[n - 4]["rect"][2].as_f64().unwrap()
             && bar[n - 2]["rect"][0].as_f64().unwrap() > bar[n - 3]["rect"][2].as_f64().unwrap()
             && bar[n - 1]["rect"][0].as_f64().unwrap() > bar[n - 2]["rect"][2].as_f64().unwrap()
-            && bar[n - 5]["rect"][2].as_f64().unwrap() < 700.0,
-        "call_tab, fold_answers, chat_verbosity and theme sit together at the right edge"
+            && bar[n - 6]["rect"][2].as_f64().unwrap() < 700.0,
+        "words (spaced ahead of call_tab), call_tab, fold_answers, chat_verbosity and theme sit at the right edge"
     );
     shot_m25(&w, "project_1_toolbar.png");
 }

@@ -12,8 +12,10 @@ use super::board_ui::{Look, Mark, TabLook};
 use super::chatcard::age_label;
 use super::controls::wrap_cols;
 use super::numbers_ui::{Numbers, NUMBERS, TITLE};
-use super::numbers_view::{CLOSE, SPANS};
+use super::numbers_view::{CLOSE, SPAN, SPANS};
 use super::panel::{Panel, Step};
+use super::reports_ui::Reports;
+use super::reports_view::{MAIN_DECISIONS, SEARCH};
 use super::App;
 
 /// How many cards the screen shows at once (it has no scrolling): Page Up and Page Down turn.
@@ -82,6 +84,8 @@ pub(crate) enum Row {
     Spans,
     /// The line of the tabs: Left and Right choose one when the arrows are on it, a press goes to the next.
     Tabs,
+    /// The card sub-filter row inside `Decisions`.
+    SubTabs,
 }
 
 /// One line of the screen: its text (the model), what a press on it does, and how the window draws it over the text.
@@ -116,8 +120,10 @@ pub struct Dashboard {
     /// The answer the expanded card has now (the option id), when it was answered, and the person's note with it.
     pub earlier: Option<String>,
     pub earlier_note: String,
-    /// The tab on the screen (the index in `TABS`) and the counts of all as the host last said them (none: counted from the cards held, as the tests do).
+    /// The tab on the screen (`0..5` card sub-tabs inside `Decisions`, `NUMBERS` = `Usage`, `SEARCH` = `Search`) and the counts of all as the host last said them.
     pub tab: usize,
+    /// The card sub-tab (`0..5`) remembered when switching away to `Usage` or `Search`.
+    pub card_tab_idx: usize,
     pub counts: Option<[u64; TABS.len()]>,
     /// The revision of the board the cards were read at, the cursor of the page after this one, and the cursors of the pages left behind (the first page has none).
     pub rev: u64,
@@ -130,8 +136,10 @@ pub struct Dashboard {
     pub solo: bool,
     /// How many lines of the background of the open card and of its choices are above those in sight (`cardscroll.rs`). While a card is open `focus` counts its lines whole, those out of sight too.
     pub scroll: [usize; 2],
-    /// The tab after the four of the cards (`numbers_ui.rs`).
+    /// The tab `Usage` (`numbers_ui.rs`).
     pub numbers: Numbers,
+    /// Decision analytics / drill-down and the `Search` indexed conversation report (`reports_ui.rs`).
+    pub reports: Reports,
 }
 
 /// `text` on one line, cut at `SHOWN` characters.
@@ -239,15 +247,37 @@ impl Dashboard {
         self.lines(now, name).into_iter().map(|l| (l.text, l.row)).collect()
     }
 
-    /// The tabs that are drawn: Unanswered and Decided always, Automatic and Recorded while they hold a card, All when it says more than one of the others; the one on the screen always.
+    /// The top-level 3 tabs in exact order: `Decisions`, `Usage`, `Search`.
+    pub(crate) fn main_tabs() -> [usize; 3] {
+        [MAIN_DECISIONS, NUMBERS, SEARCH]
+    }
+
+    /// Which of the 3 top-level tabs is active (`MAIN_DECISIONS`, `NUMBERS`, or `SEARCH`).
+    pub(crate) fn active_main_tab(&self) -> usize {
+        if self.tab < NUMBERS { MAIN_DECISIONS } else { self.tab }
+    }
+
+    /// The card sub-filter tabs inside `Decisions`: Unanswered and Decided always, Automatic and Recorded while they hold a card, All when it says more than one of the others; the one on the screen always.
     pub(crate) fn shown_tabs(&self) -> Vec<usize> {
         let c = self.tab_counts();
         let filled = c[..3].iter().filter(|n| **n > 0).count();
-        [0, AUTOMATIC, 1, 2, 3].into_iter().filter(|i| *i == self.tab || matches!(i, 0 | 2) || (matches!(i, 1 | &AUTOMATIC) && c[*i] > 0) || (*i == 3 && filled > 1)).chain([NUMBERS]).collect()
+        [0, AUTOMATIC, 1, 2, 3]
+            .into_iter()
+            .filter(|i| (*i == self.tab && self.tab < NUMBERS) || matches!(i, 0 | 2) || (matches!(i, 1 | &AUTOMATIC) && c[*i] > 0) || (*i == 3 && filled > 1))
+            .collect()
     }
 
-    /// The drawn tab `by` places from the one on the screen: none past an end, unless `round`.
-    fn tab_beside(&self, by: isize, round: bool) -> usize {
+    /// Next/prev top-level tab (`Decisions | Usage | Search`).
+    fn main_tab_beside(&self, by: isize, round: bool) -> usize {
+        let tabs = Self::main_tabs();
+        let cur = self.active_main_tab();
+        let at = tabs.iter().position(|t| *t == cur).unwrap_or(0) as isize + by;
+        let last = tabs.len() as isize - 1;
+        tabs[if round { at.rem_euclid(last + 1) } else { at.clamp(0, last) } as usize]
+    }
+
+    /// Next/prev card sub-tab inside `Decisions`.
+    fn sub_tab_beside(&self, by: isize, round: bool) -> usize {
         let tabs = self.shown_tabs();
         let at = tabs.iter().position(|t| *t == self.tab).unwrap_or(0) as isize + by;
         let last = tabs.len() as isize - 1;
@@ -259,15 +289,27 @@ impl Dashboard {
         self.expanded.and_then(|id| self.cards.iter().find(|c| c.id == id)).is_some_and(|c| c.state == "open" || self.changing)
     }
 
-    /// The lines of the list with their looks, the one the arrows are on marked: the tabs, what the last action did, then each card on a line of its own with room between them.
+    /// The lines of the list with their looks using the Dashboard's own `reports` auto state.
+    #[cfg(test)]
     pub(crate) fn lines(&self, now: u64, name: &dyn Fn(&str) -> String) -> Vec<Line> {
+        let live = (self.reports.auto_on, self.reports.auto_since, self.reports.auto_since_count);
+        self.lines_with_auto(now, name, live)
+    }
+
+    /// The lines of the list with their looks: top-level 3 tabs (`Decisions | Usage | Search`), then the active section.
+    pub(crate) fn lines_with_auto(&self, now: u64, name: &dyn Fn(&str) -> String, live_auto: (bool, Option<i64>, u64)) -> Vec<Line> {
         let mut lines: Vec<Line> = Vec::new();
         let space = |lines: &mut Vec<Line>| lines.push(Line { text: " ".into(), row: Row::Nothing, look: Look::Plain });
         let counts = self.tab_counts();
-        let tabs: Vec<TabLook> = self.shown_tabs().into_iter().map(|at| TabLook { at, name: TABS.get(at).map_or(TITLE, |t| t.1).to_string(), count: counts.get(at).copied().unwrap_or(0), active: at == self.tab, focused: false }).collect();
+        let active_main = self.active_main_tab();
+        let main_tabs = vec![
+            TabLook { at: MAIN_DECISIONS, name: "Decisions".into(), count: counts[0], active: active_main == MAIN_DECISIONS, focused: false },
+            TabLook { at: NUMBERS, name: TITLE.into(), count: 0, active: active_main == NUMBERS, focused: false },
+            TabLook { at: SEARCH, name: "Search".into(), count: 0, active: active_main == SEARCH, focused: false },
+        ];
         let words = |t: &TabLook| if t.count > 0 { format!("{} {}", t.name, t.count) } else { t.name.clone() };
-        let tab_text = tabs.iter().map(|t| if t.active { format!("[{}]", words(t)) } else { words(t) }).collect::<Vec<_>>().join("   ");
-        lines.push(Line { text: tab_text, row: Row::Tabs, look: Look::Tabs(tabs) });
+        let tab_text = main_tabs.iter().map(|t| if t.active { format!("[{}]", words(t)) } else { words(t) }).collect::<Vec<_>>().join("   ");
+        lines.push(Line { text: tab_text, row: Row::Tabs, look: Look::Tabs(main_tabs) });
         space(&mut lines);
         if !self.line.is_empty() {
             lines.push(Line { text: format!("  {}", self.line), row: Row::Nothing, look: Look::Dim(self.line.clone()) });
@@ -282,10 +324,37 @@ impl Dashboard {
             }
             lines.append(&mut body);
             if self.focus == Some(0) {
-                lines[0].look.focus(self.tab);
+                lines[0].look.focus(active_main);
             }
             return lines;
         }
+        if self.tab == SEARCH {
+            lines.append(&mut self.reports.search_lines((2 * self.per()).clamp(10, 22)));
+            if self.focus == Some(0) {
+                lines[0].look.focus(active_main);
+            }
+            return lines;
+        }
+        // Decisions section: either expanded Details drill-down or compact visual summary + live cards below.
+        let sub_tabs: Vec<TabLook> = self
+            .shown_tabs()
+            .into_iter()
+            .map(|at| TabLook { at, name: TABS[at].1.to_string(), count: counts[at], active: !self.reports.dec_drill && at == self.tab, focused: false })
+            .collect();
+        let sub_text = sub_tabs.iter().map(|t| if t.active { format!("[{}]", words(t)) } else { words(t) }).collect::<Vec<_>>().join("   ");
+        if self.reports.dec_details && self.reports.dec_drill {
+            lines.push(Line { text: sub_text, row: Row::SubTabs, look: Look::SubTabs(sub_tabs) });
+            space(&mut lines);
+            lines.append(&mut self.reports.drill_lines((2 * self.per()).clamp(8, 18)));
+            if let Some(at) = self.focus.filter(|f| *f < lines.len()) {
+                lines[at].look.focus(if at == 0 { active_main } else { self.tab });
+            }
+            return lines;
+        }
+        lines.append(&mut self.reports.summary_lines(live_auto));
+        space(&mut lines);
+        lines.push(Line { text: sub_text, row: Row::SubTabs, look: Look::SubTabs(sub_tabs) });
+        space(&mut lines);
         if self.cards.is_empty() {
             let said = match (counts[3], self.tab) {
                 (0, _) => "No cards yet. An agent asks here when it needs your decision.",
@@ -312,7 +381,7 @@ impl Dashboard {
             lines.push(Line { text: "  Older >   (Page Down)".into(), row: Row::Later, look: Look::Pager { label: "Older >".into(), focused: false } });
         }
         if let Some(at) = self.focus.filter(|f| *f < lines.len()) {
-            lines[at].look.focus(self.tab);
+            lines[at].look.focus(if at == 0 { active_main } else { self.tab });
         }
         lines
     }
@@ -414,7 +483,7 @@ impl App {
         match (d.solo, d.expanded) {
             (true, _) | (_, Some(_)) => self.sheet_of(d, name).lines(),
             _ => {
-                let mut lines = d.lines(self.clock_now(), name);
+                let mut lines = d.lines_with_auto(self.clock_now(), name, self.live_auto_state());
                 for line in lines.iter_mut().filter(|l| self.ui.panel_cols > 0 && matches!(l.row, Row::Card(_))) {
                     line.text = one_row(&line.text, self.ui.panel_cols); // (a second row of text would make the card higher than the others)
                 }
@@ -449,7 +518,11 @@ impl App {
             Row::Later => self.dashboard_turn(true),
             Row::Spans => self.numbers_span(None, 1),
             Row::Tabs => {
-                let next = self.dashboard_ref().map_or(0, |d| d.tab_beside(1, true));
+                let next = self.dashboard_ref().map_or(MAIN_DECISIONS, |d| d.main_tab_beside(1, true));
+                self.dashboard_switch_main(next);
+            }
+            Row::SubTabs => {
+                let next = self.dashboard_ref().map_or(0, |d| d.sub_tab_beside(1, true));
                 self.dashboard_tab(next);
             }
         }
@@ -488,16 +561,25 @@ impl App {
         let rows = self.dashboard_rows();
         let stops = Dashboard::stops(&rows);
         let on_tabs = focus.and_then(|f| rows.get(f)).is_some_and(|r| r.1 == Row::Tabs);
+        let on_sub_tabs = focus.and_then(|f| rows.get(f)).is_some_and(|r| r.1 == Row::SubTabs);
         let on_spans = focus.and_then(|f| rows.get(f)).is_some_and(|r| r.1 == Row::Spans);
         match key {
             Key::Named(NamedKey::ArrowLeft) if on_spans => self.numbers_span(None, -1),
             Key::Named(NamedKey::ArrowRight) if on_spans => self.numbers_span(None, 1),
             Key::Named(NamedKey::ArrowLeft) if on_tabs => {
-                let to = self.dashboard_ref().map_or(0, |d| d.tab_beside(-1, false));
-                self.dashboard_tab(to);
+                let to = self.dashboard_ref().map_or(MAIN_DECISIONS, |d| d.main_tab_beside(-1, false));
+                self.dashboard_switch_main(to);
             }
             Key::Named(NamedKey::ArrowRight) if on_tabs => {
-                let to = self.dashboard_ref().map_or(0, |d| d.tab_beside(1, false));
+                let to = self.dashboard_ref().map_or(MAIN_DECISIONS, |d| d.main_tab_beside(1, false));
+                self.dashboard_switch_main(to);
+            }
+            Key::Named(NamedKey::ArrowLeft) if on_sub_tabs => {
+                let to = self.dashboard_ref().map_or(0, |d| d.sub_tab_beside(-1, false));
+                self.dashboard_tab(to);
+            }
+            Key::Named(NamedKey::ArrowRight) if on_sub_tabs => {
+                let to = self.dashboard_ref().map_or(0, |d| d.sub_tab_beside(1, false));
                 self.dashboard_tab(to);
             }
             Key::Named(NamedKey::ArrowDown) if card.is_some() => self.card_arrow(true),
@@ -576,29 +658,57 @@ impl App {
         Some((if more > 1 { format!("Question for you   (1 of {more})") } else { "Question for you".into() }, self.dashboard_lines(d, &name)))
     }
 
-    /// A click on a tab of the drawn row of tabs, or on the cross beside them.
+    /// Switches to one of the 3 top-level tabs (`MAIN_DECISIONS`, `NUMBERS`, `SEARCH`).
+    fn dashboard_switch_main(&mut self, main: usize) {
+        if main == MAIN_DECISIONS {
+            let back = self.dashboard_ref().map_or(0, |d| d.card_tab_idx.min(TABS.len() - 1));
+            self.dashboard_tab(back);
+        } else {
+            self.dashboard_tab(main);
+        }
+    }
+
+    /// A click on a tab of the drawn row of tabs, sub-tabs, report controls, or the cross beside them.
     pub(crate) fn board_click(&mut self, action: &super::controls::Action) -> bool {
         let super::controls::Action::BoardTab(i) = action else { return false };
         match *i {
             CLOSE => self.panel_close(), // (the cross at the right end)
-            i if i >= SPANS => self.numbers_span(Some(i - SPANS), 0),
-            i => self.dashboard_tab(i),
+            MAIN_DECISIONS => self.dashboard_switch_main(MAIN_DECISIONS),
+            i if (SPANS..SPANS + SPAN.len()).contains(&i) => self.numbers_span(Some(i - SPANS), 0),
+            i if i <= SEARCH => self.dashboard_tab(i),
+            i => return self.reports_click(i),
         }
         self.dirty = true;
         true
     }
 
-    /// The screen in the window's dump: the project, the cards by number and state, the tabs with the box each was drawn at, what is chosen and where the keys are.
+    /// The screen in the window's dump: the project, the cards by number and state, the 3 top-level tabs and 5 card sub-tabs with hitboxes, usage and reports.
     pub(crate) fn dashboard_json(&self) -> Value {
         let Some(d) = self.dashboard_ref() else { return Value::Null };
         let (open, waiting, answered) = d.counts();
         let cards: Vec<Value> = d.cards.iter().map(|c| json!({"card": c.id, "title": c.title, "state": c.state, "delivery": c.delivery, "asker": c.asker, "automatic": c.automatic, "options": c.options.iter().map(|o| o.id.clone()).collect::<Vec<_>>()})).collect();
         let counts = d.tab_counts();
-        let rect = |i: usize| self.ui.toolbar_geom.board.iter().find(|(n, k, _)| *n == "tab" && *k == i).map(|(_, _, r)| json!(r));
-        let tabs: Vec<Value> = TABS.iter().enumerate().map(|(i, (id, word))| json!({"id": id, "name": word, "count": counts[i], "active": i == d.tab, "rect": rect(i)})).collect();
+        let tab_rect = |kind: &str, i: usize| self.ui.toolbar_geom.board.iter().find(|(n, k, _)| *n == kind && *k == i).map(|(_, _, r)| json!(r));
+        let main_tabs = json!([
+            {"id": "decisions", "name": "Decisions", "count": counts[0], "active": d.tab < NUMBERS, "rect": tab_rect("tab", MAIN_DECISIONS)},
+            {"id": "usage", "name": TITLE, "count": 0, "active": d.tab == NUMBERS, "rect": tab_rect("tab", NUMBERS)},
+            {"id": "search", "name": "Search", "count": 0, "active": d.tab == SEARCH, "rect": tab_rect("tab", SEARCH)},
+        ]);
+        let tabs: Vec<Value> = TABS.iter().enumerate().map(|(i, (id, word))| json!({"id": id, "name": word, "count": counts[i], "active": i == d.tab && !d.reports.dec_drill, "rect": tab_rect("subtab", i)})).collect();
+        let tab_name = match d.tab {
+            t if t < NUMBERS => TABS[t].0,
+            NUMBERS => "usage",
+            _ => "search",
+        };
+        let main_name = match d.tab {
+            t if t < NUMBERS => "decisions",
+            NUMBERS => "usage",
+            _ => "search",
+        };
         json!({
             "dir": d.dir, "solo": d.solo, "open": open, "waiting": waiting, "answered": answered, "cards": cards, "expanded": d.expanded, "chosen": d.chosen, "changing": d.changing, "tell": d.tell, "focus": d.focus.and_then(|f| self.card_sheet().map_or(Some(f), |c| c.shown(f))), "scroll": self.card_scroll_json(), "top": d.top, "line": d.line,
-            "tab": TABS.get(d.tab).map_or("usage", |t| t.0), "tabs": tabs, "usage": d.numbers.json(rect(NUMBERS), &self.ui.toolbar_geom.board), "rev": d.rev, "page": d.trail.len(), "more": d.next.is_some(), "per_page": d.per(), "watching": d.held != 0, "pictured": !self.ui.toolbar_geom.board.is_empty(),
+            "tab": tab_name, "main_tab": main_name, "main_tabs": main_tabs, "tabs": tabs, "usage": d.numbers.json(tab_rect("tab", NUMBERS), &self.ui.toolbar_geom.board), "reports": d.reports.json(&self.ui.toolbar_geom.board),
+            "rev": d.rev, "page": d.trail.len(), "more": d.next.is_some(), "per_page": d.per(), "watching": d.held != 0, "pictured": !self.ui.toolbar_geom.board.is_empty(),
             "close": self.ui.toolbar_geom.board.iter().find(|b| b.0 == "close").map(|b| json!(b.2)),
         })
     }

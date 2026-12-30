@@ -57,8 +57,8 @@ fn the_toolbar_has_its_icon_buttons_the_tab_row_has_none_and_no_word_says_global
     let icons: Vec<&str> = buttons.iter().map(|b| b["icon"].as_str().unwrap()).collect();
     let labels: Vec<&str> = buttons.iter().map(|b| b["label"].as_str().unwrap()).collect();
     let enabled: Vec<bool> = buttons.iter().map(|b| b["enabled"].as_bool().unwrap()).collect();
-    assert_eq!(ids, ["accounts", "new_bot", "new_session", "words", "new_browser", "new_terminal", "dashboard", "call_tab", "fold_answers", "chat_verbosity", "theme"]);
-    assert_eq!(icons, ["account", "bot", "plus", "search", "browser", "terminal", "dashboard", "phone", "unfold", "chat_only", "moon"]);
+    assert_eq!(ids, ["accounts", "new_bot", "new_session", "new_browser", "new_terminal", "dashboard", "words", "call_tab", "fold_answers", "chat_verbosity", "theme"]);
+    assert_eq!(icons, ["account", "bot", "plus", "browser", "terminal", "dashboard", "search", "phone", "unfold", "chat_only", "moon"]);
     let bot_word = if has_folder { "Make a Bot for this folder" } else { "New global Bot" };
     assert_eq!(
         labels,
@@ -66,17 +66,17 @@ fn the_toolbar_has_its_icon_buttons_the_tab_row_has_none_and_no_word_says_global
             "Accounts",
             bot_word,
             "New session",
-            "Search words",
             "Open browser",
             "Open terminal",
             "Dashboard",
+            "Search words",
             "Call tab: shown",
             "Answers: expanded (all open)",
             "Chat view: chat only (tools hidden)",
             "Theme: dark",
         ],
     );
-    assert_eq!(enabled, [true, true, true, true, true, true, has_folder, true, true, true, true]);
+    assert_eq!(enabled, [true, true, true, true, true, has_folder, true, true, true, true, true]);
     assert!(buttons.iter().all(|b| b["rect"].is_array()), "{buttons:?}");
 
     // M24-P09 / M24-P11g: square icons of 2 * (font + 5) * scale, placed below the menu bar.
@@ -93,17 +93,17 @@ fn the_toolbar_has_its_icon_buttons_the_tab_row_has_none_and_no_word_says_global
     }
     assert!(rects.windows(2).all(|pair| pair[0][2] <= pair[1][0]), "left to right, not overlapping: {rects:?}");
 
-    // Group gaps before Bot (0), Search words (2), and Dashboard (5); tight inside groups; right-edge controls flush right.
+    // Group gaps before Bot (0), Open browser (2), Dashboard (4), and Call tab after Search words (6); tight inside groups; right-edge controls flush right.
     let gap: Vec<f64> = rects.windows(2).map(|pair| pair[1][0] - pair[0][2]).collect();
     let half = want / 2.0;
-    assert!([0, 2, 5].into_iter().all(|i| gap[i] >= 0.45 * want), "group gaps: {gap:?} want={want}");
-    let inner = [1, 3, 4, 7, 8, 9];
-    let group_min = [0, 2, 5].into_iter().map(|i| gap[i]).fold(f64::INFINITY, f64::min);
+    assert!([0, 2, 4, 6].into_iter().all(|i| gap[i] >= 0.45 * want), "group gaps: {gap:?} want={want}");
+    let inner = [1, 3, 7, 8, 9];
+    let group_min = [0, 2, 4, 6].into_iter().map(|i| gap[i]).fold(f64::INFINITY, f64::min);
     let inner_max = inner.into_iter().map(|i| gap[i]).fold(f64::NEG_INFINITY, f64::max);
     assert!(inner.into_iter().all(|i| gap[i] < half) && group_min > inner_max, "no group gap inside a group: {gap:?} want={want}");
     let window_w = u["layout"]["window_size"][0].as_f64().unwrap();
     let last_right = rects.last().unwrap()[2];
-    assert!(gap[6] >= 0.45 * want && window_w - 12.0 * scale <= last_right && last_right <= window_w, "right-edge icons flush right: {rects:?} window_w={window_w}");
+    assert!(gap[5] >= 0.45 * want && window_w - 12.0 * scale <= last_right && last_right <= window_w, "right-edge icons flush right: {rects:?} window_w={window_w}");
 
     // The tab row holds tabs only; start screen has no "Global".
     let tabs = u["tabs"].as_object().unwrap();
@@ -147,15 +147,15 @@ fn the_toolbar_has_its_icon_buttons_the_tab_row_has_none_and_no_word_says_global
     window.key("Escape");
     window.until(|x| x["panel"].is_null());
 
-    window.click(centre(&buttons[3]["rect"]));
+    window.click(centre(&buttons[6]["rect"]));
     window.until(|x| x["panel"]["title"] == "Search words");
     window.key("Escape");
     window.until(|x| x["panel"].is_null());
 
-    window.click(centre(&buttons[4]["rect"]));
+    window.click(centre(&buttons[3]["rect"]));
     window.until(|x| x["browser"]["shown"] == true && x["browser"]["prompt"] == false);
 
-    window.click(centre(&buttons[5]["rect"]));
+    window.click(centre(&buttons[4]["rect"]));
     window.until(|x| x["terminal"]["shown"] == true && x["terminal"]["tabs"].as_array().is_some_and(|t| !t.is_empty()));
     window.key("ctrl+shift+w");
     window.until(|x| x["terminal"]["tabs"].as_array().is_some_and(Vec::is_empty));

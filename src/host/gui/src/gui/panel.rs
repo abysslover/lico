@@ -142,6 +142,7 @@ impl App {
             AsyncJob::ServiceUsers { account, service } => self.on_service_users(&account, &service, &done.reply),
             AsyncJob::KeyKept { account } => self.on_key_kept(&account, &done.reply),
             AsyncJob::Dashboard { req_id } => self.on_dashboard_async(req_id, done.reply),
+            AsyncJob::Reports { req_id } => self.on_reports_async(req_id, done.reply),
             AsyncJob::ProviderInstallStart { .. } | AsyncJob::ProviderInstallStatus { .. } | AsyncJob::ProviderInstallCancel { .. } => self.on_provider_install_async(done.job, done.reply),
             AsyncJob::SessionMove { .. } | AsyncJob::ProjectMigrate { .. } => self.on_migrate_async(done.job, done.reply),
             AsyncJob::CallGet { .. } | AsyncJob::CallSay { .. } | AsyncJob::CallAction | AsyncJob::CallStart { .. } => self.on_call_async(done.job, done.reply),

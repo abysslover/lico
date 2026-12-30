@@ -219,6 +219,7 @@ fn files_toolbar_keeps_theme_at_14px_and_fits_all_panel_buttons_at_20px() {
     app.apply_font_px(20);
     assert!(app.compose(&mut buf, 1200, 800, 0).is_some());
     assert_eq!(app.ui.toolbar_geom.rect_of("theme"), None, "20px drops right-edge icons first");
+    assert_eq!(app.ui.toolbar_geom.rect_of("words"), None, "20px drops words with right-edge icons");
     assert_eq!(app.ui.toolbar_geom.rect_of("chat_verbosity"), None, "20px drops chat_verbosity with theme");
     assert_eq!(app.ui.toolbar_geom.rect_of("call_tab"), None, "20px drops the telephone with theme");
     assert_eq!(app.ui.toolbar_geom.rect_of("fold_answers"), None, "20px drops fold_answers with theme");
@@ -228,4 +229,46 @@ fn files_toolbar_keeps_theme_at_14px_and_fits_all_panel_buttons_at_20px() {
     }
     let acc_20 = app.ui.toolbar_geom.rect_of("accounts").unwrap();
     assert_eq!((acc_20[2] - acc_20[0], acc_20[3] - acc_20[1]), (25.0, 25.0));
+}
+
+#[test]
+fn search_sits_on_the_right_before_call_tab_with_a_group_gap_and_stays_aligned_across_widths() {
+    for width in [1400usize, 1200, 900, 680] {
+        let mut app = app(1.0, false);
+        let mut buf = vec![0u32; width * H];
+        assert!(app.compose(&mut buf, width, H, 0).is_some());
+        let rect = |id: &str| app.ui.toolbar_geom.rect_of(id).unwrap_or_else(|| panic!("width {width} missing {id}"));
+        let (browser, terminal, dashboard, words, call_tab, fold, verbosity, theme) = (
+            rect("new_browser"),
+            rect("new_terminal"),
+            rect("dashboard"),
+            rect("words"),
+            rect("call_tab"),
+            rect("fold_answers"),
+            rect("chat_verbosity"),
+            rect("theme"),
+        );
+        // External tools stay on the left, Dashboard in the middle, Search right-aligned just before Call tab
+        assert!(browser[2] < terminal[0] && terminal[2] < dashboard[0], "w={width}: left order");
+        assert!(dashboard[2] < words[0], "w={width}: words right of dashboard ({dashboard:?} vs {words:?})");
+        assert!(words[2] < call_tab[0] && call_tab[2] < fold[0] && fold[2] < verbosity[0] && verbosity[2] < theme[0], "w={width}: right cluster order");
+        // Clear visual gap separating words from call_tab (> normal intra-group spacing at normal widths; compresses cleanly without overlap when ultra-narrow)
+        let search_to_call = call_tab[0] - words[2];
+        let intra_right = fold[0] - call_tab[2];
+        let intra_tools = terminal[0] - browser[2];
+        if width >= 900 {
+            assert!(search_to_call > intra_right + 1.0 && search_to_call > intra_tools + 1.0, "w={width}: search_to_call={search_to_call} intra_right={intra_right} intra_tools={intra_tools}");
+        } else {
+            assert!(search_to_call >= intra_right, "w={width}: search_to_call={search_to_call} intra_right={intra_right}");
+        }
+        // Theme stays flush at right edge without clipping
+        let edge = width as f32 - 4.0;
+        assert!((theme[2] - edge).abs() <= 1.0, "w={width}: theme right edge {} vs {edge}", theme[2]);
+        // Hover & click hitboxes match painted rect of words
+        let (wx, wy) = (f64::from(words[0] + words[2]) * 0.5, f64::from(words[1] + words[3]) * 0.5);
+        app.ui.mouse = (wx, wy);
+        assert!(app.toolbar_hover_moved());
+        assert_eq!(app.toolbar_json()["hover"], "Search words");
+        assert_eq!(app.ui.controls.hit_at(wx as f32, wy as f32), Some(crate::gui::controls::Action::Toolbar("words")));
+    }
 }

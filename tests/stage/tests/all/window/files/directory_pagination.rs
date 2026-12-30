@@ -61,13 +61,13 @@ fn large_directory_pagination_toolbar_keys_wheel_and_top_row_visibility() {
         u["panel"]["files"]["entry_count"] == 560
             && u["toolbar"]["buttons"].as_array().is_some_and(|btns| {
                 btns.iter()
-                    .filter(|b| !matches!(b["id"].as_str(), Some("call_tab" | "fold_answers" | "chat_verbosity" | "theme")))
+                    .filter(|b| !matches!(b["id"].as_str(), Some("words" | "call_tab" | "fold_answers" | "chat_verbosity" | "theme")))
                     .all(|b| b["rect"].is_array())
             })
     });
     let f1 = &u1["panel"]["files"];
     // At font_px=20, Files buttons come before right-edge icons which yield cleanly.
-    for id in ["theme", "chat_verbosity", "fold_answers"] {
+    for id in ["theme", "chat_verbosity", "fold_answers", "call_tab", "words"] {
         assert!(tool_btn(&u1, id)["rect"].is_null(), "{id} should yield: {}", u1["toolbar"]["buttons"]);
     }
     let title = &u1["menu"]["titles"][0]["rect"];

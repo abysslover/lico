@@ -85,6 +85,8 @@
     "automatic?": {
       "fields": {
         "on": {"type": "boolean"},
+        "since?": {"type": ["integer", "null"], "minimum": 0},
+        "decided_since?": {"is": "count"},
         "left": {"type": "array", "items": {"fields": {"dir": {"type": "string", "max_length": 1024}, "cards": {"type": "integer", "minimum": 1}}}}
       }
     },
@@ -337,6 +339,71 @@
     "counting?": {"type": ["object", "null"], "fields": {"read": {"is": "count"}, "of": {"is": "count"}}},
     "sessions?": {"fields": {"open": {"is": "count"}, "working": {"is": "count"}, "ended": {"is": "count"}, "archived": {"is": "count"}}},
     "index?": {"fields": {"building": {"type": "boolean"}, "held": {"is": "count"}, "of": {"is": "count"}, "built": {"is": "count"}}}
+  },
+  "reports.read": {
+    "//": ["Dashboard decision analytics (manual vs automatic, resettable automatic_since, daily/weekly/monthly/total, drill-down items) and indexed conversation reports (said.sqlite)"],
+    "today": {"is": "day"},
+    "period": {"type": "string", "enum": ["day", "week", "month", "all"]},
+    "bucket": {"type": ["string", "null"], "min_length": 10, "max_length": 10},
+    "decisions": {
+      "fields": {
+        "auto_on": {"type": "boolean"},
+        "auto_since": {"type": ["integer", "null"], "minimum": 0},
+        "auto_since_count": {"is": "count"},
+        "today": {"fields": {"manual": {"is": "count"}, "automatic": {"is": "count"}}},
+        "week": {"fields": {"manual": {"is": "count"}, "automatic": {"is": "count"}}},
+        "month": {"fields": {"manual": {"is": "count"}, "automatic": {"is": "count"}}},
+        "total": {"fields": {"manual": {"is": "count"}, "automatic": {"is": "count"}}},
+        "days": {"type": "array", "max_items": 190, "items": {"type": "array", "length": 3}},
+        "period_total": {"is": "count"},
+        "offset": {"is": "count"},
+        "has_more": {"type": "boolean"},
+        "items": {
+          "type": "array", "max_items": 100,
+          "items": {
+            "fields": {
+              "project_dir": {"type": "string", "max_length": 1024},
+              "card": {"type": "integer", "minimum": 1},
+              "title": {"type": "string", "max_length": 800},
+              "option": {"type": "string", "max_length": 64},
+              "by": {"type": "string", "max_length": 64},
+              "at": {"type": "integer", "minimum": 0},
+              "state": {"type": "string", "enum": ["open", "answered", "done", "withdrawn"]},
+              "asker": {"type": "string", "max_length": 64}
+            }
+          }
+        }
+      }
+    },
+    "conversations": {
+      "fields": {
+        "ready": {"type": "boolean"},
+        "total_indexed": {"is": "count"},
+        "counts": {"fields": {"day": {"is": "count"}, "week": {"is": "count"}, "month": {"is": "count"}, "all": {"is": "count"}}},
+        "period_total": {"is": "count"},
+        "period_sayings": {"is": "count"},
+        "by_provider": {"fields": {"claude": {"is": "count"}, "codex": {"is": "count"}, "agy": {"is": "count"}, "local": {"is": "count"}}},
+        "by_folder": {"type": "array", "max_items": 12, "items": {"fields": {"folder": {"type": "string", "max_length": 1024}, "count": {"is": "count"}}}},
+        "days": {"type": "array", "max_items": 190, "items": {"type": "array", "length": 2}},
+        "offset": {"is": "count"},
+        "has_more": {"type": "boolean"},
+        "items": {
+          "type": "array", "max_items": 100,
+          "items": {
+            "fields": {
+              "provider": {"type": "string", "max_length": 16},
+              "provider_session": {"type": "string", "max_length": 160},
+              "account": {"type": ["string", "null"], "max_length": 64},
+              "title": {"type": "string", "max_length": 400},
+              "folder": {"type": "string", "max_length": 1024},
+              "at": {"is": "count"},
+              "sayings": {"is": "count"},
+              "gone": {"type": "boolean"}
+            }
+          }
+        }
+      }
+    }
   },
   "transfer.send": {
     "to": {"type": "string"}, "request_id": {"type": "string"}, "kind": {"type": "string", "enum": ["text", "lines", "conversation"]},

@@ -31,6 +31,7 @@ pub const OPS: &[&str] = &[
     "sandbox.profiles", "sandbox.list", "sandbox.new", "sandbox.put", "sandbox.run", "sandbox.inspect", "sandbox.pull", "sandbox.clean", "sandbox.tui_cmd",
     "provider.install", "provider.install.status", "provider.install.cancel",
     "session.move",
+    "reports.read",
 ];
 pub const REPLAY_CHUNK: usize = 256;
 const MAX_EVENTS: usize = 256;

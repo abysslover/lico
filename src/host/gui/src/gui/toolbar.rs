@@ -24,6 +24,7 @@ mod choices_cards;
 #[path = "board_cards.rs"]
 pub(crate) mod board_cards;
 mod numbers_paint;
+mod reports_paint;
 #[cfg(test)]
 #[path = "toprows_tests.rs"]
 mod toprows_tests;
@@ -161,12 +162,13 @@ pub(super) fn icon_fit(full: f32, least: f32, icons: usize, text_widths: f32, te
     ((room - rest) / icons as f32).floor().clamp(least.min(full), full)
 }
 
-/// The ground of an icon, a little different for each group (the owner's words of 2026-12-27): the account, what begins a session, what searches and opens, the Dashboard, how the window looks.
+/// The ground of an icon, a little different for each group (the owner's words of 2026-12-27): the account, what begins a session, external tools, the Dashboard, word search, how the window looks.
 pub(super) fn ground(id: &str) -> u32 {
     match id {
         "new_bot" | "new_session" => 0xFF20_383A,
-        "words" | "new_browser" | "new_terminal" => 0xFF30_2E48,
+        "new_browser" | "new_terminal" => 0xFF30_2E48,
         "dashboard" => 0xFF42_3724,
+        "words" => 0xFF25_3545,
         "call_tab" | "fold_answers" | "chat_verbosity" | "theme" => 0xFF2C_2F34,
         _ => 0xFF23_2E3E,
     }
@@ -207,13 +209,12 @@ impl App {
         if let Some(word) = self.questions_word() {
             (dashboard.label, dashboard.active, dashboard.reason) = (word, true, None); // a question waits: the icon is lit, in every folder (`M31-P07m`)
         }
-        // Account, (Bot, New session), (Search words, Open browser, Open terminal), Dashboard, and Theme alone at the right edge
+        // Account, (Bot, New session), (Open browser, Open terminal), Dashboard in the middle, and Search words (spaced before Call tab) + view controls at the right edge
         let mut out = vec![
             accounts,
             after_gap(icon_btn(&bot_word, "new_bot", Cmd::BotHere, Icon::Bot)),
             icon_btn("New session", "new_session", Cmd::NewSession, Icon::Plus),
-            after_gap(icon_btn("Search words", "words", Cmd::Words, Icon::Search)),
-            icon_btn("Open browser", "new_browser", Cmd::NewBrowser, Icon::Browser),
+            after_gap(icon_btn("Open browser", "new_browser", Cmd::NewBrowser, Icon::Browser)),
             icon_btn("Open terminal", "new_terminal", Cmd::NewTerminal, Icon::Terminal),
             after_gap(dashboard),
         ];
@@ -236,8 +237,12 @@ impl App {
         if self.can_copy() {
             out.push(ToolBtn { label: "Copy".into(), id: "copy", cmd: Cmd::Copy, active: false, reason: None, icon: None, gap_before: false, at_right: false });
         }
+        // Search words stands on the right just ahead of Call tab, separated from the view toggles by a group gap
+        let mut words = icon_btn("Search words", "words", Cmd::Words, Icon::Search);
+        words.at_right = true;
+        out.push(words);
         // the telephone, first of what says how the window looks (`M33-P15`): the Call tab is shown or not
-        let mut calls = icon_btn(if self.ui.calls.hidden { "Call tab: hidden" } else { "Call tab: shown" }, "call_tab", Cmd::ToggleCallTab, Icon::Phone);
+        let mut calls = after_gap(icon_btn(if self.ui.calls.hidden { "Call tab: hidden" } else { "Call tab: shown" }, "call_tab", Cmd::ToggleCallTab, Icon::Phone));
         calls.active = !self.ui.calls.hidden;
         calls.at_right = true;
         out.push(calls);
@@ -421,6 +426,7 @@ impl App {
         let hover = self.ui.toolbar_geom.hover;
         let texts = tool_entries.iter().filter(|b| b.icon.is_none()).count();
         let edge = width as f32 - 4.0 * s;
+        let left_groups = tool_entries.iter().filter(|b| !b.at_right && b.gap_before).count() as f32;
         let groups = tool_entries.iter().filter(|b| b.gap_before).count() as f32;
         let has_right = tool_entries.iter().any(|b| b.at_right);
         let right_sep = if has_right { 8.0 * s } else { 0.0 };
@@ -442,22 +448,24 @@ impl App {
             if avail > 0.0 { ((avail - 0.5).max(0.0) / groups).floor().min(0.5 * icon_w) } else { 0.0 }
         };
         // what stands at the right edge takes its place first; the others close up from the left and stop where it begins
-        let right_sum = |gap: f32| -> f32 { tool_entries.iter().zip(&widths).filter(|(b, _)| b.at_right).map(|(_, w)| *w + gap * s).sum() };
+        let right_sum = |gap: f32, gg: f32| -> f32 {
+            tool_entries.iter().zip(&widths).filter(|(b, _)| b.at_right).map(|(b, w)| *w + gap * s + if b.gap_before { gg } else { 0.0 }).sum()
+        };
         let right_count = tool_entries.iter().filter(|b| b.at_right).count();
-        let right_w = right_sum(gap);
-        // the panel's own buttons come before the right-edge controls (`fold_answers`, `chat_verbosity`, and `theme`): when the row is narrow, right-edge controls yield cleanly (`fold_answers` stays in `More > Settings` and `chat_verbosity` in `More > Show`) so no Files button is pushed out (`M27-P04`)
+        let right_w = right_sum(gap, group_gap);
+        // the panel's own buttons come before the right-edge controls (`words`, `call_tab`, `fold_answers`, `chat_verbosity`, and `theme`): when the row is narrow, right-edge controls yield cleanly so no Files button is pushed out (`M27-P04`)
         let left_w = used(pad, gap, group_gap) - right_w;
         let theme_out = texts > 0 && left_w + right_w + group_gap.min(right_sep) > edge - tx;
         if theme_out && left_w > edge - tx {
             // OD-226 B: after the right-edge controls give way, tighten text-button padding and inter-button gap once more before pushing Files page buttons off the right edge at large font sizes.
             (pad, gap) = (2.0, 1.0);
         }
-        let right_w = if theme_out || right_count == 0 { 0.0 } else { right_sum(gap) - gap * s };
-        let stop = edge - if theme_out || right_count == 0 { 0.0 } else { right_sum(gap) + group_gap.min(right_sep) };
+        let right_w = if theme_out || right_count == 0 { 0.0 } else { right_sum(gap, group_gap) - gap * s };
+        let stop = edge - if theme_out || right_count == 0 { 0.0 } else { right_sum(gap, group_gap) + group_gap.min(right_sep) };
         let mut right_x = edge - right_w;
         let wide = icon_w;
         let ends = |keep: fn(&ToolBtn) -> bool| tool_entries.iter().zip(&widths).filter(move |(b, _)| !b.at_right && keep(b)).map(|(_, w)| *w);
-        let icons_end = tx + ends(|b| b.icon.is_some() && b.id != "dashboard").map(|w| w + gap * s).sum::<f32>() + groups * group_gap;
+        let icons_end = tx + ends(|b| b.icon.is_some() && b.id != "dashboard").map(|w| w + gap * s).sum::<f32>() + left_groups * group_gap;
         let after: Vec<f32> = ends(|b| b.icon.is_none()).map(|w| w + pad * s).collect();
         let middle = dashboard_at(width as f32, wide, icons_end, &after, gap * s, stop);
         self.ui.toolbar_geom.ids.extend(tool_entries.iter().map(|b| b.id));
@@ -469,6 +477,9 @@ impl App {
                 continue;
             }
             let x = if btn.at_right {
+                if btn.gap_before {
+                    right_x += group_gap;
+                }
                 right_x
             } else {
                 if btn.gap_before && i > 0 {

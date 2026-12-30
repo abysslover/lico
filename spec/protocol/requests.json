@@ -88,6 +88,15 @@
     "//": ["`after_rev`: wait (at most `hold_ms`) for a number other than this one; a request without it also begins to count what was added since the last count"],
     "after_rev?": {"is": "count"}, "hold_ms?": {"type": "integer", "minimum": 0, "maximum": 20000}
   },
+  "reports.read": {
+    "//": ["Dashboard decision analytics (manual vs automatic + resettable automatic_since + drill-down) and indexed conversation reports (said.sqlite), socket-only"],
+    "period?": {"type": "string", "enum": ["day", "week", "month", "all"]},
+    "bucket?": {"is": "day"},
+    "by?": {"type": "string", "enum": ["all", "manual", "automatic"]},
+    "dir?": {"type": "string", "min_length": 1, "max_length": 1024, "no_control": true, "no_hidden": true},
+    "limit?": {"type": "integer", "minimum": 1, "maximum": 100},
+    "offset?": {"type": "integer", "minimum": 0, "maximum": 1000000}
+  },
   "session.rebind": {"session": {"type": "string", "max_length": 64}, "generation": {"type": "integer", "minimum": 1}, "account": {"type": "string", "max_length": 64}},
   "session.renew": {
     "//": ["`kind`: in a new session of that program, and this one ends (M33-P09); the rest: the server and the model of a local one"], "session": {"type": "string", "max_length": 64},

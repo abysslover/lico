@@ -1,4 +1,4 @@
-# lico-board 0.0.14 - specification
+# lico-board 0.0.15 - specification
 
 Written for: `lico-board 0.0.2` (M28-P03; 0.0.2, M31-P07n: `ask` and `replace` are refused unless they have options, each option has both `pro` and `con` filled in, and `recommend` begins with the id of one; so since 0.0.9). The code is the three modules that lived in the host library as `board`, `tools_decision` and `decision_tell`, moved verbatim with their 112 unit tests (84, 13 and 15).
 
@@ -56,6 +56,8 @@ Adding a name is a patch. Changing the schema version, a file the component writ
 `tests/contract.rs` has five tests: the names the host uses with their shapes, the owner-only file and the path of a card from ask to answer to told, the refusals of a wrong or second answer, the stale write, and the shared boards with their revision. The behaviour behind the names is pinned by the 114 unit tests that live with their module (`store` 14, `cards` 10, `answer` 10, `revise` 8, `search` 7, `tabs` 8, `project` 9, `rev` 8, `db` 12, `tools_decision` 13, `decision_tell` 15).
 
 ## Changes
+
+0.0.15: Migration V5 (`answers_at_by` index on `answers(at, by)`) and `stats` module (`DecisionCounts`, `ByFilter`, `DecidedRow`, `Board::{auto_count_since, decision_totals, answers_since, decided_in_range}`) for Dashboard Decision Analytics (M33-P66).
 
 0.0.14: `project::{find_for_dir, check_move_target}`: read-only project lookup (never creates) and pre-flight move collision check for `project.migrate` (M33-P63).
 

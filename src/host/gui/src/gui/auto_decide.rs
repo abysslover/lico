@@ -18,6 +18,10 @@ pub(crate) struct State {
     /// The host said how it stands: a host of an earlier program does not, and there is no switch then.
     pub known: bool,
     pub on: bool,
+    /// When `automatic` mode was turned on (unix ms); `None` when attended (`on == false`).
+    pub since: Option<i64>,
+    /// Automatic decisions made since `since` (`0` whenever `on == false`).
+    pub decided_since: u64,
     /// The projects with automatic decisions nobody has looked at, and how many.
     pub left: Vec<(String, u64)>,
     /// Where the last frame drew the picture (with the number) and the slide.
@@ -74,15 +78,22 @@ fn words(on: bool, open: usize, left: u64) -> String {
 }
 
 impl App {
-    /// The host's list came: whether it is on, and where decisions wait to be looked at.
+    /// The host's list came: whether it is on, when it started, how many were decided since, and where decisions wait to be looked at.
     pub(crate) fn auto_sync(&mut self, value: &Value) {
         let left = value["left"].as_array().into_iter().flatten().filter_map(|l| Some((l["dir"].as_str()?.to_string(), l["cards"].as_u64()?))).collect();
-        let next = (value["on"].is_boolean(), value["on"] == json!(true), left);
+        let known = value["on"].is_boolean();
+        let on = value["on"] == json!(true);
+        let since = if on { value["since"].as_i64() } else { None };
+        let decided_since = if on { value["decided_since"].as_u64().unwrap_or(0) } else { 0 };
+        let next = (known, on, since, decided_since, left);
         let auto = &mut self.ui.auto;
-        if next != (auto.known, auto.on, std::mem::take(&mut auto.left)) {
+        if next != (auto.known, auto.on, auto.since, auto.decided_since, std::mem::take(&mut auto.left)) {
             self.dirty = true;
         }
-        (auto.known, auto.on, auto.left) = next;
+        (auto.known, auto.on, auto.since, auto.decided_since, auto.left) = next;
+        if let Some(d) = self.dashboard_mut() {
+            d.reports.sync_live_auto(on, since, decided_since);
+        }
     }
 
     /// A click on the slide or on the picture beside it; false for any other action.
@@ -103,6 +114,17 @@ impl App {
             return;
         }
         self.ui.auto.on = on;
+        if on {
+            self.ui.auto.since = reply["since"].as_i64().or_else(|| Some((self.clock_now() as i64) * 1000));
+            self.ui.auto.decided_since = 0;
+        } else {
+            self.ui.auto.since = None;
+            self.ui.auto.decided_since = 0;
+        }
+        let (since, decided_since) = (self.ui.auto.since, self.ui.auto.decided_since);
+        if let Some(d) = self.dashboard_mut() {
+            d.reports.sync_live_auto(on, since, decided_since);
+        }
         self.ui.flash = Some(words(on, self.ui.questions.open.len(), self.ui.auto.number()));
     }
 
@@ -119,7 +141,7 @@ impl App {
 
     pub(crate) fn auto_json(&self) -> Value {
         let auto = &self.ui.auto;
-        json!({"shown": auto.slide.is_some(), "on": auto.on, "left": auto.number(), "picture": auto.look, "switch": auto.slide})
+        json!({"shown": auto.slide.is_some(), "on": auto.on, "since": auto.since, "decided_since": auto.decided_since, "left": auto.number(), "picture": auto.look, "switch": auto.slide})
     }
 }
 

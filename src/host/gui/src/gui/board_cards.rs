@@ -14,6 +14,7 @@ use super::picker::{FILL, GREY_INK, INK, LIT, RING};
 use super::super::super::dashboard_ui::{one_row, Line, Row};
 use super::super::super::numbers_view::CLOSE;
 use super::numbers_paint;
+use super::reports_paint;
 use super::super::filelink::cardlink::Drawn;
 use super::super::super::theme::tone;
 
@@ -205,6 +206,11 @@ impl App {
                     let mut canvas = numbers_paint::Canvas { buf: &mut *buf, size: (width, height), fs: &mut *fs, swash: &mut *swash, controls: &mut *controls, mouse, s };
                     numbers_paint::paint(&mut canvas, view, [x0, y0, x1, end], (y1 - y0, label_h), &mut geom);
                 }
+                Look::Reports(view) => {
+                    let end = ranges[i..(i + view.lines).min(ranges.len())].iter().flatten().last().map_or(y1, |r| r.1);
+                    let mut canvas = reports_paint::Canvas { buf: &mut *buf, size: (width, height), fs: &mut *fs, swash: &mut *swash, controls: &mut *controls, mouse, s };
+                    reports_paint::paint(&mut canvas, view, [x0, y0, x1, end], (y1 - y0, label_h), &mut geom);
+                }
                 Look::Dim(words) => {
                     controls::fill(buf, width, height, line, ground);
                     controls.text(fs, swash, buf, width, height, x0 + INDENT as f32 * cw, ty, x1 as i32, words, Color(DIM));
@@ -241,6 +247,25 @@ impl App {
                             controls.target(rect, Action::BoardTab(t.at));
                         }
                         geom.push(("tab", t.at, rect));
+                    }
+                }
+                Look::SubTabs(tabs) => {
+                    let words: Vec<String> = tabs.iter().map(|t| if t.count > 0 { format!("{}  {}", t.name, t.count) } else { t.name.clone() }).collect();
+                    let widths: Vec<f32> = words.iter().map(|w| controls.width(fs, w)).collect();
+                    let Some(boxes) = tab_boxes(x0, x1, &widths, pad, pad * 0.75) else { continue };
+                    controls::fill(buf, width, height, line, ground);
+                    for ((t, words), (l, r)) in tabs.iter().zip(&words).zip(&boxes) {
+                        let rect = [*l, y0 + air, *r, y1 - air];
+                        if t.focused {
+                            controls::fill(buf, width, height, [rect[0] - ring, rect[1] - ring, rect[2] + ring, rect[3] + ring], RING);
+                        }
+                        controls::fill(buf, width, height, rect, if t.active || over(&rect) { LIT } else { FILL });
+                        if t.active {
+                            controls::fill(buf, width, height, [rect[0], rect[3] - 2.0 * air, rect[2], rect[3]], RING);
+                        }
+                        controls.text(fs, swash, buf, width, height, rect[0] + pad, ty, rect[2] as i32, words, Color(INK));
+                        controls.target(rect, Action::BoardTab(t.at));
+                        geom.push(("subtab", t.at, rect));
                     }
                 }
                 Look::Row { mark, cells: words, tail, focused } => {

@@ -17,6 +17,7 @@ mod other_build;
 mod protocol;
 mod reference;
 mod refusals;
+mod reports;
 mod resources;
 mod stale_host;
 mod text_rules;

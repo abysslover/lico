@@ -133,13 +133,17 @@ fn a_refusal_of_the_host_is_said_in_plain_words() {
 fn the_first_line_is_the_tabs_that_say_something_with_the_hosts_counts_and_the_one_on_the_screen_marked() {
     let d = Dashboard { counts: Some([2, 1, 4, 7, 0]), tab: 1, cards: vec![card(1, "answered", "waiting")], ..Dashboard::default() };
     let lines = d.lines(2_000, &name);
-    assert_eq!((lines[0].text.as_str(), &lines[0].row), ("Unanswered 2   [Recorded 1]   Decided 4   All 7   Usage", &Row::Tabs), "the arrows stop on the tabs");
-    let Look::Tabs(tabs) = &lines[0].look else { panic!("{:?}", lines[0].look) };
-    assert_eq!(tabs.iter().map(|t| (t.name.as_str(), t.count, t.active)).collect::<Vec<_>>(), [("Unanswered", 2, false), ("Recorded", 1, true), ("Decided", 4, false), ("All", 7, false), ("Usage", 0, false)]);
-    let first = |counts, tab| Dashboard { counts: Some(counts), tab, ..Dashboard::default() }.lines(0, &name)[0].text.clone();
-    assert_eq!(first([2, 0, 0, 2, 0], 0), "[Unanswered 2]   Decided   Usage", "Recorded is empty and All would say the same as Unanswered");
-    assert_eq!(first([2, 0, 5, 7, 0], 0), "[Unanswered 2]   Decided 5   All 7   Usage");
-    assert_eq!(first([0, 0, 0, 0, 0], 1), "Unanswered   [Recorded]   Decided   Usage", "the tab on the screen stays");
+    assert_eq!((lines[0].text.as_str(), &lines[0].row), ("[Decisions 2]   Usage   Search", &Row::Tabs), "the arrows stop on the top-level tabs");
+    let Look::Tabs(main_tabs) = &lines[0].look else { panic!("{:?}", lines[0].look) };
+    assert_eq!(main_tabs.iter().map(|t| (t.name.as_str(), t.count, t.active)).collect::<Vec<_>>(), [("Decisions", 2, true), ("Usage", 0, false), ("Search", 0, false)]);
+    let sub = lines.iter().find(|l| l.row == Row::SubTabs).expect("card sub-tabs line");
+    assert_eq!(sub.text.as_str(), "Unanswered 2   [Recorded 1]   Decided 4   All 7");
+    let Look::SubTabs(tabs) = &sub.look else { panic!("{:?}", sub.look) };
+    assert_eq!(tabs.iter().map(|t| (t.name.as_str(), t.count, t.active)).collect::<Vec<_>>(), [("Unanswered", 2, false), ("Recorded", 1, true), ("Decided", 4, false), ("All", 7, false)]);
+    let sub_of = |counts, tab| Dashboard { counts: Some(counts), tab, ..Dashboard::default() }.lines(0, &name).into_iter().find(|l| l.row == Row::SubTabs).unwrap().text;
+    assert_eq!(sub_of([2, 0, 0, 2, 0], 0), "[Unanswered 2]   Decided", "Recorded is empty and All would say the same as Unanswered");
+    assert_eq!(sub_of([2, 0, 5, 7, 0], 0), "[Unanswered 2]   Decided 5   All 7");
+    assert_eq!(sub_of([0, 0, 0, 0, 0], 1), "Unanswered   [Recorded]   Decided", "the tab on the screen stays");
 }
 
 #[test]
@@ -167,10 +171,15 @@ fn the_ring_goes_to_the_line_the_arrows_are_on_and_to_the_open_tab_when_that_is_
     let d = Dashboard { cards: vec![card(1, "open", "")], tab: 2, focus: Some(0), ..Dashboard::default() };
     let lines = d.lines(0, &name);
     let Look::Tabs(tabs) = &lines[0].look else { panic!() };
-    assert_eq!(tabs.iter().map(|t| (t.at, t.focused)).collect::<Vec<_>>(), [(0, false), (2, true), (5, false)]);
-    let d = Dashboard { focus: Some(Dashboard::stops(&d.rows(0, &name))[1]), ..d };
-    let lines = d.lines(0, &name);
-    assert!(lines.iter().filter(|l| matches!(&l.look, Look::Row { focused: true, .. })).count() == 1);
+    assert_eq!(tabs.iter().map(|t| (t.at, t.focused)).collect::<Vec<_>>(), [(MAIN_DECISIONS, true), (NUMBERS, false), (SEARCH, false)]);
+    let stops = Dashboard::stops(&d.rows(0, &name));
+    let d_sub = Dashboard { focus: Some(stops[1]), ..d.clone() };
+    let lines_sub = d_sub.lines(0, &name);
+    let Look::SubTabs(sub) = &lines_sub[stops[1]].look else { panic!() };
+    assert_eq!(sub.iter().map(|t| (t.at, t.focused)).collect::<Vec<_>>(), [(0, false), (2, true)]);
+    let d_row = Dashboard { focus: Some(stops[2]), ..d };
+    let lines_row = d_row.lines(0, &name);
+    assert!(lines_row.iter().filter(|l| matches!(&l.look, Look::Row { focused: true, .. })).count() == 1);
 }
 
 #[test]

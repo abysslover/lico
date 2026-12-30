@@ -9,14 +9,15 @@ use super::dashboard_ui::{refusal, CardView, Dashboard, OTHER};
 use super::jobs::AsyncJob;
 use super::numbers_ui::NUMBERS;
 use super::panel::Step;
+use super::reports_view::SEARCH;
 use super::App;
 
 /// How long the host holds the request that waits for a change of the board (it allows 25 seconds).
 const HOLD_MS: u64 = 20_000;
 /// How long the window waits for that request (the hold and a margin).
 const HOLD_WAIT: u64 = 30;
-/// The lines of the screen that are not rows of a page: the top rows, the title, the tabs, a line of words, the two edges of the page and the room between them.
-const CHROME_LINES: usize = 14;
+/// The lines of the screen that are not rows of a page: the top rows, the title, the 3 top tabs, the compact summary, the sub-tabs, a line of words, the two edges of the page and the room between them.
+const CHROME_LINES: usize = 24;
 /// The lines of a card of the list: its own and the room under it.
 const CARD_LINES: usize = 2;
 /// The most rows a page holds, whatever the height.
@@ -43,8 +44,11 @@ impl App {
     /// The Dashboard of the project of `dir`, at the tab `tab`.
     pub(crate) fn dashboard_open(&mut self, dir: String, tab: usize) {
         self.panel_open(Step::Dashboard);
+        let live = self.live_auto_state();
         if let Some(p) = self.ui.panel.as_mut() {
-            p.dashboard = Some(Dashboard { dir, tab, tell: true, ..Dashboard::default() });
+            let mut dash = Dashboard { dir, tab, card_tab_idx: if tab < NUMBERS { tab } else { 0 }, tell: true, ..Dashboard::default() };
+            dash.reports.sync_live_auto(live.0, live.1, live.2);
+            p.dashboard = Some(dash);
         }
         self.dashboard_load();
     }
@@ -72,6 +76,11 @@ impl App {
             self.dirty = true;
             return;
         }
+        if d.tab == SEARCH {
+            self.reports_ask(true);
+            self.dirty = true;
+            return;
+        }
         let mut request = json!({"op": "decision.list", "dir": d.dir, "tab": d.card_tab(), "limit": d.per()});
         if let Some(cursor) = d.trail.last() {
             request["cursor"] = json!(cursor);
@@ -80,6 +89,9 @@ impl App {
         self.dashboard_absorb(&reply, true);
         self.dashboard_refresh_open_card();
         self.dashboard_watch();
+        if self.ui.proxy.is_some() {
+            self.reports_ask(false);
+        }
         self.dirty = true;
     }
 
@@ -171,12 +183,22 @@ impl App {
 
     /// A tab is chosen: its first page.
     pub(crate) fn dashboard_tab(&mut self, to: usize) {
-        let to = to.min(NUMBERS);
+        let to = to.min(SEARCH);
         let Some(d) = self.dashboard_mut() else { return };
         if d.tab == to {
+            if to < NUMBERS && d.reports.dec_drill {
+                d.reports.dec_drill = false;
+                d.reports.dec_details = false;
+                d.reports.dec_bucket = None;
+                self.dirty = true;
+            }
             return;
         }
         (d.tab, d.top, d.expanded, d.chosen, d.changing, d.earlier, d.line) = (to, 0, None, None, false, None, String::new());
+        if to < NUMBERS {
+            d.card_tab_idx = to;
+            d.reports.dec_drill = false;
+        }
         (d.held, d.numbers.asking) = (0, false); // (what is out was asked for the tab before)
         d.trail.clear();
         self.dashboard_load();
@@ -184,7 +206,7 @@ impl App {
 
     /// The pages turn: within the cards held, else by the host's cursor (one page forward, or back to the cursor before).
     pub(crate) fn dashboard_turn(&mut self, later: bool) {
-        let Some(d) = self.dashboard_mut().filter(|d| d.tab != NUMBERS) else { return };
+        let Some(d) = self.dashboard_mut().filter(|d| d.tab < NUMBERS && !d.reports.dec_drill) else { return };
         d.focus = None;
         let per = d.per();
         if later {

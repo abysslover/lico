@@ -60,12 +60,43 @@ fn look(shared: &Shared, boards: &lico_board::Boards, project: &lico_board::proj
 
 /// The automatic decisions nobody has looked at, by project: (id, revision of the board it was counted at, folder, how many). Counted again when the board changed (M33-P48).
 static LEFT: Mutex<Vec<(String, u64, String, i64)>> = Mutex::new(Vec::new());
+/// Cached automatic decisions made since `since_ms`, by project: (id, rev, since_ms, count).
+static SINCE_COUNT: Mutex<Vec<(String, u64, i64, u64)>> = Mutex::new(Vec::new());
 
-/// Whether automatic decisions are on, and in which projects cards stand on one the person has not looked at: the switch beside the Call tab.
+fn count_decided_since(state: &std::path::Path, since_ms: i64) -> u64 {
+    let Ok(projects) = lico_board::project::load(state) else { return 0 };
+    let boards = lico_board::boards_for(state);
+    let mut total = 0u64;
+    let mut cache = SINCE_COUNT.lock().unwrap_or_else(|e| e.into_inner());
+    cache.retain(|entry| entry.2 == since_ms);
+    for project in projects {
+        if !boards.path(&project.id).exists() {
+            continue;
+        }
+        let rev = boards.rev(&project.id);
+        if let Some(hit) = cache.iter().find(|e| e.0 == project.id && e.1 == rev && e.2 == since_ms) {
+            total = total.saturating_add(hit.3);
+            continue;
+        }
+        let count = boards.with(&project.id, |b| b.auto_count_since(since_ms)).unwrap_or(0);
+        cache.retain(|e| e.0 != project.id);
+        cache.push((project.id, rev, since_ms, count));
+        total = total.saturating_add(count);
+    }
+    total
+}
+
+/// Whether automatic decisions are on, since when, how many automatic decisions occurred since it was turned on (0 when off), and unreviewed automatic cards by project.
 pub(crate) fn automatic_json(shared: &Shared) -> serde_json::Value {
-    let on = state_dir(shared).is_ok_and(|state| auto::since(state).is_some());
+    let state = state_dir(shared).ok();
+    let since = state.and_then(|s| auto::since(s));
+    let on = since.is_some();
+    let decided_since = match (state, since) {
+        (Some(s), Some(since_ms)) => count_decided_since(s, since_ms),
+        _ => 0,
+    };
     let left: Vec<_> = LEFT.lock().unwrap().iter().filter(|l| l.3 > 0).map(|l| serde_json::json!({"dir": l.2, "cards": l.3})).collect();
-    serde_json::json!({"on": on, "left": left})
+    serde_json::json!({"on": on, "since": since, "decided_since": decided_since, "left": left})
 }
 
 /// While the person is away every open card is answered with what its asker recommends (`lico_board::auto`). It goes before the look at the open cards, so that none of them calls the person first.

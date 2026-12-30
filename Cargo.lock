@@ -705,7 +705,7 @@ dependencies = [
 
 [[package]]
 name = "lico-board"
-version = "0.0.14"
+version = "0.0.15"
 dependencies = [
  "lico-board",
  "lico-os",
@@ -817,7 +817,7 @@ dependencies = [
 
 [[package]]
 name = "lico-cli"
-version = "0.0.36"
+version = "0.0.37"
 dependencies = [
  "lico-archive",
  "lico-bots",
@@ -841,7 +841,7 @@ dependencies = [
 
 [[package]]
 name = "lico-core"
-version = "0.0.56"
+version = "0.0.57"
 dependencies = [
  "lico-agy-store",
  "lico-bots",
@@ -974,7 +974,7 @@ dependencies = [
 
 [[package]]
 name = "lico-gui-primitives"
-version = "0.0.44"
+version = "0.0.45"
 dependencies = [
  "cosmic-text",
 ]
@@ -1193,7 +1193,7 @@ dependencies = [
 
 [[package]]
 name = "lico-said"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "lico-fmindex",
  "lico-os",

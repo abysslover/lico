@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 70.6,
-    "peak_mib": 17.1,
-    "wall_s": 1.68
+    "compile_s": 33.2,
+    "peak_mib": 19.0,
+    "wall_s": 1.5
   },
   "date": "2026-12-30",
-  "hash": "02e3c4858b190fb368458d250f0ad40ef86463b5c43f8b08de3e5ebc3478b9aa",
+  "hash": "e3f8347c8e1f5b61639993a3f8578294b067e1a009a97bf2078d4946fee7f59f",
   "inputs": {
     "dependencies": [
       {
@@ -26,11 +26,11 @@
     "files": [
       [
         "Cargo.toml",
-        "24a55bec4ef04889f25a3cd5d20f854aca51b39565dfe78ccf91c5916c1512db"
+        "cc5ad3dc5506c0ffcbc95d9a9a69782590408b39d71aec774bdf4ef46e0e77fe"
       ],
       [
         "SPEC.md",
-        "428335e44becda81bfec5d5df95bce1b8fd8d02d1a5aa481e1bcba13e52aa1f5"
+        "517412b6bffcf6c7761e40d9c2798f68746efb13cb47d0aba795deb7f430a171"
       ],
       [
         "src/answer.rs",
@@ -78,7 +78,7 @@
       ],
       [
         "src/lib.rs",
-        "2dc1484a1affb2ba7a79d00b617b018e1da4298c119d8dcfed1f85ced25587ef"
+        "0537680de7fda3bbf3e5ebc217e22f63a77d8f2dbb5b4531ea4513c886f5fe55"
       ],
       [
         "src/project.rs",
@@ -102,7 +102,7 @@
       ],
       [
         "src/schema.rs",
-        "8ef61e6ec675258d531e2418d2a342a57652c4cc930968a0f0d7c9d60d764d28"
+        "56e8bd4c95bec079eda70d157f0bec9f6174b231dc15d6bce10a5f5d5e78c6e1"
       ],
       [
         "src/search.rs",
@@ -111,6 +111,14 @@
       [
         "src/search_tests.rs",
         "9a8ae0679c94bec997eea76dfc9e6d24e83ca05c92e427ad6c6e8903c48d030f"
+      ],
+      [
+        "src/stats.rs",
+        "8a724f79c7d4aec714238ef5f94ba2160113d8b02bd31defd60b472ac90fc9c4"
+      ],
+      [
+        "src/stats_tests.rs",
+        "395881000728113bf00b0be112c786e70d25e7593e641aeb5e98569a6fc4081a"
       ],
       [
         "src/store.rs",
@@ -153,12 +161,12 @@
     "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
   },
   "result": {
-    "count": 134,
+    "count": 135,
     "failed": 0,
     "ignored": 1,
-    "passed": 133
+    "passed": 134
   },
-  "surface_hash": "df6671dc0e0e0a739e177f607c7ecfa914c9f8b3f4e2cc8155ba85d052a9b4e4",
+  "surface_hash": "9b834ee019213329c159bb14ed7b7db7adc6e6f8627610b3be936ecf83f63156",
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.14"
+  "version": "0.0.15"
 }

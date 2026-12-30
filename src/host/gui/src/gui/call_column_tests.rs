@@ -178,6 +178,7 @@ fn the_telephone_hides_the_tab_and_an_open_call_with_it_and_brings_it_back() {
     a.toggle_call_tab();
     frame(&mut a, W);
     assert!(!a.ui.calls.hidden && a.ui.calls.tab_items_geom.len() == 1);
-    let first = a.toolbar_entries().into_iter().find(|b| b.at_right).unwrap();
-    assert_eq!((first.id, first.active), ("call_tab", true), "the first of what says how the window looks");
+    let right: Vec<_> = a.toolbar_entries().into_iter().filter(|b| b.at_right).collect();
+    assert_eq!(right.iter().map(|b| b.id).collect::<Vec<_>>(), ["words", "call_tab", "fold_answers", "chat_verbosity", "theme"]);
+    assert_eq!((right[1].id, right[1].active, right[1].gap_before), ("call_tab", true, true), "call_tab follows words after a group gap");
 }

@@ -125,14 +125,14 @@ fn the_account_icon_leads_the_toolbar_it_is_lit_while_there_is_no_account_and_th
     assert_eq!(
         ids,
         vec![
-            "accounts", "new_bot", "new_session", "words", "new_browser", "new_terminal",
-            "dashboard", "call_tab", "fold_answers", "chat_verbosity", "theme",
+            "accounts", "new_bot", "new_session", "new_browser", "new_terminal",
+            "dashboard", "words", "call_tab", "fold_answers", "chat_verbosity", "theme",
         ]
     );
     let icons: Vec<&str> = buttons.iter().map(|b| b["icon"].as_str().unwrap()).collect();
     assert_eq!(
         icons,
-        vec!["account", "bot", "plus", "search", "browser", "terminal", "dashboard", "phone", "unfold", "chat_only", "moon"]
+        vec!["account", "bot", "plus", "browser", "terminal", "dashboard", "search", "phone", "unfold", "chat_only", "moon"]
     );
     assert!(buttons[0]["label"].as_str().unwrap_or("").starts_with("Accounts: none yet"));
     let actives: Vec<bool> = buttons.iter().map(|b| b["active"].as_bool().unwrap()).collect();

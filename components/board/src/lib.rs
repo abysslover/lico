@@ -17,6 +17,7 @@ pub mod project;
 pub mod revise;
 pub mod schema;
 pub mod search;
+pub mod stats;
 pub mod store;
 pub mod tabs;
 pub mod view;
@@ -41,6 +42,8 @@ mod project_tests;
 mod revise_tests;
 #[cfg(test)]
 mod search_tests;
+#[cfg(test)]
+mod stats_tests;
 #[cfg(test)]
 mod store_tests;
 #[cfg(test)]
