@@ -1,4 +1,4 @@
-# lico-gui-primitives 0.0.49: the specification
+# lico-gui-primitives 0.0.50: the specification
 
 **Purpose.** Provide the Layer-0 rendering primitives for the Lico window: software pixel blitting and clipping, dark/light/system theme colour mapping, scroll-step shift planning, cached `cosmic-text` labels/buttons/hitboxes, and drawn pixel icons, with no dependency on the window state (`App`, `UiState`), host, or OS windowing crates.
 
@@ -37,6 +37,8 @@
 - 0.0.6 (M31-P07r): `Action::StopTurn`.
 
 ## Changes
+
+0.0.50: Korean translations for chat directory/file path action menus (`Open in file manager`, `Open externally`, M33-P73).
 
 0.0.49: Korean translations for missing-folder `session.renew` recovery flashes guiding the user into `Move to folder...`.
 

@@ -254,7 +254,7 @@ fn gui_files_viewer_on_demand_f5_refresh_html_open_and_new_session_here() {
         (m["open"] == true && m["items"][0]["rect"].is_array()).then(|| m.clone())
     });
     let labels: Vec<&str> = menu["items"].as_array().unwrap().iter().map(|i| i["label"].as_str().unwrap()).collect();
-    assert_eq!(labels, ["Open file", "Open folder", "Copy path"]);
+    assert_eq!(labels, ["Open file", "Open externally", "Open folder", "Copy path"]);
     w.key("Return");
     reads(&w, "initial.txt", &["first file"]);
     w.click(w.files_spot("back", ""));

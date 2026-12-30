@@ -409,15 +409,15 @@ fn a_stationary_click_on_a_name_opens_its_menu_and_any_other_click_keeps_its_mea
     a.dirty = false;
     click(&mut a, name);
     let labels = |a: &App| a.ui.chatmenu.as_ref().map(|m| m.items.iter().map(|i| i.label.clone()).collect::<Vec<_>>()).unwrap_or_default();
-    assert_eq!(labels(&a), ["Open file", "Open folder", "Copy path"]);
+    assert_eq!(labels(&a), ["Open file", "Open externally", "Open folder", "Copy path"]);
     assert!(a.ui.panel.is_none(), "nothing opens before a line is chosen");
     assert!(a.ui.sel.is_none() && a.ui.links.hover.is_none() && !a.ui.links.hand && a.dirty, "the selection and the hover are dropped, and the window is drawn again");
     // the right button has the same menu, and its first line is the selected one: Enter opens the file
     assert!(a.chatmenu_close());
     a.ui.mouse = name;
     assert!(a.link_menu());
-    assert_eq!((labels(&a).len(), a.ui.chatmenu.as_ref().map(|m| m.sel)), (3, Some(0)));
-    a.chatmenu_run(2);
+    assert_eq!((labels(&a).len(), a.ui.chatmenu.as_ref().map(|m| m.sel)), (4, Some(0)));
+    a.chatmenu_run(3);
     assert_eq!(a.ui.flash.as_deref(), Some("Path copied."));
     // `Open file`: the viewer is the Files panel on the file
     click(&mut a, name);
@@ -431,13 +431,22 @@ fn a_stationary_click_on_a_name_opens_its_menu_and_any_other_click_keeps_its_mea
     let mut shown = vec![0u32; W * H];
     assert!(a.compose(&mut shown, W, H, 0).is_some());
     assert_eq!(over(&mut a, "notes.md"), None, "a panel has no links");
-    // a folder is a click as well (the list is the host's to show: the viewer says so in words when it cannot)
+    // a folder opens its 4-item action menu on both left-click and right-click (`M33-P73`)
     a.panel_close();
     let (mut b, _) = scene(1.0, W, &[LINE], &dir);
     let folder = point(&b, "./src");
     click(&mut b, folder);
     assert!(b.ui.sel.is_none() && b.ui.links.hover.is_none(), "the click took the folder");
-    assert!(b.ui.panel.is_none(), "the list is the host's to make: the host of this test is nobody, so the viewer asked for the list and closed itself (a file would stay open, as above)");
+    assert_eq!(labels(&b), ["Open in Lico", "Open in file manager", "Open terminal here", "Copy path"]);
+    assert!(b.ui.panel.is_none(), "nothing opens before a menu item is chosen");
+    b.chatmenu_run(3);
+    assert_eq!(b.ui.flash.as_deref(), Some("Path copied."));
+    // right-click opens the exact same 4-item folder menu; item 0 ("Open in Lico") requests the folder list
+    b.ui.mouse = folder;
+    assert!(b.link_menu());
+    assert_eq!(labels(&b), ["Open in Lico", "Open in file manager", "Open terminal here", "Copy path"]);
+    b.chatmenu_run(0);
+    assert!(b.ui.panel.is_none(), "the list is the host's to make: the host of this test is nobody, so the viewer asked for the list and closed itself");
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -619,11 +628,11 @@ fn transcript_image_token_resolves_for_hover_underline_menu_and_ssh_mirror() {
     let px = buf[rects[0][1] as usize * W + rects[0][0] as usize + 1];
     assert_eq!(px, lico_gui_editor::tokens::TOKEN_ARGB, "transcript image token underline uses #82CAFF");
 
-    // Click opens file menu (Open file / Open folder / Copy path) for the resolved image.
+    // Click opens file menu (Open file / Open externally / Open folder / Copy path) for the resolved image.
     let at = point(&a, &saved.token);
     click(&mut a, at);
     let labels: Vec<String> = a.ui.chatmenu.as_ref().map(|m| m.items.iter().map(|i| i.label.clone()).collect()).unwrap_or_default();
-    assert_eq!(labels, ["Open file", "Open folder", "Copy path"]);
+    assert_eq!(labels, ["Open file", "Open externally", "Open folder", "Copy path"]);
     assert_eq!(a.ui.chatmenu.as_ref().and_then(|m| m.file.as_ref()).map(|(p, _)| p.as_path()), Some(saved.path.as_path()));
     assert!(a.chatmenu_close());
 
@@ -639,5 +648,55 @@ fn transcript_image_token_resolves_for_hover_underline_menu_and_ssh_mirror() {
     assert_eq!(a.ui.links.hover.as_ref().map(|h| h.path.as_path()), Some(ssh_saved.path.as_path()));
 
     let _ = std::fs::remove_dir_all(&ssh_dir);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn folder_menu_actions_safe_external_target_and_korean_labels() {
+    use crate::gui::sidebar::safe_external_target;
+    use lico_gui_primitives::lang::{self, Lang};
+    use std::io::{BufRead, BufReader, Write};
+
+    // 1. `-`-prefixed relative path guard prevents flag injection while leaving URLs and absolute paths untouched.
+    assert_eq!(safe_external_target("-evil.txt").as_ref(), "./-evil.txt");
+    assert_eq!(safe_external_target("-dir/sub").as_ref(), "./-dir/sub");
+    assert_eq!(safe_external_target("/abs/-ok").as_ref(), "/abs/-ok");
+    assert_eq!(safe_external_target("https://-host.example").as_ref(), "https://-host.example");
+    assert_eq!(safe_external_target("notes.md").as_ref(), "notes.md");
+
+    // 2. Folder menu "Open terminal here" sends `terminal.open` with the folder's cwd.
+    let dir = temp("folder_term");
+    let sub = dir.join("sub");
+    std::fs::create_dir(&sub).unwrap();
+    let sock = dir.join("s.sock");
+    let listener = lico_os::unix::net::UnixListener::bind(&sock).unwrap();
+    let heard = std::thread::spawn(move || {
+        let (mut conn, _) = listener.accept().unwrap();
+        let mut line = String::new();
+        BufReader::new(conn.try_clone().unwrap()).read_line(&mut line).unwrap();
+        let _ = conn.write_all(b"{\"ok\": false}\n");
+        serde_json::from_str::<Value>(&line).unwrap()
+    });
+    let mut a = crate::gui::scroll_oracle::app(1.0, false);
+    a.socket = sock.to_string_lossy().into_owned();
+    a.folder_menu_open(sub.clone());
+    a.chatmenu_run(2); // "Open terminal here"
+    let req = heard.join().unwrap();
+    assert_eq!((req["op"].as_str(), req["cwd"].as_str()), (Some("terminal.open"), sub.to_str()));
+
+    // 3. Korean i18n covers every file and folder path menu label.
+    let _ko = lang::scoped(Lang::Korean);
+    for label in [
+        "Open in Lico",
+        "Open in file manager",
+        "Open terminal here",
+        "Copy path",
+        "Open file",
+        "Open externally",
+        "Open folder",
+        "Path copied.",
+    ] {
+        assert!(lang::say(label).chars().any(|c| ('가'..='힣').contains(&c)), "missing Korean for {label}");
+    }
     let _ = std::fs::remove_dir_all(dir);
 }

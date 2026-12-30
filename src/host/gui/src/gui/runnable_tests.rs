@@ -77,9 +77,9 @@ fn the_menu_of_such_a_name_runs_it_in_its_folder_and_only_when_no_double_click_c
     let (script, text) = (file(&dir, "go.sh", b"echo hi\n", 0o644), file(&dir, "a.txt", b"x", 0o777));
     let mut a = app(1.0, false);
     a.file_menu_open(text, None);
-    assert_eq!(labels(&a), ["Open file", "Open folder", "Copy path"], "nothing is offered for a file that does not run");
+    assert_eq!(labels(&a), ["Open file", "Open externally", "Open folder", "Copy path"], "nothing is offered for a file that does not run");
     a.file_menu_open(script.clone(), None);
-    assert_eq!(labels(&a), [RUN, "Show as text", "Open folder", "Copy path"]);
+    assert_eq!(labels(&a), [RUN, "Show as text", "Open externally", "Open folder", "Copy path"]);
     let (socket, heard) = one_request(&dir);
     a.socket = socket;
     a.chatmenu_run(0);
@@ -91,7 +91,7 @@ fn the_menu_of_such_a_name_runs_it_in_its_folder_and_only_when_no_double_click_c
     assert_eq!((asked["op"].as_str(), asked["cwd"].as_str()), (Some("terminal.open"), dir.to_str()));
     // the other lines answer at once, and a file that went away in the meantime is said
     a.file_menu_open(script.clone(), None);
-    a.chatmenu_run(3);
+    a.chatmenu_run(4);
     assert_eq!(a.ui.flash.as_deref(), Some("Path copied."));
     std::fs::remove_file(&script).expect("the file goes");
     a.run_in_terminal(&script);
@@ -142,7 +142,7 @@ fn the_menu_is_seen_over_a_conversation_and_over_an_open_screen() {
         a.ui.mouse = (300.0, 300.0);
         a.file_menu_open(script.clone(), None);
         draw(&mut a);
-        assert_eq!(a.ui.chatmenu.as_ref().expect("the menu").rects.len(), 4, "with a screen open: {panel}");
+        assert_eq!(a.ui.chatmenu.as_ref().expect("the menu").rects.len(), 5, "with a screen open: {panel}");
     }
     let _ = std::fs::remove_dir_all(dir);
 }

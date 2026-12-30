@@ -70,7 +70,7 @@ fn a_picture_is_shown_while_the_pointer_is_on_its_name_and_a_click_opens_the_men
         window.click(middle(&picture));
         let menu = window.when(|u| (u["chatmenu"]["open"] == true && u["chatmenu"]["rect"][2].as_f64() > Some(0.0)).then(|| u["chatmenu"].clone()));
         let labels: Vec<&str> = menu["items"].as_array().unwrap().iter().map(|i| i["label"].as_str().unwrap()).collect();
-        assert_eq!(labels, ["Open file", "Open folder", "Copy path"]);
+        assert_eq!(labels, ["Open file", "Open externally", "Open folder", "Copy path"]);
         assert!(window.ui()["links"]["peek"]["rect"].is_null(), "picture does not lie over its menu");
         let item = menu["items"].as_array().unwrap().iter().find(|i| i["label"] == label).unwrap();
         window.click(centre(&item["rect"]));

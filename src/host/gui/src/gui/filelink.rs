@@ -1,5 +1,6 @@
-//! `M24-P11e`: a file name in a conversation that is really there is a link. With the pointer over it the name is underlined and the pointer is a hand; a click, left or right, asks what to
-//! open (M31-P17): `Run in a terminal` first when the file runs (`runnable.rs`), `Open file`, `Open folder` (the list of its folder, on the file) and `Copy path`. The name of a folder has nothing to choose and opens as a list. `Open file` shows the file in the
+//! `M24-P11e`: a file or folder name in a conversation that is really there is a link. With the pointer over it the name is underlined and the pointer is a hand; a click, left or right, asks what to
+//! do (`M31-P17`, `M33-P73`): for a file, `Run in a terminal` first when it runs (`runnable.rs`), `Open file` (or `Show as text`), `Open externally`, `Open folder`, and `Copy path`; for a folder,
+//! `Open in Lico`, `Open in file manager`, `Open terminal here`, and `Copy path`. `Open file` shows the file in the
 //! window's file viewer, at the line when the name carries one (`src/a.rs:12`). A web page, a film, a sound, a PDF or an office
 //! file opens in the person's own program for it, as it does from the list of folders; a page with a line number is read as text at that line (M31-P07k). A picture opens there too, and is
 //! shown beside its name (`imagepeek.rs`).
@@ -509,7 +510,7 @@ impl App {
         }
     }
 
-    /// A stationary click with no Shift on a name that is there: the menu of a file or of a web address, a folder as a list; the selected line is dropped. False for a click
+    /// A stationary click with no Shift on a name that is there: the menu of a file, a folder, or a web address; the selected line is dropped. False for a click
     /// elsewhere, which keeps its other meanings.
     pub(crate) fn file_link_click(&mut self) -> bool {
         let _ = self.file_link_moved();
@@ -519,10 +520,9 @@ impl App {
             return true;
         }
         let Some(h) = self.ui.links.hover.clone() else { return false };
-        let path = h.path.to_string_lossy().into_owned();
         match h.kind {
             Kind::Web => self.web_menu_open(h.name),
-            Kind::Folder => self.files_open_at(&path),
+            Kind::Folder => self.folder_menu_open(h.path),
             Kind::File => self.file_menu_open(h.path, h.line),
             Kind::Call => return false, // (the click is of the line: `call_link.rs`)
         }
@@ -531,10 +531,41 @@ impl App {
         true
     }
 
+    /// The menu of a folder's name (`M33-P73`), where the pointer is.
+    pub(crate) fn folder_menu_open(&mut self, path: PathBuf) {
+        let entry = |kind, label: &str| Item { kind, label: label.into() };
+        let items = vec![
+            entry(Line::OpenDir, "Open in Lico"),
+            entry(Line::OpenExternal, "Open in file manager"),
+            entry(Line::OpenTerminal, "Open terminal here"),
+            entry(Line::CopyPath, "Copy path"),
+        ];
+        let at = (self.ui.mouse.0 as f32, self.ui.mouse.1 as f32);
+        self.ui.sel = None;
+        self.ui.chatmenu = Some(ChatMenu { at, items, file: Some((path, None)), ..ChatMenu::default() });
+        self.dirty = true;
+    }
+
+    /// A line of the folder menu (`OpenDir`, `OpenTerminal`; `OpenExternal` and `CopyPath` share `file_menu_run`).
+    pub(crate) fn folder_menu_run(&mut self, kind: Line, path: &Path) {
+        let text = path.to_string_lossy().into_owned();
+        match kind {
+            Line::OpenDir => self.files_open_at(&text),
+            Line::OpenTerminal => self.terminal_open(Some(text)),
+            _ => self.file_menu_run(kind, path, None),
+        }
+        self.dirty = true;
+    }
+
     /// The menu of a file's name, where the pointer is; `line` is the one the name carried.
     pub(crate) fn file_menu_open(&mut self, path: PathBuf, line: Option<u32>) {
         let entry = |kind, label: &str| Item { kind, label: label.into() };
-        let mut items = vec![entry(Line::OpenFile, "Open file"), entry(Line::OpenFolder, "Open folder"), entry(Line::CopyPath, "Copy path")];
+        let mut items = vec![
+            entry(Line::OpenFile, "Open file"),
+            entry(Line::OpenExternal, "Open externally"),
+            entry(Line::OpenFolder, "Open folder"),
+            entry(Line::CopyPath, "Copy path"),
+        ];
         let runs = runnable::command(&path).is_some();
         if runs {
             items[0].label = "Show as text".into();
@@ -556,6 +587,7 @@ impl App {
                 self.copy_text(text);
                 self.ui.flash = Some("Path copied.".into());
             }
+            Line::OpenExternal => self.sidebar_open_external(&text, &name),
             Line::OpenFolder => {
                 self.files_open_at(&dir);
                 self.files_point_at(&name);

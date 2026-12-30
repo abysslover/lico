@@ -104,8 +104,14 @@ pub(crate) fn paths_match(a: &str, b: &str) -> bool {
     !a.is_empty() && !b.is_empty() && norm_path(a) == norm_path(b)
 }
 
+/// Guards non-URL relative targets starting with `-` so `xdg-open`/`open` cannot treat them as CLI flags.
+pub(crate) fn safe_external_target(target: &str) -> std::borrow::Cow<'_, str> {
+    if target.starts_with('-') && !target.contains("://") { std::borrow::Cow::Owned(format!("./{target}")) } else { std::borrow::Cow::Borrowed(target) }
+}
+
 fn spawn_external_cmd(program: &str, target: &str) -> bool {
-    let Ok(mut child) = Command::new(program).arg(target).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() else { return false };
+    let safe = safe_external_target(target);
+    let Ok(mut child) = Command::new(program).arg(safe.as_ref()).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() else { return false };
     std::thread::spawn(move || { let _ = child.wait(); });
     true
 }
@@ -113,7 +119,9 @@ fn spawn_external_cmd(program: &str, target: &str) -> bool {
 fn open_default_external(target: &str) -> bool {
     #[cfg(windows)]
     { lico_os::sys::open_url(target).is_ok() }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    { spawn_external_cmd("open", target) }
+    #[cfg(all(not(windows), not(target_os = "macos")))]
     { spawn_external_cmd("xdg-open", target) }
 }
 

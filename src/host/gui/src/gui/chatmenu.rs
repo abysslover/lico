@@ -31,10 +31,13 @@ pub(crate) enum Kind {
     /// The calls of the session with other sessions (`M33-P11`, `call_link.rs`), and one of them when there are several.
     Calls,
     Call,
-    /// The lines of the menu of a file's name (`M31-P17`, `filelink.rs`); the first only for a file that runs (`runnable.rs`).
+    /// The lines of the menu of a file's or folder's name (`M31-P17`, `M33-P73`, `filelink.rs`); `Run` only for a file that runs (`runnable.rs`).
     Run,
     OpenFile,
+    OpenDir,
+    OpenExternal,
     OpenFolder,
+    OpenTerminal,
     CopyPath,
     /// The three lines of the menu of a web address (`M31-P09`, `weblink.rs`).
     OpenHere,
@@ -317,9 +320,13 @@ impl App {
                 Kind::Calls => self.calls_choose(menu.at),
                 Kind::Call => self.open_call_tab(&menu.calls.get(i).cloned().unwrap_or_default()),
                 Kind::Run => self.run_in_terminal(&menu.file.unwrap_or_default().0),
-                Kind::OpenFile | Kind::OpenFolder | Kind::CopyPath => {
+                Kind::OpenFile | Kind::OpenExternal | Kind::OpenFolder | Kind::CopyPath => {
                     let (path, line) = menu.file.unwrap_or_default();
                     self.file_menu_run(item.kind, &path, line);
+                }
+                Kind::OpenDir | Kind::OpenTerminal => {
+                    let (path, _) = menu.file.unwrap_or_default();
+                    self.folder_menu_run(item.kind, &path);
                 }
                 Kind::OpenHere | Kind::OpenOutside | Kind::CopyAddress => self.web_menu_run(item.kind, &menu.web.clone().unwrap_or_default()),
                 kind => self.choices_open(group_of(kind), None),

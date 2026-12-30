@@ -27,17 +27,25 @@ fn viewer(window: &Window, mode: &str) -> Value {
     })
 }
 
-fn choose_file_menu(window: &Window, entry: &Value, label: &str, button: u8) {
+fn choose_menu(window: &Window, entry: &Value, expected: &[&str], label: &str, button: u8) {
     window.clicks(middle(entry), button, 1);
     let menu = window.when(|u| {
         let m = &u["chatmenu"];
         (m["open"] == true && m["items"][0]["rect"].is_array()).then(|| m.clone())
     });
     let labels: Vec<&str> = menu["items"].as_array().unwrap().iter().map(|i| i["label"].as_str().unwrap()).collect();
-    assert_eq!(labels, ["Open file", "Open folder", "Copy path"]);
+    assert_eq!(labels, expected);
     assert_ne!(window.ui()["panel"]["open"], true, "nothing opens before a line is chosen");
     let item = menu["items"].as_array().unwrap().iter().find(|i| i["label"] == label).unwrap();
     window.click(centre(&item["rect"]));
+}
+
+fn choose_file_menu(window: &Window, entry: &Value, label: &str, button: u8) {
+    choose_menu(window, entry, &["Open file", "Open externally", "Open folder", "Copy path"], label, button);
+}
+
+fn choose_folder_menu(window: &Window, entry: &Value, label: &str, button: u8) {
+    choose_menu(window, entry, &["Open in Lico", "Open in file manager", "Open terminal here", "Copy path"], label, button);
 }
 
 #[test]
@@ -118,15 +126,45 @@ fn a_name_that_is_there_is_underlined_under_the_pointer_and_a_click_opens_it() {
     assert!(files["preview"]["path"] == notes.canonicalize().unwrap().to_str().unwrap() && files["preview"]["lines_total"] == 60 && files["preview"]["top"] == 11, "{files}");
     assert!(window.ui()["links"]["hover"].is_null());
 
-    // Escape back -> click folder opens dir listing.
+    // Escape back -> left-click folder opens 4-item folder menu; "Open in Lico" opens dir listing.
     window.key("Escape");
     window.until(|x| x["panel"]["open"] != true && x["links"]["names"].as_array().is_some_and(|n| n.len() >= 12));
-    window.click(middle(&last(&sub, None)));
+    choose_folder_menu(&window, &last(&sub, None), "Open in Lico", 1);
     let files = viewer(&window, "dir");
     let entries: Vec<&str> = files["entries"].as_array().unwrap().iter().map(|e| e["name"].as_str().unwrap()).collect();
     assert!(files["cwd"] == sub.canonicalize().unwrap().to_str().unwrap() && entries == ["inner.txt"], "{files}");
     window.key("Escape");
     window.until(|x| x["panel"]["open"] != true && x["links"]["names"].as_array().is_some_and(|n| n.len() >= 12));
+
+    // Right-click folder -> "Open in file manager" launches external opener (`LICO_OPEN_CMD`) on `sub`.
+    choose_folder_menu(&window, &last(&sub, None), "Open in file manager", 3);
+    wait_until(|| opened.exists() && std::fs::read_to_string(&opened).ok().as_deref() == sub.to_str());
+    let _ = std::fs::remove_file(&opened);
+
+    // Right-click folder -> "Copy path" copies `sub` path and flashes confirmation.
+    choose_folder_menu(&window, &last(&sub, None), "Copy path", 3);
+    wait_until(|| window.display.selection_text("CLIPBOARD").as_deref() == sub.to_str());
+
+    // Left-click folder -> "Open terminal here" opens a terminal tab in `sub`, then close it and return to the chat tab.
+    choose_folder_menu(&window, &last(&sub, None), "Open terminal here", 1);
+    let term_cwd = sub.canonicalize().unwrap().to_string_lossy().into_owned();
+    let term_tab = lico_stage::wait_for(|| {
+        conn.ok(json!({"op": "terminal.list"}))["terminals"]
+            .as_array()?
+            .iter()
+            .find(|t| t["cwd"] == term_cwd)
+            .and_then(|t| t["tab"].as_str())
+            .map(str::to_string)
+    });
+    conn.ok(json!({"op": "terminal.close", "tab": term_tab}));
+    conn.ok(json!({"op": "session.focus", "session": sid}));
+    window.until(|x| x["selected"] == sid && x["links"]["names"].as_array().is_some_and(|n| n.len() >= 12));
+
+    // Explicit "Open externally" on a plain text file invokes external opener (`LICO_OPEN_CMD`) instead of internal viewer.
+    choose_file_menu(&window, &last(&notes, None), "Open externally", 1);
+    wait_until(|| opened.exists() && std::fs::read_to_string(&opened).ok().as_deref() == notes.to_str());
+    assert_ne!(window.ui()["panel"]["open"], true);
+    let _ = std::fs::remove_file(&opened);
 
     // Right-click blob -> Open folder -> directory listing with cursor on blob.bin.
     choose_file_menu(&window, &last(&blob, None), "Open folder", 3);
