@@ -12,7 +12,7 @@ use crate::gui::panel::sendto::Source;
 use crate::gui::scroll_oracle::app;
 use crate::gui::ui::Row;
 
-const BANNED_SYNC_OPS: [&str; 8] = [
+const BANNED_SYNC_OPS: [&str; 11] = [
     "session.renew",
     "session.continue",
     "session.create",
@@ -21,6 +21,9 @@ const BANNED_SYNC_OPS: [&str; 8] = [
     "session.move",
     "session.options",
     "host.renew",
+    "fleet.pause",
+    "fleet.renew",
+    "fleet.continue_stopped",
 ];
 
 fn collect_rs_files(dir: &Path, out: &mut Vec<PathBuf>) {

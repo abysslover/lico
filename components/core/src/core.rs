@@ -32,6 +32,7 @@ pub const OPS: &[&str] = &[
     "provider.install", "provider.install.status", "provider.install.cancel",
     "session.move",
     "reports.read",
+    "fleet.pause", "fleet.renew", "fleet.continue_stopped", "fleet.status", "fleet.cancel",
 ];
 pub const REPLAY_CHUNK: usize = 256;
 const MAX_EVENTS: usize = 256;

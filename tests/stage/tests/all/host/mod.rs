@@ -8,6 +8,7 @@ mod capture;
 mod control_parity;
 mod demo_teardown;
 mod drift;
+mod fleet;
 mod folders;
 mod host_control;
 mod host_core;

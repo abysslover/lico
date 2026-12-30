@@ -96,6 +96,11 @@ pub enum Cmd {
     ToggleGlobalRules,
     ToggleNativeCodex,
     ToggleVirtualDisplay,
+    FleetPauseAll,
+    FleetRenewAll,
+    FleetContinueStopped,
+    FleetStatus,
+    FleetCancel,
     StopRealScreen,
     Keys,
     About,
@@ -136,7 +141,7 @@ pub(crate) fn group_of(cmd: Cmd) -> Option<&'static str> {
     Some(match cmd {
         Cmd::ReopenTab | Cmd::ForgetPages => "Browser pages",
         Cmd::Resume | Cmd::Rebind | Cmd::Rename | Cmd::MoveSession | Cmd::Delete => "This session",
-        Cmd::FindLlm | Cmd::SandboxRunner | Cmd::MigrateProject | Cmd::ToggleVirtualDisplay => "Tools",
+        Cmd::FindLlm | Cmd::SandboxRunner | Cmd::MigrateProject | Cmd::ToggleVirtualDisplay | Cmd::FleetPauseAll | Cmd::FleetRenewAll | Cmd::FleetContinueStopped | Cmd::FleetStatus | Cmd::FleetCancel => "Tools",
         Cmd::FontLarger | Cmd::FontSmaller | Cmd::FontReset => "Text size",
         Cmd::ToggleGroupBy | Cmd::ToggleChatVerbosity | Cmd::ToggleCallTab | Cmd::ToggleEvents => "Show",
         Cmd::ToggleClipWrite | Cmd::TogglePanes | Cmd::ToggleTalk | Cmd::ToggleNotifications | Cmd::ToggleFoldAnswers | Cmd::CycleLanguage | Cmd::ToggleClaudeChrome | Cmd::ToggleAgyChrome | Cmd::ToggleClaudeAi | Cmd::ToggleGoesOn | Cmd::ToggleGlobalRules | Cmd::ToggleNativeClaude | Cmd::ToggleNativeCodex => "Settings",
@@ -249,6 +254,11 @@ impl App {
                     None => "Virtual display: start".into(),
                 };
                 v.push(Entry { label: vd_label, key: "", cmd: Cmd::ToggleVirtualDisplay, reason: panel_reason.or(win_only).or(self.virtual_display_reason()) });
+                v.push(Self::entry("Pause all sessions", "", Cmd::FleetPauseAll, panel_reason));
+                v.push(Self::entry("Renew all sessions", "", Cmd::FleetRenewAll, panel_reason));
+                v.push(Self::entry("Continue stopped sessions", "", Cmd::FleetContinueStopped, panel_reason));
+                v.push(Self::entry("Fleet status", "", Cmd::FleetStatus, panel_reason));
+                v.push(Self::entry("Cancel fleet job", "", Cmd::FleetCancel, panel_reason));
                 v.push(Self::entry(
                     "Stop real-screen control",
                     "Ctrl+Alt+Esc",
@@ -507,6 +517,11 @@ impl App {
             Cmd::ToggleNativeClaude => self.toggle_native("claude"),
             Cmd::ToggleNativeCodex => self.toggle_native("codex"),
             Cmd::ToggleVirtualDisplay => self.toggle_virtual_display(),
+            Cmd::FleetPauseAll => self.fleet_pause_all(),
+            Cmd::FleetRenewAll => self.fleet_renew_all(),
+            Cmd::FleetContinueStopped => self.fleet_continue_stopped(),
+            Cmd::FleetStatus => self.fleet_status(),
+            Cmd::FleetCancel => self.fleet_cancel(),
             Cmd::StopRealScreen => self.stop_real_screen(),
             Cmd::Keys => self.panel_open(Step::Keys),
             Cmd::About => self.panel_open(Step::About),

@@ -11,6 +11,7 @@ pub mod cli;
 pub mod continue_cli;
 pub mod decision_cli;
 pub mod find_cli;
+pub mod fleet_cli;
 pub mod login_cli;
 pub mod mcp_stdio;
 pub mod migrate_cli;

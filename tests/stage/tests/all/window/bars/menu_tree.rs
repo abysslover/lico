@@ -18,8 +18,8 @@ const SESSION_SHOWN: [&str; 7] = [
     "Continue in...",
     "Send again",
 ];
-// Every hidden entry (M24-P04..M33-P68), by the start of its label.
-const MORE_ENTRIES: [&str; 31] = [
+// Every hidden entry (M24-P04..M33-P75), by the start of its label.
+const MORE_ENTRIES: [&str; 36] = [
     "New local browser tab",
     "Reopen closed tab",
     "Clear remembered pages",
@@ -33,6 +33,11 @@ const MORE_ENTRIES: [&str; 31] = [
     "Sandbox Runner...",
     "Migrate project...",
     "Virtual display:",
+    "Pause all sessions",
+    "Renew all sessions",
+    "Continue stopped sessions",
+    "Fleet status",
+    "Cancel fleet job",
     "Group sessions:",
     "Chat view:",
     "Internal events:",
@@ -168,7 +173,7 @@ fn the_four_menus_show_a_few_entries_and_more_opens_with_closed_groups_and_a_hea
     let shown = open_every_group(&window, MORE);
     let missing: Vec<_> = MORE_ENTRIES.iter().copied().filter(|p| !shown.iter().any(|label| label.starts_with(p))).collect();
     assert!(missing.is_empty(), "missing {missing:?} from {shown:?}");
-    assert_eq!(shown.len(), 35, "{shown:?}"); // M33-P68: with `agy may use my Chrome:`
+    assert_eq!(shown.len(), 40, "{shown:?}"); // M33-P75: with Fleet controls in Tools
     window.close_menu();
 
     // The dropdown opens closed again.

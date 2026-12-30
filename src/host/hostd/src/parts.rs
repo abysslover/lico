@@ -281,6 +281,17 @@ impl Part for Broadcast {
     }
 }
 
+/// Approved `fleet` tool requests (`M33-P75`).
+struct Fleet;
+impl Part for Fleet {
+    fn tool(&self, shared: &Arc<Shared>, caller: &str, name: &str, arguments: &Map<String, Value>) -> Option<Result<String, String>> {
+        (name == "fleet").then(|| crate::ipc::mcp_fleet(shared, caller, arguments))
+    }
+    fn perform(&self, shared: &Arc<Shared>, req: &PerformRequest<'_>) -> Option<Result<String, String>> {
+        (req.tool == "fleet").then(|| crate::ipc::perform_fleet(shared, req.caller, req.target))
+    }
+}
+
 /// Approved `send` tool requests and peer-delivery hooks for `transfer`.
 struct Calls;
 impl Part for Calls {
@@ -338,6 +349,7 @@ pub fn all() -> Vec<Arc<dyn Part>> {
         Arc::new(Screentools),
         Arc::new(LlmEndpoints),
         Arc::new(Broadcast),
+        Arc::new(Fleet),
         Arc::new(Calls),
         Arc::new(Input),
         Arc::new(MentionRoute),

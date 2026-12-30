@@ -118,6 +118,10 @@ pub const USAGE: &str = "usage: lico [--socket PATH] <command>\n\
   session broadcast TEXT|- [--folder-prefix PATH] [--include-disconnected]\n\
                                  broadcast a message to all active unarchived provider sessions (- reads from stdin);\n\
                                  agent callers always require explicit per-request human approval\n\
+  session pause-all [--folder-prefix PATH] [--reason TEXT]\n\
+  session renew-all [--folder-prefix PATH] [--batch-size 1..4] [--gap-ms N] [--wait]\n\
+  session continue-stopped [--to auto|agy|codex|claude] [--from claude|codex|agy] [--folder-prefix PATH] [--batch-size 1..4] [--gap-ms N] [--wait]\n\
+  fleet status | cancel          user-approved fleet pause, resource-throttled renew, and quota-aware continue-stopped\n\
   input status ID RID            state of an earlier request id\n\
   session watch ID [--after N] [--seconds S]\n\
   approval answer SESSION N allow|deny [--keep]   (--keep: with allow, a send of this agent to the same session needs no more questions while the session lives; a request to make a session is asked each time)\n\
@@ -574,6 +578,18 @@ pub fn run_with(args: Vec<String>, browser: &dyn BrowserCliPort, display: &dyn D
         }
         ["session", "broadcast", rest @ ..] => {
             crate::broadcast_cli::run_broadcast(&socket, rest, USAGE, text_from_stdin);
+        }
+        ["session", "pause-all", rest @ ..] => {
+            crate::fleet_cli::run_pause_all(&socket, rest, USAGE);
+        }
+        ["session", "renew-all", rest @ ..] => {
+            crate::fleet_cli::run_renew_all(&socket, rest, USAGE);
+        }
+        ["session", "continue-stopped", rest @ ..] => {
+            crate::fleet_cli::run_continue_stopped(&socket, rest, USAGE);
+        }
+        ["fleet", rest @ ..] => {
+            crate::fleet_cli::run_fleet(&socket, rest, USAGE);
         }
         ["session", "watch", id, ..] => {
             let mut conn = connect(&socket);

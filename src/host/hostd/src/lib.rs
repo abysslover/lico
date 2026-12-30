@@ -33,6 +33,8 @@ mod agent_answers; // what the agents of Codex answered, until the conversation 
 mod agy;
 pub mod board_ops; // the operations of the board on the socket (M27-P01, moved out of `board` by M27-P02 so that `board` names nothing of the host)
 pub mod broadcast; // user-approved broadcast to all active unarchived provider sessions (M33-P74)
+pub mod fleet_quota; // quota/error-stopped session detector and --to auto provider picker (M33-P75)
+pub mod fleet_throttle; // Linux /proc CPU/iowait/RAM/load backpressure sampler for fleet batches (M33-P75)
 mod claude;
 // The kernel is the component `lico-core` (M28-P07f); the modules keep their paths in the host (`crate::core::...`) through these names.
 pub use lico_core::{approvals, core, echo, flags, grants, hooks, kept, peer_turn, pending_state, program, session, slot, stamps, wire};

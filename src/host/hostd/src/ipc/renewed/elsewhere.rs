@@ -23,7 +23,7 @@ pub(super) fn elsewhere(shared: &Arc<Shared>, session: &str, generation: i64, ki
 }
 
 /// Pre-flight check that a local session's existing `cwd` still exists before writing handoff files or bumping `generation`.
-pub(super) fn preflight_cwd(shared: &Shared, found: &Arc<Mutex<Session>>) -> Result<(), &'static str> {
+pub(in crate::ipc) fn preflight_cwd(shared: &Shared, found: &Arc<Mutex<Session>>) -> Result<(), &'static str> {
     let needs_check = {
         let s = found.lock().unwrap();
         s.settings.cwd.is_some() && !super::super::session_move::is_remote(shared, &s)
@@ -68,7 +68,7 @@ pub(super) fn elsewhere_in(shared: &Arc<Shared>, session: &str, generation: i64,
     let first = (found.lock().unwrap().next_seq == line).then_some((first, seen)); // (a turn that runs went on while the program came)
     let (Told { source, name: _, mut end, path, held, mut documents, tasks, swarm, swarm_works, unfinished }, mut s) = told_now(shared, &found, generation, false, new_cwd.as_deref(), first).map_err(undo)?;
     let (goal, ran) = (s.offered.said.goal.clone(), s.state == State::Running);
-    let failed = unfinished_since(unfinished, &s.window_after(source.last)).any() || swarm_works && !ran;
+    let failed = unfinished_since(unfinished, &s.window_after(source.last)).any() || s.account_issue.is_some() || swarm_works && !ran;
     if !ran && !ran_at_first && !s.keeps_waiting {
         s.drop_waiting(); // (as in every start of a session that was closed)
     }

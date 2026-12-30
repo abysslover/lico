@@ -32,6 +32,7 @@ mod elsewhere;
 pub(crate) mod in_place;
 pub(crate) mod shorter;
 use elsewhere::elsewhere;
+pub(super) use elsewhere::preflight_cwd;
 
 /// The documents a folder may have, and whether their beginning is shown: the ones that say where the work stands.
 const DOCUMENTS: [(&str, bool); 7] = [("AGENTS.md", false), ("CLAUDE.md", false), ("README.md", false), ("goal.txt", true), ("continue.md", true), ("STATE.md", true), ("PLAN.md", true)];

@@ -76,6 +76,8 @@ pub(crate) enum AsyncJob {
     /// `session.move` (45 s) and `project.migrate` (90 s) IPC replies.
     SessionMove { req_id: u64, session: String, dir: String },
     ProjectMigrate { req_id: u64, dry_run: bool, from: String, dir: String },
+    /// Non-blocking fleet control IPC replies (`M33-P75`).
+    Fleet { op: &'static str },
 }
 
 pub(crate) struct AsyncDone {

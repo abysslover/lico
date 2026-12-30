@@ -40,7 +40,9 @@
     "display.status": {"in": "host", "changes": false}, "display.stop": {"in": "host", "changes": true}, "real_screen.stop": {"in": "host", "changes": true},
     "call.list": {"in": "host", "changes": false}, "call.get": {"in": "host", "changes": false}, "call.start": {"in": "host", "changes": true}, "call.say": {"in": "host", "changes": true},
     "call.hangup": {"in": "host", "changes": true}, "call.close": {"in": "host", "changes": true},
-    "session.move": {"in": "host", "changes": true}, "project.migrate": {"in": "host", "changes": true}
+    "session.move": {"in": "host", "changes": true}, "project.migrate": {"in": "host", "changes": true},
+    "fleet.pause": {"in": "host", "changes": true}, "fleet.renew": {"in": "host", "changes": true}, "fleet.continue_stopped": {"in": "host", "changes": true},
+    "fleet.status": {"in": "host", "changes": false}, "fleet.cancel": {"in": "host", "changes": true}
   },
   "events": {
     "rec": {
@@ -50,7 +52,7 @@
     "input": {"session": {"type": "string"}, "request_id": {"type": "string"}, "state": {"type": "string", "enum": ["submitted", "observed", "failed"]}},
     "approval": {
       "session": {"type": "string"}, "approval_id": {"type": "integer", "minimum": 1}, "prompt": {"type": "string", "max_length": 200},
-      "tool?": {"type": "string", "enum": ["send", "broadcast", "create", "history", "llm_endpoints", "capture", "clipboard_read", "clipboard_write", "computer"]}
+      "tool?": {"type": "string", "enum": ["send", "broadcast", "fleet", "create", "history", "llm_endpoints", "capture", "clipboard_read", "clipboard_write", "computer"]}
     }
   },
   "shapes": {

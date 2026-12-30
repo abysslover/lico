@@ -19,6 +19,7 @@ Do the one thing, then say in one sentence that it is done. Do not search for a 
 | which sessions there are | `sessions` | `lico status` |
 | tell or ask another session something | `send` with `to` and `text` | `lico session send NAME --from "$LICO_SESSION" --wait TEXT` |
 | broadcast a message to all active unarchived sessions | `broadcast` with `text` (always asks the person) | `lico session broadcast TEXT` |
+| pause, renew, or continue stopped sessions across the fleet | `fleet` with `action` (`pause`/`renew`/`continue_stopped`/`status`/`cancel`) | `lico session pause-all` / `renew-all` / `continue-stopped --to auto` / `lico fleet status` |
 | read what another session said | `history` with `session` | `lico history ID BEFORE LIMIT` |
 | tell something to an agent in a terminal tab | `send` with `to` = the tab (`t2`) and `text` | `lico terminal send t2 TEXT --enter` |
 | see what an agent in a terminal tab shows | `history` with `session` = the tab (`t2`) | `lico terminal show t2 --text` |

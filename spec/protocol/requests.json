@@ -108,6 +108,30 @@
     "folder_prefix?": {"type": "string", "min_length": 1, "max_length": 1024, "no_control": true, "no_hidden": true},
     "include_disconnected?": {"type": "boolean"}
   },
+  "fleet.pause": {
+    "//": ["Interrupt all busy active unarchived provider sessions; agent callers always require per-request human approval (M33-P75)"],
+    "folder_prefix?": {"type": "string", "min_length": 1, "max_length": 1024, "no_control": true, "no_hidden": true},
+    "reason?": {"type": "string", "min_length": 1, "max_length": 200, "no_control": true}
+  },
+  "fleet.renew": {
+    "//": ["Resource-throttled batched exit-and-continue across active unarchived provider sessions; agent callers always require per-request human approval (M33-P75)"],
+    "folder_prefix?": {"type": "string", "min_length": 1, "max_length": 1024, "no_control": true, "no_hidden": true},
+    "batch_size?": {"type": "integer", "minimum": 1, "maximum": 4},
+    "gap_ms?": {"type": "integer", "minimum": 0, "maximum": 60000},
+    "max_wait_ms?": {"type": "integer", "minimum": 0, "maximum": 300000},
+    "include_self_last?": {"type": "boolean"}
+  },
+  "fleet.continue_stopped": {
+    "//": ["Resource-throttled batched continue of quota/limit/error-stopped sessions in another provider (auto or explicit); agent callers always require per-request human approval (M33-P75)"],
+    "to?": {"type": "string", "enum": ["auto", "agy", "codex", "claude"]},
+    "from?": {"type": "string", "enum": ["agy", "codex", "claude"]},
+    "folder_prefix?": {"type": "string", "min_length": 1, "max_length": 1024, "no_control": true, "no_hidden": true},
+    "batch_size?": {"type": "integer", "minimum": 1, "maximum": 4},
+    "gap_ms?": {"type": "integer", "minimum": 0, "maximum": 60000},
+    "max_wait_ms?": {"type": "integer", "minimum": 0, "maximum": 300000}
+  },
+  "fleet.status": {},
+  "fleet.cancel": {},
   "input": {
     "session": {"type": "string", "max_length": 64}, "generation": {"type": "integer", "minimum": 1}, "request_id": {"type": "string", "min_length": 1, "max_length": 64, "charset": "id"},
     "text": {"type": "string", "min_length": 1, "max_bytes": 65536, "no_control": true, "allow": "\n\t"}

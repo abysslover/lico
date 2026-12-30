@@ -169,6 +169,12 @@ fn a_message_that_does_not_keep_to_the_protocol_is_seen() {
     assert_eq!(protocol::request(&json!({"op": "transfer.broadcast", "text": "hello", "folder_prefix": "/work", "include_disconnected": true})), [""; 0]);
     assert!(faults(json!({"op": "transfer.broadcast"})).contains("$.text: missing"));
     assert!(faults(json!({"op": "transfer.broadcast", "text": "hello", "from": "s1"})).contains("$.from: unknown field"));
+    assert_eq!(protocol::request(&json!({"op": "fleet.pause", "folder_prefix": "/work", "reason": "sync"})), [""; 0]);
+    assert_eq!(protocol::request(&json!({"op": "fleet.renew", "batch_size": 2, "gap_ms": 1000})), [""; 0]);
+    assert_eq!(protocol::request(&json!({"op": "fleet.continue_stopped", "to": "auto", "from": "claude", "batch_size": 1})), [""; 0]);
+    assert_eq!(protocol::request(&json!({"op": "fleet.status"})), [""; 0]);
+    assert_eq!(protocol::request(&json!({"op": "fleet.cancel"})), [""; 0]);
+    assert!(faults(json!({"op": "fleet.renew", "batch_size": 9})).contains("$.batch_size"));
     assert!(faults(json!({"op": "session.chats", "cwd": "/tmp", "global": true})).contains("mutually exclusive"));
     assert!(protocol::refusal(&json!({"v": 1, "ok": 0, "error": "no_such_word"}))[0].starts_with("$.error"));
     assert!(protocol::event(&json!({"v": 1, "ev": "other"}))[0].contains("unknown event"));

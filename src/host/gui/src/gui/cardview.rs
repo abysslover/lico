@@ -80,11 +80,12 @@ fn wrapped(text: &str) -> Vec<String> {
     out
 }
 
-/// What a request of the host's own asks for: a text sent, a broadcast, a session made, history read, or screen access.
+/// What a request of the host's own asks for: a text sent, a broadcast, a fleet action, a session made, history read, or screen access.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) enum Asks {
     Send,
     Broadcast,
+    Fleet,
     Make,
     Read,
     RealScreen,
@@ -97,13 +98,14 @@ impl Asks {
         match self {
             Asks::Send => "sent",
             Asks::Broadcast => "broadcast",
+            Asks::Fleet => "fleet action",
             Asks::Make => "made",
             Asks::Read => "read",
             Asks::RealScreen | Asks::ScreenTool => "granted",
         }
     }
     pub(crate) fn no_keep(self) -> bool {
-        matches!(self, Asks::Broadcast | Asks::Make | Asks::RealScreen | Asks::ScreenTool)
+        matches!(self, Asks::Broadcast | Asks::Fleet | Asks::Make | Asks::RealScreen | Asks::ScreenTool)
     }
 }
 
@@ -114,6 +116,10 @@ fn answered_words(reply: &Value, keep: bool, asks: Asks) -> String {
         (Some("declined"), _) if asks == Asks::Broadcast => "Declined: nothing was broadcast.".into(),
         (Some("not_done"), Some(reason)) if asks == Asks::Broadcast && !reason.is_empty() => format!("Not done: broadcast could not be sent: {}.", failure(reason)),
         (Some("not_done"), _) if asks == Asks::Broadcast => "Not done: broadcast could not be sent.".into(),
+        (Some("done"), _) if asks == Asks::Fleet => "Allowed: fleet action started.".into(),
+        (Some("declined"), _) if asks == Asks::Fleet => "Declined: fleet action cancelled.".into(),
+        (Some("not_done"), Some(reason)) if asks == Asks::Fleet && !reason.is_empty() => format!("Not done: fleet action failed: {}.", failure(reason)),
+        (Some("not_done"), _) if asks == Asks::Fleet => "Not done: fleet action failed.".into(),
         (Some("done"), _) if asks == Asks::RealScreen => "Allowed: real-screen control is active for 15 minutes (Ctrl+Alt+Esc stops).".into(),
         (Some("declined"), _) if asks == Asks::RealScreen => "Declined: real-screen control stays off.".into(),
         (Some("not_done"), reason) if asks == Asks::RealScreen => format!("Allowed, but real-screen control did not start: {}.", failure(reason.unwrap_or("bad_request"))),
@@ -251,6 +257,7 @@ impl App {
     pub(crate) fn card_asks(&self, id: i64) -> Asks {
         match self.approval_row_any_panel().or_else(|| self.selected_row()) {
             Some(r) if r.broadcasts.contains(&id) => Asks::Broadcast,
+            Some(r) if r.fleets.contains(&id) => Asks::Fleet,
             Some(r) if r.makes.contains(&id) => Asks::Make,
             Some(r) if r.reads.contains(&id) => Asks::Read,
             Some(r) if r.real_screens.contains(&id) => Asks::RealScreen,
@@ -375,6 +382,7 @@ impl App {
             row.real_screens.retain(|a| *a != id);
             row.screen_tools.retain(|a| *a != id);
             row.broadcasts.retain(|a| *a != id);
+            row.fleets.retain(|a| *a != id);
         }
         if self.ui.panel.as_ref().is_some_and(|p| p.step == Step::Card) {
             self.panel_close();

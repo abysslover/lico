@@ -809,7 +809,7 @@ dependencies = [
 
 [[package]]
 name = "lico-cli"
-version = "0.0.41"
+version = "0.0.42"
 dependencies = [
  "lico-archive",
  "lico-core",
@@ -832,7 +832,7 @@ dependencies = [
 
 [[package]]
 name = "lico-core"
-version = "0.0.59"
+version = "0.0.60"
 dependencies = [
  "lico-agy-store",
  "lico-driver",
@@ -964,7 +964,7 @@ dependencies = [
 
 [[package]]
 name = "lico-gui-primitives"
-version = "0.0.51"
+version = "0.0.52"
 dependencies = [
  "cosmic-text",
 ]
@@ -1060,7 +1060,7 @@ dependencies = [
 
 [[package]]
 name = "lico-host-guard"
-version = "0.0.20"
+version = "0.0.21"
 dependencies = [
  "lico-core",
  "lico-host-guard",

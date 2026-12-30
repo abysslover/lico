@@ -56,7 +56,7 @@
             "items": {
               "fields": {
                 "approval_id": {"type": "integer", "minimum": 1}, "prompt": {"type": "string", "max_length": 200},
-                "tool?": {"type": "string", "enum": ["send", "broadcast", "create", "history", "llm_endpoints", "capture", "clipboard_read", "clipboard_write", "computer"]}
+                "tool?": {"type": "string", "enum": ["send", "broadcast", "fleet", "create", "history", "llm_endpoints", "capture", "clipboard_read", "clipboard_write", "computer"]}
               }
             }
           },
@@ -369,6 +369,103 @@
         }
       }
     }
+  },
+  "fleet.pause": {
+    "status": {"type": "string", "enum": ["paused", "pending"]},
+    "approval_id?": {"type": "integer", "minimum": 1},
+    "already_pending?": {"type": "boolean"},
+    "message?": {"type": "string"},
+    "target_count?": {"type": "integer", "minimum": 0},
+    "targets_preview?": {"type": "array", "items": {"type": "string"}},
+    "total?": {"type": "integer", "minimum": 0},
+    "interrupted?": {"type": "integer", "minimum": 0},
+    "already_idle?": {"type": "integer", "minimum": 0},
+    "busy_remaining?": {"type": "integer", "minimum": 0},
+    "skipped?": {"type": "integer", "minimum": 0},
+    "failed?": {"type": "integer", "minimum": 0},
+    "targets?": {
+      "type": "array",
+      "items": {
+        "fields": {
+          "id": {"type": "string"},
+          "name": {"type": "string"},
+          "provider": {"type": "string"},
+          "state": {"type": "string"},
+          "result": {"type": "string"},
+          "reason?": {"type": "string"},
+          "error?": {"type": "string"}
+        }
+      }
+    }
+  },
+  "fleet.renew": {
+    "status": {"type": "string", "enum": ["started", "pending", "no_targets"]},
+    "job_id?": {"type": "string"},
+    "action?": {"type": "string", "enum": ["renew", "continue_stopped"]},
+    "approval_id?": {"type": "integer", "minimum": 1},
+    "already_pending?": {"type": "boolean"},
+    "message?": {"type": "string"},
+    "target_count?": {"type": "integer", "minimum": 0},
+    "targets_preview?": {"type": "array", "items": {"type": "string"}},
+    "total?": {"type": "integer", "minimum": 0},
+    "batch_size?": {"type": "integer", "minimum": 1, "maximum": 4},
+    "gap_ms?": {"type": "integer", "minimum": 0}
+  },
+  "fleet.continue_stopped": {
+    "status": {"type": "string", "enum": ["started", "pending", "no_targets"]},
+    "job_id?": {"type": "string"},
+    "action?": {"type": "string", "enum": ["renew", "continue_stopped"]},
+    "approval_id?": {"type": "integer", "minimum": 1},
+    "already_pending?": {"type": "boolean"},
+    "message?": {"type": "string"},
+    "target_provider?": {"type": "string"},
+    "target_headroom?": {"type": "string"},
+    "target_count?": {"type": "integer", "minimum": 0},
+    "targets_preview?": {"type": "array", "items": {"type": "string"}},
+    "total?": {"type": "integer", "minimum": 0},
+    "batch_size?": {"type": "integer", "minimum": 1, "maximum": 4},
+    "gap_ms?": {"type": "integer", "minimum": 0}
+  },
+  "fleet.status": {
+    "active": {"type": "boolean"},
+    "job?": {
+      "fields": {
+        "job_id": {"type": "string"},
+        "action": {"type": "string", "enum": ["renew", "continue_stopped"]},
+        "phase": {"type": "string", "enum": ["running", "waiting_headroom", "completed", "cancelled"]},
+        "target_provider?": {"type": "string"},
+        "target_headroom?": {"type": "string"},
+        "total": {"type": "integer", "minimum": 0},
+        "done": {"type": "integer", "minimum": 0},
+        "succeeded": {"type": "integer", "minimum": 0},
+        "skipped": {"type": "integer", "minimum": 0},
+        "failed": {"type": "integer", "minimum": 0},
+        "batch_size": {"type": "integer", "minimum": 1, "maximum": 4},
+        "gap_ms": {"type": "integer", "minimum": 0},
+        "wait_reason?": {"type": "string"},
+        "results": {
+          "type": "array",
+          "items": {
+            "fields": {
+              "id": {"type": "string"},
+              "name": {"type": "string"},
+              "provider": {"type": "string"},
+              "outcome": {"type": "string", "enum": ["succeeded", "skipped", "failed"]},
+              "new_session?": {"type": "string"},
+              "reason?": {"type": "string"},
+              "error?": {"type": "string"}
+            }
+          }
+        }
+      }
+    }
+  },
+  "fleet.cancel": {
+    "cancelled": {"type": "boolean"},
+    "job_id?": {"type": "string"},
+    "phase?": {"type": "string"},
+    "done?": {"type": "integer", "minimum": 0},
+    "total?": {"type": "integer", "minimum": 0}
   },
   "account.create": {
     "account": {"type": "string"}, "provider": {"type": "string", "enum": ["codex", "claude", "agy"]}, "label": {"type": "string", "max_length": 40},

@@ -40,6 +40,9 @@ pub(crate) mod reopened; // a session that is off is opened again because anothe
 mod continued; // `session.continue` (`ipc/continued.rs`): a part of this module too
 mod session_move; // `session.move`: move a session's working directory (`cwd`)
 mod project_migrate; // `project.migrate`: automated end-to-end project migration
+mod fleet_runner; // non-blocking throttled fleet batch runner (`M33-P75`)
+mod fleet; // `fleet.*` user-approved fleet control (`M33-P75`)
+pub(crate) use fleet::{mcp_fleet, perform as perform_fleet};
 mod peer_guard; // blocks agent-session descendants from invoking `host.renew` or `session.focus`
 mod choices; // `session.choices` and `session.choose` (`ipc/choices.rs`): a part of this module, so the cycle of the hubs does not grow
 pub(crate) mod roles; // the planner and the executor of agy's Orchestrator: the settings file of a home (`ipc/roles.rs`, `M31-P07`); the start of the host says the person's home
@@ -81,6 +84,9 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
     }
     if op == "project.migrate" {
         return project_migrate::valid(request);
+    }
+    if op.starts_with("fleet.") {
+        return fleet::valid(op, request);
     }
     if let Some(served) = lico_driver::ops_valid(op, request) {
         return served; // an operation of an adapter (the browser): its own check, for both doors
@@ -620,6 +626,9 @@ fn handle(shared: &Arc<Shared>, sub: &Arc<Sub>, raw: &[u8], pass: &mut Option<Pa
             "clipboard.write" => crate::clipwrite::write(shared, &request),
             "clipboard.done" => crate::clipwrite::done(shared, sub, &request),
             "transfer.broadcast" => crate::broadcast::ipc_broadcast(shared, &request, peer_guard::agent_session_id(shared, peer).as_deref()),
+            "fleet.pause" | "fleet.renew" | "fleet.continue_stopped" | "fleet.status" | "fleet.cancel" => {
+                fleet::ipc_fleet(shared, &op, &request, peer_guard::agent_session_id(shared, peer).as_deref())
+            }
             _ => return stream_op(shared, sub, &request, &op, &rid),
         }
     };

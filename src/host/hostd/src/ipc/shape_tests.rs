@@ -141,4 +141,12 @@ fn session_archive_takes_optional_boolean_force_and_other_ops_reject_it() {
     assert!(!crate::ipc::valid_request("transfer.broadcast", &map(json!({"op": "transfer.broadcast"}))));
     assert!(!crate::ipc::valid_request("transfer.broadcast", &map(json!({"op": "transfer.broadcast", "text": "hi", "from": "s1"}))));
     assert!(!crate::ipc::valid_request("transfer.broadcast", &map(json!({"op": "transfer.broadcast", "text": "hi", "include_disconnected": "yes"}))));
+    assert!(crate::ipc::valid_request("fleet.pause", &map(json!({"op": "fleet.pause", "folder_prefix": "/work", "reason": "sync"}))));
+    assert!(crate::ipc::valid_request("fleet.renew", &map(json!({"op": "fleet.renew", "batch_size": 2, "gap_ms": 1000}))));
+    assert!(!crate::ipc::valid_request("fleet.renew", &map(json!({"op": "fleet.renew", "batch_size": 9}))));
+    assert!(crate::ipc::valid_request("fleet.continue_stopped", &map(json!({"op": "fleet.continue_stopped", "to": "auto", "from": "claude", "batch_size": 1}))));
+    assert!(!crate::ipc::valid_request("fleet.continue_stopped", &map(json!({"op": "fleet.continue_stopped", "to": "bogus"}))));
+    assert!(crate::ipc::valid_request("fleet.status", &map(json!({"op": "fleet.status"}))));
+    assert!(crate::ipc::valid_request("fleet.cancel", &map(json!({"op": "fleet.cancel"}))));
+    assert!(!crate::ipc::valid_request("fleet.status", &map(json!({"op": "fleet.status", "extra": 1}))));
 }

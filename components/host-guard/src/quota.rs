@@ -55,6 +55,26 @@ pub fn forget(account: &str) {
     }
 }
 
+/// Cloned quota telemetry snapshot for `key` (`None` when unreported or both windows are unknown).
+pub fn entry(key: &str) -> Option<QuotaEntry> {
+    if key.is_empty() {
+        return None;
+    }
+    let guard = store().lock().unwrap_or_else(|e| e.into_inner());
+    let item = guard.get(key)?;
+    (item.weekly_remaining_pct.is_some() || item.short_remaining_pct.is_some()).then(|| item.clone())
+}
+
+/// Snapshot of all tracked quota entries (`key -> QuotaEntry`) that have at least one reported window.
+pub fn entries_snapshot() -> HashMap<String, QuotaEntry> {
+    let guard = store().lock().unwrap_or_else(|e| e.into_inner());
+    guard
+        .iter()
+        .filter(|(_, e)| e.weekly_remaining_pct.is_some() || e.short_remaining_pct.is_some())
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect()
+}
+
 /// Protocol JSON for `account.list` `usage` and `status` `account_usage`; `Value::Null` when unreported.
 pub fn usage_json(key: &str) -> Value {
     if key.is_empty() {
@@ -351,6 +371,7 @@ mod tests {
     fn claude_get_usage_parses_0_to_100_percent_and_iso8601_resets_at() {
         observe_claude_usage("ut-cusage-null", &json!({"rate_limits_available": false, "rate_limits": null}));
         assert_eq!(usage_json("ut-cusage-null"), Value::Null);
+        assert_eq!(entry("ut-cusage-null"), None);
 
         // 0.6% used must stay ~99% remaining (never scaled by 100 as if it were a 0..1 fraction!).
         observe_claude_usage(

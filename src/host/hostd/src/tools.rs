@@ -374,6 +374,7 @@ pub(crate) fn run(shared: &Arc<Shared>, caller: &str, name: &str, arguments: &Ma
             res.map(Answer::Text)
         }
         "broadcast" => crate::broadcast::mcp_broadcast(shared, caller, arguments).map(Answer::Text),
+        "fleet" => crate::hooks::tool(shared, caller, name, arguments).unwrap_or_else(|| Err("unknown tool".into())).map(Answer::Text),
         "create" => crate::create::create(shared, caller, arguments).map(Answer::Text),
         "history" => crate::history::history(shared, caller, arguments).map(Answer::Text),
         "read_handoff" => crate::inbox_read::read_handoff(shared, caller, arguments).map(Answer::Text),

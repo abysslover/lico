@@ -39,6 +39,7 @@ pub struct Row {
     pub real_screens: Vec<i64>, // the ones of those that ask for time-bounded real-screen control
     pub screen_tools: Vec<i64>, // the ones of those that ask for one-shot capture or clipboard access
     pub broadcasts: Vec<i64>, // the ones of those that ask to broadcast a message to active sessions (one-shot only)
+    pub fleets: Vec<i64>, // the ones of those that ask for a fleet-wide action (one-shot only)
     pub virtual_display: String, // `:N` when a private virtual display runs for this session, else empty
     pub issue: String,
     pub mode: String,
@@ -199,6 +200,7 @@ impl Row {
         let real_screens = entry["approvals"].as_array().into_iter().flatten().filter(|a| a["tool"] == "computer").filter_map(|a| a["approval_id"].as_i64()).collect();
         let screen_tools = entry["approvals"].as_array().into_iter().flatten().filter(|a| matches!(a["tool"].as_str(), Some("capture" | "clipboard_read" | "clipboard_write"))).filter_map(|a| a["approval_id"].as_i64()).collect();
         let broadcasts = entry["approvals"].as_array().into_iter().flatten().filter(|a| a["tool"] == "broadcast").filter_map(|a| a["approval_id"].as_i64()).collect();
+        let fleets = entry["approvals"].as_array().into_iter().flatten().filter(|a| a["tool"] == "fleet").filter_map(|a| a["approval_id"].as_i64()).collect();
         let state_at = number("state_at");
         let last_active_at = entry["last_active_at"].as_u64().unwrap_or(state_at).max(state_at);
         let tokens = entry["tokens"]
@@ -211,7 +213,7 @@ impl Row {
             state: text("state"), state_at,
             activity: text("activity"), generation: entry["generation"].as_i64().unwrap_or(1),
             tab_closed: entry["tab_closed"].as_bool().unwrap_or(false),
-            approvals, asks, makes, reads, real_screens, screen_tools, broadcasts,
+            approvals, asks, makes, reads, real_screens, screen_tools, broadcasts, fleets,
             virtual_display: clean(&text("virtual_display")), issue: text("account_issue"), mode: text("mode"),
             renewal: text("renewal"), not_shortened: entry["not_shortened"] == true, compaction: text("compaction"), chosen_next: super::super::panel::choices_ui::Next::of(&entry["chosen_next"]).words(), compacts_awaited: entry["context"]["compacts_awaited"] == true, compacts_at: entry["context"]["compacts_at"].as_u64().filter(|&at| at > 0),
             goal: super::super::goal::of(entry), helpers: super::super::helpers::of(entry), tasks: super::super::tasks::of(entry), background: number("background") as u32, waits: entry["waiting"] == true, busy_since: number("busy_since"), last_event_at: number("last_event_at"), stalled: entry["stalled"].as_bool().unwrap_or(false),
