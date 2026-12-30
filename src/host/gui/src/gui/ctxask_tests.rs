@@ -203,3 +203,75 @@ fn exit_and_continue_dispatches_session_renew_and_handles_both_success_and_error
         ]
     );
 }
+
+#[test]
+fn folder_missing_on_renew_opens_migrate_in_renew_mode_without_ctrl_r_flash() {
+    use crate::gui::migrate_ui::{MigrateMode, MigrateStage};
+    use crate::gui::panel::Step;
+    use lico_gui_primitives::lang::{self, Lang};
+    use lico_host::handoff::Scratch;
+
+    let scratch = Scratch::new("ctxask-folder-missing");
+    let existing_sidebar = scratch.0.join("existing_sidebar");
+    let existing_saved = scratch.0.join("existing_saved");
+    let missing_dir = scratch.0.join("deleted_inhouse_data");
+    std::fs::create_dir_all(&existing_sidebar).unwrap();
+    std::fs::create_dir_all(&existing_saved).unwrap();
+    let sidebar_s = existing_sidebar.to_string_lossy().into_owned();
+    let saved_s = existing_saved.to_string_lossy().into_owned();
+    let missing_s = missing_dir.to_string_lossy().into_owned();
+
+    // 1. Same-program Exit and Continue (`!switch_new`) opens Step::Migrate in MigrateMode::Renew
+    //    and prefills existing local sidebar.cwd instead of the deleted session folder.
+    let mut a = crate::gui::scroll_oracle::app(1.0, false);
+    a.session = "session-s0".into();
+    a.ui.sidebar.global_scope = false;
+    a.ui.sidebar.cwd = sidebar_s.clone();
+    a.ui.saved_cwd = saved_s.clone();
+    a.ui.rows = vec![Row { state: "disconnected".into(), generation: 4, cwd: missing_s.clone(), ..row("session-s0", "agy", 310_000, "idle", 0) }];
+
+    a.on_session_renew_done("session-s0".into(), 4, true, false, json!({"ok": 0, "error": "folder_missing"}));
+    assert_eq!(a.ui.panel.as_ref().map(|p| p.step), Some(Step::Migrate));
+    assert_eq!(a.migrate_ref().map(|m| (m.stage, m.mode)), Some((MigrateStage::AskDir, MigrateMode::Renew)));
+    assert_eq!(a.ed.text(), sidebar_s, "prefills existing local sidebar dir");
+    let flash = a.ui.flash.as_deref().unwrap_or("");
+    assert_eq!(flash, "That folder is gone - choose a new folder to continue this session.");
+    assert!(!flash.contains("Ctrl+R"), "must never show misleading Ctrl+R hint: {flash}");
+
+    // 2. When sidebar.cwd equals the deleted dir, falls back to existing saved_cwd; when neither exists, leaves input empty.
+    a.panel_close();
+    a.ui.sidebar.cwd = missing_s.clone();
+    a.on_session_renew_done("session-s0".into(), 4, true, false, json!({"ok": 0, "error": "folder_missing"}));
+    assert_eq!(a.ed.text(), saved_s, "falls back to existing saved_cwd when sidebar points at missing dir");
+
+    a.panel_close();
+    a.ui.saved_cwd = missing_s.clone();
+    a.on_session_renew_done("session-s0".into(), 4, true, false, json!({"ok": 0, "error": "folder_missing"}));
+    assert_eq!(a.ed.text(), "", "never prefills the deleted folder when no existing folder is known");
+
+    // 3. Cross-program `switch_new` opens Step::Migrate in MigrateMode::Auto with accurate flash.
+    a.panel_close();
+    a.ui.sidebar.cwd = sidebar_s.clone();
+    a.on_session_renew_done("session-s0".into(), 4, false, true, json!({"ok": 0, "error": "folder_missing"}));
+    assert_eq!(a.migrate_ref().map(|m| (m.stage, m.mode)), Some((MigrateStage::AskDir, MigrateMode::Auto)));
+    assert_eq!(a.ui.flash.as_deref(), Some("That folder is gone - move the session to an existing folder first."));
+
+    // 4. Ineligible session (worktree or SSH) does not open Step::Migrate and shows accurate non-Ctrl+R flash.
+    a.panel_close();
+    a.ui.rows[0].ssh_host = "gpu-box".into();
+    a.on_session_renew_done("session-s0".into(), 4, true, false, json!({"ok": 0, "error": "folder_missing"}));
+    assert!(a.ui.panel.is_none());
+    let ineligible_flash = a.ui.flash.as_deref().unwrap_or("");
+    assert_eq!(ineligible_flash, "Not done: that folder is gone. Use Move to folder... after restoring or picking a folder.");
+    assert!(!ineligible_flash.contains("Ctrl+R"));
+
+    // 5. Korean translations cover all 3 new recovery messages.
+    let _ko = lang::scoped(Lang::Korean);
+    for msg in [
+        "That folder is gone - choose a new folder to continue this session.",
+        "That folder is gone - move the session to an existing folder first.",
+        "Not done: that folder is gone. Use Move to folder... after restoring or picking a folder.",
+    ] {
+        assert!(lang::say(msg).chars().any(|c| ('가'..='힣').contains(&c)), "missing Korean for {msg}");
+    }
+}

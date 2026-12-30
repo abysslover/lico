@@ -218,6 +218,20 @@ impl App {
     pub(crate) fn on_session_renew_done(&mut self, session: String, generation: i64, agy: bool, switch_new: bool, reply: serde_json::Value) {
         self.ui.inflight.renew.remove(&session);
         self.send("{\"op\":\"status\"}");
+        if reply["error"].as_str() == Some("folder_missing") {
+            let mode = if switch_new { super::super::migrate_ui::MigrateMode::Auto } else { super::super::migrate_ui::MigrateMode::Renew };
+            self.ui.flash = Some(if self.open_session_move_for(&session, mode, true) {
+                if switch_new {
+                    "That folder is gone - move the session to an existing folder first.".into()
+                } else {
+                    "That folder is gone - choose a new folder to continue this session.".into()
+                }
+            } else {
+                "Not done: that folder is gone. Use Move to folder... after restoring or picking a folder.".into()
+            });
+            self.dirty = true;
+            return;
+        }
         if switch_new {
             if let Some(new) = reply["session"].as_str().filter(|_| reply["ok"] == json!(1)) {
                 self.show(new, None);

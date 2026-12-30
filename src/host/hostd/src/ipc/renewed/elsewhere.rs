@@ -22,6 +22,18 @@ pub(super) fn elsewhere(shared: &Arc<Shared>, session: &str, generation: i64, ki
     elsewhere_in(shared, session, generation, kind, target, None)
 }
 
+/// Pre-flight check that a local session's existing `cwd` still exists before writing handoff files or bumping `generation`.
+pub(super) fn preflight_cwd(shared: &Shared, found: &Arc<Mutex<Session>>) -> Result<(), &'static str> {
+    let needs_check = {
+        let s = found.lock().unwrap();
+        s.settings.cwd.is_some() && !super::super::session_move::is_remote(shared, &s)
+    };
+    if needs_check {
+        crate::folders::working_dir(shared, found)?;
+    }
+    Ok(())
+}
+
 pub(super) fn elsewhere_in(shared: &Arc<Shared>, session: &str, generation: i64, kind: &str, target: Settings, new_cwd: Option<String>) -> Reply {
     let found = core::find(shared, session).ok_or("unknown_session")?;
     let mut chosen = target;
@@ -31,6 +43,9 @@ pub(super) fn elsewhere_in(shared: &Arc<Shared>, session: &str, generation: i64,
             return Err("bad_request"); // which server and which model is the person's to say
         }
         (chosen.target, chosen.model, chosen.effort) = (s.settings.target.clone(), s.settings.model.clone(), s.settings.effort.clone());
+    }
+    if new_cwd.is_none() {
+        preflight_cwd(shared, &found)?;
     }
     let (seen, line, ran_at_first) = { let s = found.lock().unwrap(); (s.last_input(), s.next_seq, s.state == State::Running) };
     let first = told_in(shared, session, false, new_cwd.as_deref())?;

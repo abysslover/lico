@@ -310,6 +310,9 @@ fn here(shared: &Arc<Shared>, found: &Arc<Mutex<Session>>, session: &str, genera
 }
 
 fn here_in(shared: &Arc<Shared>, found: &Arc<Mutex<Session>>, session: &str, generation: i64, new_cwd: Option<String>) -> Reply {
+    if new_cwd.is_none() && !in_place::stays(&found.lock().unwrap()) {
+        elsewhere::preflight_cwd(shared, found)?;
+    }
     let quietly = new_cwd.is_none() && { let s = found.lock().unwrap(); s.provider == "claude" || s.emptying.is_some() || in_place::stays(&s) };
     let (all, mut s, ran, failed) = if quietly {
         match in_place::pressed(shared, found, session, generation)? {
@@ -459,9 +462,8 @@ pub(super) fn with_work(shared: &Arc<Shared>, session: &str, give: &dyn Fn() -> 
 /// What a change began with: it is given to the new program, or put back when none comes.
 struct Before {
     provider: &'static str,
-    /// A program ran, and whether a turn (or a worker of a swarm) was ended with it.
-    ran: bool,
-    cut: bool,
+    /// A program ran, whether a turn (or a worker of a swarm) was ended with it, and the generation before `leave`.
+    ran: bool, cut: bool, prev_generation: u64,
     earlier: Option<String>,
     /// The person's choice of the model; and what the session ran on.
     chosen: Option<String>,
@@ -486,9 +488,9 @@ fn leave(s: &mut Session, swarm_works: bool) -> Before {
     }
     let (chosen, model, cwd) = (s.settings.model.clone(), s.model.clone(), s.settings.cwd.clone());
     keep_model(s);
-    s.went_on_from = s.generation;
-    s.generation += 1; // every target of the old execution is stale from now on; only what is written for it is not
-    Before { provider: s.provider, ran, cut, earlier: leaves(s), chosen, on, model, cwd, goal }
+    let prev_generation = s.generation;
+    (s.went_on_from, s.generation) = (prev_generation, prev_generation + 1); // every target of the old execution is stale from now on; only what is written for it is not
+    Before { provider: s.provider, ran, cut, prev_generation, earlier: leaves(s), chosen, on, model, cwd, goal }
 }
 
 /// The program starts with no conversation, on the model and the effort the session ran on. The session is given back as it was looked at last, with a program that is there: it is told its words before
@@ -546,6 +548,7 @@ fn back(shared: &Arc<Shared>, found: &Arc<Mutex<Session>>, before: Before) {
         end(&mut s); // (one that says nothing, or that came for a session that is closed)
         stays(&mut s, before.earlier);
         if s.told.take().is_none() { super::smooth::put_back(shared, &s); } // (words that were to be told stood in the session alone; the registry says that a session with such words is in the conversation before)
+        if !before.ran { s.generation = before.prev_generation; } // no process ran at `prev_generation`, so rolling back restores it cleanly
         (s.model, s.settings.cwd, s.offered.said.goal, s.begins_anew) = (before.model, before.cwd, before.goal, super::smooth::waiting(shared, &s.id)); // (it may have stood at the beginning of a new one)
         before.ran && !s.closes && !s.purged
     };

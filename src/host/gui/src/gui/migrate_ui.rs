@@ -228,16 +228,24 @@ impl App {
         self.ui.panel.as_mut().filter(|p| p.step == Step::Migrate).and_then(|p| p.migrate.as_mut())
     }
 
+    /// Why a given session row cannot be moved with `session.move` (`None`: it can).
+    pub(crate) fn move_session_reason_for(r: &super::ui::Row) -> Option<&'static str> {
+        if !matches!(r.provider.as_str(), "claude" | "codex" | "agy" | "local") {
+            Some("not a provider session")
+        } else if r.state == "exited" {
+            Some("the session has ended")
+        } else if !r.ssh_host.is_empty() {
+            Some("this machine only")
+        } else if !r.worktree_repo.is_empty() || !r.worktree_branch.is_empty() {
+            Some("git worktree session cannot move")
+        } else {
+            None
+        }
+    }
+
     /// Why the open session cannot be moved with `session.move` (`None`: it can).
     pub(crate) fn move_session_reason(&self) -> Option<&'static str> {
-        match self.selected_row() {
-            None => Some("no session is open"),
-            Some(r) if !matches!(r.provider.as_str(), "claude" | "codex" | "agy" | "local") => Some("not a provider session"),
-            Some(r) if r.state == "exited" => Some("the session has ended"),
-            Some(r) if !r.ssh_host.is_empty() => Some("this machine only"),
-            Some(r) if !r.worktree_repo.is_empty() || !r.worktree_branch.is_empty() => Some("git worktree session cannot move"),
-            Some(_) => None,
-        }
+        self.selected_row().map_or(Some("no session is open"), Self::move_session_reason_for)
     }
 
     fn migrate_default_from(&self) -> Option<String> {
@@ -258,6 +266,40 @@ impl App {
         self.migrate_default_from().is_none().then_some("no folder here")
     }
 
+    /// Opens `Step::Migrate` for `session` in `mode`. Returns `true` when opened.
+    /// When `prefer_existing` is true (e.g. after `folder_missing`), never prefills the missing `from` folder:
+    /// prefers an existing local `sidebar.cwd`, else existing `saved_cwd`, else empty.
+    pub(crate) fn open_session_move_for(&mut self, session: &str, mode: MigrateMode, prefer_existing: bool) -> bool {
+        let Some(row) = self.ui.rows.iter().find(|r| r.session == session) else { return false };
+        if Self::move_session_reason_for(row).is_some() {
+            return false;
+        }
+        let (sid, generation, title, provider, from) = (
+            row.session.clone(), row.generation, row.title(40).trim_end().to_string(), row.provider.clone(), row.cwd.clone(),
+        );
+        let existing_other = |dir: &str| {
+            lico_os::rooted(dir) && !paths_match(dir, &from) && (!prefer_existing || std::path::Path::new(dir).is_dir())
+        };
+        let prefill = if self.ui.sidebar.ssh_host.is_none() && !self.ui.sidebar.global_scope && existing_other(&self.ui.sidebar.cwd) {
+            self.ui.sidebar.cwd.clone()
+        } else if prefer_existing {
+            if existing_other(&self.ui.saved_cwd) { self.ui.saved_cwd.clone() } else { String::new() }
+        } else {
+            from.clone()
+        };
+        self.panel_open(Step::Migrate);
+        if let Some(p) = self.ui.panel.as_mut() {
+            p.migrate = Some(MigratePanel {
+                kind: MigrateKind::Session { session: sid, generation, title, provider, from },
+                stage: MigrateStage::AskDir, mode,
+                target_dir: String::new(), preview: None, pending_req: 0,
+            });
+        }
+        self.ed.put(&prefill);
+        self.dirty = true;
+        true
+    }
+
     /// Opens `Step::Migrate` for moving the currently open session to another folder.
     pub(crate) fn open_session_move(&mut self) {
         if let Some(reason) = self.move_session_reason() {
@@ -265,29 +307,8 @@ impl App {
             self.dirty = true;
             return;
         }
-        let Some(row) = self.selected_row() else { return };
-        let (session, generation, title, provider, from) = (
-            row.session.clone(), row.generation, row.title(40).trim_end().to_string(), row.provider.clone(), row.cwd.clone(),
-        );
-        let prefill = if self.ui.sidebar.ssh_host.is_none()
-            && !self.ui.sidebar.global_scope
-            && lico_os::rooted(&self.ui.sidebar.cwd)
-            && !paths_match(&self.ui.sidebar.cwd, &from)
-        {
-            self.ui.sidebar.cwd.clone()
-        } else {
-            from.clone()
-        };
-        self.panel_open(Step::Migrate);
-        if let Some(p) = self.ui.panel.as_mut() {
-            p.migrate = Some(MigratePanel {
-                kind: MigrateKind::Session { session, generation, title, provider, from },
-                stage: MigrateStage::AskDir, mode: MigrateMode::Auto,
-                target_dir: String::new(), preview: None, pending_req: 0,
-            });
-        }
-        self.ed.put(&prefill);
-        self.dirty = true;
+        let Some(session) = self.selected_row().map(|r| r.session.clone()) else { return };
+        self.open_session_move_for(&session, MigrateMode::Auto, false);
     }
 
     /// Opens `Step::Migrate` for the current local sidebar folder (`More -> Tools -> Migrate project...`).

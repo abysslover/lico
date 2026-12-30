@@ -250,3 +250,57 @@ fn project_migrate_refuses_collision_and_busy_and_recovers_after_manual_mv() {
     assert_eq!(conn.session(&sid)["cwd"], path(&moved_canon));
     assert_eq!(conn.ok(json!({"op": "project.show", "dir": path(&moved_canon)}))["project"], pa);
 }
+
+#[test]
+fn disconnected_missing_folder_renew_fails_fast_and_session_move_renew_recovers() {
+    let folder = Folder::new();
+    let gone_dir = place(&folder, "deleted_project");
+    let rescue_dir = place(&folder, "rescue_project");
+    let run = host_that_goes_on(&folder);
+    let mut conn = run.conn();
+
+    // 1. Start an agy session, complete a turn, close -> disconnected, archive -> unarchive, then delete its folder on disk.
+    let (sid, _) = flows::session_with_a_turn(&mut conn, &run.log, &gone_dir, "agy", "Refiner-Gone");
+    let g1 = generation_of(&mut conn, &sid);
+    conn.ok(json!({"op": "session.close", "session": sid, "generation": g1}));
+    wait_until(|| conn.session(&sid)["state"] == "disconnected");
+    conn.ok(json!({"op": "session.archive", "session": sid, "archived": true}));
+    conn.ok(json!({"op": "session.archive", "session": sid, "archived": false}));
+    std::fs::remove_dir_all(&gone_dir).unwrap();
+
+    // 2. Both same-program and cross-program `session.renew` fail fast with `folder_missing`,
+    //    leave `generation` unchanged, and write zero orphan handoff files.
+    let gen_before = generation_of(&mut conn, &sid);
+    let handoff_dir = folder.join("state/handoff");
+    let count_files = |dir: &std::path::Path| -> usize {
+        std::fs::read_dir(dir).map(|it| it.count()).unwrap_or(0)
+    };
+    let handoffs_before = count_files(&handoff_dir);
+
+    let r_same = conn.call(json!({"op": "session.renew", "session": sid, "generation": gen_before}));
+    assert_eq!(protocol::refusal(&r_same), [""; 0]);
+    assert_eq!(r_same["error"], "folder_missing", "{r_same}");
+    assert_eq!(generation_of(&mut conn, &sid), gen_before, "same-program missing-folder renew must not bump generation");
+
+    let r_cross = conn.call(json!({"op": "session.renew", "session": sid, "generation": gen_before, "kind": "codex"}));
+    assert_eq!(protocol::refusal(&r_cross), [""; 0]);
+    assert_eq!(r_cross["error"], "folder_missing", "{r_cross}");
+    assert_eq!(generation_of(&mut conn, &sid), gen_before, "cross-program missing-folder renew must not bump generation");
+    assert_eq!(count_files(&handoff_dir), handoffs_before, "must not write orphan handoff files on folder_missing");
+
+    // 3. Recovery via `session.move` (`mode: "renew"`) brings the session back alive in `rescue_dir`.
+    let moved = valid(&mut conn, json!({"op": "session.move", "session": sid, "generation": gen_before, "dir": path(&rescue_dir), "mode": "renew"}));
+    assert_eq!(moved["how"], "renewed", "{moved}");
+    assert_eq!(moved["dir"], path(&rescue_dir));
+    let handoff_path = moved["path"].as_str().expect("rescue handoff path");
+    assert!(handoff_path.starts_with(path(&rescue_dir)) && std::path::Path::new(handoff_path).is_file(), "{handoff_path}");
+    until_said(&run.log, &sid, "Then wait for the person.");
+    until_idle(&mut conn, &sid);
+    assert_eq!(conn.session(&sid)["state"], "running");
+    assert_eq!(conn.session(&sid)["cwd"], path(&rescue_dir));
+
+    let gen_after = generation_of(&mut conn, &sid);
+    flows::says(&mut conn, &sid, gen_after, "alive-in-rescue-folder");
+    until_said(&run.log, &sid, "alive-in-rescue-folder");
+    until_idle(&mut conn, &sid);
+}

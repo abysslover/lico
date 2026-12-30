@@ -108,3 +108,53 @@ fn disconnected_session_retargets_without_spawning_and_running_moves_in_place() 
     assert_eq!(moved["dir"], json!(canon_a));
     assert!(said.iter().any(|l| l == "codex restart"), "{said:?}");
 }
+
+#[test]
+fn missing_folder_renew_fails_fast_without_handoff_or_generation_bump_and_move_renew_recovers() {
+    use crate::kept::Settings;
+    use crate::session::Origin;
+
+    let scratch = Scratch::new("renew_missing_preflight");
+    let shared = crate::test_shared::shared(&scratch.0);
+    let gone = scratch.0.join("deleted_proj");
+    let rescue = scratch.0.join("rescue_proj");
+    std::fs::create_dir_all(&gone).unwrap();
+    std::fs::create_dir_all(&rescue).unwrap();
+    let canon_gone = lico_os::real_path(&gone).unwrap().to_string_lossy().to_string();
+    let canon_rescue = lico_os::real_path(&rescue).unwrap().to_string_lossy().to_string();
+    std::fs::remove_dir_all(&gone).unwrap();
+
+    for (provider, sid) in [("codex", "s3333333333333301"), ("claude", "s3333333333333302")] {
+        let mut s = Session::new(sid.into(), false, &shared.cfg.log_dir, 200, 20);
+        s.provider = provider;
+        s.state = State::Disconnected;
+        s.generation = 4;
+        s.codex_thread = Some(format!("conv-{provider}"));
+        s.settings.cwd = Some(canon_gone.clone());
+        s.record_input("r1", "hello from deleted folder", Origin::Person, 100);
+        s.append(b"reply before folder vanished".to_vec());
+        s.append(b"[turn completed]".to_vec());
+        let found = Arc::new(Mutex::new(s));
+        shared.sessions.write().unwrap().push(found.clone());
+
+        // Same-program renew and cross-program renew both fail fast with `folder_missing`,
+        // zero orphan handoff files written, and generation untouched at 4.
+        let before_handoffs = std::fs::read_dir(&shared.cfg.handoff_dir).map(|d| d.count()).unwrap_or(0);
+        assert_eq!(crate::ipc::renewed::run(&shared, sid, 4, None, Settings::default()).unwrap_err(), "folder_missing", "{provider} same-program");
+        assert_eq!(crate::ipc::renewed::run(&shared, sid, 4, Some("codex"), Settings::default()).unwrap_err(), "folder_missing", "{provider} cross-program");
+        assert_eq!(found.lock().unwrap().generation, 4, "{provider} generation must not bump");
+        assert!(!found.lock().unwrap().renewing, "{provider} renewing flag cleared");
+        let after_handoffs = std::fs::read_dir(&shared.cfg.handoff_dir).map(|d| d.count()).unwrap_or(0);
+        assert_eq!(after_handoffs, before_handoffs, "{provider} must not write orphan handoff files");
+    }
+
+    // Rescuing the disconnected missing-folder codex session via `session.move` (`mode: "renew"`) works cleanly.
+    let sid = "s3333333333333301";
+    let (res, _) = crate::program_calls_tests::asked(|_| run(&shared, sid, 4, &canon_rescue, Some("renew")));
+    let moved = res.expect("session.move renew should rescue deleted-folder session");
+    assert_eq!(moved["how"], json!("renewed"));
+    assert_eq!(moved["dir"], json!(canon_rescue));
+    assert_eq!(moved["generation"], json!(5));
+    let handoff_path = moved["path"].as_str().expect("handoff path");
+    assert!(handoff_path.starts_with(&canon_rescue) && std::path::Path::new(handoff_path).is_file(), "{handoff_path}");
+}
