@@ -285,6 +285,36 @@ fn an_agy_conversation_is_handed_over_as_its_number_and_never_as_its_text_and_no
 }
 
 #[test]
+fn hand_over_full_exports_recorded_log_text_and_earlier_contexts_for_all_providers() {
+    for (provider, program_name) in [("agy", "agy"), ("codex", "Codex"), ("claude", "Claude"), ("local", "a local model")] {
+        let w = world(&[ONE, TWO, THREE]);
+        w.with(ONE, |s| {
+            (s.provider, s.codex_thread, s.settings.name) = (provider, Some("9f2c4a1b-0d3e-4f56".into()), Some("designer".into()));
+            s.earlier.push(lico_core::kept::Earlier { provider: provider.into(), account: None, conversation: "earlier-ctx-1".into() });
+            s.append(b"[person]".to_vec());
+            s.append(b">> refine the schema".to_vec());
+            s.append(b"Refined schema and verified.".to_vec());
+            s.append(b"[turn completed]".to_vec());
+        });
+        let reply = hand_over_full_gated(&w.shared, ONE, TWO, &AtomicUsize::new(0)).unwrap();
+        assert_eq!((reply["kind"].as_str(), reply["delivery"].as_str(), reply["hops"].as_u64()), (Some("conversation"), Some("file"), Some(0)), "{provider}");
+        let files = w.files(TWO);
+        assert_eq!(files.len(), 1, "{provider}");
+        let stored = std::fs::read_to_string(&files[0]).unwrap();
+        assert!(stored.contains("# Lico session record") && stored.contains(&format!("program: {program_name}")) && stored.contains(">> refine the schema") && stored.contains("Refined schema and verified."), "{provider}: {stored}");
+        assert!(stored.contains(&format!("Earlier contexts of this session: {provider}:earlier-ctx-1")), "{provider}: {stored}");
+    }
+    let w = world(&[ONE, TWO, THREE]);
+    w.with(ONE, |s| s.provider = "agy");
+    assert_eq!(hand_over_full_gated(&w.shared, ONE, TWO, &AtomicUsize::new(0)).unwrap_err(), "no_conversation_yet");
+    w.with(THREE, |s| s.provider = "synthetic");
+    assert_eq!(hand_over_full_gated(&w.shared, THREE, TWO, &AtomicUsize::new(0)).unwrap_err(), "bad_request");
+    w.with(TWO, |s| s.state = State::Disconnected);
+    assert_eq!(hand_over_full_gated(&w.shared, ONE, TWO, &AtomicUsize::new(0)).unwrap_err(), "session_disconnected");
+    assert_eq!(hand_over_full_gated(&w.shared, ONE, ONE, &AtomicUsize::new(0)).unwrap_err(), "bad_request");
+}
+
+#[test]
 fn a_shallower_text_takes_over_a_count_older_than_the_memory_and_not_before() {
     let w = world(&[TWO]);
     holds(&w, 3, SET);

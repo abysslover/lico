@@ -126,5 +126,14 @@ fn session_archive_takes_optional_boolean_force_and_other_ops_reject_it() {
     for bad in [json!("true"), json!(1), json!(null), json!([])] {
         assert!(!ok(json!({"op": "session.archive", "provider": "agy", "provider_session": "c-1", "archived": true, "force": bad})), "non-bool force rejected");
     }
+    assert!(ok(json!({"op": "session.archive", "session": "s1", "archived": true})));
+    assert!(ok(json!({"op": "session.archive", "session": "s1", "archived": true, "force": true})));
+    assert!(!ok(json!({"op": "session.archive", "session": "s1", "provider": "agy", "provider_session": "c-1", "archived": true})));
+    assert!(!ok(json!({"op": "session.archive", "archived": true})));
     assert!(!crate::ipc::valid_request("session.rename", &map(json!({"op": "session.rename", "session": "s1", "name": "n", "force": true}))));
+    assert!(crate::ipc::valid_request("session.focus", &map(json!({"op": "session.focus", "session": "s1"}))));
+    assert!(!crate::ipc::valid_request("session.focus", &map(json!({"op": "session.focus"}))));
+    assert!(!crate::ipc::valid_request("session.focus", &map(json!({"op": "session.focus", "session": "s1", "extra": 1}))));
+    assert!(crate::ipc::valid_request("transfer.send", &map(json!({"op": "transfer.send", "to": "s1", "kind": "conversation", "from": "s2", "full": true}))));
+    assert!(!crate::ipc::valid_request("transfer.send", &map(json!({"op": "transfer.send", "to": "s1", "kind": "text", "text": "hi", "full": true}))));
 }

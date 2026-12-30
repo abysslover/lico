@@ -64,10 +64,13 @@ pub const USAGE: &str = "usage: lico [--socket PATH] <command>\n\
   session options                models and efforts the installed Claude Code offers, and the recent folders\n\
   session rename ID [NAME]       give a session a name (no name = take it away)\n\
   session place ID [BEFORE]      put the tab of a session before the tab of BEFORE (no BEFORE = last)\n\
+  session focus ID|NAME|PREFIX   bring a session's tab to the front in a running window (socket-only)\n\
+  session archive ID|NAME|PREFIX|PROVIDER:CONV [--unarchive] [--force]\n\
+                                 archive (or unarchive) a conversation; --force stops a running turn first\n\
   session renew ID [claude|codex|agy]   goes on in an empty context that is told the last turns (Claude goes on with its background work; agy that has some goes on with it in a short context; that of Codex ends); with another program: in a new session of it\n\
   session move ID NEW_DIR [--mode auto|in-place|renew]   move a session's working directory to NEW_DIR (in-place resume with optional cross-folder renew fallback)\n\
-  session close ID [--keep-worktree|--remove-worktree] [--force-dirty]\n\
-                                 end a session's process and keep it, disconnected (`session resume` brings it back)\n\
+  session close ID|NAME|PREFIX [--hide-tab] [--keep-worktree|--remove-worktree] [--force-dirty]\n\
+                                 end a session's process and keep it, disconnected (`session resume` brings it back); --hide-tab dismisses its tab\n\
   session resume ID              bring a disconnected session back (a new generation)\n\
   session rebind ID ACCOUNT      move a session whose provider is gone to another account\n\
   session mode ID auto|default   switch a session's permission mode (restarts an idle Claude session cleanly)\n\
@@ -98,7 +101,7 @@ pub const USAGE: &str = "usage: lico [--socket PATH] <command>\n\
   session show ID                one session
   session delete ID [--keep-worktree|--remove-worktree] [--force-dirty]\n\
                                  delete a session: its process, log and workspace (a folder you chose is never touched; `purge` is the same)\n\
-  session send ID --conversation --from ID2   hand the whole conversation of Claude session ID2 to ID, as a file in its folder (the host reads the program's record)
+  session send ID --conversation --from ID2 [--full]   hand the whole conversation of session ID2 to ID (--full exports Lico's full log for Claude, agy, Codex, or local as a file)
   session send ID TEXT|- [--from ID2 | --request-id RID] [--image FILE]... [--wait [--timeout S]]\n\
                                  ID and ID2 are the id of a session, the name it was given, or the first 7 or more characters of its id;\n\
                                  a name that two sessions have is refused with their ids\n\
@@ -523,28 +526,14 @@ pub fn run_with(args: Vec<String>, browser: &dyn BrowserCliPort, display: &dyn D
             expect_ok(call(&mut conn, request));
         }
         ["session", "move", rest @ ..] => crate::migrate_cli::run_session_move(&socket, rest, USAGE),
-        ["session", op @ ("purge" | "delete" | "close"), id, rest @ ..] => {
-            let host_op = if *op == "close" { "session.close" } else { "session.purge" };
-            let mut wt_policy: Option<&str> = None;
-            let mut force_dirty = false;
-            for tok in rest {
-                match *tok {
-                    "--keep-worktree" if wt_policy.is_none() => wt_policy = Some("keep"),
-                    "--remove-worktree" if wt_policy.is_none() => wt_policy = Some("remove"),
-                    "--force-dirty" => force_dirty = true,
-                    _ => die(1, USAGE),
-                }
-            }
-            let mut conn = connect(&socket);
-            let generation = session_generation(&mut conn, id);
-            let mut request = json!({"op": host_op, "session": id, "generation": generation});
-            if let Some(policy) = wt_policy {
-                request["worktree"] = json!(policy);
-            }
-            if force_dirty {
-                request["force_dirty"] = json!(true);
-            }
-            expect_ok(call(&mut conn, request));
+        ["session", "archive", rest @ ..] => {
+            crate::session_ops_cli::run_archive(&socket, rest, USAGE);
+        }
+        ["session", "focus", rest @ ..] => {
+            crate::session_ops_cli::run_focus(&socket, rest, USAGE);
+        }
+        ["session", op @ ("purge" | "delete" | "close"), rest @ ..] => {
+            crate::session_ops_cli::run_close_or_purge(&socket, op, rest, USAGE);
         }
         ["session", "show", id] => {
             let mut conn = connect(&socket);

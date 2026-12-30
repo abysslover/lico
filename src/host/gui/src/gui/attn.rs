@@ -145,6 +145,49 @@ impl App {
         }
     }
 
+    /// Host-directed live tab focus (`session.focus`): switches the active session tab (and sidebar workspace via `switch_to`) whenever `status.focus.seq` advances.
+    pub(crate) fn sync_focus(&mut self, status: &Value) {
+        let focus = &status["focus"];
+        let (seq, session) = (focus["seq"].as_u64().unwrap_or(0), focus["session"].as_str().unwrap_or_default().to_string());
+        if seq <= self.ui.focus_seq || session.is_empty() || !self.ui.rows.iter().any(|r| r.session == session) {
+            return;
+        }
+        self.ui.focus_seq = seq;
+        if self.ui.panel.as_ref().is_none_or(|p| p.step != Step::Login) {
+            self.question_comes_back();
+            if self.ui.panel.is_some() {
+                self.panel_close();
+            }
+            if self.session != session {
+                self.switch_to(&session);
+            }
+        }
+        self.dirty = true;
+    }
+
+    /// If the currently focused tab just transitioned externally to `tab_closed && archived` (e.g. archived via CLI), step focus cleanly to an open tab in this workspace (or start screen).
+    pub(crate) fn step_off_externally_archived(&mut self) {
+        if self.session.is_empty() || !self.tabs_shown() {
+            return;
+        }
+        let now_archived_closed = self.ui.rows.iter().any(|r| r.session == self.session && r.tab_closed && r.held_by == super::row::ARCHIVED);
+        if !now_archived_closed {
+            return;
+        }
+        let folder = self.workspace_now();
+        let next = self
+            .ui
+            .rows
+            .iter()
+            .find(|r| r.session != self.session && !r.tab_closed && r.held_by != super::row::ARCHIVED && self.row_is_here(r, folder.as_deref()))
+            .or_else(|| self.ui.rows.iter().find(|r| r.session != self.session && !r.tab_closed && r.held_by != super::row::ARCHIVED))
+            .map(|r| r.session.clone());
+        match next {
+            Some(id) => self.switch_to(&id),
+            None => self.go_start(),
+        }
+    }
+
     /// Synchronize host `settings` JSON into `UiState`.
     pub(crate) fn sync_settings(&mut self, settings: &Value) {
         self.ui.clipboard_write = settings["clipboard_write"] == json!(true);

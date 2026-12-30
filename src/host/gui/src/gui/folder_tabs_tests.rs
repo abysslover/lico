@@ -303,3 +303,80 @@ fn opening_a_terminal_in_another_workspace_syncs_strip_so_older_terminal_from_ot
     assert_eq!(a.workspace_now().as_deref(), Some("/proj/A"));
     assert_eq!(ids(&a), ["t_new", "t_run"], "only /proj/A terminals appear, never t_old from /proj/B");
 }
+
+#[test]
+fn sync_focus_live_switches_active_tab_deduplicates_seq_and_steps_off_externally_archived_tab() {
+    let went = |a: &crate::gui::App, target: &str| a.session == target || a.pending_show.as_ref().is_some_and(|(id, _)| id == target);
+    let mut a = window(Some("/proj/A"), "one");
+    a.ui.rows = vec![row("one", Some("/proj/A")), row("two", Some("/proj/B"))];
+
+    // Live focus switches active tab and closes non-Login panel
+    a.panel_open(crate::gui::panel::Step::Files);
+    a.sync_focus(&json!({"focus": {"seq": 1, "session": "two"}}));
+    assert!(went(&a, "two") && a.ui.focus_seq == 1 && a.ui.panel.is_none());
+    a.pending_show = None;
+    a.session = "one".into();
+
+    // Same or older seq does not re-trigger
+    a.sync_focus(&json!({"focus": {"seq": 1, "session": "two"}}));
+    assert!(!went(&a, "two"));
+
+    // Newer seq switches again; Login panel is never closed
+    a.panel_open(crate::gui::panel::Step::Login);
+    a.sync_focus(&json!({"focus": {"seq": 2, "session": "two"}}));
+    assert!(!went(&a, "two") && a.ui.panel.is_some() && a.ui.focus_seq == 2);
+
+    // Externally archived + tab_closed active session steps cleanly to open peer tab
+    a.ui.panel = None;
+    a.session = "one".into();
+    a.ui.rows[0].tab_closed = true;
+    a.ui.rows[0].held_by = crate::gui::ui::row::ARCHIVED.into();
+    a.step_off_externally_archived();
+    assert!(went(&a, "two"), "stepped off externally archived active tab to open peer");
+}
+
+#[test]
+fn ui_status_keeps_opened_archived_card_and_steps_off_only_live_external_archive() {
+    let went = |a: &crate::gui::App, target: &str| a.session == target || a.pending_show.as_ref().is_some_and(|(id, _)| id == target);
+    let status_json = |one_archived: bool, focus: Value| {
+        json!({
+            "sessions": [
+                {"session": "one", "provider": "agy", "state": "idle", "cwd": "/proj/A", "workspace": "/proj/A", "archived": one_archived, "tab_closed": one_archived},
+                {"session": "two", "provider": "agy", "state": "idle", "cwd": "/proj/A", "workspace": "/proj/A", "archived": false, "tab_closed": false},
+                {"session": "old", "provider": "agy", "state": "idle", "cwd": "/proj/A", "workspace": "/proj/A", "archived": true, "tab_closed": true},
+            ],
+            "focus": focus,
+        })
+        .to_string()
+    };
+
+    // Case 1: user clicked an archived card in Chats (`tab_opened_again` cleared local `tab_closed`, while `held_by` is still ARCHIVED).
+    // Next host status still reports `archived: true, tab_closed: true`; GUI must keep the user on that archived card.
+    let mut a = window(Some("/proj/A"), "old");
+    let mut old = row("old", Some("/proj/A"));
+    old.held_by = crate::gui::ui::row::ARCHIVED.into();
+    old.tab_closed = false;
+    a.ui.rows = vec![row("one", Some("/proj/A")), row("two", Some("/proj/A")), old];
+    a.ui_status(&status_json(false, Value::Null));
+    assert_eq!(a.session, "old");
+    assert!(a.pending_show.is_none(), "opening an archived card must not be kicked off on next status poll");
+
+    // Case 2: user opened an archived session before it appeared in `self.ui.rows` (`selected_row()` was None).
+    let mut b = window(Some("/proj/A"), "old");
+    b.ui.rows = vec![row("one", Some("/proj/A")), row("two", Some("/proj/A"))];
+    b.ui_status(&status_json(false, Value::Null));
+    assert_eq!(b.session, "old");
+    assert!(b.pending_show.is_none(), "newly opened archived session must not be kicked off when first seen in status");
+
+    // Case 3: user was viewing an active unarchived tab `one`, and an external CLI archived it (`archived: true, tab_closed: true`).
+    let mut c = window(Some("/proj/A"), "one");
+    c.ui.rows = vec![row("one", Some("/proj/A")), row("two", Some("/proj/A"))];
+    c.ui_status(&status_json(true, Value::Null));
+    assert!(went(&c, "two"), "active unarchived tab archived externally must step cleanly to open peer tab");
+
+    // Case 4: `sync_focus` switches from unarchived `one` to archived `old` in the same status update; must land on `old`, not step off it.
+    let mut d = window(Some("/proj/A"), "one");
+    d.ui.rows = vec![row("one", Some("/proj/A")), row("two", Some("/proj/A"))];
+    d.ui_status(&status_json(true, json!({"seq": 1, "session": "old"})));
+    assert!(went(&d, "old"), "explicit focus onto an archived session must not be overridden by step_off_externally_archived");
+}

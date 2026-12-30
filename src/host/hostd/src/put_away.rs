@@ -20,6 +20,22 @@ pub fn archive(shared: &Arc<Shared>, provider: &str, conversation: &str, on: boo
     result
 }
 
+/// Archives or unarchives by Lico session id, resolving `(provider, provider_session)` on the host.
+pub fn archive_session(shared: &Arc<Shared>, session: &str, on: bool, force: bool) -> Reply {
+    let (provider, conversation) = {
+        let found = find(shared, session).ok_or("unknown_session")?;
+        let s = found.lock().unwrap();
+        if s.purged {
+            return Err("unknown_session");
+        }
+        if !matches!(s.provider, "claude" | "codex" | "agy") {
+            return Err("bad_request");
+        }
+        (s.provider, archived::conversation(&s).to_string())
+    };
+    archive(shared, provider, &conversation, on, force)
+}
+
 fn archive_inner(shared: &Arc<Shared>, provider: &str, conversation: &str, on: bool, force: bool, matched: &mut Vec<String>) -> Reply {
     let state = shared.cfg.registry_dir.parent().ok_or("settings_failed")?;
     let sessions = shared.sessions.read().unwrap().clone();
@@ -219,5 +235,19 @@ mod tests {
             format_archive_audit(1_760_000_102, "claude", "c-1", None, false, false, &ok),
             "lico-host: archive_audit ts=1760000102 op=session.archive provider=claude provider_session=c-1 session=- archived=false force=false result=ok"
         );
+    }
+
+    #[test]
+    fn archive_session_resolves_provider_and_conversation_from_session_id() {
+        let w = world(&[ONE]);
+        w.with(ONE, |s| {
+            s.provider = "agy";
+            s.codex_thread = Some("conv-agy-1".into());
+            s.state = State::Disconnected;
+        });
+        let rep = archive_session(&w.shared, ONE, true, false).unwrap();
+        assert_eq!((rep["provider"].as_str(), rep["provider_session"].as_str(), rep["archived"].as_bool()), (Some("agy"), Some("conv-agy-1"), Some(true)));
+        assert!(w.with(ONE, |s| s.tab_closed));
+        assert_eq!(archive_session(&w.shared, "s0000000000000000", true, false).unwrap_err(), "unknown_session");
     }
 }

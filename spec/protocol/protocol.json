@@ -34,7 +34,7 @@
     "provider.install.cancel": {"in": "host", "changes": true}, "account.credential": {"in": "host", "changes": true}, "account.affected": {"in": "host", "changes": false},
     "account.remove": {"in": "host", "changes": true}, "history": {"in": "host", "changes": false}, "stamps": {"in": "host", "changes": false}, "host.stop": {"in": "host", "changes": true},
     "host.renew": {"in": "host", "changes": true}, "session.options": {"in": "host", "changes": false}, "session.rename": {"in": "host", "changes": true},
-    "session.place": {"in": "host", "changes": true}, "session.archive": {"in": "host", "changes": true}, "session.close": {"in": "host", "changes": true},
+    "session.place": {"in": "host", "changes": true}, "session.focus": {"in": "host", "changes": true}, "session.archive": {"in": "host", "changes": true}, "session.close": {"in": "host", "changes": true},
     "transfer.send": {"in": "host", "changes": true}, "settings.set": {"in": "host", "changes": true}, "folder.git": {"in": "host", "changes": false},
     "folder.list": {"in": "host", "changes": false}, "folder.read": {"in": "host", "changes": false}, "files.place": {"in": "host", "changes": true},
     "ssh.hosts": {"in": "host", "changes": false}, "ssh.check": {"in": "host", "changes": false}, "llm.discover": {"in": "host", "changes": false},

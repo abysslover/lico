@@ -1,4 +1,4 @@
-# lico-calls 0.0.37: the specification
+# lico-calls 0.0.38: the specification
 
 **Purpose.** Implement session transfers, handoff formatting, agent `send` and `history` tools, pending human approvals, session input and mention routing, persistent Call Rooms, and continuation file builders, decoupled from `lico-host` via `CallsHost`.
 
@@ -48,6 +48,8 @@ The code was extracted from `src/host/hostd/src/` (`transfer_words.rs`, `peer_re
 Unit tests across `transfer`, `continuation`, `call_room::ops`, `calls`, `pending`, `mention`, and `history`, plus public contract tests in `tests/contract.rs`.
 
 ## Changes
+
+0.0.38: added `transfer::hand_over_full` (`full: true`) to export full conversation text from Lico's session log (`continuation::build`, with earlier context IDs noted) as a handoff file for `claude`, `agy`, `codex`, and `local` sessions while keeping `transfer::hand_over` M25-P09 defaults unchanged (M33-P64).
 
 0.0.37: agy goes on in its conversation: the words of the hand-over say "a short context", that the earlier requests above are done, and never that work was stopped; a swarm that goes on is not told to add its workers again. While the conversation is made short agy gets no input but the answer to a question of its own, and a `/compact` is never that answer. `input::changed_in_a_turn`: what waited goes into the turn that is open, and what another session asked behind it. `continuation::smooth::rests`: work in the background is no hindrance for agy, also in a turn that only waits for it. The words leave out what agy says to its own shortening (`[after the summary]`, `⚠ agent executor error`). What waits is given when the conversation is short, or when the program was started again, as it was written: into one row, with a turn of its own for a `/compact` and for what another session asked, answered or wrote after its question, and never as the answer to a question that came after it. A picture is refused as `busy` while the conversation is made short. `interrupt` stops the `/compact` also when no turn is open (M36-P08).
 

@@ -103,7 +103,7 @@ changes = 9
 [[solid]]
 file = "components/calls/src/transfer_words.rs"
 source = "735b54233ff9d6a97125a72fab204a640f347dd66d59937265d4cadd6dfdba36"
-tests = "119e6603f74c81692a18bf64b20b2abd8739d91dfefc7f3503740d85e5544491"
+tests = "3d677b2ff76aca05cad77d9420b169913e9151dba8a06cc51c176a9238afeb3d"
 changes = 13
 
 [[solid]]
@@ -115,36 +115,36 @@ changes = 9
 [[solid]]
 file = "components/cli/src/choices_cli.rs"
 source = "6d8ff0c0b92a435ff9df890d4f8faf706447bc286037204342f54d1ca02705bc"
-tests = "10e3e24a6c3f63ff43daa879032659f5caaf1202dfafaa55630d096d68871d6c"
+tests = "9330030953db7a2d4087dad7c9ff9ff179ee77bb815bbbd3d4b67fed09c09f1e"
 changes = 4
 
 [[solid]]
 file = "components/cli/src/continue_cli.rs"
 source = "c3b84fddd3a4700c847dd3630e843f851b3fc7dc958ebfc0d37a54a9fd7f837c"
-tests = "10e3e24a6c3f63ff43daa879032659f5caaf1202dfafaa55630d096d68871d6c"
+tests = "9330030953db7a2d4087dad7c9ff9ff179ee77bb815bbbd3d4b67fed09c09f1e"
 changes = 4
 
 [[solid]]
 file = "components/cli/src/find_cli.rs"
 source = "331b215833bb59960d8143be512bbd56a5e83a08bbb532cdead40d1d125fdffa"
-tests = "10e3e24a6c3f63ff43daa879032659f5caaf1202dfafaa55630d096d68871d6c"
+tests = "9330030953db7a2d4087dad7c9ff9ff179ee77bb815bbbd3d4b67fed09c09f1e"
 changes = 6
 
 [[solid]]
 file = "components/cli/src/login_cli.rs"
 source = "1da99ff03ddf4a5ec89aba3c087205c2f3d62bc7ce80ab0695b315f98fe06467"
-tests = "10e3e24a6c3f63ff43daa879032659f5caaf1202dfafaa55630d096d68871d6c"
+tests = "9330030953db7a2d4087dad7c9ff9ff179ee77bb815bbbd3d4b67fed09c09f1e"
 changes = 4
 
 [[solid]]
 file = "components/cli/src/terminal_cli.rs"
 source = "ac3ccc274d7b37c826c550e91ee78cd73e9fec6a3a076a581332dbd6920cf542"
-tests = "10e3e24a6c3f63ff43daa879032659f5caaf1202dfafaa55630d096d68871d6c"
+tests = "9330030953db7a2d4087dad7c9ff9ff179ee77bb815bbbd3d4b67fed09c09f1e"
 changes = 9
 
 [[solid]]
 file = "components/core/src/core.rs"
-source = "f5681ea8b9ece38ff22d2820b66e4ba61588b8f79d76a0781c4a6464e5aef18a"
+source = "d9cb6225e9db734652555dde6a96447d53115771d26342672889e975f9e37aec"
 tests = "a5829856f045ded48a008ce1e1953662a77a39967d5affcd7fa9e286e5e04e5c"
 changes = 97
 

@@ -143,7 +143,7 @@ pub struct UiState {
     pub card_seen: Option<(String, i64, Instant)>, // the card of the host's own that was last drawn: its session, its id, and the instant of its first frame
     pub clicked: Option<(std::time::Instant, String)>, // the last click on a row of the list, or the one on the speech bubble that ended the internal events: a second one soon after is a double click
     pub mem: memrow::Look, // the host's and the window's own memory, and the row under the mouse
-    pub clipboard_write: bool, pub agent_talk_asks: bool, pub opened_at: u64, pub agent_panes_off: bool, pub agent_panes_paused: Option<u64>, pub pane_cues: Vec<super::pane_cue::PaneCue>, // the host's setting `clipboard_write` (whether the agent tool is offered); `agent_panes` false: the person switched the agents' control of the panes off (on is the default), or paused it for `agent_panes_paused` more seconds (`M24-P07`); what agents did lately in which pane tab, as the last `status` said (`M24-P05b`)
+    pub clipboard_write: bool, pub agent_talk_asks: bool, pub opened_at: u64, pub focus_seq: u64, pub agent_panes_off: bool, pub agent_panes_paused: Option<u64>, pub pane_cues: Vec<super::pane_cue::PaneCue>, // the host's setting `clipboard_write` (whether the agent tool is offered); `agent_panes` false: the person switched the agents' control of the panes off (on is the default), or paused it for `agent_panes_paused` more seconds (`M24-P07`); what agents did lately in which pane tab, as the last `status` said (`M24-P05b`)
     pub notifications_off: bool, pub claude_chrome: bool, pub compacts_instead: bool, pub rules_stay_out: bool, pub claude_ai: bool, pub group_by_workspace: bool, pub font_px: u8, pub show_events: bool, pub chat_detail: bool, pub show_hidden: bool, // view settings
     pub line_styles: Vec<u8>, // per-buffer-line style tag (`0` non-transcript, `1 + (role & STYLE_MASK)` transcript, `filetitle::TAG` more with titles of files, and `transcript::whose`)
     pub seen_finished: HashMap<String, i64>, // last seen `finished_seq` per viewed session
@@ -184,6 +184,8 @@ impl App {
         }
         // a stable order: sessions keep the host's order, groups appear in the order of their first session
         let stood = self.selected_row().map(|_| self.active_session_scope());
+        let prev_session = self.session.clone();
+        let was_unarchived = self.selected_row().is_some_and(|r| r.held_by != row::ARCHIVED);
         let told = |rows: &[Row]| rows.iter().map(|r| (r.session.clone(), r.name.clone(), r.auto_title.clone(), r.state.clone(), r.tab_closed)).collect::<Vec<_>>();
         let chats_changed = told(&self.ui.rows) != told(&rows);
         let front = self.front_state();
@@ -209,7 +211,10 @@ impl App {
         if let Some(row) = self.ui.rows.iter().find(|r| r.session == self.session) {
             self.generation = row.generation; // the target's generation, so an input or an answer is never aimed at a stale one
         }
-        self.refresh_list(); self.sync_opened(&value);
+        self.refresh_list(); self.sync_opened(&value); self.sync_focus(&value);
+        if was_unarchived && self.session == prev_session && self.pending_show.is_none() {
+            self.step_off_externally_archived();
+        }
         self.questions_sync(&value["decisions"]); // a question an agent asked comes up (`M31-P07m`)
         self.auto_sync(&value["automatic"]); // the switch beside the Call tab (`M33-P48`)
         self.context_watch(); // the conversation in front went over the person's limit (`M31-P07v`)

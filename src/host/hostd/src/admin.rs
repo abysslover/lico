@@ -31,6 +31,7 @@ pub const SOCKET_ONLY_OPS: &[&str] = &[
     "account.keys.set",
     "account.keys.entries",
     "address.open", // it brings a page up on the person's screen (M33-P27)
+    "session.focus", // it switches the active session tab in a running window (socket-only)
     // a terminal is a shell that runs as the person: the socket (owner-only) opens one, `POST /v1` does not (M23-P02)
     "terminal.open",
     "terminal.list",
@@ -120,6 +121,9 @@ pub fn apply_settings(shared: &Shared, patch: Patch<'_>) -> Reply {
     if patch.agent_panes == Some(false) || patch.agent_panes_pause == Some(true) {
         crate::pane::of(shared).clear(); // the stop is the person's: what agents did before it is forgotten, and no cue comes back when the control is switched on again
     }
+    if patch.last_session.is_some() {
+        clear_focus_target(shared); // user/window changed active session; keep focus_seq monotonic without re-triggering old target
+    }
     if let Some(raw) = patch.last_cwd {
         if !raw.is_empty() {
             let canon = crate::folders::remember_cwd(shared, raw)?;
@@ -127,6 +131,57 @@ pub fn apply_settings(shared: &Shared, patch: Patch<'_>) -> Reply {
         }
     }
     update_settings(&shared.cfg.handoff_dir, patch)
+}
+
+/// Per-host live UI focus state (`seq` is monotonic across clears; keyed by `registry_dir` so parallel tests stay isolated).
+static FOCUS: std::sync::OnceLock<Mutex<std::collections::HashMap<std::path::PathBuf, (u64, Option<String>)>>> = std::sync::OnceLock::new();
+
+fn focus_map() -> &'static Mutex<std::collections::HashMap<std::path::PathBuf, (u64, Option<String>)>> {
+    FOCUS.get_or_init(|| Mutex::new(std::collections::HashMap::new()))
+}
+
+fn clear_focus_target(shared: &Shared) {
+    if let Some(entry) = focus_map().lock().unwrap().get_mut(&shared.cfg.registry_dir) {
+        entry.1 = None;
+    }
+}
+
+/// Socket-only live tab focus (`session.focus`): ensures the tab is open, updates `last_session`, and bumps `focus.seq` so running GUI windows switch to it.
+pub fn session_focus(shared: &Arc<Shared>, session: &str) -> Reply {
+    let found = find(shared, session).ok_or("unknown_session")?;
+    let (id, was_closed) = {
+        let s = found.lock().unwrap();
+        if s.purged {
+            return Err("unknown_session");
+        }
+        (s.id.clone(), s.tab_closed)
+    };
+    if was_closed {
+        crate::core::open_tab(shared, &found);
+    }
+    let _ = update_settings(&shared.cfg.handoff_dir, Patch { last_view: Some("session"), last_session: Some(&id), ..Patch::default() });
+    let seq = {
+        let mut map = focus_map().lock().unwrap();
+        let entry = map.entry(shared.cfg.registry_dir.clone()).or_insert((0, None));
+        entry.0 += 1;
+        entry.1 = Some(id.clone());
+        entry.0
+    };
+    Ok(obj(json!({"session": id, "seq": seq})))
+}
+
+/// Latest live focus target for `status` replies (omitted when none is active or the target was deleted).
+pub fn current_focus(shared: &Shared) -> Option<Value> {
+    let (seq, session) = {
+        let map = focus_map().lock().unwrap();
+        let (seq, target) = map.get(&shared.cfg.registry_dir)?;
+        (*seq, target.clone()?)
+    };
+    let alive = find(shared, &session).is_some_and(|f| !f.lock().unwrap().purged);
+    if !alive {
+        return None;
+    }
+    Some(json!({"seq": seq, "session": session}))
 }
 
 pub fn capabilities(shared: &Shared) -> Reply {
@@ -474,5 +529,30 @@ mod tests {
         assert!(!super::SOCKET_ONLY_OPS.contains(&"capabilities"));
         assert!(super::HTTP_ROUTES.contains(&"POST /v1"));
         assert!(super::HTTP_ROUTES.contains(&"GET /v1/capabilities"));
+    }
+
+    #[test]
+    fn session_focus_opens_closed_tab_bumps_monotonic_seq_and_clears_target_on_settings_change() {
+        use crate::test_shared::{world, ONE, TWO};
+        let w = world(&[ONE, TWO]);
+        w.with(ONE, |s| s.tab_closed = true);
+        assert_eq!(super::session_focus(&w.shared, "s0000000000000000").unwrap_err(), "unknown_session");
+        let first = super::session_focus(&w.shared, ONE).unwrap();
+        assert_eq!(first["session"], ONE);
+        assert_eq!(first["seq"], 1);
+        assert!(!w.with(ONE, |s| s.tab_closed), "focus reopens a dismissed tab");
+        assert_eq!(super::current_focus(&w.shared), Some(serde_json::json!({"seq": 1, "session": ONE})));
+        let stored = crate::host_settings::status_json(&w.shared.cfg.handoff_dir);
+        assert_eq!(stored["last_session"], ONE);
+        // settings update clears pending focus target while preserving monotonic seq
+        super::apply_settings(&w.shared, crate::host_settings::Patch { last_session: Some(TWO), ..Default::default() }).unwrap();
+        assert_eq!(super::current_focus(&w.shared), None);
+        let second = super::session_focus(&w.shared, TWO).unwrap();
+        assert_eq!(second["seq"], 2);
+        assert_eq!(super::current_focus(&w.shared), Some(serde_json::json!({"seq": 2, "session": TWO})));
+        // purged session is rejected and omitted from current_focus
+        w.with(TWO, |s| s.purged = true);
+        assert_eq!(super::current_focus(&w.shared), None);
+        assert_eq!(super::session_focus(&w.shared, TWO).unwrap_err(), "unknown_session");
     }
 }

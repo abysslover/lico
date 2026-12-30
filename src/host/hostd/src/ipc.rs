@@ -101,8 +101,9 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
         "ssh.check" => &["host"],
         "session.resume" | "session.purge" | "session.close" | "session.interrupt" | "session.renew" => &["session", "generation"],
         "session.rename" => &["session", "name"],
-        "session.archive" => &["provider", "provider_session", "archived"],
+        "session.archive" => &["archived"], // and either (`provider`, `provider_session`) or `session`: see `archive_shape`
         "session.place" => &["session"], // and a `before`: the session it is put before (none: the last place)
+        "session.focus" => &["session"],
         "session.mode" => &["session", "generation", "mode"],
         "session.choices" => &["session"],
         "session.continue" => &["kind"], // and a `session` (with `again`: the session an earlier request made, to be sent to once more) or a `conversation`: see `continue_shape`
@@ -141,12 +142,12 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             (_, "op") => true,
             (_, "v") => value.as_i64() == Some(1),
             (_, "id") => valid_str(value, 64),
-            ("snapshot" | "subscribe" | "unsubscribe" | "input" | "input.status" | "approval.answer" | "approval.text" | "view.attach" | "session.resume" | "session.purge" | "session.close" | "session.rebind" | "session.mode" | "session.interrupt" | "session.renew" | "session.choices" | "session.choose" | "session.rename" | "session.place" | "session.continue" | "history" | "stamps" | "display.ensure" | "display.status" | "display.stop" | "real_screen.stop" | "session.search", "session") => valid_str(value, 64),
+            ("snapshot" | "subscribe" | "unsubscribe" | "input" | "input.status" | "approval.answer" | "approval.text" | "view.attach" | "session.resume" | "session.purge" | "session.close" | "session.rebind" | "session.mode" | "session.interrupt" | "session.renew" | "session.choices" | "session.choose" | "session.rename" | "session.place" | "session.focus" | "session.archive" | "session.continue" | "history" | "stamps" | "display.ensure" | "display.status" | "display.stop" | "real_screen.stop" | "session.search", "session") => valid_str(value, 64),
             ("subscribe" | "view.attach", "after") => in_range(value, -1, i64::MAX),
             ("session.place", "before") => valid_str(value, 64),
             ("session.archive", "provider") => matches!(value.as_str(), Some("claude" | "codex" | "agy")),
             ("session.archive", "provider_session") => matches!(value, Value::String(s) if lico_util::shape::valid_provider_session(s)),
-            ("session.archive", "archived" | "force") | ("session.choose", "ultracode") => value.is_boolean(),
+            ("session.archive", "archived" | "force") | ("session.choose", "ultracode") | ("transfer.send", "full") => value.is_boolean(),
             ("snapshot" | "subscribe" | "input" | "approval.answer" | "approval.text" | "view.attach" | "session.resume" | "session.purge" | "session.close" | "session.rebind" | "session.mode" | "session.interrupt" | "session.renew" | "session.choose", "generation") => in_range(value, 1, i64::MAX),
             ("subscribe", "snapshot") => value.is_boolean(),
             ("session.create" | "session.mode", "mode") => matches!(value.as_str(), Some("auto" | "default")),
@@ -287,6 +288,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
         && (op != "transfer.send" || transfer_shape(request))
         && (op != "clipboard.write" || clipboard_shape(request))
         && (op != "bot.pin" || bot_pin_shape(request))
+        && (op != "session.archive" || archive_shape(request))
         && (op != "session.continue" || request.contains_key("session") != request.contains_key("conversation") && !(request.contains_key("again") && request.contains_key("conversation")))
         && (op != "settings.set"
             || [
@@ -345,6 +347,13 @@ fn valid_conversation(value: &Value) -> bool {
         && fields.contains_key("id")
 }
 
+/// `session.archive` names either `session` or (`provider` + `provider_session`), never both or neither.
+fn archive_shape(request: &Map<String, Value>) -> bool {
+    let by_session = request.contains_key("session");
+    let by_conv = request.contains_key("provider") || request.contains_key("provider_session");
+    by_session != by_conv && (!by_conv || (request.contains_key("provider") && request.contains_key("provider_session")))
+}
+
 /// A pin is of a new session (`dir` and `kind`, and perhaps an `account`) or of a session that is there (`session`, and perhaps a `generation` and a `dir`): never a mix of the two.
 fn bot_pin_shape(request: &Map<String, Value>) -> bool {
     if request.contains_key("session") {
@@ -367,7 +376,7 @@ fn transfer_shape(request: &Map<String, Value>) -> bool {
     if request.get("kind").and_then(Value::as_str) == Some("conversation") {
         request.contains_key("from") && !request.contains_key("text")
     } else {
-        request.contains_key("text")
+        request.contains_key("text") && !request.contains_key("full")
     }
 }
 
@@ -417,6 +426,9 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
                     reply.insert("memory_limits".into(), json!({"warn_mb": l.warn_mb, "limit_mb": l.limit_mb, "stall_s": crate::guard::stall_secs(dir)}));
                     if let Some(opened) = crate::notify::opened(shared) {
                         reply.insert("opened".into(), opened);
+                    }
+                    if let Some(focus) = crate::admin::current_focus(shared) {
+                        reply.insert("focus".into(), focus);
                     }
                     if let Some((available, total)) = crate::guard::machine_memory() {
                         reply.insert("machine_memory".into(), json!({"available_kb": available, "total_kb": total}));
@@ -497,6 +509,12 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
             r
         }
         "session.rename" => crate::folders::rename(shared, session, text(request, "name")),
+        "session.archive" if request.contains_key("session") => crate::put_away::archive_session(
+            shared,
+            session,
+            request.get("archived") == Some(&json!(true)),
+            request.get("force") == Some(&json!(true)),
+        ),
         "session.archive" => crate::put_away::archive(
             shared,
             text(request, "provider"),
@@ -504,6 +522,7 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
             request.get("archived") == Some(&json!(true)),
             request.get("force") == Some(&json!(true)),
         ),
+        "session.focus" => crate::admin::session_focus(shared, session),
         "session.place" => crate::place::place(shared, session, request.get("before").and_then(Value::as_str)),
         "session.interrupt" => crate::input::interrupt(shared, session, generation.unwrap_or(0)),
         "session.mode" => crate::admin::session_mode(shared, session, generation.unwrap_or(0), text(request, "mode")),
@@ -560,6 +579,7 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
                 crate::input::send_with_attachments(shared, session, Some(generation.unwrap_or(0)), text(request, "request_id"), text(request, "text"), crate::session::Origin::Person, atts)
             })
         }
+        "transfer.send" if text(request, "kind") == "conversation" && request.get("full") == Some(&json!(true)) => crate::transfer::hand_over_full(shared, text(request, "from"), text(request, "to")),
         "transfer.send" if text(request, "kind") == "conversation" => crate::transfer::hand_over(shared, text(request, "from"), text(request, "to")),
         "transfer.send" => crate::transfer::send(shared, request.get("from").and_then(Value::as_str), text(request, "to"), text(request, "kind"), text(request, "text"), crate::transfer::By::Person),
         "input.status" => crate::input::status(shared, session, text(request, "request_id")),

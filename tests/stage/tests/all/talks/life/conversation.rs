@@ -342,3 +342,84 @@ fn the_conversation_of_a_session_with_an_account_is_read_in_the_home_of_that_acc
     let stored = w.files(&receiver).remove(0).1;
     assert!(stored.contains("THE-ACCOUNTS-OWN") && !stored.contains("DECOY"), "{stored}");
 }
+
+#[test]
+fn agy_conversation_transfers_full_recorded_text_via_cli_and_supports_archive_close_and_focus() {
+    let folder = Folder::new();
+    let project = folder.join("work/proj");
+    std::fs::create_dir_all(project.join(".git")).unwrap();
+    let run = lico_stage::flows::host_of_three(&folder, "yes");
+    let mut conn = run.conn();
+    let (from, _) = lico_stage::flows::session_with_a_turn(&mut conn, &run.log, &project, "agy", "InhouseData-Refiner");
+    let (to, _) = lico_stage::flows::session_with_a_turn(&mut conn, &run.log, &project, "agy", "DataSpec-Refiner");
+    wait_until(|| conn.session(&from)["activity"] == "idle" && conn.session(&to)["activity"] == "idle");
+
+    // 1. Full agy conversation transfer via CLI (`--full`, by name/prefix) delivers a file containing the recorded turns
+    let send = run.cli(&["session", "send", "DataSpec-Refiner", "--conversation", "--from", &from[..7], "--full"]);
+    assert!(send.status.success(), "{send:?}");
+    let reply: Value = serde_json::from_slice(&send.stdout).unwrap();
+    assert_eq!(json!([reply["kind"], reply["delivery"]]), json!(["conversation", "file"]), "{reply}");
+    wait_until(|| {
+        let dir = project.join(".lico/doc/handoffs");
+        walk_md(&dir).into_iter().any(|text| text.contains("# Lico session record") && text.contains("program: agy") && text.contains("fix the build") && text.contains("echo: fix the build"))
+    });
+
+    // 2. CLI `session focus <NAME>` sets status.focus with monotonic seq and opens a dismissed tab
+    let close_hide = run.cli(&["session", "close", &from[..7], "--hide-tab"]);
+    assert!(close_hide.status.success(), "{close_hide:?}");
+    assert_eq!(json!([conn.session(&from)["state"], conn.session(&from)["tab_closed"]]), json!(["disconnected", true]));
+
+    let foc1 = run.cli(&["session", "focus", "InhouseData-Refiner"]);
+    assert!(foc1.status.success(), "{foc1:?}");
+    let foc1_json: Value = serde_json::from_slice(&foc1.stdout).unwrap();
+    assert_eq!(json!([foc1_json["session"], foc1_json["seq"]]), json!([from, 1]));
+    assert_eq!(conn.session(&from)["tab_closed"], Value::Null, "focus reopened dismissed tab");
+    let status = conn.ok(json!({"op": "status"}));
+    assert_eq!(protocol::reply("status", &status), [""; 0]);
+    assert_eq!(status["focus"], json!({"seq": 1, "session": from}));
+
+    // 3. CLI `session archive <NAME>` and `--unarchive` (and `--force` on busy) work by session name/prefix and provider:conv
+    let arch = run.cli(&["session", "archive", "InhouseData-Refiner"]);
+    assert!(arch.status.success(), "{arch:?}");
+    let arch_json: Value = serde_json::from_slice(&arch.stdout).unwrap();
+    assert_eq!(json!([arch_json["provider"], arch_json["archived"]]), json!(["agy", true]));
+    let conv_id = arch_json["provider_session"].as_str().unwrap().to_string();
+    assert_eq!(conn.session(&from)["archived"], json!(true));
+
+    let unarch = run.cli(&["session", "archive", &format!("agy:{conv_id}"), "--unarchive"]);
+    assert!(unarch.status.success(), "{unarch:?}");
+    assert_eq!(conn.session(&from)["archived"], Value::Null);
+
+    // Focus switches cleanly to target session and bumps seq
+    let foc2 = run.cli(&["session", "focus", &to[..7]]);
+    assert!(foc2.status.success(), "{foc2:?}");
+    let foc2_json: Value = serde_json::from_slice(&foc2.stdout).unwrap();
+    assert_eq!(json!([foc2_json["session"], foc2_json["seq"]]), json!([to, 2]));
+
+    // 4. Busy session refuses unforced `session archive` and succeeds with `--force`
+    let (busy, busy_gen) = lico_stage::flows::session_with_a_turn(&mut conn, &run.log, &project, "claude", "Busy-Worker");
+    wait_until(|| conn.session(&busy)["activity"] == "idle");
+    lico_stage::flows::says(&mut conn, &busy, busy_gen, "slow:900");
+    wait_until(|| lico_stage::lines(&run.log, &busy).iter().any(|l| l.contains("tick 0")));
+    let refused = run.cli(&["session", "archive", "Busy-Worker"]);
+    assert!(!refused.status.success() && String::from_utf8_lossy(&refused.stdout).contains("busy"), "{refused:?}");
+    let forced = run.cli(&["session", "archive", "Busy-Worker", "--force"]);
+    assert!(forced.status.success(), "{forced:?}");
+    assert_eq!(json!([conn.session(&busy)["state"], conn.session(&busy)["archived"], conn.session(&busy)["tab_closed"]]), json!(["disconnected", true, true]));
+}
+
+fn walk_md(dir: &std::path::Path) -> Vec<String> {
+    let mut out = Vec::new();
+    let Ok(entries) = std::fs::read_dir(dir) else { return out };
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if p.is_dir() {
+            out.extend(walk_md(&p));
+        } else if p.extension().and_then(|s| s.to_str()) == Some("md") {
+            if let Ok(text) = std::fs::read_to_string(&p) {
+                out.push(text);
+            }
+        }
+    }
+    out
+}

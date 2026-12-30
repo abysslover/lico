@@ -1,4 +1,4 @@
-# lico-cli 0.0.35: the specification
+# lico-cli 0.0.36: the specification
 
 **Purpose.** Implement the `lico` CLI command dispatch and socket request builders (`cli`, `session_cli`, `board_cli`, `choices_cli`, `continue_cli`, `decision_cli`, `find_cli`, `login_cli`, `real_screen_cli`, `sandbox_cli`, `settings_cli`, `terminal_cli`, `archive_cli`, `wait_cli`) plus the `mcp-stdio` JSON-RPC relay (`mcp_stdio`), with `browser_cli` injected via `BrowserCliPort` and zero dependency on `lico-host`.
 
@@ -58,6 +58,8 @@ Request builders return `Result<Value, &'static str>` (`Err("usage")` or `Err("n
 Unit tests across `src/*.rs` and `src/mcp_stdio/tests.rs`, plus public contract tests (`tests/contract.rs`).
 
 ## Changes
+
+0.0.36: `session_ops_cli`: `lico session archive` (`<ID|NAME|PREFIX|PROVIDER:CONV>` with `--unarchive`/`--force`), `lico session focus` (`<ID|NAME|PREFIX>`), and `lico session close` (`<ID|NAME|PREFIX>` with `--hide-tab`); `session_cli`: `--full` on `lico session send --conversation` (M33-P64).
 
 0.0.35: `migrate_cli`: `lico session move` and `lico project migrate` commands and request builders (M33-P63).
 

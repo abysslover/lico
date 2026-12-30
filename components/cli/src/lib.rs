@@ -17,6 +17,7 @@ pub mod provider_cli;
 pub mod real_screen_cli;
 pub mod sandbox_cli;
 pub mod session_cli;
+pub mod session_ops_cli;
 mod session_name;
 pub mod skill_cli;
 pub mod settings_cli;

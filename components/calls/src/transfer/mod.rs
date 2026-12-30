@@ -6,9 +6,9 @@
 //! The reply says how the text was delivered and what the receiver was doing, never where the file is. How many sessions in a row passed a text on
 //! without a person is counted for the reply and the log (`hops`) and limits nothing (M33-P08, the owner's words of 2026-12-27); the person stops an exchange with Hang up (`call_room`). Each transfer is one line in the host's log: who, whom, how much, how; never the text.
 //!
-//! The whole conversation of a session (`hand_over`, S05) is a transfer too: the host reads the program's own record (`lico-claude-record`), and the text is always a file in the receiver's folder.
+//! The whole conversation of a session (`hand_over`, S05) is a transfer too: by default, Claude reads the program's own record (`lico-claude-record`) and `agy` hands over only its conversation number (`M25-P09`);
+//! with `hand_over_full` (`full: true`), the host renders Lico's own session log (`continuation::build`) for `claude`, `agy`, `codex`, and `local` (with any earlier context IDs noted) as a file in the receiver's folder.
 //! Only a person asks for it, and the session whose conversation it is must be named: nobody can have it read for them by saying so in a tool call.
-//! An `agy` session hands over only the number of its conversation (`M25-P09`, the owner's words of 2026-11-26): the host reads no record and stores no file, and the note says so.
 
 use serde_json::json;
 use std::path::PathBuf;
@@ -230,8 +230,7 @@ fn recorded(shared: &Shared, id: &str) -> Result<(PathBuf, String), &'static str
     Ok((crate::port::host().claude_home(shared, account.as_deref()).ok_or("busy")?, thread))
 }
 
-/// The number the program of an `agy` session gave its conversation, to be handed over instead of the text (`M25-P09`): none when `id` is not an `agy` session (it is a Claude one, or nothing),
-/// `no_conversation_yet` when the program has not told one, `bad_request` for one of a shape the host does not keep (so that nothing odd is written into another session's input).
+/// The number the program of an `agy` session gave its conversation, to be handed over instead of the text (`M25-P09`).
 fn agy_number(shared: &Shared, id: &str) -> Option<Result<String, &'static str>> {
     let found = core::find(shared, id)?;
     let s = found.lock().unwrap();
@@ -250,10 +249,82 @@ fn agy_note(number: &str) -> String {
     format!("agy conversation number: {number}\n(only the number is given: the text of the conversation is not sent)")
 }
 
-/// The whole conversation of session `from`, read from its program's record and handed to session `to` as a file in `to`'s own folder. The receiver is looked at before the record is opened;
-/// no lock is held while it is read. From an `agy` session it is only the number of the conversation, as a short note in the input.
+const LOG_PAGE: i64 = 1000;
+const LOG_RAW_CAP: usize = 24 << 20;
+const FULL_FILE_CAP: usize = 8 << 20;
+
+struct LogSource {
+    id: String,
+    label: String,
+    provider: &'static str,
+    folder: Option<String>,
+    oldest: i64,
+    last: i64,
+    view: lico_core::session::LogView,
+    earlier: Vec<String>,
+}
+
+fn log_source(shared: &Shared, id: &str) -> Result<LogSource, &'static str> {
+    let found = core::find(shared, id).ok_or("unknown_session")?;
+    let s = found.lock().unwrap();
+    if s.purged {
+        return Err("unknown_session");
+    }
+    if !matches!(s.provider, "claude" | "agy" | "codex" | "local") {
+        return Err("bad_request");
+    }
+    let earlier = s.earlier.iter().map(|e| format!("{}:{}", e.provider, e.conversation)).collect();
+    Ok(LogSource {
+        id: s.id.clone(),
+        label: session_label(&s),
+        provider: s.provider,
+        folder: s.settings.cwd.clone(),
+        oldest: s.oldest(),
+        last: s.last_seq(),
+        view: s.log_view(),
+        earlier,
+    })
+}
+
+fn read_log_records(src: &LogSource) -> Result<(Vec<(i64, Vec<u8>)>, i64), &'static str> {
+    let floor = src.oldest.max(0);
+    let (mut pages, mut bytes, mut until) = (Vec::new(), 0usize, src.last + 1);
+    while until > floor && bytes < LOG_RAW_CAP {
+        let from = (until - LOG_PAGE).max(floor);
+        let page = src.view.read(from, until, LOG_PAGE as usize).map_err(|_| "busy")?;
+        bytes += page.iter().map(|r| r.1.len()).sum::<usize>();
+        pages.push(page);
+        until = from;
+    }
+    Ok((pages.into_iter().rev().flatten().collect(), until.max(floor)))
+}
+
+fn read_log_times(shared: &Shared, id: &str, first: i64, last: i64) -> (Vec<(i64, u64)>, Vec<(i64, u64)>) {
+    let Some(found) = core::find(shared, id) else { return (Vec::new(), Vec::new()) };
+    let (mut runs, mut approx) = (std::collections::BTreeMap::new(), std::collections::BTreeMap::new());
+    let mut from = first;
+    for _ in 0..1000 {
+        let answer = found.lock().unwrap().stamps(from, last + 1);
+        let full = answer.runs.len() + answer.approx.len() >= lico_core::stamps::MAX_REPLY;
+        let reached = answer.runs.iter().chain(answer.approx.iter()).map(|r| r.0).max();
+        runs.extend(answer.runs);
+        approx.extend(answer.approx);
+        match reached {
+            Some(at) if full && at + 1 > from => from = at + 1,
+            _ => break,
+        }
+    }
+    (runs.into_iter().collect(), approx.into_iter().collect())
+}
+
+/// The whole conversation of session `from`, read from Claude's record (or the `agy` conversation number, `M25-P09`) and handed to `to`.
 pub fn hand_over(shared: &Shared, from: &str, to: &str) -> Reply {
     hand_over_gated(shared, from, to, &READING)
+}
+
+/// Full conversation transfer from Lico's own session log (`continuation::build`) for `claude`, `agy`, `codex`, and `local`, delivered as a file in `to`'s folder.
+pub fn hand_over_full(shared: &Shared, from: &str, to: &str) -> Reply {
+    hand_over_full_gated(shared, from, to, &READING)
 }
 
 /// `hand_over` with the gate of reads given, so that a test can fill it without every other test seeing it full.
@@ -273,6 +344,41 @@ pub(crate) fn hand_over_gated(shared: &Shared, from: &str, to: &str, gate: &Atom
     drop(reading);
     let reply = deliver(shared, Some(from), to, "conversation", &text, By::Person, true);
     drop(text);
+    lico_util::heap::trim_heap();
+    reply
+}
+
+pub(crate) fn hand_over_full_gated(shared: &Shared, from: &str, to: &str, gate: &AtomicUsize) -> Reply {
+    if from == to {
+        return Err("bad_request");
+    }
+    let src = log_source(shared, from)?;
+    receiver_of(shared, to)?;
+    let reading = take(gate, READERS).ok_or("busy")?;
+    let (records, first) = read_log_records(&src)?;
+    let (runs, approx) = read_log_times(shared, &src.id, first, src.last);
+    let now = lico_core::session::now_secs() as i64;
+    let offset = utc_offset(now);
+    let head = crate::continuation::Head {
+        id: &src.id,
+        label: &src.label,
+        provider: src.provider,
+        folder: src.folder.as_deref(),
+        oldest: first.max(src.oldest),
+        code: "",
+        offset,
+        outside: false,
+    };
+    let mut built = crate::continuation::build(&head, &records, &crate::continuation::Times { runs: &runs, approx: &approx }, FULL_FILE_CAP);
+    drop((records, runs, approx, reading));
+    if built.shown == 0 {
+        return Err("no_conversation_yet");
+    }
+    if !src.earlier.is_empty() {
+        built.text.push_str(&format!("\n---\nEarlier contexts of this session: {}\n", src.earlier.join(", ")));
+    }
+    let reply = deliver(shared, Some(from), to, "conversation", &built.text, By::Person, true);
+    drop(built);
     lico_util::heap::trim_heap();
     reply
 }

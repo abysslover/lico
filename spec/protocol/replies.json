@@ -71,6 +71,7 @@
     "memory_limits?": {"fields": {"warn_mb": {"type": "integer", "minimum": 1}, "limit_mb": {"type": "integer", "minimum": 2}, "stall_s?": {"type": "integer", "minimum": 0}}},
     "calls?": {"type": "array", "items": {"is": "call_summary_body"}}, "settings?": {"is": "settings_body"}, "limits?": {"type": "array", "items": {"is": "limit"}},
     "opened?": {"fields": {"session": {"type": "string", "max_length": 64}, "at": {"type": "integer", "minimum": 0}, "view?": {"type": "string", "max_length": 64}}},
+    "focus?": {"fields": {"seq": {"type": "integer", "minimum": 1}, "session": {"type": "string", "max_length": 64}}},
     "real_screen?": {"type": "array", "items": {"fields": {"session": {"type": "string"}, "name": {"type": "string", "max_length": 60}, "seconds_left": {"type": "integer", "minimum": 1}}}},
     "decisions?": {
       "type": "array",
@@ -117,6 +118,7 @@
   },
   "session.rename": {"session": {"type": "string"}, "name": {"type": ["string", "null"], "max_length": 60}},
   "session.place": {"session": {"type": "string"}, "place": {"type": "integer", "minimum": 0}},
+  "session.focus": {"session": {"type": "string"}, "seq": {"type": "integer", "minimum": 1}},
   "session.archive": {"provider": {"type": "string"}, "provider_session": {"type": "string"}, "archived": {"type": "boolean"}},
   "session.options": {
     "//": ["`codex`: how the last session was started; an older host has none"], "models": {"type": "array", "items": {"type": "string"}},

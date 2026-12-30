@@ -43,7 +43,7 @@ fn capabilities_matches_across_socket_cli_and_http() {
 
     let expected_socket_only = [
         "host.renew", "subscribe", "unsubscribe", "view.attach", "clipboard.write", "clipboard.done", "picture.slot", "files.place",
-        "account.keys", "account.keys.set", "account.keys.entries", "address.open",
+        "account.keys", "account.keys.set", "account.keys.entries", "address.open", "session.focus",
         "terminal.open", "terminal.list", "terminal.close", "terminal.input", "terminal.resize", "terminal.watch", "terminal.text",
         "project.show", "project.move", "project.migrate", "session.move",
         "board.show", "board.cards", "board.card.get", "board.card.put", "board.card.withdraw", "board.note.get", "board.note.put", "board.search", "board.check", "board.aside", "board.purge",
@@ -178,6 +178,7 @@ fn post_v1_rejects_socket_only_attachment_and_malformed_queries() {
         json!({"op": "picture.slot"}),
         json!({"op": "session.move", "session": sid, "generation": 1, "dir": "/tmp"}),
         json!({"op": "project.migrate", "from": "/tmp/a", "dir": "/tmp/b"}),
+        json!({"op": "session.focus", "session": sid}),
         json!({"op": "input", "session": sid, "generation": 1, "request_id": "att-1", "text": "hi", "attachment": "paste0001.png"}),
     ];
     for payload in socket_only {

@@ -21,7 +21,7 @@ pub enum HistoryBefore {
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum SendMode {
-    Conversation { from: String },
+    Conversation { from: String, full: bool },
     PeerText { from: String, text: String },
     /// A session's text to another, and the answer of the turn it starts is waited for (`M31-P05`).
     PeerWait { from: String, text: String, timeout_s: u64 },
@@ -217,6 +217,7 @@ pub fn parse_send(args: &[&str]) -> Result<(String, SendMode), &'static str> {
         return Err("usage");
     };
     let mut conversation = false;
+    let mut full = false;
     let mut from: Option<String> = None;
     let mut request_id: Option<String> = None;
     let mut images: Vec<String> = Vec::new();
@@ -238,6 +239,11 @@ pub fn parse_send(args: &[&str]) -> Result<(String, SendMode), &'static str> {
                 }
                 "--conversation" => {
                     conversation = true;
+                    idx += 1;
+                    continue;
+                }
+                "--full" => {
+                    full = true;
                     idx += 1;
                     continue;
                 }
@@ -292,7 +298,10 @@ pub fn parse_send(args: &[&str]) -> Result<(String, SendMode), &'static str> {
         if text.is_some() || !images.is_empty() || wait || has_timeout || request_id.is_some() {
             return Err("usage");
         }
-        return Ok((id.to_string(), SendMode::Conversation { from: from_id }));
+        return Ok((id.to_string(), SendMode::Conversation { from: from_id, full }));
+    }
+    if full {
+        return Err("usage");
     }
     if let Some(from_id) = from {
         let Some(msg) = text else { return Err("usage") };
@@ -460,7 +469,7 @@ pub fn run_send(socket: &str, rest: &[&str], usage: &str, read_stdin: impl FnOnc
     let sessions_of = |op: &str| call(&mut connect(socket), json!({"op": op}))["sessions"].as_array().cloned().unwrap_or_default();
     let mut sessions = sessions_of("session.list");
     let words = match &mode {
-        SendMode::Conversation { from } | SendMode::PeerText { from, .. } | SendMode::PeerWait { from, .. } => vec![id.as_str(), from.as_str()],
+        SendMode::Conversation { from, .. } | SendMode::PeerText { from, .. } | SendMode::PeerWait { from, .. } => vec![id.as_str(), from.as_str()],
         SendMode::Direct { .. } => vec![id.as_str()],
     };
     if words.iter().any(|word| !sessions.iter().any(|s| s["session"] == json!(word))) {
@@ -474,11 +483,15 @@ pub fn run_send(socket: &str, rest: &[&str], usage: &str, read_stdin: impl FnOnc
     let id = named(id);
     let place = |id: &str| sessions.iter().find(|s| s["session"] == json!(id)).and_then(|s| Some((s["generation"].as_i64()?, s["seq"].as_i64().unwrap_or(-1)))).unwrap_or_else(|| die(2, "unknown session"));
     match mode {
-        SendMode::Conversation { from } => {
+        SendMode::Conversation { from, full } => {
             if from.is_empty() {
                 die(1, "--conversation needs --from ID2, the session whose conversation it is");
             }
-            let reply = call(&mut connect(socket), json!({"op": "transfer.send", "from": named(from), "to": id, "kind": "conversation"}));
+            let mut req = json!({"op": "transfer.send", "from": named(from), "to": id, "kind": "conversation"});
+            if full {
+                req["full"] = json!(true);
+            }
+            let reply = call(&mut connect(socket), req);
             if reply["ok"] != json!(1) {
                 eprintln!("{}", reply["error"].as_str().unwrap_or("refused"));
             }
@@ -728,6 +741,9 @@ mod tests {
         assert!(parse_send(&["s1", "--timeout", "10", "hi"]).is_err());
         assert!(parse_send(&["s1", "--image", "1.png", "--image", "2.png", "--image", "3.png", "--image", "4.png", "--image", "5.png", "hi"]).is_err());
         assert!(parse_send(&["s1", "--conversation", "--from", "s0", "--wait"]).is_err());
+        assert_eq!(parse_send(&["s1", "--conversation", "--from", "s0", "--full"]), Ok(("s1".into(), SendMode::Conversation { from: "s0".into(), full: true })));
+        assert_eq!(parse_send(&["s1", "--conversation", "--from", "s0"]), Ok(("s1".into(), SendMode::Conversation { from: "s0".into(), full: false })));
+        assert!(parse_send(&["s1", "--full", "hi"]).is_err());
         assert_eq!(parse_send(&["Right", "--from", "Left", "--wait", "--timeout", "30", "hi"]), Ok(("Right".into(), SendMode::PeerWait { from: "Left".into(), text: "hi".into(), timeout_s: 30 })));
         assert_eq!(parse_send(&["Right", "--from", "Left", "hi"]), Ok(("Right".into(), SendMode::PeerText { from: "Left".into(), text: "hi".into() })));
         assert!(parse_send(&["Right", "--from", "Left", "--timeout", "30", "hi"]).is_err() && parse_send(&["Right", "--from", "Left", "--wait", "--image", "a.png", "hi"]).is_err());
