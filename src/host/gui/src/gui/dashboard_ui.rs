@@ -134,6 +134,8 @@ pub struct Dashboard {
     pub held: u64,
     /// The screen of one question that came up by itself (`question.rs`): the expanded card alone.
     pub solo: bool,
+    /// Unsubmitted note draft saved while the Dashboard tab is parked (`M33-P78`).
+    pub note_draft: String,
     /// How many lines of the background of the open card and of its choices are above those in sight (`cardscroll.rs`). While a card is open `focus` counts its lines whole, those out of sight too.
     pub scroll: [usize; 2],
     /// The tab `Usage` (`numbers_ui.rs`).
@@ -672,7 +674,8 @@ impl App {
     pub(crate) fn board_click(&mut self, action: &super::controls::Action) -> bool {
         let super::controls::Action::BoardTab(i) = action else { return false };
         match *i {
-            CLOSE => self.panel_close(), // (the cross at the right end)
+            CLOSE if self.dashboard_ref().is_some_and(|d| d.solo) => self.panel_close(),
+            CLOSE => self.dashboard_tab_close(), // (the cross at the right end)
             MAIN_DECISIONS => self.dashboard_switch_main(MAIN_DECISIONS),
             i if (SPANS..SPANS + SPAN.len()).contains(&i) => self.numbers_span(Some(i - SPANS), 0),
             i if i <= SEARCH => self.dashboard_tab(i),

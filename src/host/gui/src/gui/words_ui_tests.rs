@@ -302,14 +302,17 @@ fn a_refusal_forgets_that_the_last_answer_was_made_without_the_index() {
 // the window with a host that answers from a script
 
 #[test]
-fn the_sixth_button_opens_the_screen_and_the_same_button_closes_it() {
+fn the_sixth_button_opens_the_screen_and_the_same_button_hides_it_keeping_its_tab_until_closed() {
     let mut a = app(1.0, false);
     a.words_toggle();
     assert_eq!(a.ui.panel.as_ref().map(|p| p.step), Some(Step::Words));
+    assert!(a.words_tab_open() && a.words_tab_active());
     assert!(a.text_mode(), "the words are typed on the input line");
     assert_eq!(a.panel_view().unwrap().0, "Search words");
     a.words_toggle();
-    assert!(a.ui.panel.is_none());
+    assert!(a.ui.panel.is_none() && a.words_tab_open() && !a.words_tab_active());
+    a.words_tab_close();
+    assert!(!a.words_tab_open());
 }
 
 #[test]

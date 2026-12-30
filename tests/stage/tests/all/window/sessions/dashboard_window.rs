@@ -208,7 +208,7 @@ fn the_dashboard_lists_the_cards_of_the_folder_and_one_send_answers_a_card_and_a
         r.is_array().then_some(r)
     });
     w.click(centre(&close_rect));
-    w.until(|u| u["panel"].is_null());
+    w.until(|u| u["panel"].is_null() && u["tabs"]["dashboard_tab"].is_null());
 }
 
 #[test]

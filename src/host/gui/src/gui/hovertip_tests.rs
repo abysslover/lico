@@ -97,7 +97,7 @@ fn every_picture_of_the_toolbar_says_its_name_and_its_use_inside_the_window_and_
 fn every_button_that_is_only_a_sign_says_what_it_does_and_one_with_a_word_does_not() {
     let id = || "s1".to_string();
     let signs = [
-        Action::CloseTab(id()), Action::CloseBrowserTab(id()), Action::CloseTerminalTab(id()), Action::AutoDecide(true), Action::AutoDecide(false), Action::AutoLeft, Action::TabScroll(-1), Action::TabScroll(1), Action::SidebarNavBack, Action::SidebarNavForward,
+        Action::CloseTab(id()), Action::CloseBrowserTab(id()), Action::CloseTerminalTab(id()), Action::CloseDashboardTab, Action::CloseSearchTab, Action::AutoDecide(true), Action::AutoDecide(false), Action::AutoLeft, Action::TabScroll(-1), Action::TabScroll(1), Action::SidebarNavBack, Action::SidebarNavForward,
         Action::SidebarBookmarkToggle, Action::SidebarBookmarkRemove(0), Action::SidebarDotfiles, Action::SidebarRefresh, Action::SidebarNewHere, Action::SidebarFilterClear, Action::SidebarPage(-1),
         Action::SidebarPage(1), Action::LanguageBox, Action::SignIn(id()), Action::Files(FileSpot::Back), Action::Files(FileSpot::Forward), Action::Files(FileSpot::Up),
     ];

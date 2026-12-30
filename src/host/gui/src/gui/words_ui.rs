@@ -377,10 +377,20 @@ impl App {
         self.ui.words.current_mut().draft = self.ed.text().to_string();
     }
 
-    /// The button of the bar: opens the screen (restoring persisted search state for the current target computer), or closes it when it is open.
-    pub(crate) fn words_toggle(&mut self) {
-        if self.words_open() {
-            self.panel_close();
+    /// Whether the dedicated Search tab is open (active or parked).
+    pub(crate) fn words_tab_open(&self) -> bool {
+        self.ui.words_tab_open || self.words_tab_active()
+    }
+
+    /// Whether the dedicated Search tab is currently displayed.
+    pub(crate) fn words_tab_active(&self) -> bool {
+        self.words_open()
+    }
+
+    /// Activates the dedicated Search tab (opening it in the tab bar if closed and restoring draft/query state).
+    pub(crate) fn words_tab_activate(&mut self) {
+        self.ui.words_tab_open = true;
+        if self.words_tab_active() {
             return;
         }
         let there = self.ui.sidebar.ssh_host.clone();
@@ -390,6 +400,24 @@ impl App {
         if !draft.is_empty() {
             self.ed.set(draft);
         }
+    }
+
+    /// Closes the dedicated Search tab explicitly (hiding the panel if active).
+    pub(crate) fn words_tab_close(&mut self) {
+        self.ui.words_tab_open = false;
+        if self.words_tab_active() {
+            self.panel_close();
+        }
+        self.dirty = true;
+    }
+
+    /// The button of the bar: hides the screen while keeping its Search tab open, or activates it.
+    pub(crate) fn words_toggle(&mut self) {
+        if self.words_tab_active() {
+            self.panel_close();
+            return;
+        }
+        self.words_tab_activate();
     }
 
     pub(crate) fn words_view(&self, _p: &Panel) -> (String, Vec<String>) {

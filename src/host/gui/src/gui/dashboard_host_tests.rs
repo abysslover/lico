@@ -227,7 +227,7 @@ fn a_card_opens_with_an_empty_note_and_escape_goes_back_to_the_list_before_it_cl
     let text = a.dashboard_rows().into_iter().find(|r| matches!(r.1, Row::Card(_))).unwrap().0;
     assert!(super::super::controls::wrap_cols(&text, 60).len() == 1 && text.ends_with('\u{2026}'), "a card is one row of text however long its title is: {text}");
     assert!(!a.dashboard_press(&Key::Named(NamedKey::Escape), false), "in the list Escape is the panel's: it closes");
-    assert!(a.board_click(&super::super::controls::Action::BoardTab(super::super::numbers_view::CLOSE)) && a.ui.panel.is_none(), "the cross closes the screen");
+    assert!(a.board_click(&super::super::controls::Action::BoardTab(super::super::numbers_view::CLOSE)) && a.ui.panel.is_none() && !a.dashboard_tab_open(), "the cross closes the screen and tab");
     host.join().unwrap();
 }
 

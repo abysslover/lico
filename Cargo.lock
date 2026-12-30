@@ -964,7 +964,7 @@ dependencies = [
 
 [[package]]
 name = "lico-gui-primitives"
-version = "0.0.52"
+version = "0.0.53"
 dependencies = [
  "cosmic-text",
 ]

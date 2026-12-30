@@ -196,9 +196,16 @@ impl App {
     pub(crate) fn panel_close(&mut self) {
         let closed = self.ui.panel.is_some();
         (self.ui.sel, self.ui.dragging, self.ui.drag_origin, self.ui.drag_moved) = (None, false, None, false);
-        if let Some(p) = self.ui.panel.take() {
+        if let Some(mut p) = self.ui.panel.take() {
             if p.step == Step::Words {
                 self.words_save_draft();
+            }
+            if p.step == Step::Dashboard {
+                if let Some(mut d) = p.dashboard.take().filter(|d| !d.solo) {
+                    if d.takes_a_note() { d.note_draft = self.ed.text().to_string(); }
+                    d.held = 0;
+                    self.ui.dashboard_tab = Some(d);
+                }
             }
             if p.step == Step::Login && !p.account.is_empty() {
                 self.host_call(json!({"op": "account.login.cancel", "account": p.account})); // leaving the panel ends an unfinished sign-in

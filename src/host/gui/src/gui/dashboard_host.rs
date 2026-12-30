@@ -24,9 +24,64 @@ const CARD_LINES: usize = 2;
 const MOST_ROWS: usize = 30;
 
 impl App {
-    /// The button of the bar: opens the Dashboard of the folder, or closes it when it is open (one for each project: it never opens a second).
+    /// Whether the non-solo Dashboard tab is open (active or parked).
+    pub(crate) fn dashboard_tab_open(&self) -> bool {
+        self.dashboard_tab_active() || self.ui.dashboard_tab.is_some()
+    }
+
+    /// Whether the non-solo Dashboard tab is currently displayed.
+    pub(crate) fn dashboard_tab_active(&self) -> bool {
+        self.dashboard_ref().is_some_and(|d| !d.solo)
+    }
+
+    /// Activates the Dashboard tab (restoring parked state & note draft if present, else opening for the active folder).
+    pub(crate) fn dashboard_tab_activate(&mut self) {
+        if self.dashboard_tab_active() {
+            return;
+        }
+        if let Some(d) = self.ui.dashboard_tab.take() {
+            let restore_note = d.takes_a_note().then(|| d.note_draft.clone());
+            self.panel_open(Step::Dashboard);
+            let live = self.live_auto_state();
+            if let Some(p) = self.ui.panel.as_mut() {
+                let mut dash = d;
+                dash.reports.sync_live_auto(live.0, live.1, live.2);
+                p.dashboard = Some(dash);
+            }
+            if let Some(note) = restore_note {
+                self.ed.set(note);
+            }
+            if self.ui.proxy.is_some() {
+                self.dashboard_load();
+            } else {
+                self.dashboard_fit();
+            }
+            self.dirty = true;
+            return;
+        }
+        let Some(dir) = self.project_dir() else {
+            self.ui.flash = Some("Dashboard: open a session in a folder first".into());
+            self.dirty = true;
+            return;
+        };
+        self.dashboard_open(dir, 0);
+    }
+
+    /// Closes the Dashboard tab explicitly (dropping parked state and hiding the panel if active).
+    pub(crate) fn dashboard_tab_close(&mut self) {
+        self.ui.dashboard_tab = None;
+        if self.dashboard_tab_active() {
+            if let Some(p) = self.ui.panel.as_mut() {
+                p.dashboard = None; // prevent panel_close() from re-parking it
+            }
+            self.panel_close();
+        }
+        self.dirty = true;
+    }
+
+    /// The button of the bar: hides the Dashboard to chat while keeping its tab open, or opens/restores the Dashboard of the folder.
     pub(crate) fn dashboard_toggle(&mut self) {
-        if self.dashboard_ref().is_some_and(|d| !d.solo) {
+        if self.dashboard_tab_active() {
             self.panel_close();
             return;
         }
@@ -38,12 +93,17 @@ impl App {
             self.dirty = true;
             return;
         };
+        if self.ui.dashboard_tab.as_ref().is_some_and(|d| d.dir == dir) {
+            self.dashboard_tab_activate();
+            return;
+        }
         self.dashboard_open(dir, 0);
     }
 
     /// The Dashboard of the project of `dir`, at the tab `tab`.
     pub(crate) fn dashboard_open(&mut self, dir: String, tab: usize) {
         self.panel_open(Step::Dashboard);
+        self.ui.dashboard_tab = None;
         let live = self.live_auto_state();
         if let Some(p) = self.ui.panel.as_mut() {
             let mut dash = Dashboard { dir, tab, card_tab_idx: if tab < NUMBERS { tab } else { 0 }, tell: true, ..Dashboard::default() };

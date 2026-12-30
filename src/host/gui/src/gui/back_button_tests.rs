@@ -36,6 +36,8 @@ fn every_screen_but_the_dashboard_has_the_button_and_room_for_it_before_the_titl
     }
     a.ui.panel.as_mut().unwrap().step = Step::Dashboard;
     assert!(!a.has_back() && a.titled("Dashboard".into()) == "Dashboard", "it has a cross, and `Back` in a card");
+    a.ui.panel.as_mut().unwrap().step = Step::Words;
+    assert!(!a.has_back() && a.titled("Search words".into()) == "Search words", "Search has its own tab instead of Back");
 }
 
 #[test]

@@ -21,7 +21,7 @@ impl App {
     /// Whether the open screen shows the button.
     pub(crate) fn has_back(&self) -> bool {
         let Some(p) = self.ui.panel.as_ref().filter(|_| !self.over_chat()) else { return false };
-        p.step != Step::Dashboard && !p.files.as_ref().is_some_and(|ex| p.step == Step::Files && ex.preview.is_some())
+        !matches!(p.step, Step::Dashboard | Step::Words) && !p.files.as_ref().is_some_and(|ex| p.step == Step::Files && ex.preview.is_some())
     }
 
     /// The title as it is drawn: with the room of the button in front.

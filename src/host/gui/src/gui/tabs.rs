@@ -35,10 +35,23 @@ pub struct TabItemGeom {
 /// `M29-P22`: what the strip drew for one browser tab: its id, its box, the name of its picture and where the picture was drawn.
 pub type BrowserTabGeom = (String, [f32; 4], &'static str, [f32; 4]);
 
+/// `M33-P78`: geometry for a dedicated `Dashboard` or `Search` tab placed immediately after chat tabs.
+#[derive(Clone, Default)]
+pub struct SpecialTabGeom {
+    pub label: &'static str,
+    pub selected: bool,
+    pub rect: [f32; 4],
+    pub close_rect: [f32; 4],
+    pub picture: &'static str,
+    pub picture_rect: [f32; 4],
+}
+
 #[derive(Default)]
 pub struct TabsGeom {
     pub items: Vec<TabItemGeom>,
     pub browser_items: Vec<BrowserTabGeom>,
+    pub dashboard_tab: Option<SpecialTabGeom>,
+    pub search_tab: Option<SpecialTabGeom>,
     pub prev_rect: Option<[f32; 4]>,
     pub next_rect: Option<[f32; 4]>,
     /// `M29-P18`: the x of the bar that shows where a dragged tab would land.
@@ -161,11 +174,24 @@ impl App {
                 })
             })
             .collect();
+        let special_json = |g: Option<&SpecialTabGeom>| match g {
+            None => Value::Null,
+            Some(t) => json!({
+                "label": t.label,
+                "selected": t.selected,
+                "rect": t.rect,
+                "close_rect": t.close_rect,
+                "picture": t.picture,
+                "picture_rect": t.picture_rect,
+            }),
+        };
         json!({
             "shown": self.tabs_shown(),
             "scroll": self.ui.tab_scroll,
             "total": self.ui.numbered.len(),
             "items": items,
+            "dashboard_tab": special_json(self.ui.tabs_geom.dashboard_tab.as_ref()),
+            "search_tab": special_json(self.ui.tabs_geom.search_tab.as_ref()),
             "call_items": call_items,
             "browser_items": browser_items,
             "drag": super::tab_drag::state(self.ui.tab_drag.as_ref(), self.ui.tabs_geom.drag_mark),
@@ -194,6 +220,11 @@ impl App {
         }
         let s = self.ui.scale.max(1.0);
         let call_open = self.active_call_open();
+        let dash_open = self.dashboard_tab_open();
+        let dash_active = self.dashboard_tab_active();
+        let search_open = self.words_tab_open();
+        let search_active = self.words_tab_active();
+        let special_active = dash_active || search_active;
         let active_call_id = self.ui.calls.active_call.clone();
         let total = self.ui.numbered.len();
         if total == 0 {
@@ -211,7 +242,7 @@ impl App {
                     r.session.clone(),
                     self.tab_caption(r),
                     r.is_global(),
-                    !call_open && r.session == self.session,
+                    !call_open && !special_active && r.session == self.session,
                     r.state.clone(),
                     self.row_unread(r),
                     !r.approvals.is_empty(),
@@ -302,7 +333,10 @@ impl App {
             .collect();
         let browser_widths: Vec<f32> = browser_entries.iter().map(|(_, cap, ..)| controls.width(fs, cap) + 14.0 * s + picture_room + close_w).collect();
         let terminal_widths: Vec<f32> = terminal_entries.iter().map(|(_, cap, _)| controls.width(fs, cap) + 14.0 * s + picture_room + close_w).collect();
-        let total_w: f32 = widths.iter().chain(&browser_widths).chain(&terminal_widths).map(|w| *w + 3.0 * s).sum();
+        let dash_w = if dash_open { controls.width(fs, "Dashboard") + 14.0 * s + picture_room + close_w } else { 0.0 };
+        let search_w = if search_open { controls.width(fs, "Search") + 14.0 * s + picture_room + close_w } else { 0.0 };
+        let special_w = (if dash_open { dash_w + 3.0 * s } else { 0.0 }) + (if search_open { search_w + 3.0 * s } else { 0.0 });
+        let total_w: f32 = widths.iter().chain(&browser_widths).chain(&terminal_widths).map(|w| *w + 3.0 * s).sum::<f32>() + special_w;
         drop(own);
         let all_fit = self.ui.tab_scroll == 0 && total_w <= (tabs_limit_x - (x_left + 6.0 * s)).max(0.0);
         let show_nav = (!entries.is_empty() || !browser_entries.is_empty() || !terminal_entries.is_empty()) && !all_fit;
@@ -314,12 +348,14 @@ impl App {
             prev_rect = Some(pv_rect);
             next_rect = Some(nx_rect);
         }
+        // Reserve room for open Dashboard/Search tabs so overflowing chat tabs never clip them (`M33-P78`).
+        let chat_limit_x = (tabs_limit_x - special_w).max(x_left + 6.0 * s);
 
         if ensure {
             if let Some(aidx) = active_idx {
                 while self.ui.tab_scroll < aidx {
                     let span: f32 = widths[self.ui.tab_scroll..=aidx].iter().map(|w| *w + 3.0 * s).sum();
-                    if x_left + 6.0 * s + span <= tabs_limit_x {
+                    if x_left + 6.0 * s + span <= chat_limit_x {
                         break;
                     }
                     self.ui.tab_scroll += 1;
@@ -327,7 +363,7 @@ impl App {
             }
         }
 
-        if entries.is_empty() && browser_entries.is_empty() && terminal_entries.is_empty() {
+        if entries.is_empty() && browser_entries.is_empty() && terminal_entries.is_empty() && !dash_open && !search_open {
             controls.text(
                 fs,
                 swash,
@@ -346,10 +382,10 @@ impl App {
             for idx in self.ui.tab_scroll..entries.len() {
                 let (ref sid, ref cap, is_global, selected, ref state, unread, has_app, ref room) = entries[idx];
                 let tw = widths[idx];
-                if tx + tw > tabs_limit_x && idx > self.ui.tab_scroll {
+                if tx + tw > chat_limit_x && idx > self.ui.tab_scroll {
                     break;
                 }
-                let rx1 = (tx + tw).min(tabs_limit_x);
+                let rx1 = (tx + tw).min(chat_limit_x);
                 if rx1 <= tx + close_w + 8.0 * s {
                     break;
                 }
@@ -407,6 +443,35 @@ impl App {
             self.ui.tabs_geom.drag_mark = super::tab_drag::mark_x(self.ui.tab_drag.as_ref(), &self.ui.tabs_geom.items, 3.0 * s);
             if let Some(x) = self.ui.tabs_geom.drag_mark {
                 controls::fill(buf, width, height, [x - super::tab_drag::MARK_HALF * s, by0, x + super::tab_drag::MARK_HALF * s, y1 - 1.0], super::tab_drag::MARK);
+            }
+            // Dedicated `Dashboard` and `Search` tabs always sit immediately after chat tabs in strict order (`M33-P78`).
+            let special_specs: [(bool, bool, &'static str, Icon, f32, u32, u32, u32, Action, Action, bool); 2] = [
+                (dash_open, dash_active, "Dashboard", Icon::Dashboard, dash_w, 0xFFF0_B44A, 0xFF28_2418, 0xFF1C_1A14, Action::DashboardTab, Action::CloseDashboardTab, true),
+                (search_open, search_active, "Search", Icon::Search, search_w, 0xFF8C_B4FF, 0xFF1E_2538, 0xFF17_1C2A, Action::SearchTab, Action::CloseSearchTab, false),
+            ];
+            for (open, selected, label, icon, sw, accent, active_fill, idle_fill, act, close_act, is_dash) in special_specs {
+                if !open || tx + close_w + 16.0 * s > tabs_limit_x {
+                    continue;
+                }
+                let rx1 = (tx + sw).min(tabs_limit_x);
+                let trect = [tx, by0, rx1, y1 - 1.0];
+                let fill = if selected { active_fill } else { idle_fill };
+                controls::fill(buf, width, height, trect, fill);
+                if selected {
+                    controls::fill(buf, width, height, [trect[0], trect[1], trect[2], trect[1] + 2.0 * s], accent);
+                }
+                let crect = [rx1 - close_w - 2.0 * s, by0 + 2.0 * s, rx1 - 2.0 * s, by1];
+                let prect = [tx + 5.0 * s, by0 + s, tx + 5.0 * s + picture_side, by0 + s + picture_side];
+                let tint = if selected { accent } else { 0xFF00_0000 | (accent & 0x00FF_FFFF) };
+                super::icons::draw(buf, width, height, icon, prect, tint, fill);
+                let text_col = if selected { ink } else { Color::rgb(((accent >> 16) & 0xFF) as u8, ((accent >> 8) & 0xFF) as u8, (accent & 0xFF) as u8) };
+                controls.text(fs, swash, buf, width, height, tx + 7.0 * s + picture_room, by0 + s, (crect[0] - 2.0 * s) as i32, label, text_col);
+                controls.target(trect, act);
+                controls.text(fs, swash, buf, width, height, crect[0] + 4.0 * s, by0 + s, crect[2] as i32, "\u{00d7}", muted);
+                controls.target(crect, close_act);
+                let geom = SpecialTabGeom { label, selected, rect: trect, close_rect: crect, picture: icon.name(), picture_rect: prect };
+                if is_dash { self.ui.tabs_geom.dashboard_tab = Some(geom); } else { self.ui.tabs_geom.search_tab = Some(geom); }
+                tx = rx1 + 3.0 * s;
             }
             for (bid, cap, selected, local) in &browser_entries {
                 let bw = controls.width(fs, cap) + 14.0 * s + picture_room + close_w;
@@ -509,5 +574,102 @@ mod tests {
         assert_eq!(picture(&no_folder), Icon::Local);
         let colours: Vec<u32> = [row("claude"), row("agy"), row("codex"), row("local")].iter().map(|r| App::tab_picture(r).1).collect();
         assert!(colours.iter().enumerate().all(|(i, c)| colours[..i].iter().all(|d| d != c)), "each kind has a colour of its own: {colours:x?}");
+    }
+
+    fn draw_strip(a: &mut super::super::super::App, width: usize) {
+        let mut buf = vec![0u32; width * 60];
+        a.ui.controls.begin(1.0, 14.0);
+        a.draw_tab_bar(&mut buf, width, 60, 200, 0.0, 26.0);
+    }
+
+    fn seed_chat(a: &mut super::super::super::App, id: &str, name: &str) {
+        a.ui.rows.push(Row { session: id.into(), provider: "claude".into(), name: name.into(), cwd: "/work/repo".into(), state: "running".into(), ..Default::default() });
+        a.ui.numbered.push(id.into());
+    }
+
+    fn seed_dashboard(a: &mut super::super::super::App, dir: &str, card_id: i64, solo: bool) {
+        use super::super::super::dashboard_ui::{CardView, Dashboard};
+        use super::super::super::panel::Step;
+        a.panel_open(Step::Dashboard);
+        let card = CardView { id: card_id, title: "Pick one".into(), state: "open".into(), asker: "s1".into(), ..CardView::default() };
+        a.ui.panel.as_mut().unwrap().dashboard = Some(Dashboard { dir: dir.into(), cards: vec![card], expanded: Some(card_id), solo, tell: true, ..Dashboard::default() });
+    }
+
+    #[test]
+    fn dashboard_and_search_tabs_stay_in_strict_order_after_chats_and_never_clip_on_overflow() {
+        let mut a = app(1.0, false);
+        seed_chat(&mut a, "s1", "First chat");
+        seed_chat(&mut a, "s2", "Second chat");
+        a.session = "s1".into();
+        // Open Search FIRST, then Dashboard SECOND: order must still be [Chats] [Dashboard] [Search].
+        a.words_tab_activate();
+        seed_dashboard(&mut a, "/work/repo", 1, false);
+        draw_strip(&mut a, 1200);
+        let last_chat_x1 = a.ui.tabs_geom.items.last().unwrap().rect[2];
+        let dash = a.ui.tabs_geom.dashboard_tab.as_ref().expect("dashboard tab drawn");
+        let search = a.ui.tabs_geom.search_tab.as_ref().expect("search tab drawn");
+        assert!(last_chat_x1 < dash.rect[0] && dash.rect[2] < search.rect[0], "order violated: chat={last_chat_x1}, dash={:?}, search={:?}", dash.rect, search.rect);
+        assert!(dash.selected && !search.selected);
+        assert!(a.ui.tabs_geom.items.iter().all(|t| !t.selected), "no chat tab stays selected while Dashboard is active");
+        let tj = a.tabs_json();
+        assert_eq!(tj["dashboard_tab"]["label"], "Dashboard");
+        assert_eq!(tj["search_tab"]["label"], "Search");
+
+        // Overflow: 12 long chat tabs in a narrow 900px window must still keep Dashboard and Search inside prev_rect.
+        for i in 3..=12 {
+            seed_chat(&mut a, &format!("s{i}"), &format!("Very Long Chat Title {i}"));
+        }
+        draw_strip(&mut a, 900);
+        let prev = a.ui.tabs_geom.prev_rect.expect("overflow nav shown");
+        let dash = a.ui.tabs_geom.dashboard_tab.as_ref().expect("dashboard tab visible on overflow");
+        let search = a.ui.tabs_geom.search_tab.as_ref().expect("search tab visible on overflow");
+        assert!(dash.rect[2] < search.rect[0] && search.rect[2] <= prev[0], "clipped: dash={:?}, search={:?}, prev={prev:?}", dash.rect, search.rect);
+        assert_eq!(a.ui.numbered.len(), 12, "special tabs never enter numbered/drag list");
+    }
+
+    #[test]
+    fn switching_keeps_special_tabs_open_preserves_all_three_drafts_and_solo_never_clobbers_dashboard() {
+        let mut a = app(1.0, false);
+        seed_chat(&mut a, "s1", "Chat");
+        a.session = "s1".into();
+        a.ed.set("chat msg".into());
+
+        // Open Dashboard with expanded open card and type note draft.
+        seed_dashboard(&mut a, "/work/repo", 10, false);
+        assert_eq!(a.ed.text(), "");
+        a.ed.set("card note".into());
+
+        // Switch to Search: parks Dashboard (saving card note) and opens Search tab.
+        a.words_tab_activate();
+        assert!(a.dashboard_tab_open() && !a.dashboard_tab_active() && a.words_tab_active());
+        assert_eq!(a.ed.text(), "");
+        a.ed.set("find me".into());
+
+        // Switch to Chat tab: closes panel, keeps BOTH tabs open, restores chat draft.
+        a.panel_close();
+        assert!(a.ui.panel.is_none() && a.dashboard_tab_open() && a.words_tab_open());
+        assert_eq!(a.ed.text(), "chat msg");
+
+        // Round-trip back to Dashboard and Search: both drafts stay intact.
+        a.dashboard_tab_activate();
+        assert_eq!(a.ed.text(), "card note");
+        a.words_tab_activate();
+        assert_eq!(a.ed.text(), "find me");
+
+        // Solo popup while Dashboard is active parks non-solo Dashboard without replacing or closing it.
+        a.dashboard_tab_activate();
+        seed_dashboard(&mut a, "/work/repo", 99, true);
+        assert!(a.dashboard_tab_open() && !a.dashboard_tab_active());
+        assert_eq!(a.ui.dashboard_tab.as_ref().map(|d| d.expanded), Some(Some(10)));
+        a.panel_close(); // closes solo overlay only
+        assert!(a.dashboard_tab_open());
+        assert_eq!(a.ui.dashboard_tab.as_ref().map(|d| d.expanded), Some(Some(10)));
+
+        // Closing Search removes only Search; closing Dashboard removes only Dashboard.
+        a.words_tab_close();
+        assert!(!a.words_tab_open() && a.dashboard_tab_open());
+        a.dashboard_tab_close();
+        assert!(!a.dashboard_tab_open() && a.ui.panel.is_none());
+        assert_eq!(a.ed.text(), "chat msg");
     }
 }
