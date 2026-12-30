@@ -199,3 +199,43 @@ fn git_credential_helper_detection_handles_gh_store_other_none() {
     std::fs::write(&cfg, "[user]\n\tname = dev\n").unwrap();
     assert_eq!(detect_git_credential_helper(&[cfg], "github.com"), "none");
 }
+
+#[test]
+fn verify_and_set_succeed_when_only_refreshable_gh_entry_exists_in_keyring() {
+    let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (dir, shared, account) = setup(
+        "kv_rf",
+        "case \"$*\" in *\"entries --service gh:_refreshable:github.com\") echo '[{\"user\":\"abysslover\",\"changed\":3}]';; *\"entries --service gh:github.com\") echo '[]';; *services) echo '[{\"name\":\"gh:_refreshable:github.com\",\"entries\":1}]';; *) cat >/dev/null;; esac\n",
+    );
+    let gh_cfg = dir.0.join("owner_gh");
+    let gh_bin = dir.0.join("fake_gh.sh");
+    std::fs::create_dir_all(&gh_cfg).unwrap();
+    let fake_tok = concat!("gh", "o_should_ignore_when_keyring_exists");
+    std::fs::write(
+        gh_cfg.join("hosts.yml"),
+        format!("github.com:\n    oauth_token: {fake_tok}\n    user: abysslover\n    git_protocol: https\n"),
+    )
+    .unwrap();
+    write_exec(
+        &gh_bin,
+        "#!/bin/sh\necho \"github.com\"\necho \"  Logged in to github.com account abysslover (keyring)\"\nexit 0\n",
+    );
+    let _env = EnvRestore::set(&[("GH_CONFIG_DIR", Some(&gh_cfg)), ("LICO_GH_BIN", Some(&gh_bin))]);
+
+    ask(&shared, json!({"op": "account.keys.set", "account": account, "name": "gh:github.com", "on": true})).unwrap();
+    let ver = ask(&shared, json!({"op": "account.keys.verify", "account": account, "host": "github.com"})).unwrap();
+    assert_eq!(ver["valid"], true);
+    assert_eq!(ver["state"], "valid");
+    assert_eq!(ver["host_auth"]["gh_keyring"], true);
+    assert_eq!(ver["duplicate_entries"], false);
+    assert!(!ver.to_string().contains(fake_tok));
+
+    let ver_svc = ask(&shared, json!({"op": "account.keys.verify", "account": account, "service": "gh:_refreshable:github.com"})).unwrap();
+    assert_eq!(ver_svc["valid"], true);
+    assert_eq!(ver_svc["host"], "github.com");
+
+    assert_eq!(
+        ask(&shared, json!({"op": "account.keys.verify", "account": account, "service": "gh:_unknown:github.com"})),
+        Err("bad_request")
+    );
+}

@@ -86,7 +86,8 @@ pub(super) fn plaintext_guidance(host: &str) -> String {
 }
 
 pub(super) fn gh_host_of(service: &str) -> Option<&str> {
-    service.strip_prefix("gh:").filter(|h| !h.is_empty())
+    let raw = service.strip_prefix("gh:_refreshable:").or_else(|| service.strip_prefix("gh:"))?;
+    (!raw.is_empty() && !raw.starts_with('_')).then_some(raw)
 }
 
 pub(super) fn badge_suffix(s: &Services, service: &str) -> String {
@@ -107,7 +108,7 @@ pub(super) fn verify_target(s: &Services, filter: &str) -> Option<String> {
             return Some(host.to_string());
         }
     }
-    if s.names.iter().any(|(n, _, _)| n == "gh:github.com") {
+    if s.names.iter().any(|(n, _, _)| n == "gh:github.com" || n == "gh:_refreshable:github.com") {
         return Some("github.com".into());
     }
     s.names.iter().find_map(|(n, _, _)| gh_host_of(n).map(str::to_string))
@@ -268,5 +269,26 @@ mod tests {
         assert_eq!(a.services_json()["verify"], json!({}));
         assert!(verify_target(a.services_ref().unwrap(), "").as_deref() == Some("github.com"));
         assert!(!a.services_press(&Key::Character("v".into()), false), "lowercase v stays available for filter typing");
+    }
+
+    #[test]
+    fn gh_host_of_and_verify_target_support_refreshable_service() {
+        assert_eq!(gh_host_of("gh:github.com"), Some("github.com"));
+        assert_eq!(gh_host_of("gh:_refreshable:github.com"), Some("github.com"));
+        assert_eq!(gh_host_of("gh:_refreshable:"), None);
+        assert_eq!(gh_host_of("gh:_unknown:github.com"), None);
+        assert_eq!(gh_host_of("other"), None);
+
+        let mut a = app(1.0, false);
+        a.panel_open(Step::Accounts);
+        let p = a.ui.panel.as_mut().unwrap();
+        (p.step, p.account) = (Step::Actions, "a1".into());
+        a.panel_choice(Step::Actions, 'k');
+        a.on_services_async(
+            "a1",
+            &json!({"ok": 1, "keyring": "ready", "names": [{"name": "gh:_refreshable:github.com", "entries": 1, "on": true}]}),
+        );
+        assert_eq!(verify_target(a.services_ref().unwrap(), "").as_deref(), Some("github.com"));
+        assert!(body(&a).iter().any(|l| l == "Verify gh:github.com   V"));
     }
 }

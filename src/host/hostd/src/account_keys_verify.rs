@@ -14,8 +14,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use super::{
-    allowed, ensure_door_for, in_the_keyring, owner_gh_hosts_path, owner_git_config_paths,
-    parse_gh_hosts, sync_gh_dir_from, sync_gitconfig_from, valid_gh_host,
+    allowed, ensure_door_for, gh_host_of_service, gh_keyring_entries, owner_gh_hosts_path,
+    owner_git_config_paths, parse_gh_hosts, sync_gh_dir_from, sync_gitconfig_from, valid_gh_host,
 };
 use crate::core::Shared;
 
@@ -40,7 +40,7 @@ pub(crate) fn valid_request(request: &Map<String, Value>) -> bool {
         && request.get("host").is_none_or(|v| v.as_str().is_some_and(valid_gh_host))
         && request
             .get("service")
-            .is_none_or(|v| v.as_str().is_some_and(|s| s.strip_prefix("gh:").is_some_and(valid_gh_host)))
+            .is_none_or(|v| v.as_str().is_some_and(|s| gh_host_of_service(s).is_some()))
 }
 
 fn target_host(request: &Map<String, Value>) -> Result<String, &'static str> {
@@ -51,8 +51,7 @@ fn target_host(request: &Map<String, Value>) -> Result<String, &'static str> {
         return Ok(h.to_ascii_lowercase());
     }
     if let Some(s) = request.get("service").and_then(Value::as_str) {
-        let host = s.strip_prefix("gh:").filter(|h| valid_gh_host(h)).ok_or("bad_request")?;
-        return Ok(host.to_ascii_lowercase());
+        return gh_host_of_service(s).ok_or("bad_request");
     }
     Ok("github.com".to_string())
 }
@@ -132,8 +131,7 @@ fn ssh_keys_present() -> bool {
 }
 
 pub(crate) fn probe_host_auth(shared: &Shared, host: &str) -> HostAuthInfo {
-    let service = format!("gh:{host}");
-    let (entries, _) = in_the_keyring(shared, &["entries", "--service", &service], "user", "changed");
+    let entries = gh_keyring_entries(shared, host);
     let gh_plaintext_token = owner_gh_hosts_path()
         .and_then(|p| std::fs::read_to_string(p).ok())
         .map(|text| parse_gh_hosts(&text).get(host).is_some_and(|h| h.has_plaintext_token))
@@ -191,7 +189,7 @@ pub(crate) fn handle(shared: &Arc<Shared>, account: &str, request: &Map<String, 
     }
 
     let (names, folder, home) = allowed(shared, account);
-    if !names.iter().any(|n| n.eq_ignore_ascii_case(&service)) {
+    if !names.iter().any(|n| gh_host_of_service(n).as_deref() == Some(host.as_str())) {
         let detail = format!("{service} is not allowed for this account.");
         return Ok(reply_json(account, &host, false, "not_allowed", None, &detail, &auth));
     }

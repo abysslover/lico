@@ -24,6 +24,44 @@ use crate::key_door::{Credential, Door};
 
 const NAMES: [&str; 4] = ["account.keys", "account.keys.set", "account.keys.entries", "account.keys.verify"];
 const MANAGED_GITCONFIG: &str = "# managed by lico\n";
+pub(crate) const GH_REFRESHABLE_PREFIX: &str = "gh:_refreshable:";
+
+/// Extracts the normalized lowercase host from `gh:<host>` or `gh:_refreshable:<host>` (`gh` 2.108+).
+pub(crate) fn gh_host_of_service(name: &str) -> Option<String> {
+    let raw = name.strip_prefix(GH_REFRESHABLE_PREFIX).or_else(|| name.strip_prefix("gh:"))?;
+    valid_gh_host(raw).then(|| raw.to_ascii_lowercase())
+}
+
+/// Expands allowed services for the keyring door so `gh:<host>` and `gh:_refreshable:<host>` stay paired.
+pub(crate) fn expand_door_services(names: &[String]) -> Vec<String> {
+    let cap = lico_creds::gate::MAX_NAMES;
+    let mut out = Vec::new();
+    let push = |out: &mut Vec<String>, s: String| {
+        if out.len() < cap && lico_creds::gate::valid_name(&s) && !out.contains(&s) {
+            out.push(s);
+        }
+    };
+    for name in names {
+        push(&mut out, name.clone());
+    }
+    for name in names {
+        if let Some(host) = gh_host_of_service(name) {
+            push(&mut out, format!("gh:{host}"));
+            push(&mut out, format!("{GH_REFRESHABLE_PREFIX}{host}"));
+        }
+    }
+    out
+}
+
+/// Queries OS keyring entries for both legacy `gh:<host>` and refreshable `gh:_refreshable:<host>`.
+pub(crate) fn gh_keyring_entries(shared: &Shared, host: &str) -> Vec<(String, u64)> {
+    let lower = host.to_ascii_lowercase();
+    let legacy = format!("gh:{lower}");
+    let refreshable = format!("{GH_REFRESHABLE_PREFIX}{lower}");
+    let mut all = in_the_keyring(shared, &["entries", "--service", &legacy], "user", "changed").0;
+    all.extend(in_the_keyring(shared, &["entries", "--service", &refreshable], "user", "changed").0);
+    all
+}
 
 /// The doors that are open, by the folder of their account.
 fn doors() -> &'static Mutex<HashMap<PathBuf, Door>> {
@@ -93,7 +131,7 @@ pub(crate) fn ensure_door_for(shared: &Arc<Shared>, account: &str) -> Option<Str
     if needs_open {
         doors.remove(&folder);
         let (of, id) = (Arc::downgrade(shared), account.to_string());
-        let names = move || of.upgrade().map(|shared| allowed(&shared, &id).0).unwrap_or_default();
+        let names = move || of.upgrade().map(|shared| expand_door_services(&allowed(&shared, &id).0)).unwrap_or_default();
         match Door::open(&sock, credential(shared), names) {
             Ok(door) => drop(doors.insert(folder.clone(), door)),
             Err(error) => {
@@ -141,7 +179,7 @@ pub(crate) fn sync_gh_all(shared: &Shared) {
                 .filter(|a| a.ssh_host.is_none())
                 .filter_map(|a| {
                     let entry = accounts.get(&a.id)?;
-                    if !entry.services.iter().any(|s| s.starts_with("gh:")) {
+                    if !entry.services.iter().any(|s| gh_host_of_service(s).is_some()) {
                         return None;
                     }
                     Some((entry.services.clone(), accounts.folder(&a.id), accounts.homes(&a.id).map(|h| h.home)))
@@ -413,8 +451,7 @@ pub(crate) fn sync_gh_dir_from(folder: &Path, names: &[String], owner_hosts: Opt
     let gh_dir = folder.join("gh");
     let mut wanted = Vec::new();
     for name in names {
-        if let Some(host) = name.strip_prefix("gh:").filter(|h| valid_gh_host(h)) {
-            let lower = host.to_ascii_lowercase();
+        if let Some(lower) = gh_host_of_service(name) {
             if !wanted.contains(&lower) {
                 wanted.push(lower);
             }
@@ -679,12 +716,11 @@ impl Ops for Keys {
         if op == "account.keys.set" {
             let (name, on) = (text("name")?, request.get("on").and_then(Value::as_bool).ok_or("bad_request")?);
             if on {
-                if let Some(host) = name.strip_prefix("gh:").filter(|h| valid_gh_host(h)) {
-                    let lower = host.to_ascii_lowercase();
+                if let Some(lower) = gh_host_of_service(name) {
                     let has_plain = owner_gh_hosts_path()
                         .and_then(|p| std::fs::read_to_string(p).ok())
                         .is_some_and(|t| parse_gh_hosts(&t).get(&lower).is_some_and(|h| h.has_plaintext_token));
-                    if has_plain && in_the_keyring(&shared, &["entries", "--service", name], "user", "changed").0.is_empty() {
+                    if has_plain && gh_keyring_entries(&shared, &lower).is_empty() {
                         return Err("plaintext_disallowed");
                     }
                 }

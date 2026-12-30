@@ -249,3 +249,46 @@ fn account_removal_cleans_up_read_only_gh_config_without_error() {
     crate::admin::account_remove(&shared, &account, "end").unwrap();
     assert!(!folder.exists(), "account folder with read-only gh config removed cleanly");
 }
+
+#[test]
+fn gh_host_of_service_and_expand_door_services_pair_refreshable_entries() {
+    assert_eq!(gh_host_of_service("gh:github.com").as_deref(), Some("github.com"));
+    assert_eq!(gh_host_of_service("gh:_refreshable:github.com").as_deref(), Some("github.com"));
+    assert_eq!(gh_host_of_service("gh:GitHub.COM").as_deref(), Some("github.com"));
+    assert_eq!(gh_host_of_service("gh:_refreshable:GitHub.COM").as_deref(), Some("github.com"));
+    assert_eq!(gh_host_of_service("gh:_refreshable:"), None);
+    assert_eq!(gh_host_of_service("gh:_unknown:github.com"), None);
+    assert_eq!(gh_host_of_service("other"), None);
+
+    let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+    assert_eq!(expand_door_services(&s(&["gh:github.com"])), s(&["gh:github.com", "gh:_refreshable:github.com"]));
+    assert_eq!(expand_door_services(&s(&["gh:_refreshable:github.com"])), s(&["gh:_refreshable:github.com", "gh:github.com"]));
+    assert_eq!(expand_door_services(&s(&["bank", "atlassian-api"])), s(&["bank", "atlassian-api"]));
+    assert_eq!(
+        expand_door_services(&s(&["gh:github.com", "bank", "gh:github.com", "gh:_refreshable:github.com"])),
+        s(&["gh:github.com", "bank", "gh:_refreshable:github.com"])
+    );
+
+    let cap = lico_creds::gate::MAX_NAMES;
+    let mut full: Vec<String> = (0..cap).map(|i| format!("svc-{i}")).collect();
+    full[0] = "gh:github.com".into();
+    let expanded = expand_door_services(&full);
+    assert_eq!(expanded.len(), cap);
+    assert!(!expanded.contains(&"gh:_refreshable:github.com".to_string()));
+}
+
+#[test]
+fn sync_gh_dir_and_door_accept_refreshable_gh_service() {
+    let (dir, shared, account) = host("gh_ref");
+    let owner_hosts = dir.0.join("owner_hosts.yml");
+    std::fs::write(&owner_hosts, "github.com:\n    git_protocol: https\n    users:\n        demo:\n    user: demo\n").unwrap();
+    let account_dir = dir.0.join("a_ref");
+    std::fs::create_dir_all(&account_dir).unwrap();
+    let (gh_dir, hosts) = sync_gh_dir_from(&account_dir, &["gh:_refreshable:github.com".into()], Some(&owner_hosts));
+    assert!(gh_dir.is_some());
+    assert_eq!(hosts, ["github.com"]);
+
+    ask(&shared, json!({"op": "account.keys.set", "account": account, "name": "gh:github.com", "on": true})).unwrap();
+    let address = env_of(&shared, &account, "DBUS_SESSION_BUS_ADDRESS").unwrap();
+    assert_eq!(gate_words(&address), "--service gh:github.com --service gh:_refreshable:github.com");
+}
