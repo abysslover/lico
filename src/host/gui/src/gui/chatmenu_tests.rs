@@ -87,13 +87,7 @@ fn a_local_model_has_the_lines_that_are_not_about_a_program_and_the_last_one_ope
 }
 
 #[test]
-fn move_to_folder_is_hidden_for_pinned_bots_remote_and_worktree_sessions_and_opens_migrate_when_eligible() {
-    let mut a = chat("claude", "running");
-    a.ui.rows[0].bot = "bot-1".into();
-    let (x, y) = in_chat(&a);
-    assert!(right_at(&mut a, x, y));
-    assert_eq!(labels(&a.ui.chatmenu.as_ref().unwrap().items), ["Model: Opus", "Effort: high", "Rename", "Reset session..."]);
-
+fn move_to_folder_is_hidden_for_remote_and_worktree_sessions_and_opens_migrate_when_eligible() {
     let mut a = chat("claude", "running");
     a.ui.rows[0].ssh_host = "srv".into();
     let (x, y) = in_chat(&a);

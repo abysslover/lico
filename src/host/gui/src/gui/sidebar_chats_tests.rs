@@ -26,8 +26,8 @@ fn card(provider: &str, sid: &str, cwd: &str, global: bool) -> ChatEntry {
 }
 
 #[test]
-fn the_place_of_an_ssh_hosts_list_is_the_bots_address_the_hosts_home_or_its_folder() {
-    assert_eq!((ssh_place(true, "/srv/x").as_str(), ssh_place(false, "").as_str(), ssh_place(false, "/srv/x").as_str()), ("lico://bots", "~", "/srv/x"));
+fn the_place_of_an_ssh_hosts_list_is_the_home_address_the_hosts_home_or_its_folder() {
+    assert_eq!((ssh_place(true, "/srv/x").as_str(), ssh_place(false, "").as_str(), ssh_place(false, "/srv/x").as_str()), ("lico://home", "~", "/srv/x"));
 }
 
 #[test]
@@ -36,7 +36,7 @@ fn a_card_is_resumed_in_its_folder_and_only_an_agy_conversation_whose_folder_is_
     assert_eq!(resume_folder(&card("agy", "c1", &here, false)), Some(here.clone()), "a folder that is there is the one");
     assert_eq!(resume_folder(&card("agy", "c1", "/no/such/folder/here", false)), None, "agy: the host gives a workspace of its own");
     assert_eq!(resume_folder(&card("claude", "c1", "/no/such/folder/here", false)), Some("/no/such/folder/here".into()), "the others ask for the folder the card knows, and the host refuses a gone one");
-    assert_eq!(resume_folder(&card("codex", "c1", &here, true)), None, "a Bots chat has no folder");
+    assert_eq!(resume_folder(&card("codex", "c1", &here, true)), None, "a Home chat has no folder");
 }
 
 #[test]
@@ -48,7 +48,7 @@ fn a_host_that_does_not_know_the_operation_is_explained_and_other_codes_are_said
 
 #[test]
 fn a_conversation_that_cannot_be_archived_is_said_in_words() {
-    for code in ["busy", "bot_pinned", "unknown_op", "archive_unwritable"] {
+    for code in ["busy", "unknown_op", "archive_unwritable"] {
         let words = put_away_error(code);
         assert!(words.ends_with('.') && !words.contains(code), "{code}: {words}");
     }

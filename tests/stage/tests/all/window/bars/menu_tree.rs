@@ -9,8 +9,7 @@ use serde_json::{json, Value};
 use std::time::Duration;
 
 const MORE_GROUPS: [&str; 6] = ["Browser pages", "This session", "Tools", "Show", "Text size", "Settings"];
-const SESSION_SHOWN: [&str; 8] = [
-    "New Bot session",
+const SESSION_SHOWN: [&str; 7] = [
     "New browser tab",
     "Permission mode:",
     "Model and effort...",
@@ -114,7 +113,7 @@ fn the_four_menus_show_a_few_entries_and_more_opens_with_closed_groups_and_a_hea
     let got_prefixes: Vec<_> = session_items.iter().map(|i| i["label"].as_str().unwrap().split(':').next().unwrap()).collect();
     let want_prefixes: Vec<_> = SESSION_SHOWN.iter().map(|p| p.split(':').next().unwrap()).collect();
     assert!(got_prefixes == want_prefixes && session["groups"] == json!([]), "{session_items:?}");
-    assert!(session_items[0]["label"] == "New Bot session" && session["selected"] == 0, "{session}");
+    assert!(session_items[0]["label"] == "New browser tab" && session["selected"] == 0, "{session}");
     window.close_menu();
 
     let view_labels: Vec<_> = open(&window, VIEW)["items"].as_array().unwrap().iter().map(|i| i["label"].as_str().unwrap().to_string()).collect();

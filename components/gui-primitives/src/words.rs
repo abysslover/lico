@@ -79,11 +79,7 @@ pub fn known(code: &str) -> Option<&'static str> {
         "remote_output_too_large" => "that computer sent more than Lico reads",
         "remote_failed" => "it did not work on that computer",
         "remote_full" => "that computer has no room left on its disk",
-        // Bots & projects
-        "unknown_bot" => "that Bot is not there any more",
-        "bot_exists" => "that folder has a Bot already",
-        "bot_pinned" => "that is a pinned Bot; unpin it first",
-        "not_in_folder" => "that conversation was not held in the folder of this Bot",
+        // projects
         "project_exists" => "that folder already has another project",
         // screens, terminals and the browser
         "xvfb_unavailable" => "the program for a separate screen (Xvfb) is not installed",

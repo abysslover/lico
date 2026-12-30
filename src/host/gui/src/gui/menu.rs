@@ -17,9 +17,6 @@ pub const TITLES: [&str; 5] = ["File", "Session", "View", "Help", "More"];
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Cmd {
     NewSession,
-    NewGlobalSession,
-    /// The robot of the toolbar (`M27-P04`): the Bot of the folder, or a global Bot with no folder.
-    BotHere,
     /// The Dashboard of the work directory (`M27-P04`).
     Dashboard,
     NewBrowser,
@@ -156,7 +153,7 @@ pub(crate) enum Place {
 
 pub(crate) fn place_of(cmd: Cmd) -> Place {
     match cmd {
-        Cmd::NewSession | Cmd::Accounts | Cmd::NewGlobalSession | Cmd::NewBrowser | Cmd::ToggleMode | Cmd::ModelEffort | Cmd::SendTo | Cmd::HandOver | Cmd::ContinueIn | Cmd::SendAgain | Cmd::Files | Cmd::Keys => Place::Show,
+        Cmd::NewSession | Cmd::Accounts | Cmd::NewBrowser | Cmd::ToggleMode | Cmd::ModelEffort | Cmd::SendTo | Cmd::HandOver | Cmd::ContinueIn | Cmd::SendAgain | Cmd::Files | Cmd::Keys => Place::Show,
         Cmd::Quit
         | Cmd::Next
         | Cmd::Prev
@@ -173,7 +170,6 @@ pub(crate) fn place_of(cmd: Cmd) -> Place {
         | Cmd::CycleTheme
         | Cmd::Words
         | Cmd::NewTerminal
-        | Cmd::BotHere
         | Cmd::Dashboard
         | Cmd::Older
         | Cmd::Newer
@@ -212,7 +208,6 @@ impl App {
                 let win_browser = cfg!(windows).then_some("not available on Windows; use your own browser");
                 let win_only = cfg!(windows).then_some("not available on Windows");
                 let mut v = vec![
-                    Self::entry("New Bot session", "Ctrl+Shift+N", Cmd::NewGlobalSession, None),
                     Self::entry("New browser tab", "", Cmd::NewBrowser, panel_reason.or(win_browser)),
                     Self::entry("New local browser tab", "", Cmd::NewLocalBrowser, panel_reason.or(win_browser)),
                     Self::entry("Reopen closed tab", "", Cmd::ReopenTab, panel_reason),
@@ -429,15 +424,13 @@ impl App {
 
     pub(crate) fn run_cmd(&mut self, cmd: Cmd) {
         match cmd {
-            Cmd::NewSession => self.form_open_wizard(false),
-            Cmd::NewGlobalSession => self.form_open_wizard(true),
+            Cmd::NewSession => self.form_open_wizard(),
             Cmd::NewBrowser => self.browser_prompt(false),
             Cmd::NewTerminal => self.terminal_open_here(),
             Cmd::NewLocalBrowser => self.browser_prompt(true),
             Cmd::CycleTheme => self.cycle_theme(),
             Cmd::CycleLanguage => self.cycle_language(),
             Cmd::Words => self.words_toggle(),
-            Cmd::BotHere => self.bot_here(),
             Cmd::Dashboard => self.dashboard_toggle(),
             Cmd::ReopenTab => self.browser_reopen(),
             Cmd::ForgetPages => self.browser_forget_pages(),

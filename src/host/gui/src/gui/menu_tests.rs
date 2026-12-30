@@ -20,7 +20,7 @@ fn the_four_menus_show_only_what_was_kept_on_show_and_have_no_group() {
     let app = window(1.0, false);
     let shown = |menu: usize| app.menu_entries(menu).iter().map(|e| e.label.split(':').next().unwrap().to_string()).collect::<Vec<_>>();
     assert_eq!(shown(0), ["New session", "Accounts"]);
-    assert_eq!(shown(1), ["New Bot session", "New browser tab", "Permission mode", "Model and effort...", "Send to session...", "Hand over conversation...", "Continue in...", "Send again"]);
+    assert_eq!(shown(1), ["New browser tab", "Permission mode", "Model and effort...", "Send to session...", "Hand over conversation...", "Continue in...", "Send again"]);
     assert_eq!(shown(2), ["Working directory files"]);
     assert_eq!(shown(3), ["Keys"]);
     for menu in 0..4 {
@@ -47,11 +47,11 @@ fn what_was_not_dropped_or_given_a_key_only_is_on_more_and_a_dropdown_opens_with
 fn the_keys_only_and_the_dropped_commands_have_no_line_in_any_menu() {
     let app = window(1.0, false);
     let all: Vec<String> = (0..TITLES.len()).flat_map(|m| app.menu_entries(m)).map(|e| e.label).collect();
-    for gone in ["Close session", "Allow approval", "Deny approval", "Copy selected lines", "Cut selection", "Paste", "Find in conversation", "Search all sessions", "Older output", "Newer output", "Newest output", "Quit", "Next session", "Previous session", "Stop real-screen control", "New session options...", "New terminal tab"] {
+    for gone in ["New Bot session", "Close session", "Allow approval", "Deny approval", "Copy selected lines", "Cut selection", "Paste", "Find in conversation", "Search all sessions", "Older output", "Newer output", "Newest output", "Quit", "Next session", "Previous session", "Stop real-screen control", "New session options...", "New terminal tab"] {
         assert!(!all.iter().any(|l| l == gone), "{gone} has no line");
     }
     assert!(!all.iter().any(|l| l.starts_with("Session ") || l.starts_with("Hidden files") || l.starts_with("Left sidebar")), "{all:?}");
-    assert_eq!(all.len(), 2 + 8 + 1 + 1 + 34, "twelve on show (the model and the effort of M25-P14b is the sixth of the Session menu, `Continue in...` and `Send again` of M25-P19b the last two) and thirty-four on More");
+    assert_eq!(all.len(), 2 + 7 + 1 + 1 + 34, "eleven on show and thirty-four on More");
 }
 
 #[test]
@@ -107,7 +107,7 @@ fn the_selection_of_a_dropdown_is_a_row_and_starts_on_the_first_row_that_can_act
     let mut app = window(1.0, false);
     app.menu_open_at(1);
     let rows = app.menu_rows(1);
-    assert_eq!(rows[app.ui.menu_sel].label, "New Bot session");
+    assert_eq!(rows[app.ui.menu_sel].label, "New browser tab");
     assert!(rows[app.ui.menu_sel].reason.is_none());
 }
 

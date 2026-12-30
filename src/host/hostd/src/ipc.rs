@@ -22,8 +22,6 @@ mod decision_tick; // the host's telling of the person's answers, once a second 
 pub(crate) mod real_card; // the yes to the control of the person's own screen, a card of the Dashboard (`ipc/real_card.rs`, M31-P07x)
 mod decisions; // the tool `decision` and the telling of the person's answers (`ipc/decisions.rs`, M27-P02): a part of this module too, so the cycle of the hubs does not grow
 pub(crate) mod dashboard_words; // a question for the person left in the text is told to its agent once (`ipc/dashboard_words.rs`, M31-P15)
-mod bots_ops; // `bot.pin`, `bot.unpin`, `bot.list` and the keep-alive of the pinned Bots (`ipc/bots_ops.rs`, M25-P28a): a part of this module too
-mod bots_refresh; // the listener of slash commands that asks a pinned Bot to bring its note up to date, and `bot.refresh` (`ipc/bots_refresh.rs`, M25-P28c-3): a part of this module too
 mod bots_chats; // the index of the conversations of this machine as the host uses it: the plan of a search and the build in the background (`ipc/bots_chats.rs`, M25-P28c-4b): a part of this module too
 mod find_words; // `find.words`: the search of the conversations of this machine, for the window's word search and `lico find` (`ipc/find_words.rs`, M25-P28e)
 mod find_contexts; // the number of the context that a found conversation is (M33-P59)
@@ -31,12 +29,10 @@ mod said_sources; // every record of a conversation of this machine, for the sto
 pub(crate) mod said_live; // what is said in every conversation, kept in the store of `lico-said` while it is said (`ipc/said_live.rs`, M33-P52)
 mod numbers; // `numbers.read`: the tokens of the days, the sessions and the search index in numbers, for the Dashboard (`ipc/numbers.rs`, M33-P21)
 mod reports; // `reports.read`: Dashboard decision analytics and indexed conversation reports (`ipc/reports.rs`)
-mod bots_read; // `bot.find` and `bot.session`: what a pinned Bot reads of its folder (`ipc/bots_read.rs`, M25-P28c): a part of this module too
+mod bots_read; // conversation search engine shared by `find.words` (`ipc/bots_read.rs`)
 mod bots_pieces; // the long records read in pieces as the host uses them: what the build reads of a record, what a search reads of the pieces the index names, and what that costs (`ipc/bots_pieces.rs`, M25-P28e): a part of this module too
 pub(crate) use choices::turn_over as choice_after_turn; // what was chosen while a turn ran (M33-P05)
-pub(crate) use bots_refresh::heard as slash_heard; // what `input::send` tells the listeners of a person's text once it was sent (M25-P28c-3)
 pub(crate) use decisions::{offered as offers_the_decision_tool, tool as decision_tool, with_waiting_line}; // the tool `decision` of a session that runs in a folder (M27-P02)
-pub(crate) use bots_ops::tool as bot_tool; // the tool `bot` of a program in the Bots place or a pinned Bot (M25-P37)
 pub(crate) mod smooth; // a conversation near its limit goes on by itself (M33-P17)
 mod renewed; // `session.renew`: a session goes on in an empty context
 pub(crate) use renewed::{after_a_new_build, in_place, shorter, under_way as change_under_way}; // what a new build of the host waits for, and what it does with a change that was not over (M36-P01)
@@ -44,6 +40,7 @@ pub(crate) mod reopened; // a session that is off is opened again because anothe
 mod continued; // `session.continue` (`ipc/continued.rs`): a part of this module too
 mod session_move; // `session.move`: move a session's working directory (`cwd`)
 mod project_migrate; // `project.migrate`: automated end-to-end project migration
+mod peer_guard; // blocks agent-session descendants from invoking `host.renew` or `session.focus`
 mod choices; // `session.choices` and `session.choose` (`ipc/choices.rs`): a part of this module, so the cycle of the hubs does not grow
 pub(crate) mod roles; // the planner and the executor of agy's Orchestrator: the settings file of a home (`ipc/roles.rs`, `M31-P07`); the start of the host says the person's home
 
@@ -89,13 +86,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
         return served; // an operation of an adapter (the browser): its own check, for both doors
     }
     let required: &[&str] = match op {
-        "hello" | "capabilities" | "status" | "session.list" | "resources" | "account.list" | "host.stop" | "session.options" | "picture.slot" | "real_screen.stop" | "ssh.hosts" | "llm.discover" | "session.chats" | "call.list" | "bot.list" | "numbers.read" | "reports.read" => &[],
-        "bot.pin" => &[], // two shapes, `bot_pin_shape`: a new session (`dir`, `kind`, `account`) or one that is there (`session`, `generation`, `dir`)
-        "bot.unpin" => &["bot"],
-        "bot.move" => &["bot", "dir"],
-        "bot.find" => &["bot", "query"],
-        "bot.session" => &["bot", "chat"],
-        "bot.memory" | "bot.refresh" => &["bot"],
+        "hello" | "capabilities" | "status" | "session.list" | "resources" | "account.list" | "host.stop" | "session.options" | "picture.slot" | "real_screen.stop" | "ssh.hosts" | "llm.discover" | "session.chats" | "call.list" | "numbers.read" | "reports.read" => &[],
         "call.get" | "call.hangup" | "call.close" => &["call"],
         "call.start" => &["from", "to"],
         "call.say" => &["call", "text"],
@@ -156,15 +147,6 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("session.continue", "kind") => matches!(value.as_str(), Some("claude" | "codex" | "agy")),
             ("session.renew", "kind") => matches!(value.as_str(), Some("claude" | "codex" | "agy" | "local")),
             ("session.continue", "again") => valid_str(value, 64),
-            ("bot.pin", "kind") => matches!(value.as_str(), Some("claude" | "codex" | "agy")),
-            ("bot.pin" | "bot.move", "dir") => matches!(value, Value::String(s) if lico_util::shape::valid_path_shape(s)),
-            ("bot.pin", "account") => valid_str(value, 64),
-            ("bot.pin", "session") => valid_str(value, 64),
-            ("bot.pin", "generation") => in_range(value, 1, i64::MAX),
-            ("bot.unpin" | "bot.move" | "bot.find" | "bot.session", "bot") => matches!(value, Value::String(s) if lico_bots::bots::valid_text(s)),
-            ("bot.find", "query") => matches!(value, Value::String(s) if !s.is_empty() && s.chars().count() <= lico_search::bot_find::MAX_QUERY),
-            ("bot.find", "kind") => bots_read::Kinds::parse(value.as_str()).is_some() && value.is_string(),
-            ("bot.find", "limit") => in_range(value, 1, lico_search::bot_find::MAX_LIMIT as i64),
             ("numbers.read", "after_rev") => value.as_u64().is_some(),
             ("numbers.read", "hold_ms") => in_range(value, 0, numbers::HOLD_MAX_MS),
             ("reports.read", field) => reports::valid_field(field, value),
@@ -173,11 +155,6 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("find.words", "after") => matches!(value, Value::String(s) if !s.is_empty() && s.chars().count() <= 160),
             ("find.words", "sorts") => find_words::sorts_of(Some(value)).is_some() && !request.contains_key("ssh_host"), // (another computer does not know them)
             ("find.words", "ssh_host") => matches!(value, Value::String(s) if crate::ssh_port::valid_ssh_host(s)),
-            ("bot.session", "chat") => valid_str(value, 160),
-            ("bot.session", "before") => in_range(value, 0, i64::MAX),
-            ("bot.session", "bytes") => in_range(value, 1, bots_read::PAGE_MAX as i64),
-            ("bot.memory" | "bot.refresh", "bot") => matches!(value, Value::String(s) if lico_bots::bots::parse_memory_address(s).is_some()),
-            ("bot.memory", "previous") => value.is_boolean(),
             ("session.continue", "conversation") => valid_conversation(value),
             ("session.create" | "session.renew", "endpoint") => matches!(value, Value::String(s) if lico_driver::parse_endpoint(s).is_some()),
             ("session.create" | "session.renew", "api") => matches!(value, Value::String(s) if lico_driver::parse_api(s).is_some()),
@@ -289,7 +266,6 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
     required.iter().all(|key| request.contains_key(*key))
         && (op != "transfer.send" || transfer_shape(request))
         && (op != "clipboard.write" || clipboard_shape(request))
-        && (op != "bot.pin" || bot_pin_shape(request))
         && (op != "session.archive" || archive_shape(request))
         && (op != "session.continue" || request.contains_key("session") != request.contains_key("conversation") && !(request.contains_key("again") && request.contains_key("conversation")))
         && (op != "settings.set"
@@ -354,15 +330,6 @@ fn archive_shape(request: &Map<String, Value>) -> bool {
     let by_session = request.contains_key("session");
     let by_conv = request.contains_key("provider") || request.contains_key("provider_session");
     by_session != by_conv && (!by_conv || (request.contains_key("provider") && request.contains_key("provider_session")))
-}
-
-/// A pin is of a new session (`dir` and `kind`, and perhaps an `account`) or of a session that is there (`session`, and perhaps a `generation` and a `dir`): never a mix of the two.
-fn bot_pin_shape(request: &Map<String, Value>) -> bool {
-    if request.contains_key("session") {
-        !request.contains_key("kind") && !request.contains_key("account")
-    } else {
-        request.contains_key("dir") && request.contains_key("kind") && !request.contains_key("generation")
-    }
 }
 
 fn clipboard_shape(request: &Map<String, Value>) -> bool {
@@ -447,7 +414,6 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
             crate::lifecycle::log_resume("session.resume", session, prov_sid.as_deref(), false, via_http, request.get("via").and_then(Value::as_str), &r);
             if r.is_ok() {
                 crate::guard::clear(session);
-                bots_ops::resumed(shared, session); // a pinned Bot the person brought back is kept alive again
                 if request.get("carry_on") == Some(&json!(true)) {
                     crate::input::again(shared, session); // what waited for the program goes first: the person's words, or a `/compact` (M31-P07x)
                     crate::input::carry_on(shared, session); // its turn was cut by the replacement of the host (M31-P07l) or by the person's choice in the question of memory (M31-P07p)
@@ -461,19 +427,12 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
             let r = renewed::run(shared, session, generation.unwrap_or(0), request.get("kind").and_then(Value::as_str), crate::folders::settings_of_request(request));
             if r.as_ref().is_ok_and(|said| said["session"] == *session) {
                 crate::guard::clear(session);
-                bots_ops::resumed(shared, session);
             }
             r
         }
         "session.move" => session_move::run(shared, session, generation.unwrap_or(0), text(request, "dir"), request.get("mode").and_then(Value::as_str)),
         "project.migrate" => project_migrate::run(shared, request),
-        "session.purge" => {
-            let r = core::session_purge_with(shared, session, generation.unwrap_or(0), request.get("worktree").and_then(Value::as_str), request.get("force_dirty").and_then(Value::as_bool).unwrap_or(false));
-            if r.is_ok() {
-                bots_ops::purged(shared, session); // the address of a Bot whose session was deleted names nothing any more
-            }
-            r
-        }
+        "session.purge" => core::session_purge_with(shared, session, generation.unwrap_or(0), request.get("worktree").and_then(Value::as_str), request.get("force_dirty").and_then(Value::as_bool).unwrap_or(false)),
         "session.close" => {
             let r = crate::lifecycle::session_close_opts(
                 shared,
@@ -485,7 +444,6 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
             );
             if r.is_ok() {
                 crate::guard::record(session, request.get("by").and_then(Value::as_str));
-                bots_ops::closed(shared, session, request.get("by").and_then(Value::as_str)); // a pinned Bot the person closed is not brought back by the host
             }
             r
         }
@@ -535,21 +493,12 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
             false => roles::set(shared, session, generation.unwrap_or(0), request.get("planner").and_then(Value::as_str), request.get("executor").and_then(Value::as_str)).and_then(|()| choices::choices(shared, session)),
         },
         "session.choose" => choices::choose(shared, session, generation.unwrap_or(0), request.get("model").and_then(Value::as_str), request.get("effort").and_then(Value::as_str), request.get("ultracode").and_then(Value::as_bool)),
-        "bot.pin" if request.contains_key("session") => bots_ops::pin_session(shared, session, generation, request.get("dir").and_then(Value::as_str)), // a session that is there (M25-P37)
-        "bot.pin" => bots_ops::pin(shared, text(request, "dir"), text(request, "kind"), request.get("account").and_then(Value::as_str)),
-        "bot.unpin" => bots_ops::unpin(shared, text(request, "bot")),
-        "bot.move" => bots_ops::move_bot(shared, text(request, "bot"), text(request, "dir")),
-        "bot.list" => bots_ops::list(shared),
         "numbers.read" => numbers::read(shared, request.get("after_rev").and_then(Value::as_u64), Duration::from_millis(request.get("hold_ms").and_then(Value::as_u64).unwrap_or(0))),
         "reports.read" => reports::read(shared, request),
-        "bot.find" => bots_read::bot_of(shared, text(request, "bot")).and_then(|bot| bots_read::find(shared, &bot, text(request, "query"), request.get("kind").and_then(Value::as_str), int(request, "limit").map(|n| n as usize))),
         "find.words" => match (request.get("ssh_host").and_then(Value::as_str), int(request, "limit").map(|n| n as usize), request.get("after").and_then(Value::as_str)) {
             (Some(host), limit, after) => find_words::there::find(shared, host, text(request, "query"), limit, after), // the chats kept on that computer (M30-P03)
             (None, limit, after) => find_words::sorts_of(request.get("sorts")).ok_or("bad_request").and_then(|sorts| find_words::find(shared, text(request, "query"), limit, after, sorts)),
         },
-        "bot.memory" => bots_ops::memory(shared, text(request, "bot"), request.get("previous").and_then(Value::as_bool).unwrap_or(false)),
-        "bot.refresh" => bots_refresh::refresh(shared, text(request, "bot")),
-        "bot.session" => bots_read::bot_of(shared, text(request, "bot")).and_then(|bot| bots_read::session(shared, &bot, text(request, "chat"), int(request, "before"), int(request, "bytes").map(|n| n as usize))),
         "session.continue" => match request.get("conversation").and_then(Value::as_object) {
             Some(conversation) => continued::outside(shared, conversation, text(request, "kind")),
             None => continued::run(shared, session, text(request, "kind"), request.get("again").and_then(Value::as_str)),
@@ -624,7 +573,7 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
     Some(result)
 }
 
-fn handle(shared: &Arc<Shared>, sub: &Arc<Sub>, raw: &[u8], pass: &mut Option<Pass>) {
+fn handle(shared: &Arc<Shared>, sub: &Arc<Sub>, raw: &[u8], pass: &mut Option<Pass>, peer: Option<u32>) {
     let parsed: Option<Value> = serde_json::from_slice(raw).ok();
     let Some(Value::Object(request)) = parsed else { return fail(sub, "bad_request", None) };
     let rid = request.get("id").cloned();
@@ -636,6 +585,9 @@ fn handle(shared: &Arc<Shared>, sub: &Arc<Sub>, raw: &[u8], pass: &mut Option<Pa
     let Some(Value::String(op)) = request.get("op").cloned() else { return fail(sub, "bad_request", rid.as_ref()) };
     if !OPS.contains(&op.as_str()) {
         return fail(sub, "unknown_op", rid.as_ref());
+    }
+    if peer_guard::AGENT_DENIED_OPS.contains(&op.as_str()) && peer_guard::from_agent_session(shared, peer) {
+        return fail(sub, "option_unavailable", rid.as_ref());
     }
     if !valid_request(&op, &request) {
         return fail(sub, "bad_request", rid.as_ref());
@@ -716,6 +668,7 @@ pub fn connection(stream: UnixStream, shared: Arc<Shared>) {
     if !peer_is_owner(&stream) {
         return;
     }
+    let peer = peer_guard::peer_pid(&stream);
     let sub = Sub::new(shared.cfg.queue_bytes);
     let writer = {
         let sub = sub.clone();
@@ -757,7 +710,7 @@ pub fn connection(stream: UnixStream, shared: Arc<Shared>) {
                 too_large(&sub);
                 break 'read;
             }
-            handle(&shared, &sub, &raw[..raw.len() - 1], &mut pass);
+            handle(&shared, &sub, &raw[..raw.len() - 1], &mut pass, peer);
             if sub.closed.load(Ordering::Relaxed) {
                 break 'read;
             }
@@ -775,10 +728,8 @@ pub fn connection(stream: UnixStream, shared: Arc<Shared>) {
     let _ = writer.join();
 }
 
-/// The host's keep-alive of the pinned Bots (M25-P28a), called about once a second.
-pub(crate) fn keep_bots_alive(shared: &Arc<Shared>) {
-    bots_ops::keep_alive(shared);
-    bots_refresh::deliver_later(shared); // the asks to a Bot that wait for its program to be idle (M25-P28c-3)
+/// Periodic decision-board delivery tick, called about once a second by the host.
+pub(crate) fn decision_tick(shared: &Arc<Shared>) {
     decision_tick::tick(shared); // the person's answers to the cards of the sessions (M27-P02)
 }
 

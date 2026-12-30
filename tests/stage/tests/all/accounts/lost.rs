@@ -3,7 +3,7 @@
 
 use lico_stage::accounts::{account, give_code, login_args, sign_in};
 use lico_stage::flows::says;
-use lico_stage::{all_drawn, body, centre, claude_args, inside, new_session, seeds, wait_until, Desk, Window};
+use lico_stage::{body, centre, claude_args, inside, new_session, seeds, wait_until, Desk, Window};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::time::Duration;
@@ -212,31 +212,4 @@ fn the_strip_of_a_session_has_the_key_of_its_account_and_a_click_on_a_red_one_si
 
     window.to_front(&own);
     assert!(strip(&window, "")["key_rect"].is_null(), "a session on the person's own login has no key");
-}
-
-/// M27-P04: where a session of the Bots place is, the path bar says.
-#[test]
-fn the_strip_of_a_session_of_the_bots_place_shows_no_folder() {
-    let desk = Desk::new();
-    desk.host(0, &claude_args(&desk.folder));
-    account(&mut desk.conn(), "claude", "ClaudeWork");
-    let window = opened(&desk);
-    window.until(|u| u["toolbar"]["shown"] == true && u["sidebar"]["shown"] == true);
-    window.menu_click(lico_stage::menus::SESSION, "New Bot session");
-    window.panel(|p| p["form"]["wizard"]["title"] == "New Bot session - step 1 of 3 - Choose" && all_drawn(&p["form"]["tiles"]));
-    window.key("shift+Return");
-    for page in [1, 2] {
-        window.panel(|p| p["form"]["wizard"]["page"] == page);
-        window.key("Return");
-    }
-    let without_a_folder = |u: Value| {
-        let t = &u["telemetry"];
-        assert!(t["cwd_text"] == "" && t["cwd_rect"].is_null() && t["global"] == true, "{t}");
-        assert!(t["tokens_text"] != "" && t["model_text"] != "", "the rest of the strip is there: {t}");
-        u
-    };
-    let u = without_a_folder(window.until(|u| u["panel"].is_null() && u["tabs"]["items"].as_array().is_some_and(|t| t.len() == 1) && u["telemetry"]["shown"] == true));
-    assert!(u["path_bar"]["text"].as_str().is_some_and(|t| !t.is_empty()), "{}", u["path_bar"]);
-    window.click(centre(&u["sidebar"]["bots_tab_rect"]));
-    without_a_folder(window.until(|u| u["sidebar"]["tab"] == "bots"));
 }

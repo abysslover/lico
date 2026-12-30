@@ -45,10 +45,10 @@ fn two_tabs_a_home_pill_and_one_list_of_every_session_whose_cards_name_their_fol
     });
     assert!(s["chats_load_count"].as_u64().unwrap_or(0) >= 1 && s["chats_loading"] == false, "{s}");
 
-    // three tabs (Directories, Chats, Bots), no Calls, no Bots pill on Directories, no Global/Home label, no native_prompt
-    assert_eq!(s["tab_labels"], json!(["Directories", "Chats", "Bots"]), "{}", s["tab_labels"]);
+    // two tabs (Directories, Chats), no Calls, no Bots tab, no Global/Home label, no native_prompt
+    assert_eq!(s["tab_labels"], json!(["Directories", "Chats"]), "{}", s["tab_labels"]);
     assert!(s["calls_tab_rect"].is_null() && s.get("call_entries").is_none() && s.get("call_peer_starters").is_none(), "{s}");
-    assert!(s["home_label"].is_null() && s["global_rect"].is_null() && !s["bots_tab_rect"].is_null(), "{s}");
+    assert!(s["home_label"].is_null() && s["global_rect"].is_null() && s.get("bots_tab_rect").is_none(), "{s}");
     let joined: String = s["tab_labels"].as_array().unwrap().iter().filter_map(Value::as_str).collect::<Vec<_>>().join(" ");
     assert!(!joined.contains("Global") && !joined.contains("Home"), "{joined}");
     assert!(s.get("native_prompt").is_none(), "the question about the provider's own home is gone");
@@ -64,7 +64,7 @@ fn two_tabs_a_home_pill_and_one_list_of_every_session_whose_cards_name_their_fol
     assert_eq!(order, [own("cl-home"), own("cl-beta"), own("cl-alpha")], "newest first, every folder in one list");
 
     let by_id: HashMap<&str, &Value> = entries.iter().map(|e| (e["provider_session"].as_str().unwrap(), e)).collect();
-    assert!(by_id[own("cl-home")]["age"] == "10m" && by_id[own("cl-home")]["folder"] == "lico://bots", "{}", by_id[own("cl-home")]);
+    assert!(by_id[own("cl-home")]["age"] == "10m" && by_id[own("cl-home")]["folder"] == "lico://home", "{}", by_id[own("cl-home")]);
     assert!(by_id[own("cl-beta")]["age"] == "15m" && by_id[own("cl-beta")]["folder"].as_str().is_some_and(|f| f.ends_with("proj-beta")), "{}", by_id[own("cl-beta")]);
     assert!(by_id[own("cl-alpha")]["age"] == "20m" && by_id[own("cl-alpha")]["folder"].as_str().is_some_and(|f| f.ends_with("proj-alpha")), "{}", by_id[own("cl-alpha")]);
     assert!(listed["global_rect"].is_null(), "the scope rows of the old tab are gone from Chats");

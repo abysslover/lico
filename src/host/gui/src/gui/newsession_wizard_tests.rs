@@ -12,7 +12,7 @@ fn account(id: &str, provider: &str, label: &str, default: bool) -> (String, Str
 
 /// The form is open in a window whose host does not answer (so the accounts are put in by hand, as the form's own tests do) on `provider`, as `form_open_from` leaves it, and the wizard begins
 /// on top of it.
-fn opened_on(home: bool, accounts: &[(&str, &str)], provider: &str) -> App {
+fn opened_on(accounts: &[(&str, &str)], provider: &str) -> App {
     let mut app = app(1.0, false);
     app.form_open();
     let p = app.ui.panel.as_mut().unwrap();
@@ -21,16 +21,16 @@ fn opened_on(home: bool, accounts: &[(&str, &str)], provider: &str) -> App {
     p.account = p.first_account();
     p.notice.clear();
     p.form.as_mut().unwrap().recent = vec!["/work/one".into(), "/work/two".into()];
-    app.wizard_begin(home);
+    app.wizard_begin();
     app
 }
 
-fn opened(home: bool, accounts: &[(&str, &str)]) -> App {
-    opened_on(home, accounts, "claude")
+fn opened(accounts: &[(&str, &str)]) -> App {
+    opened_on(accounts, "claude")
 }
 
 fn both() -> App {
-    opened(false, &[("a1", "claude"), ("a3", "codex")])
+    opened(&[("a1", "claude"), ("a3", "codex")])
 }
 
 fn form(app: &App) -> serde_json::Value {
@@ -73,7 +73,7 @@ fn the_wizard_opens_on_step_one_with_four_icons_and_no_text_row() {
 
 #[test]
 fn a_tile_of_a_provider_with_no_account_is_grey_and_says_why_and_local_never_is() {
-    let mut app = opened(false, &[]);
+    let mut app = opened(&[]);
     let enabled = |app: &App| app.wizard_tiles().unwrap().iter().map(|t| t.enabled).collect::<Vec<_>>();
     assert_eq!(enabled(&app), [false, false, false, true], "Local LLM works with no account; agy is found or not on the machine, not by an account");
     app.wizard_pick(0);
@@ -118,7 +118,7 @@ fn choosing_codex_brings_its_own_account() {
 
 #[test]
 fn the_account_is_taken_when_the_icon_is_chosen_though_the_form_opened_with_none() {
-    let mut app = opened(false, &[]); // the form opened on Claude, which had no account: only Local LLM could be chosen
+    let mut app = opened(&[]); // the form opened on Claude, which had no account: only Local LLM could be chosen
     assert_eq!(form(&app)["account"], "");
     app.ui.panel.as_mut().unwrap().accounts = vec![account("a1", "claude", "a1", true)]; // an account was added since
     app.wizard_pick(0);
@@ -212,27 +212,6 @@ fn app_with_form() -> App {
 }
 
 #[test]
-fn the_home_session_leaves_the_folder_out_of_the_steps_and_of_the_request() {
-    let mut app = opened(true, &[("a1", "claude")]);
-    assert_eq!(title(&app), "New Bot session");
-    assert_eq!(form(&app)["wizard"]["title"], "New Bot session - step 1 of 3 - Choose");
-    assert_eq!(form(&app)["wizard"]["home"], true);
-    app.wizard_pick(0);
-    assert_eq!(rows(&app), ["Account", "SignIn", "Back", "Next"]);
-    assert_eq!(title(&app), "New Bot session");
-    assert_eq!(form(&app)["wizard"]["title"], "New Bot session - step 2 of 3 - Account");
-    assert_eq!(form(&app)["focus"], "Account");
-    let (_, body) = app.panel_view().unwrap();
-    assert!(body.iter().any(|l| l.contains("Bot session") && l.contains("scratch workspace")), "the step says what a Bot session is: {body:?}");
-    app.wizard_next();
-    assert_eq!(page(&app), 2);
-    let p = app.ui.panel.as_ref().unwrap();
-    let request = request_of(p, p.form.as_ref().unwrap());
-    assert!(request.get("cwd").is_none(), "a Bot session has no folder: {request}");
-    assert_eq!(request["account"], "a1");
-}
-
-#[test]
 fn a_folder_that_is_a_git_repository_brings_the_worktree_rows_to_the_first_step() {
     let mut app = both();
     app.wizard_pick(0);
@@ -264,7 +243,7 @@ fn no_row_of_the_one_page_form_is_lost_in_the_wizard() {
             let all = f.all_rows();
             (all, f.fields())
         };
-        app.with_form(|_, f| f.wiz = Some(Wiz { page: 2, home: false }));
+        app.with_form(|_, f| f.wiz = Some(Wiz { page: 2 }));
         let second = app.ui.panel.as_ref().unwrap().form.as_ref().unwrap().fields();
         let mut seen: Vec<String> = first.iter().chain(&second).filter(|r| !matches!(r, Field::Back | Field::Next)).map(|r| format!("{r:?}")).collect();
         let mut wanted: Vec<String> = one_page.iter().filter(|r| **r != Field::Provider).map(|r| format!("{r:?}")).collect();
@@ -409,9 +388,9 @@ fn another_icon_after_going_back_resets_the_account_and_the_options_of_the_first
 #[test]
 fn the_first_focus_is_the_icon_of_the_provider_the_form_opened_on_or_else_the_first_one_that_can_be_chosen() {
     assert_eq!(form(&both())["focus"], "Pick(0)");
-    assert_eq!(form(&opened_on(false, &[("a3", "codex")], "codex"))["focus"], "Pick(2)", "the provider the form opened on");
-    assert_eq!(form(&opened_on(false, &[("a3", "codex")], "claude"))["focus"], "Pick(2)", "the last provider has no account any more: the first one that has");
-    assert_eq!(form(&opened_on(false, &[], "claude"))["focus"], "Pick(3)", "with no account at all only Local LLM can be chosen, and it has the focus: not agy, which is no provider of a session");
+    assert_eq!(form(&opened_on(&[("a3", "codex")], "codex"))["focus"], "Pick(2)", "the provider the form opened on");
+    assert_eq!(form(&opened_on(&[("a3", "codex")], "claude"))["focus"], "Pick(2)", "the last provider has no account any more: the first one that has");
+    assert_eq!(form(&opened_on(&[], "claude"))["focus"], "Pick(3)", "with no account at all only Local LLM can be chosen, and it has the focus: not agy, which is no provider of a session");
     let mut app = both();
     app.wizard_pick(2);
     assert!(app.wizard_escape());
@@ -420,7 +399,7 @@ fn the_first_focus_is_the_icon_of_the_provider_the_form_opened_on_or_else_the_fi
 
 #[test]
 fn with_a_grey_icon_the_first_step_says_where_an_account_comes_from() {
-    let app = opened(false, &[]);
+    let app = opened(&[]);
     let (_, body) = app.panel_view().unwrap();
     assert!(body.iter().any(|l| l.contains("Claude and Codex need an account") && l.contains("person icon")), "{body:?}");
     let (_, body) = both().panel_view().unwrap();
@@ -431,7 +410,7 @@ fn with_a_grey_icon_the_first_step_says_where_an_account_comes_from() {
 fn the_state_says_the_step_the_tiles_and_nothing_when_the_one_page_form_is_open() {
     let app = both();
     let f = form(&app);
-    assert_eq!((f["wizard"]["page"].clone(), f["wizard"]["pages"].clone(), f["wizard"]["home"].clone()), (json!(0), json!(3), json!(false)));
+    assert_eq!((f["wizard"]["page"].clone(), f["wizard"]["pages"].clone()), (json!(0), json!(3)));
     let tiles = f["tiles"].as_array().unwrap();
     assert_eq!(tiles.iter().map(|t| t["provider"].as_str().unwrap()).collect::<Vec<_>>(), ["claude", "agy", "codex", "local"]);
     assert_eq!(tiles.iter().map(|t| t["word"].as_str().unwrap()).collect::<Vec<_>>(), ["Claude", "agy", "Codex", "Local LLM"]);
@@ -467,7 +446,7 @@ fn the_wizard_steps_and_their_text_fit_a_window_of_600_pixels() {
 
 #[test]
 fn the_terminal_picture_left_the_wizard_and_lives_on_the_toolbar_instead() {
-    let app = opened(false, &[]);
+    let app = opened(&[]);
     assert_eq!(rows(&app), ["Pick(0)", "Pick(1)", "Pick(2)", "Pick(3)"]);
     let tiles = app.wizard_tiles().unwrap();
     assert_eq!(tiles.iter().map(|t| (t.provider, t.word, t.enabled)).collect::<Vec<_>>(), [("claude", "Claude", false), ("agy", "agy", false), ("codex", "Codex", false), ("local", "Local LLM", true)]);
@@ -475,7 +454,7 @@ fn the_terminal_picture_left_the_wizard_and_lives_on_the_toolbar_instead() {
 
 #[test]
 fn choosing_the_terminal_toolbar_icon_opens_a_shell_at_once_with_no_step_and_no_account() {
-    let mut app = opened(false, &[]);
+    let mut app = opened(&[]);
     app.toolbar_click("new_terminal");
     assert!(app.ui.panel.is_none(), "the panel is gone: the Terminal icon has no step after it");
     assert!(app.ui.flash.as_deref().is_some_and(|f| f.contains("the terminal was not opened")), "(no host answers here, and the window says so): {:?}", app.ui.flash);
@@ -488,7 +467,7 @@ fn choosing_the_terminal_toolbar_icon_opens_a_shell_at_once_with_no_step_and_no_
 
 #[test]
 fn the_agy_picture_is_second_and_grey_with_its_own_reason_until_agy_is_found_and_asks_for_no_account() {
-    let mut app = opened(false, &[]);
+    let mut app = opened(&[]);
     let agy = |app: &App| app.wizard_tiles().unwrap().into_iter().find(|t| t.provider == "agy").map(|t| (t.word, t.enabled)).unwrap();
     assert_eq!(agy(&app), ("agy", false), "the unit tests start with none found");
     let said = app.panel_view().unwrap().1.join("\n");
@@ -508,7 +487,7 @@ fn the_agy_picture_is_second_and_grey_with_its_own_reason_until_agy_is_found_and
 
 #[test]
 fn choosing_a_found_agy_asks_the_host_for_a_session_at_once_and_a_refusal_leaves_the_person_on_the_icons_with_the_reason() {
-    let mut app = opened(false, &[]);
+    let mut app = opened(&[]);
     app.ui.panel.as_mut().unwrap().agy = true;
     app.wizard_pick(1);
     assert_eq!(page(&app), 0, "no step after it: the start was asked at once, and with no host to answer it stays on the icons");
@@ -555,7 +534,7 @@ fn one_page() -> App {
 }
 
 fn on_step_three(provider: &str) -> App {
-    let mut app = opened_on(false, &[("a1", "claude"), ("a3", "codex")], provider);
+    let mut app = opened_on(&[("a1", "claude"), ("a3", "codex")], provider);
     app.with_form(|_, f| (f.models, f.efforts) = (vec!["opus".into(), "sonnet".into()], vec!["low".into(), "high".into()]));
     app.wizard_pick(PICKS.iter().position(|k| *k == provider).unwrap());
     app.ed.put("/work/one");
@@ -593,7 +572,7 @@ fn the_account_is_a_row_of_chips_the_recent_folders_are_cards_and_the_signed_in_
 
 #[test]
 fn a_click_on_the_account_chips_chooses_an_account_or_asks_to_add_one() {
-    let mut app = opened(false, &[("a1", "claude"), ("a2", "claude"), ("a3", "codex")]);
+    let mut app = opened(&[("a1", "claude"), ("a2", "claude"), ("a3", "codex")]);
     app.wizard_pick(0);
     let line = app.wizard_cards().iter().find(|r| r.label == "Account").unwrap().line;
     assert!(app.wizard_choose(line, 1));
@@ -641,7 +620,7 @@ fn a_program_that_named_no_model_has_one_chip_for_the_model_and_one_for_the_effo
 
 #[test]
 fn local_llm_has_a_card_per_server_the_chosen_one_filled_and_its_models_as_chips() {
-    let mut app = opened(false, &[]);
+    let mut app = opened(&[]);
     app.with_form(|_, f| {
         let server = |addr: &str, models: &[&str]| Server { addr: addr.into(), api: "openai".into(), models: models.iter().map(|m| m.to_string()).collect(), wants_key: false, remembered: false, ssh_host: None };
         (f.local, f.scanned) = (true, true);

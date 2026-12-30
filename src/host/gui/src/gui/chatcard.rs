@@ -7,7 +7,7 @@ use cosmic_text::{Color, FontSystem, SwashCache};
 use serde_json::{json, Value};
 
 use super::controls::{fill, Controls, Rect};
-use super::sidebar::BOTS_PATH;
+use super::sidebar::HOME_PATH;
 use super::sidebar_chats::ChatEntry;
 use super::sidebar_render::clip_cols;
 use super::ui::icons::{self, Icon};
@@ -169,10 +169,10 @@ fn who_of(it: &ChatEntry) -> Option<&str> {
     it.account_label.as_deref().or(it.ssh_host.as_deref()).filter(|l| !l.starts_with("Native ("))
 }
 
-/// Where a session is, short: `lico://bots` for a Bot session, else the last two components of its folder (`work/api`), whole when it has only one (`/srv`).
+/// Where a session is, short: `lico://home` for a global session, else the last two components of its folder (`work/api`), whole when it has only one (`/srv`).
 pub(super) fn folder_of(it: &ChatEntry) -> Option<String> {
     if it.global {
-        return Some(BOTS_PATH.to_string());
+        return Some(HOME_PATH.to_string());
     }
     let cwd = it.cwd.as_deref()?;
     let mut tail: Vec<&str> = cwd.rsplit('/').filter(|c| !c.is_empty()).take(2).collect();

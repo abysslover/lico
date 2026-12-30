@@ -382,9 +382,6 @@ pub(super) fn candidate_lines(f: &Form) -> Vec<String> {
 
 /// Context directory attached to a Local LLM session from the currently viewed sidebar host/directory.
 pub(super) fn local_cwd_for<'a>(f: &'a Form, server_ssh_host: Option<&str>) -> Option<&'a str> {
-    if f.wiz.is_some_and(|w| w.home) {
-        return None;
-    }
     if server_ssh_host == f.sidebar_host.as_deref() {
         return f.sidebar_cwd.as_deref().map(str::trim).filter(|d| !d.is_empty() && (server_ssh_host.is_some() || lico_os::rooted(d)));
     }

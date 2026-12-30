@@ -17,6 +17,9 @@ use std::sync::{Arc, Mutex};
 use crate::core::Shared;
 use crate::session::{InputState, Session, State, MAX_APPROVALS};
 
+/// How a note to `agy` begins: the reader of its store knows the note by it.
+pub(crate) const AGY_NOTE_HEAD: &str = "Lico note (it replaces any earlier Lico note):";
+
 /// The key of the tool connection of one start of the program (M25-P40). It ends with the start, wherever the start ends: a refusal on the way (the surface is dropped by the component), or the end of the
 /// process (the surface is dropped with the actor, after the process is reaped).
 struct ToolKey(String);
@@ -44,7 +47,7 @@ fn lico_server(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>) -> Option<(T
 
 /// Whether the person has nothing to decide in this request (M33-P22): the tool is one of Lico's own, which the host decides for each call by itself, or the command only reads the folder of the session.
 fn asks_nothing(approval: &Approval, session: &Session, shared: &Shared) -> bool {
-    let own = |tool: &str| crate::mcp::TALK_TOOLS.contains(&tool) || tool == crate::mcp::BOT_TOOL || tool == crate::mcp::DECISION_TOOL;
+    let own = |tool: &str| crate::mcp::TALK_TOOLS.contains(&tool) || tool == crate::mcp::DECISION_TOOL;
     if approval.tool.strip_prefix("mcp_").and_then(|t| t.strip_prefix(SERVER)).and_then(|t| t.strip_prefix('_')).is_some_and(own) {
         return true;
     }
@@ -146,22 +149,11 @@ impl Surface for HostSurface {
         true
     }
 
-    /// Tells the conversation where the program is (M25-P39): the Bots place (a session with no folder), a pinned Bot, or nowhere that is the host's, and in a folder where the person
-    /// decides. A Bot recorded just after its program was started (`bot.pin` of a folder: the session is made, then the Bot is written) is told it is one.
+    /// Tells a session in a folder where the person decides (`decision` tool on the Dashboard).
     fn note(&self) -> Option<String> {
-        let (id, in_folder) = {
-            let s = self.session.lock().unwrap();
-            (s.id.clone(), s.settings.cwd.is_some())
-        };
-        let tool = self.tool.lock().unwrap().is_some().then(|| format!("mcp_{SERVER}_{}", crate::mcp::BOT_TOOL));
-        let place = self.shared.cfg.registry_dir.parent().and_then(|state| lico_bots::bots::note_for_agy(state, &id, in_folder, tool.as_deref()));
-        let offered = tool.is_some() && crate::hooks::offers_tool(&self.shared, &id, "decision");
-        let dashboard = offered.then(|| lico_board::asked_in_text::start_words(&format!("mcp_{SERVER}_decision"))); // where the person decides (M31-P15), in the same one line
-        match (place, dashboard) {
-            (Some(place), Some(words)) => Some(format!("{place} {words}")),
-            (None, Some(words)) => Some(format!("{} {words}", lico_bots::bots::AGY_NOTE_HEAD)),
-            (place, None) => place,
-        }
+        let id = self.session.lock().unwrap().id.clone();
+        let offered = self.tool.lock().unwrap().is_some() && crate::hooks::offers_tool(&self.shared, &id, "decision");
+        offered.then(|| format!("{AGY_NOTE_HEAD} {}", lico_board::asked_in_text::start_words(&format!("mcp_{SERVER}_decision"))))
     }
 
     /// Applies what the conversation decided to the session, in order, under one lock of it. A process that is not the session's any more (a close, a purge, a resume after it) changes nothing.

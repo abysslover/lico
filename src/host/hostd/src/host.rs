@@ -210,7 +210,7 @@ fn serve(args: Vec<String>) {
             let Some(_pass) = DOORS.enter() else { lico_procs::rest() }; // after the sleep: a change of the build waits for the work alone
             crate::vdisplay::sweep_idle();
             crate::quota::keep();
-            crate::ipc::keep_bots_alive(&shared); // a pinned Bot that is not running is brought back (M25-P28a)
+            crate::ipc::decision_tick(&shared);
             let sessions: Vec<_> = shared.sessions.read().unwrap().clone();
             for session in sessions {
                 session.lock().unwrap().sync_log();

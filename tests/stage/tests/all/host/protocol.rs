@@ -164,7 +164,6 @@ fn a_message_that_does_not_keep_to_the_protocol_is_seen() {
     }
     let faults = |message: Value| protocol::request(&message).join("; ");
     assert!(faults(json!({"op": "session.create"})).contains("$.kind: missing"));
-    assert!(faults(json!({"op": "bot.pin", "session": "s1", "kind": "claude"})).contains("not allowed with a session"));
     assert!(faults(json!({"op": "settings.set"})).contains("at least one"));
     assert!(faults(json!({"op": "transfer.send", "kind": "conversation"})).contains("$.from: missing"));
     assert!(faults(json!({"op": "session.chats", "cwd": "/tmp", "global": true})).contains("mutually exclusive"));

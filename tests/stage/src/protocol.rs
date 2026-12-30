@@ -102,16 +102,6 @@ fn of_several_fields(op: &str, message: &Value) -> Vec<&'static str> {
         "transfer.send" => {
             fault(!has("text"), "$.text: missing");
         }
-        // a pin is of a new session (`dir` and `kind`, perhaps an `account`) or of one that is there (`session`, perhaps a `generation` and a `dir`): never a mix
-        "bot.pin" if has("session") => {
-            fault(has("kind"), "$.kind: not allowed with a session");
-            fault(has("account"), "$.account: not allowed with a session");
-        }
-        "bot.pin" => {
-            fault(!has("dir"), "$.dir: missing");
-            fault(!has("kind"), "$.kind: missing");
-            fault(has("generation"), "$.generation: only with a session");
-        }
         "settings.set" => {
             fault(!request_fields(op).iter().any(|name| has(name)), "$.settings.set: at least one setting field required");
         }

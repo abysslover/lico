@@ -102,7 +102,7 @@ fn the_hint_says_where_the_chat_is_by_the_end_of_its_folder_and_home_by_its_virt
         assert_eq!(folder_of(&it).as_deref(), said, "{cwd:?}");
     }
     it.global = true;
-    assert_eq!(folder_of(&it).as_deref(), Some("lico://bots"), "a Bot session says where Bots is");
+    assert_eq!(folder_of(&it).as_deref(), Some("lico://home"), "a global session says where Home is");
 }
 
 #[test]

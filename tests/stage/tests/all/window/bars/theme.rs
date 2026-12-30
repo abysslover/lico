@@ -75,7 +75,7 @@ fn the_theme_button_cycles_dark_light_system_paints_the_window_and_the_host_keep
 
     let buttons = u["toolbar"]["buttons"].as_array().unwrap();
     let ids: Vec<&str> = buttons.iter().map(|b| b["id"].as_str().unwrap()).collect();
-    assert_eq!(ids, ["accounts", "new_bot", "new_session", "new_browser", "new_terminal", "dashboard", "words", "call_tab", "fold_answers", "chat_verbosity", "theme"]);
+    assert_eq!(ids, ["accounts", "new_session", "new_browser", "new_terminal", "dashboard", "words", "call_tab", "fold_answers", "chat_verbosity", "theme"]);
     let btn = button(&window, "theme");
     assert!(btn["icon"] == "moon" && btn["label"] == "Theme: dark" && btn["enabled"] == true && btn["active"] == false, "{btn}");
     assert_eq!(theme_without_asked(&u), json!({"choice": "dark", "mode": "dark", "system": "unknown"}));

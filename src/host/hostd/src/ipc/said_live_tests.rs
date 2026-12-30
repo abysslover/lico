@@ -740,7 +740,7 @@ fn the_plan_of_a_search_has_the_known_ones_from_the_store_and_the_others_as_they
     let note = plan.note;
     assert_eq!((note.state, note.ready, note.covered, note.uncovered, note.unread), ("partial", true, 2, 1, 1));
     // a host that has no store searches as it did
-    let out = search_in_folder(&p.world.shared, &items, &Ask { dir: None, former: &[], from: 0, terms: &terms("nothing-like-it"), limit: 10, deadline: soon(), wanted: Wanted::ALL }, &Tuning::host(), 0);
+    let out = search_in_folder(&p.world.shared, &items, &Ask { from: 0, terms: &terms("nothing-like-it"), limit: 10, deadline: soon(), wanted: Wanted::ALL }, &Tuning::host(), 0);
     assert_eq!(out.looked, 3);
 }
 

@@ -600,7 +600,7 @@ impl Live {
     }
 
     fn read_the_past(&self) {
-        lico_search::bot_index::lower_priority();
+        lico_search::lower_priority();
         loop {
             let source = {
                 let mut old = locked(&self.old);
@@ -664,7 +664,7 @@ impl Live {
     }
 
     fn make_units(&self) {
-        lico_search::bot_index::lower_priority();
+        lico_search::lower_priority();
         let mut told = false;
         while !self.store.is_damaged() {
             {

@@ -14,7 +14,7 @@ use lico_board::cards::Ask;
 use lico_board::Error;
 use serde_json::{json, Value};
 
-use super::bots_ops::state_dir;
+use super::session_move::state_dir;
 use super::decisions::{folder_of, lineage_of};
 use crate::core::Shared;
 use crate::session::Origin;

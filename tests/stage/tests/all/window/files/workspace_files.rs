@@ -178,7 +178,7 @@ fn gui_files_viewer_on_demand_f5_refresh_html_open_and_new_session_here() {
     assert_eq!(
         ids,
         [
-            "accounts", "new_bot", "new_session", "new_browser", "new_terminal", "dashboard", "files_host", "new_here", "refresh_files", "toggle_hidden", "prev_page", "next_page",
+            "accounts", "new_session", "new_browser", "new_terminal", "dashboard", "files_host", "new_here", "refresh_files", "toggle_hidden", "prev_page", "next_page",
             "words", "call_tab", "fold_answers", "chat_verbosity", "theme",
         ]
     );
@@ -187,7 +187,7 @@ fn gui_files_viewer_on_demand_f5_refresh_html_open_and_new_session_here() {
     let title = &u_files["menu"]["titles"][0]["rect"];
     let one_line = (font + 5.0) * (title[3].as_f64().unwrap() - title[1].as_f64().unwrap()) / (font + 10.0);
     let icon_mid = (icon[1].as_f64().unwrap() + icon[3].as_f64().unwrap()) / 2.0;
-    for b in &btns[6..btns.len() - 5] {
+    for b in &btns[5..btns.len() - 5] {
         let r = &b["rect"];
         let th = r[3].as_f64().unwrap() - r[1].as_f64().unwrap();
         let mid = (r[1].as_f64().unwrap() + r[3].as_f64().unwrap()) / 2.0;

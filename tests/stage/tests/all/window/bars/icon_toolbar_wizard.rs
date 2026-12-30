@@ -1,7 +1,6 @@
 //! M22-P04b / M22-P07: account icon in toolbar, 3-step new-session wizard, Local LLM scan, Bot wizard, and chips/cards.
 
 use lico_stage::accounts::account;
-use lico_stage::menus::SESSION;
 use lico_stage::model_server::{openai_models, processes_at, ModelServer, Process, Socket};
 use lico_stage::{centre, claude_args, wait_until, Desk, Window};
 use serde_json::{json, Value};
@@ -125,18 +124,18 @@ fn the_account_icon_leads_the_toolbar_it_is_lit_while_there_is_no_account_and_th
     assert_eq!(
         ids,
         vec![
-            "accounts", "new_bot", "new_session", "new_browser", "new_terminal",
+            "accounts", "new_session", "new_browser", "new_terminal",
             "dashboard", "words", "call_tab", "fold_answers", "chat_verbosity", "theme",
         ]
     );
     let icons: Vec<&str> = buttons.iter().map(|b| b["icon"].as_str().unwrap()).collect();
     assert_eq!(
         icons,
-        vec!["account", "bot", "plus", "browser", "terminal", "dashboard", "search", "phone", "unfold", "chat_only", "moon"]
+        vec!["account", "bot", "browser", "terminal", "dashboard", "search", "phone", "unfold", "chat_only", "moon"]
     );
     assert!(buttons[0]["label"].as_str().unwrap_or("").starts_with("Accounts: none yet"));
     let actives: Vec<bool> = buttons.iter().map(|b| b["active"].as_bool().unwrap()).collect();
-    assert_eq!(actives, vec![true, false, false, false, false, false, false, true, false, false, false]);
+    assert_eq!(actives, vec![true, false, false, false, false, false, true, false, false, false]);
 
     let sb = window.ui()["sidebar"].clone();
     let has_folder = !sb["cwd"].as_str().unwrap_or("").is_empty() && sb["global_scope"] != true;
@@ -372,40 +371,6 @@ fn local_llm_needs_no_account_and_looks_at_this_machine_as_soon_as_its_icon_is_c
     window.click(centre(&three2["Start session"]["items"][0]["rect"]));
     wait_until(|| !conn.ok(json!({"op": "status"}))["sessions"].as_array().unwrap().is_empty());
     assert_eq!(conn.ok(json!({"op": "status"}))["sessions"][0]["provider"], "local");
-}
-
-#[test]
-fn the_house_opens_the_same_wizard_for_a_home_session_with_no_folder_and_starts_one() {
-    let (desk, made) = setup_desk(&[("Work", "claude")], &[]);
-    let mut conn = desk.conn();
-    let window = desk.open();
-    ready(&window);
-
-    window.menu_click(SESSION, "New Bot session");
-    let first = step(&window, 0);
-    assert_eq!(step_title(&first), "New Bot session - step 1 of 3 - Choose");
-    assert_eq!(first["form"]["wizard"]["home"], true);
-    shift_click(&window, centre(&first["form"]["tiles"][0]["rect"]));
-    let second = step(&window, 1);
-    assert_eq!(step_title(&second), "New Bot session - step 2 of 3 - Account");
-    assert_eq!(second["form"]["focus"], "Account");
-    assert_eq!(second["text_entry"], false);
-    assert!(!body_lines(&second).iter().any(|l| {
-        let s = l.trim_start_matches(['>', ' ']);
-        s.starts_with("Folder") || s.starts_with("Recent")
-    }));
-    assert!(body_lines(&second).iter().any(|l| l.contains("Bot session") && l.contains("scratch workspace")));
-    window.key("Return");
-    step(&window, 2);
-    window.key("Return");
-    let home = window.until(|u| {
-        u["panel"].is_null() && u["tabs"]["items"].as_array().is_some_and(|t| t.len() == 1) && u["telemetry"]["shown"] == true
-    });
-    let tab = &home["tabs"]["items"][0];
-    assert_eq!(tab["global"], true);
-    assert_eq!(tab["picture"], "bot");
-    let entry = conn.ok(json!({"op": "status"}))["sessions"][0].clone();
-    assert_eq!((entry["account"].as_str(), entry["provider"].as_str()), (Some(made["Work"].as_str()), Some("claude")));
 }
 
 #[test]

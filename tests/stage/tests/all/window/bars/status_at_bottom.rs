@@ -67,8 +67,8 @@ fn the_conversation_has_no_line_of_status_at_its_top_and_the_strip_at_the_bottom
     let header = u["header"].as_str().unwrap();
     assert!(header.starts_with("claude | Work | "), "{header}");
 
-    // Bot session has no folder: path bar says lico://bots and telemetry strip has no cwd
-    assert!(u["path_bar"]["text"] == "lico://bots" && t["cwd_rect"].is_null() && t["cwd_text"] == "", "{} {}", u["path_bar"], t);
+    // Scratch session has no folder: path bar says lico://home and telemetry strip has no cwd
+    assert!(u["path_bar"]["text"] == "lico://home" && t["cwd_rect"].is_null() && t["cwd_text"] == "", "{} {}", u["path_bar"], t);
     let shown: Vec<&str> = u["shown_lines"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
     assert!(!shown.join("\n").contains(status_text), "status text appeared in conversation lines");
 }

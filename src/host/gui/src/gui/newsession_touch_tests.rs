@@ -14,7 +14,7 @@ fn account(id: &str, provider: &str) -> (String, String, String, bool) {
 }
 
 /// The wizard on its first step, with these accounts, as the form's own tests build it.
-fn wizard(home: bool, accounts: &[(&str, &str)]) -> App {
+fn wizard(accounts: &[(&str, &str)]) -> App {
     let mut app = app(1.0, false);
     app.form_open();
     let p = app.ui.panel.as_mut().unwrap();
@@ -22,12 +22,12 @@ fn wizard(home: bool, accounts: &[(&str, &str)]) -> App {
     p.provider = "claude".into();
     p.account = p.first_account();
     p.notice.clear();
-    app.wizard_begin(home);
+    app.wizard_begin();
     app
 }
 
 fn both() -> App {
-    wizard(false, &[("a1", "claude"), ("a3", "codex")])
+    wizard(&[("a1", "claude"), ("a3", "codex")])
 }
 
 fn page(app: &App) -> u64 {
@@ -96,19 +96,8 @@ fn a_left_side_that_lists_nothing_of_this_machine_leaves_the_forms_own_folder() 
 }
 
 #[test]
-fn a_home_session_has_no_folder_and_is_started_at_once_too() {
-    let dir = real_folder("home");
-    let mut app = wizard(true, &[("a1", "claude")]);
-    app.ui.sidebar.cwd = dir.clone();
-    app.wizard_touch(0);
-    assert_eq!(folder(&app), "", "a Bot session gets a scratch workspace of its own");
-    assert!(tried(&app));
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-#[test]
 fn a_provider_with_no_account_stays_grey_and_nothing_is_started() {
-    let mut app = wizard(false, &[]);
+    let mut app = wizard(&[]);
     app.wizard_touch(0);
     assert_eq!((page(&app), tried(&app)), (0, false));
     assert!(notice(&app).contains("needs an account"), "{}", notice(&app));
@@ -124,7 +113,7 @@ fn local_llm_with_no_server_known_shows_step_two_and_starts_nothing() {
 
 #[test]
 fn an_account_on_an_ssh_host_keeps_step_two() {
-    let mut app = wizard(false, &[("far1", "claude")]);
+    let mut app = wizard(&[("far1", "claude")]);
     app.ui.ssh_hosts.insert("far1".into(), "far".into());
     app.wizard_touch(0);
     assert_eq!((page(&app), tried(&app)), (1, false), "a folder of this machine is no folder of that host");
@@ -164,12 +153,4 @@ fn the_terminal_and_agy_pictures_are_not_touched_by_this() {
     let mut app = both();
     app.toolbar_click("new_terminal"); // the terminal toolbar button closes the wizard and opens a shell at once
     assert!(app.ui.panel.is_none(), "the terminal toolbar button closes the panel and opens a terminal tab");
-}
-
-#[test]
-fn the_agy_picture_of_a_bot_session_has_no_folder_and_the_one_of_a_session_keeps_the_folder_on_the_left() {
-    assert_eq!(agy_start_folder(true, Some("/work/api".into())), None, "the robot asks for a session of the Bots place: no folder, a workspace of the host's own");
-    assert_eq!(agy_start_folder(false, Some("/work/api".into())).as_deref(), Some("/work/api"), "New session: the folder the left lists, the Home scope included (M23-P04d)");
-    assert_eq!(agy_start_folder(false, None), None, "the left lists none: the host gives a workspace of its own");
-    assert!(wizard(true, &[]).bot_session_wizard() && !both().bot_session_wizard(), "the wizard knows which of the two it is");
 }

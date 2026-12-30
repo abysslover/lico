@@ -14,7 +14,7 @@ use lico_usage::{day_of, day_text, Book, Used};
 use serde_json::{json, Map, Value};
 
 use super::bots_chats::{building, listed, stamp_of};
-use super::bots_ops::state_dir;
+use super::session_move::state_dir;
 use crate::chats::ChatItem;
 use crate::core::{Reply, Shared};
 use crate::session::{now_secs, obj, State};
@@ -139,7 +139,7 @@ fn start(shared: &Shared, state: &Path) {
     let (state, homes) = (state.to_path_buf(), homes(shared));
     let at = state.clone();
     let made = std::thread::Builder::new().name("numbers".into()).spawn(move || {
-        lico_search::bot_index::lower_priority();
+        lico_search::lower_priority();
         run(&state, &homes, now_secs());
     });
     if made.is_err() {

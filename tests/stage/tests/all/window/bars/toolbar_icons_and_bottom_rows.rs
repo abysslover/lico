@@ -57,14 +57,12 @@ fn the_toolbar_has_its_icon_buttons_the_tab_row_has_none_and_no_word_says_global
     let icons: Vec<&str> = buttons.iter().map(|b| b["icon"].as_str().unwrap()).collect();
     let labels: Vec<&str> = buttons.iter().map(|b| b["label"].as_str().unwrap()).collect();
     let enabled: Vec<bool> = buttons.iter().map(|b| b["enabled"].as_bool().unwrap()).collect();
-    assert_eq!(ids, ["accounts", "new_bot", "new_session", "new_browser", "new_terminal", "dashboard", "words", "call_tab", "fold_answers", "chat_verbosity", "theme"]);
-    assert_eq!(icons, ["account", "bot", "plus", "browser", "terminal", "dashboard", "search", "phone", "unfold", "chat_only", "moon"]);
-    let bot_word = if has_folder { "Make a Bot for this folder" } else { "New global Bot" };
+    assert_eq!(ids, ["accounts", "new_session", "new_browser", "new_terminal", "dashboard", "words", "call_tab", "fold_answers", "chat_verbosity", "theme"]);
+    assert_eq!(icons, ["account", "bot", "browser", "terminal", "dashboard", "search", "phone", "unfold", "chat_only", "moon"]);
     assert_eq!(
         labels,
         [
             "Accounts",
-            bot_word,
             "New session",
             "Open browser",
             "Open terminal",
@@ -76,7 +74,7 @@ fn the_toolbar_has_its_icon_buttons_the_tab_row_has_none_and_no_word_says_global
             "Theme: dark",
         ],
     );
-    assert_eq!(enabled, [true, true, true, true, true, has_folder, true, true, true, true, true]);
+    assert_eq!(enabled, [true, true, true, true, has_folder, true, true, true, true, true]);
     assert!(buttons.iter().all(|b| b["rect"].is_array()), "{buttons:?}");
 
     // M24-P09 / M24-P11g: square icons of 2 * (font + 5) * scale, placed below the menu bar.
@@ -93,27 +91,27 @@ fn the_toolbar_has_its_icon_buttons_the_tab_row_has_none_and_no_word_says_global
     }
     assert!(rects.windows(2).all(|pair| pair[0][2] <= pair[1][0]), "left to right, not overlapping: {rects:?}");
 
-    // Group gaps before Bot (0), Open browser (2), Dashboard (4), and Call tab after Search words (6); tight inside groups; right-edge controls flush right.
+    // Group gaps before Open browser (1), Dashboard (3), and Call tab after Search words (5); tight inside groups (including accounts -> new_session at 0); right-edge controls flush right.
     let gap: Vec<f64> = rects.windows(2).map(|pair| pair[1][0] - pair[0][2]).collect();
     let half = want / 2.0;
-    assert!([0, 2, 4, 6].into_iter().all(|i| gap[i] >= 0.45 * want), "group gaps: {gap:?} want={want}");
-    let inner = [1, 3, 7, 8, 9];
-    let group_min = [0, 2, 4, 6].into_iter().map(|i| gap[i]).fold(f64::INFINITY, f64::min);
+    assert!([1, 3, 5].into_iter().all(|i| gap[i] >= 0.45 * want), "group gaps: {gap:?} want={want}");
+    let inner = [0, 2, 6, 7, 8];
+    let group_min = [1, 3, 5].into_iter().map(|i| gap[i]).fold(f64::INFINITY, f64::min);
     let inner_max = inner.into_iter().map(|i| gap[i]).fold(f64::NEG_INFINITY, f64::max);
     assert!(inner.into_iter().all(|i| gap[i] < half) && group_min > inner_max, "no group gap inside a group: {gap:?} want={want}");
     let window_w = u["layout"]["window_size"][0].as_f64().unwrap();
     let last_right = rects.last().unwrap()[2];
-    assert!(gap[5] >= 0.45 * want && window_w - 12.0 * scale <= last_right && last_right <= window_w, "right-edge icons flush right: {rects:?} window_w={window_w}");
+    assert!(gap[4] >= 0.45 * want && window_w - 12.0 * scale <= last_right && last_right <= window_w, "right-edge icons flush right: {rects:?} window_w={window_w}");
 
     // The tab row holds tabs only; start screen has no "Global".
     let tabs = u["tabs"].as_object().unwrap();
     assert!(!LEFT_OVER_TAB_BUTTONS.iter().any(|k| tabs.contains_key(*k)), "{:?}", tabs.keys().collect::<Vec<_>>());
     let start_screen = u["start_screen"].as_str().unwrap();
-    assert!(!start_screen.contains("Global") && start_screen.contains("Ctrl+Shift+N  new Bot session"), "{start_screen}");
+    assert!(!start_screen.contains("Global") && start_screen.contains("Ctrl+N  new session") && !start_screen.contains("New Bot"), "{start_screen}");
 
-    // Menus: no entry says "Global"; Session has New Bot session and New browser tab; More has New local browser tab.
+    // Menus: no entry says "Global"; Session has New browser tab (no New Bot session); More has New local browser tab.
     let session_menu = menu_labels(&window, SESSION);
-    assert!(session_menu.iter().any(|l| l == "New Bot session") && session_menu.iter().any(|l| l == "New browser tab"), "{session_menu:?}");
+    assert!(!session_menu.iter().any(|l| l == "New Bot session") && session_menu.iter().any(|l| l == "New browser tab"), "{session_menu:?}");
     assert!(menu_labels(&window, MORE).iter().any(|l| l == "New local browser tab"));
     for index in 0..5 {
         let labels = menu_labels(&window, index);
@@ -127,61 +125,46 @@ fn the_toolbar_has_its_icon_buttons_the_tab_row_has_none_and_no_word_says_global
     window.until(|x| x["panel"].is_null());
 
     window.click(centre(&buttons[1]["rect"]));
-    let home = if has_folder {
-        window.until(|x| x["panel"]["form"]["wizard"].is_object() && x["panel"]["form"]["folder"] == u["sidebar"]["cwd"])
-    } else {
-        window.until(|x| step_title(&x["panel"]) == "New Bot session - step 1 of 3 - Choose" && x["panel"]["form"]["folder"] == "")
-    };
-    assert_no_global_panel(&home["panel"]);
+    let wizard = window.until(|x| step_title(&x["panel"]) == "New session - step 1 of 3 - Choose");
+    assert_no_global_panel(&wizard["panel"]);
     window.key("Escape");
     window.until(|x| x["panel"].is_null());
 
-    window.menu_click(SESSION, "New Bot session");
-    let home = window.until(|x| step_title(&x["panel"]) == "New Bot session - step 1 of 3 - Choose" && x["panel"]["form"]["folder"] == "");
-    assert_no_global_panel(&home["panel"]);
-    window.key("Escape");
-    window.until(|x| x["panel"].is_null());
-
-    window.click(centre(&buttons[2]["rect"]));
-    window.until(|x| step_title(&x["panel"]) == "New session - step 1 of 3 - Choose");
-    window.key("Escape");
-    window.until(|x| x["panel"].is_null());
-
-    window.click(centre(&buttons[6]["rect"]));
+    window.click(centre(&buttons[5]["rect"]));
     window.until(|x| x["panel"]["title"] == "Search words");
     window.key("Escape");
     window.until(|x| x["panel"].is_null());
 
-    window.click(centre(&buttons[3]["rect"]));
+    window.click(centre(&buttons[2]["rect"]));
     window.until(|x| x["browser"]["shown"] == true && x["browser"]["prompt"] == false);
 
-    window.click(centre(&buttons[4]["rect"]));
+    window.click(centre(&buttons[3]["rect"]));
     window.until(|x| x["terminal"]["shown"] == true && x["terminal"]["tabs"].as_array().is_some_and(|t| !t.is_empty()));
     window.key("ctrl+shift+w");
     window.until(|x| x["terminal"]["tabs"].as_array().is_some_and(Vec::is_empty));
 }
 
 #[test]
-fn a_bot_session_has_its_picture_a_telemetry_strip_with_no_folder_and_bottom_rows_in_order() {
+fn a_scratch_session_has_its_picture_a_telemetry_strip_with_no_folder_and_bottom_rows_in_order() {
     let desk = Desk::new();
-    let window = open_with_account(&desk);
+    desk.host(0, &host_args(&desk));
+    let mut conn = desk.conn();
+    let acct = account(&mut conn, "claude", "ClaudeWork");
+    let window = desk.open();
+    window.send("load");
     let u = window.until(|x| x["toolbar"]["shown"] == true && x["sidebar"]["shown"] == true);
 
     // Nothing selected: the path bar is never empty and its source is never "none".
     let bar0 = &u["path_bar"];
     assert!(bar0["text"].as_str().is_some_and(|t| !t.is_empty()) && bar0["source"] != "none", "{bar0}");
 
-    window.menu_click(SESSION, "New Bot session");
-    window.until(|x| step_title(&x["panel"]) == "New Bot session - step 1 of 3 - Choose" && x["panel"]["form"]["folder"] == "");
-    window.key("shift+Return");
-    window.until(|x| x["panel"]["form"]["wizard"]["page"] == 1);
-    window.key("Return");
-    window.until(|x| x["panel"]["form"]["wizard"]["page"] == 2);
-    window.key("Return");
+    let sid = conn.ok(serde_json::json!({"op": "session.create", "kind": "claude", "account": acct, "mode": "auto"}))["session"].as_str().unwrap().to_string();
+    window.send("load");
+    window.send(&format!("show {sid}"));
 
-    let home = window.until(|x| x["panel"].is_null() && x["tabs"]["items"].as_array().is_some_and(|t| t.len() == 1) && x["telemetry"]["shown"] == true);
+    let home = window.until(|x| x["panel"].is_null() && x["selected"] == sid && x["tabs"]["items"].as_array().is_some_and(|t| t.len() == 1) && x["telemetry"]["shown"] == true);
     let tab = &home["tabs"]["items"][0];
-    assert!(tab["global"] == true && tab["picture"] == "bot", "{tab}");
+    assert!(tab["global"] == true && tab["picture"] == "claude", "{tab}");
     assert!(home["telemetry"]["cwd_text"] == "" && home["telemetry"]["cwd_rect"].is_null(), "{}", home["telemetry"]);
     let path_text = home["path_bar"]["text"].as_str().unwrap();
     assert!(!path_text.contains("Home") && !path_text.contains("Global") && !path_text.is_empty(), "{}", home["path_bar"]);

@@ -4,8 +4,7 @@
 //! The folder is the one the left side lists. The host says of every session, of every folder it lists and of every terminal and browser tab which folder that is, in one word
 //! (`workspace`: the root of the project for a folder under a repository, the folder itself otherwise, nothing for a session in no folder); the window compares the words and looks at
 //! no disk. A tab of another folder is not drawn, with two exceptions. The tab in front stays, so the person never looks at a conversation that has no tab. And a tab of no folder (a
-//! Bot of the Bots place, a chat with a local model) is of every folder: it is the tab whose switch slides it into the folder on the left, so it has to be there whatever folder that
-//! is, and the left side has no place of its own for it that a person could see. A terminal or a browser tab is of the folder the left side listed when it was opened, whatever
+//! global session or a chat with a local model) is of every folder, so it stays visible whatever folder is selected on the left. A terminal or a browser tab is of the folder the left side listed when it was opened, whatever
 //! folder its shell goes to afterwards. A host that says no such word (an older one that still runs) gets the strip it always had: every tab.
 //!
 //! What a hidden tab would have told is not lost: when a conversation of another folder waits for the person (an approval, or an answer that has not been read), a small box at the

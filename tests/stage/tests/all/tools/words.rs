@@ -1,6 +1,6 @@
 //! `find.words`: the conversations of this machine whose title, folder or one saying holds every word. They are records of Claude in a private home; nothing of the person's own is read.
 
-use super::{Session, World};
+use super::World;
 use lico_stage::flows::three_programs;
 use lico_stage::{protocol, seeds, Folder, Start};
 use serde_json::{json, Value};
@@ -142,16 +142,13 @@ fn the_command_prints_what_was_found_and_its_end_says_whether_it_was_refused() {
 }
 
 #[test]
-fn the_program_of_a_bot_is_not_offered_the_search_of_the_whole_machine() {
+fn an_agent_session_is_not_offered_the_search_of_the_whole_machine() {
     let (w, alpha, _) = with_conversations();
-    let made = w.ok(json!({"op": "bot.pin", "dir": alpha, "kind": "claude"}));
-    assert_eq!(protocol::reply("bot.pin", &made), Vec::<String>::new());
-    let bot = Session { id: made["session"].as_str().unwrap().into(), generation: 0 };
-    let door = w.door(&bot);
+    let s = w.session(json!({"cwd": alpha}));
+    let door = w.door(&s);
     let (_, listed) = door.rpc("tools/list", Some(json!({})), Some(1), &[]);
-    let tool = listed["result"]["tools"].as_array().unwrap().iter().find(|tool| tool["name"] == "bot").expect("a Bot has the tool of Bots");
-    let action = &tool["inputSchema"]["properties"]["action"];
-    assert!(action.is_object() && !action.to_string().contains("words"), "{action}");
+    let names: Vec<&str> = listed["result"]["tools"].as_array().unwrap().iter().filter_map(|t| t["name"].as_str()).collect();
+    assert!(!names.iter().any(|n| matches!(*n, "bot" | "words" | "find.words")), "{names:?}");
     for (name, arguments) in [("bot", json!({"action": "words", "query": "ferry"})), ("find.words", json!({"query": "ferry"})), ("words", json!({"query": "ferry"}))] {
         let (_, answer) = door.rpc("tools/call", Some(json!({"name": name, "arguments": arguments})), Some(1), &[]);
         assert!(answer.get("error").is_some() || answer["result"]["isError"] == true, "{name}: {answer}");

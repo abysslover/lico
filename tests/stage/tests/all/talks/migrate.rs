@@ -1,4 +1,4 @@
-//! End-to-end integration tests for `session.move` and `project.migrate` (IPC, CLI, protocol conformance, HTTP socket-only guard, handoffs + `read_handoff`, Decision Board, pinned Bots, settings, and workspace tags).
+//! End-to-end integration tests for `session.move` and `project.migrate` (IPC, CLI, protocol conformance, HTTP socket-only guard, handoffs + `read_handoff`, Decision Board, sessions, settings, and workspace tags).
 
 use super::common::{generation_of, host_that_goes_on, kept_of, known, mode, path, place, printed, three_with_http, until_idle, until_said, valid};
 use lico_stage::http::{self, ToolDoor};
@@ -75,18 +75,10 @@ fn session_move_in_place_and_renew_across_providers_cli_and_refusals() {
     assert_eq!(protocol::reply("session.move", &cli_moved), [""; 0]);
     assert_eq!(cli_moved["how"], "in_place");
     assert_eq!(conn.session(&bsid)["cwd"], path(&beta));
-
-    // 4. Pinned Bot refuses direct `session.move` with `bot_pinned`
-    let bot = conn.ok(json!({"op": "bot.pin", "dir": path(&alpha), "kind": "claude"}));
-    let bot_sid = bot["session"].as_str().unwrap();
-    let bot_gen = generation_of(&mut conn, bot_sid);
-    let bot_ref = conn.call(json!({"op": "session.move", "session": bot_sid, "generation": bot_gen, "dir": path(&beta)}));
-    assert_eq!(protocol::refusal(&bot_ref), [""; 0]);
-    assert_eq!(bot_ref["error"], "bot_pinned");
 }
 
 #[test]
-fn project_migrate_moves_handoffs_board_bot_sessions_settings_tabs_and_survives_old_dir_deletion() {
+fn project_migrate_moves_handoffs_board_sessions_settings_tabs_and_survives_old_dir_deletion() {
     let folder = Folder::new();
     let projects = Folder::new();
     let old_dir = place(&projects, "old_proj");
@@ -103,15 +95,8 @@ fn project_migrate_moves_handoffs_board_bot_sessions_settings_tabs_and_survives_
     let card = conn.ok(json!({"op": "board.card.put", "project": pid, "title": "Preserve board across migration", "body": "Must keep card #1"}));
     let card_id = card["card"].as_i64().unwrap();
 
-    // 2. Seed pinned Bot + running codex session + disconnected claude session
-    let bot = conn.ok(json!({"op": "bot.pin", "dir": path(&old_dir), "kind": "claude"}));
-    let bot_id = bot["bot"].as_str().unwrap().to_string();
-    let bot_sid = bot["session"].as_str().unwrap().to_string();
-    let bot_gen = generation_of(&mut conn, &bot_sid);
-    flows::says(&mut conn, &bot_sid, bot_gen, "bot hello");
-    until_said(&run.log, &bot_sid, "bot hello");
-    until_idle(&mut conn, &bot_sid);
-
+    // 2. Seed sender + running claude session + disconnected codex session
+    let (s_sender, _) = flows::session_with_a_turn(&mut conn, &run.log, &old_dir, "claude", "sender-claude");
     let (s_run, _) = flows::session_with_a_turn(&mut conn, &run.log, &old_dir, "claude", "active-claude");
     let (s_disc, _) = flows::session_with_a_turn(&mut conn, &run.log, &old_dir, "codex", "paused-codex");
     let disc_gen = generation_of(&mut conn, &s_disc);
@@ -120,7 +105,7 @@ fn project_migrate_moves_handoffs_board_bot_sessions_settings_tabs_and_survives_
 
     // 3. Create a long transfer so a handoff file is created in `old_dir/.lico/doc/handoffs/` and recorded in `s_run`'s inbox (`given`)
     let long_payload = format!("MIGRATION_HANDOFF_TOKEN_987654 {}", "alpha ".repeat(1500));
-    let sent = conn.ok(json!({"op": "transfer.send", "from": bot_sid, "to": s_run, "kind": "text", "text": long_payload}));
+    let sent = conn.ok(json!({"op": "transfer.send", "from": s_sender, "to": s_run, "kind": "text", "text": long_payload}));
     assert_eq!(sent["delivery"], "file", "{sent}");
     until_idle(&mut conn, &s_run);
 
@@ -152,8 +137,7 @@ fn project_migrate_moves_handoffs_board_bot_sessions_settings_tabs_and_survives_
     assert_eq!(dry["board_moved"], true);
     assert!(dry["handoffs"]["copied"].as_u64().unwrap() >= 1, "{dry}");
     assert!(dry["handoffs"]["entries_rewritten"].as_u64().unwrap() >= 1, "{dry}");
-    assert_eq!(dry["bots"].as_array().unwrap().len(), 1, "{dry}");
-    assert_eq!(dry["sessions"].as_array().unwrap().len(), 2, "{dry}");
+    assert_eq!(dry["sessions"].as_array().unwrap().len(), 3, "{dry}");
     assert!(!new_dir.join(".lico/doc/handoffs").exists(), "dry_run must not write handoffs");
 
     // 7. Full migration via CLI (`lico project migrate`)
@@ -166,8 +150,7 @@ fn project_migrate_moves_handoffs_board_bot_sessions_settings_tabs_and_survives_
     assert_eq!(migrated["board_moved"], true);
     assert!(migrated["handoffs"]["copied"].as_u64().unwrap() >= 1, "{migrated}");
     assert!(migrated["handoffs"]["inboxes_updated"].as_u64().unwrap() >= 1, "{migrated}");
-    assert_eq!(migrated["bots"].as_array().unwrap().len(), 1);
-    assert_eq!(migrated["sessions"].as_array().unwrap().len(), 2);
+    assert_eq!(migrated["sessions"].as_array().unwrap().len(), 3);
     assert_eq!(migrated["settings_updated"], true);
     assert_eq!(migrated["workspace_tabs_updated"], 1);
     assert_eq!(migrated["archive"], "skipped");
@@ -194,10 +177,8 @@ fn project_migrate_moves_handoffs_board_bot_sessions_settings_tabs_and_survives_
     let cards = conn.ok(json!({"op": "board.cards", "dir": path(&new_dir)}));
     assert!(cards["cards"].as_array().unwrap().iter().any(|c| c["card"] == card_id && c["title"] == "Preserve board across migration"), "{cards}");
 
-    // Verify Bot, sessions (disconnected stays disconnected!), settings, and terminal workspace tag
-    let bot_row = conn.ok(json!({"op": "bot.list"}))["bots"].as_array().unwrap().iter().find(|b| b["bot"] == bot_id).cloned().unwrap();
-    assert_eq!(bot_row["dir"], path(&new_dir));
-    assert_eq!(bot_row["former"], json!([path(&old_dir)]));
+    // Verify sessions (disconnected stays disconnected!), settings, and terminal workspace tag
+    assert_eq!(conn.session(&s_sender)["cwd"], path(&new_dir));
     assert_eq!(conn.session(&s_run)["cwd"], path(&new_dir));
     assert_eq!(conn.session(&s_run)["state"], "running");
     assert_eq!(conn.session(&s_disc)["cwd"], path(&new_dir));
@@ -215,7 +196,6 @@ fn project_migrate_moves_handoffs_board_bot_sessions_settings_tabs_and_survives_
     // 9. Idempotent second run changes nothing
     let again = valid(&mut conn, json!({"op": "project.migrate", "from": path(&old_dir), "dir": path(&new_dir), "archive": false}));
     assert_eq!(again["board_moved"], false);
-    assert_eq!(again["bots"].as_array().unwrap().len(), 0);
     assert_eq!(again["sessions"].as_array().unwrap().len(), 0);
 }
 

@@ -272,3 +272,24 @@ fn search_sits_on_the_right_before_call_tab_with_a_group_gap_and_stays_aligned_a
         assert_eq!(app.ui.controls.hit_at(wx as f32, wy as f32), Some(crate::gui::controls::Action::Toolbar("words")));
     }
 }
+
+#[test]
+fn accounts_sits_beside_robot_new_session_with_no_gap_and_sidebar_has_two_tabs() {
+    let (mut app, _) = drawn(1.0, 0);
+    let rect = |id: &str| app.ui.toolbar_geom.rect_of(id).unwrap_or_else(|| panic!("missing {id}"));
+    let (accounts, new_session, browser, terminal) = (rect("accounts"), rect("new_session"), rect("new_browser"), rect("new_terminal"));
+    assert_eq!(app.ui.toolbar_geom.rect_of("new_bot"), None, "new_bot is retired");
+    assert!(accounts[2] < new_session[0] && new_session[2] < browser[0]);
+    let acc_to_new = new_session[0] - accounts[2];
+    let new_to_browser = browser[0] - new_session[2];
+    let intra_tools = terminal[0] - browser[2];
+    assert!((acc_to_new - intra_tools).abs() <= 1.0, "accounts and new_session have normal intra-group spacing: {acc_to_new} vs {intra_tools}");
+    assert!(new_to_browser > acc_to_new + 1.0, "group gap sits before new_browser, not between accounts and new_session: {new_to_browser} vs {acc_to_new}");
+
+    let sb = app.sidebar_json();
+    assert_eq!(sb["tab_labels"], serde_json::json!(["Directories", "Chats"]));
+    assert!(sb.get("bots_tab_rect").is_none());
+    app.sidebar_select_tab(2);
+    assert_eq!(app.ui.sidebar.tab, 1, "tab index clamps to Chats");
+    assert_eq!(app.sidebar_json()["tab"], "chats");
+}

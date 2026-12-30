@@ -186,7 +186,7 @@ fn a_local_model_takes_a_conversation_over_without_a_path_of_its_record_goes_on_
 }
 
 #[test]
-fn a_session_without_a_name_gets_one_as_the_person_names_the_others_and_a_pinned_bot_stays_where_it_is() {
+fn a_session_without_a_name_gets_one_as_the_person_names_the_others() {
     let folder = Folder::new();
     let run = host_of_three(&folder, "yes");
     let mut conn = run.conn();
@@ -205,13 +205,6 @@ fn a_session_without_a_name_gets_one_as_the_person_names_the_others_and_a_pinned
     let mut request = unnamed(&mut conn, "projects/21_garden");
     request["kind"] = "agy".into();
     assert_eq!(valid(&mut conn, request)["name"], "My-Garden-Review");
-    let pinned = conn.ok(json!({"op": "bot.pin", "dir": place(&folder, "projects/bot"), "kind": "claude"}));
-    let bot = text(&pinned["session"]);
-    tells(&mut conn, bot, "fix the build");
-    until_said(&run.log, bot, "echo: fix the build");
-    let generation = generation_of(&mut conn, bot);
-    assert_eq!(conn.refused(json!({"op": "session.renew", "session": bot, "generation": generation, "kind": "codex"})), "bot_pinned");
-    assert_eq!(conn.session(bot)["state"], "running");
 }
 
 #[test]

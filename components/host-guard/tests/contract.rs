@@ -1,6 +1,6 @@
 //! Contract tests for `lico-host-guard` exercising public APIs across modules.
 
-use lico_host_guard::{account_issue, call_limits, guard, handoff, inbox_read, offered_probe, quota, slash, tokens};
+use lico_host_guard::{account_issue, call_limits, guard, handoff, inbox_read, offered_probe, quota, tokens};
 use serde_json::{json, Map, Value};
 use std::time::Instant;
 
@@ -36,7 +36,7 @@ fn call_limits_window_and_cards_work_through_public_exports() {
 }
 
 #[test]
-fn guard_quota_tokens_slash_and_account_issue_expose_expected_contracts() {
+fn guard_quota_tokens_and_account_issue_expose_expected_contracts() {
     guard::record("c_s1", Some("guard"));
     assert_eq!(guard::closed_by("c_s1"), Some("guard"));
     assert_eq!(guard::auto_note(512), "[memory 512 MB: closed and resumed automatically]");
@@ -57,7 +57,6 @@ fn guard_quota_tokens_slash_and_account_issue_expose_expected_contracts() {
     assert_eq!(tokens::persisted_pair("c_tok"), Some((10, 5)));
     tokens::forget("c_tok");
 
-    assert_eq!(slash::command("/compact now"), Some("compact"));
     assert_eq!(account_issue::named(&json!({"error": "rate_limit"})), Some("rate_limit"));
     assert!(offered_probe::CACHE.models("agy", Vec::new).is_empty());
 }

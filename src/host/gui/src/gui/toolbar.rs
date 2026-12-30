@@ -162,10 +162,11 @@ pub(super) fn icon_fit(full: f32, least: f32, icons: usize, text_widths: f32, te
     ((room - rest) / icons as f32).floor().clamp(least.min(full), full)
 }
 
-/// The ground of an icon, a little different for each group (the owner's words of 2026-12-27): the account, what begins a session, external tools, the Dashboard, word search, how the window looks.
+/// The ground of an icon, a little different for each group: light-green Accounts, teal New session, external tools, Dashboard, word search, view controls.
 pub(super) fn ground(id: &str) -> u32 {
     match id {
-        "new_bot" | "new_session" => 0xFF20_383A,
+        "accounts" => 0xFF2D_4220,
+        "new_session" => 0xFF20_383A,
         "new_browser" | "new_terminal" => 0xFF30_2E48,
         "dashboard" => 0xFF42_3724,
         "words" => 0xFF25_3545,
@@ -191,29 +192,42 @@ fn around(x: f32, w: f32, at: f32, wide: f32, gap: f32) -> f32 {
 }
 
 impl App {
-    /// The toolbar (`M22-P04`, `M22-P04b`, `M24-P11d`, `M25-P28e`, `OD-226 B`): Accounts, Bot and New session, Search words / Open browser / Open terminal, Dashboard in the middle of the window (`dashboard_at`), and Theme at the right edge. Everything else is in the menus.
-    /// The account icon is lit while the host says there is no account at all (it is the first step); the robot and the plus are never greyed, because Local LLM needs no account
-    /// (the wizard greys the Claude and Codex icons itself). With the Files panel open the panel's own buttons follow the icons: they act on what the panel shows.
+    /// The folder the Dashboard acts on: the folder of the open session, else the folder the Directories tab shows. None for a session with no folder, on another machine, or in global scope.
+    pub(crate) fn project_dir(&self) -> Option<String> {
+        if let Some(row) = self.selected_row() {
+            if !row.ssh_host.is_empty() {
+                return None;
+            }
+            let dir = if row.worktree_repo.is_empty() { row.cwd.as_str() } else { row.worktree_repo.as_str() };
+            return (!dir.is_empty()).then(|| dir.to_string());
+        }
+        let sidebar = &self.ui.sidebar;
+        (!sidebar.global_scope && sidebar.ssh_host.is_none() && !sidebar.cwd.is_empty()).then(|| sidebar.cwd.clone())
+    }
+
+    pub(crate) fn dashboard_reason(&self) -> Option<&'static str> {
+        self.project_dir().is_none().then_some("open a session in a folder first")
+    }
+
+    /// The toolbar: Accounts (light-green), New session (robot icon, adjacent with no gap), (Open browser, Open terminal), Dashboard in the middle, and Search words (spaced before Call tab) + view controls at the right edge.
     pub(crate) fn toolbar_entries(&self) -> Vec<ToolBtn> {
         let icon_btn = |label: &str, id: &'static str, cmd: Cmd, icon: Icon| ToolBtn { label: label.into(), id, cmd, active: false, reason: None, icon: Some(icon), gap_before: false, at_right: false };
         let none_yet = self.ui.account_kinds.as_ref().is_some_and(Vec::is_empty);
         let mut accounts = icon_btn(if none_yet { "Accounts: none yet, add one to use Claude or Codex" } else { "Accounts" }, "accounts", Cmd::Accounts, Icon::Account);
         accounts.active = none_yet;
-        let (bot_word, dashboard_reason) = self.bot_and_dashboard_words();
         let after_gap = |mut b: ToolBtn| {
             b.gap_before = true;
             b
         };
         let mut dashboard = icon_btn("Dashboard", "dashboard", Cmd::Dashboard, Icon::Dashboard);
-        dashboard.reason = dashboard_reason;
+        dashboard.reason = self.dashboard_reason();
         if let Some(word) = self.questions_word() {
             (dashboard.label, dashboard.active, dashboard.reason) = (word, true, None); // a question waits: the icon is lit, in every folder (`M31-P07m`)
         }
-        // Account, (Bot, New session), (Open browser, Open terminal), Dashboard in the middle, and Search words (spaced before Call tab) + view controls at the right edge
+        // Account + New session (robot icon, adjacent), (Open browser, Open terminal), Dashboard in the middle, and Search words (spaced before Call tab) + view controls at the right edge
         let mut out = vec![
             accounts,
-            after_gap(icon_btn(&bot_word, "new_bot", Cmd::BotHere, Icon::Bot)),
-            icon_btn("New session", "new_session", Cmd::NewSession, Icon::Plus),
+            icon_btn("New session", "new_session", Cmd::NewSession, Icon::Bot),
             after_gap(icon_btn("Open browser", "new_browser", Cmd::NewBrowser, Icon::Browser)),
             icon_btn("Open terminal", "new_terminal", Cmd::NewTerminal, Icon::Terminal),
             after_gap(dashboard),
@@ -295,9 +309,7 @@ impl App {
             && !matches!(
                 cmd,
                 Cmd::NewSession
-                    | Cmd::NewGlobalSession
                     | Cmd::NewTerminal
-                    | Cmd::BotHere
                     | Cmd::Dashboard
                     | Cmd::Accounts
                     | Cmd::ToggleFoldAnswers

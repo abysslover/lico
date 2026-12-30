@@ -53,31 +53,6 @@
       }
     }
   },
-  "bot.pin": {
-    "//": [
-      "a pinned Bot (M25-P28a): `dir` is an absolute folder, `kind` the program the person chose, `bot` an address (`lico://bot/<12 hex>`), the bare 12 hex digits or the place of the Bot (`lico://bots/<path>`)",
-      "a pin of a new session (`dir`, `kind`, `account`) or of one that is there (`session`, `generation`, `dir`; M25-P37), the rule is `_bot_pin_shape`"
-    ],
-    "dir?": {"type": "string", "min_length": 1, "max_length": 1024}, "kind?": {"type": "string", "enum": ["claude", "codex", "agy"]}, "account?": {"type": "string", "max_length": 64},
-    "session?": {"type": "string", "max_length": 64}, "generation?": {"type": "integer", "minimum": 1}
-  },
-  "bot.unpin": {"bot": {"type": "string", "min_length": 12, "max_length": 1036}},
-  "bot.move": {"bot": {"type": "string", "min_length": 12, "max_length": 1036}, "dir": {"type": "string", "min_length": 1, "max_length": 1024}},
-  "bot.list": {},
-  "bot.find": {
-    "//": [
-      "what a pinned Bot reads of its folder (M25-P28c): `query` is one to eight words (at most 64 characters each, 200 in all), `kind` the place to look in (`all` or none: files, commits and conversations),",
-      "`limit` how many of each to show; `chat` is a name `bot.find` gave (`provider:id`, with `@account` for a conversation of an account of Lico), `before` the number the answer before gave, `bytes` the size of the page"
-    ],
-    "bot": {"type": "string", "min_length": 12, "max_length": 1036}, "query": {"type": "string", "min_length": 1, "max_length": 200},
-    "kind?": {"type": "string", "enum": ["all", "files", "commits", "chats"]}, "limit?": {"type": "integer", "minimum": 1, "maximum": 30}
-  },
-  "bot.session": {
-    "bot": {"type": "string", "min_length": 12, "max_length": 1036}, "chat": {"type": "string", "min_length": 1, "max_length": 160}, "before?": {"type": "integer", "minimum": 0},
-    "bytes?": {"type": "integer", "minimum": 1, "maximum": 49152}
-  },
-  "bot.memory": {"bot": {"type": "string", "min_length": 12, "max_length": 40}, "previous?": {"type": "boolean"}},
-  "bot.refresh": {"bot": {"type": "string", "min_length": 12, "max_length": 40}},
   "find.words": {
     "//": ["the word search (M25-P28e): `query` is one to eight words (at most 64 characters each, 200 in all), `limit` how many hits to show, `after` the name a reply gave as `next`,",
       "`sorts` whose conversations to look at, each once (M33-P52: without it all; not with `ssh_host`): `main` of the person and an agent, `between` of agents among each other, `sub` of sub-agents"],

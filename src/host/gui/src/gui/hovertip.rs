@@ -65,7 +65,6 @@ fn words(lines: &[&str]) -> Vec<(Mark, String)> {
 fn use_of(button: &ToolBtn) -> &'static str {
     match button.id {
         "accounts" => "Sign in, and choose the account a session runs on",
-        "new_bot" => "A Bot stays with its folder and keeps a note of it",
         "new_session" => "Start Claude, Codex, agy or a local model in a folder",
         "words" => "Find what was said in any conversation",
         "new_browser" => "A web page in a tab",
@@ -97,7 +96,6 @@ fn word_of(action: &Action) -> [&'static str; 2] {
     match action {
         Action::CloseTab(_) => ["Close this tab", "The conversation stays in Chats"],
         Action::CloseBrowserTab(_) | Action::CloseTerminalTab(_) => ["Close this tab", ""],
-        Action::BotSwitch(_) => ["Pinned to its folder or not", "A click changes it"],
         Action::AutoDecide(on) => [if *on { "Automatic decisions: off" } else { "Automatic decisions: on" }, "On, every question is answered as the agent recommends while you are away"],
         Action::AutoLeft => ["Decisions made while you were away", "A click shows them, to keep or to change"],
         Action::TabScroll(d) => [if *d < 0 { "The tabs before" } else { "The tabs after" }, ""],

@@ -582,7 +582,7 @@ fn start_with<T: Send + 'static>(
     let (state, tune) = (state.to_path_buf(), *tune);
     let spawned = std::thread::Builder::new().name("bot-hist-index".into()).spawn(move || {
         let _working = working;
-        lico_search::bot_index::lower_priority();
+        lico_search::lower_priority();
         let now_ns = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos() as i64);
         match build_now(&state, &tune, now_ns, list, &read, &restamp, &|| false) {
             Ok(manifest) => {
@@ -618,7 +618,7 @@ fn warm_with(state: &Path, work: impl FnOnce() + Send + 'static) -> bool {
         .name("bot-hist-warm".into())
         .spawn(move || {
             let _working = working;
-            lico_search::bot_index::lower_priority();
+            lico_search::lower_priority();
             work();
         })
         .is_ok()

@@ -21,7 +21,7 @@ fn the_records_name_tracked_sources_of_components_once_and_in_order() {
     assert!(names.windows(2).all(|pair| pair[0] < pair[1]), "one record a file, in order (the measure writes them so)");
     // the number is written here so that a record cannot come or go unseen: a file that was made solid raises it, a file whose record was dropped lowers it, and either is
     // said in the commit that changes this line
-    assert_eq!(names.len(), 79);
+    assert_eq!(names.len(), 77);
     let hash = |value: &serde_json::Value| value.as_str().is_some_and(|s| s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')));
     for (r, name) in found.iter().zip(names) {
         assert!(tracked.iter().any(|t| t == name) && component_of(name).is_some() && !is_test_file(name), "{name}");

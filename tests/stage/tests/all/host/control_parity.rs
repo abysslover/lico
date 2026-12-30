@@ -55,7 +55,7 @@ fn capabilities_matches_across_socket_cli_and_http() {
 
     let mcp_tools: BTreeSet<&str> = sock_cap["mcp_tools"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
     let expected_tools = BTreeSet::from([
-        "sessions", "send", "create", "history", "read_handoff", "rename", "capture", "clipboard_read", "clipboard_write", "computer", "pane", "llm_endpoints", "bot", "decision",
+        "sessions", "send", "create", "history", "read_handoff", "rename", "capture", "clipboard_read", "clipboard_write", "computer", "pane", "llm_endpoints", "decision",
     ]);
     assert_eq!(mcp_tools, expected_tools);
 

@@ -26,16 +26,27 @@
 //! names `bot_find`, `bot_corpus` (its way of writing a file), `fmindex` and `hist_pieces`, four leaves, and no session and no lock of the host.
 
 use std::collections::{HashMap, HashSet};
-use std::io::Read;
+use std::io::{Read, Write};
 use lico_os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
 
-use crate::bot_corpus::{write_private, MAX_ROWS};
 use crate::bot_find::{self, Terms};
 use lico_fmindex::{Fm, Mapped};
 use crate::hist_pieces::{self, Pieces};
+
+/// The places of a word that are walked back to their conversations; a word with more places than this is too common to narrow a unit.
+pub const MAX_ROWS: usize = 16_384;
+
+/// A file written whole and owner-only (0600): to a temporary file that is synced, then renamed over the name, so that a reader sees the old file or the new one and a crash leaves one of them.
+fn write_private(dir: &Path, name: &str, bytes: &[u8]) -> Result<(), &'static str> {
+    let temporary = dir.join(format!("{name}.tmp"));
+    let mut out = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&temporary).map_err(|_| "settings_failed")?;
+    out.write_all(bytes).and_then(|()| out.sync_all()).map_err(|_| "settings_failed")?;
+    drop(out);
+    std::fs::rename(&temporary, dir.join(name)).map_err(|_| "settings_failed")
+}
 
 /// The text of a unit that is full, at most (a unit may pass it by one conversation), and the longest text of one conversation that is indexed.
 pub const UNIT_BYTES: usize = 32 << 20;

@@ -38,7 +38,7 @@ fn valid_requires_dir_and_from_or_project_and_rejects_bad_fields() {
 fn dry_run_and_full_migration_move_board_handoffs_sessions_settings_and_are_idempotent() {
     let scratch = Scratch::new("project_migrate_unit");
     let shared = crate::test_shared::shared(&scratch.0);
-    let state = super::super::bots_ops::state_dir(&shared).unwrap();
+    let state = state_dir(&shared).unwrap();
 
     let old_dir = scratch.0.join("old_proj");
     let new_dir = scratch.0.join("new_proj");
@@ -118,7 +118,7 @@ fn dry_run_and_full_migration_move_board_handoffs_sessions_settings_and_are_idem
 fn project_collision_refuses_before_any_writes() {
     let scratch = Scratch::new("project_migrate_collision");
     let shared = crate::test_shared::shared(&scratch.0);
-    let state = super::super::bots_ops::state_dir(&shared).unwrap();
+    let state = state_dir(&shared).unwrap();
     let dir_a = scratch.0.join("a");
     let dir_b = scratch.0.join("b");
     std::fs::create_dir_all(dir_a.join(".git")).unwrap();
@@ -127,4 +127,48 @@ fn project_collision_refuses_before_any_writes() {
     let _pb = project::for_folder(state, &dir_b).unwrap();
     let err = run(&shared, json!({"op": "project.migrate", "from": dir_a.to_string_lossy(), "dir": dir_b.to_string_lossy(), "archive": false}).as_object().unwrap()).unwrap_err();
     assert_eq!(err, "project_exists");
+}
+
+#[test]
+fn sessions_none_updates_last_cwd_and_bookmarks_without_rewriting_live_dir_history() {
+    let scratch = Scratch::new("project_migrate_sessions_none");
+    let proj_root = Scratch::new("project_migrate_sessions_none_proj");
+    let shared = crate::test_shared::shared(&scratch.0);
+    let old_dir = proj_root.0.join("old_proj");
+    let new_dir = proj_root.0.join("new_proj");
+    std::fs::create_dir_all(old_dir.join(".git")).unwrap();
+    std::fs::create_dir_all(new_dir.join(".git")).unwrap();
+    let canon_old = lico_os::real_path(&old_dir).unwrap().to_string_lossy().to_string();
+    let canon_new = lico_os::real_path(&new_dir).unwrap().to_string_lossy().to_string();
+
+    let hist = vec![
+        json!({"cwd": canon_old, "global": false, "page": 0}),
+        json!({"cwd": canon_old, "global": false, "page": 0}),
+        json!({"cwd": "/work/r", "global": false, "page": 0, "ssh_host": "remote-box"}),
+    ];
+    let bms = vec![json!({"cwd": canon_old, "global": false, "page": 0, "label": "old"})];
+    crate::admin::apply_settings(
+        &shared,
+        crate::host_settings::Patch {
+            last_cwd: Some(&canon_old),
+            dir_history: Some(&hist),
+            dir_history_idx: Some(1),
+            dir_bookmarks: Some(&bms),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+
+    let moved = run(
+        &shared,
+        json!({"op": "project.migrate", "from": canon_old, "dir": canon_new, "sessions": "none", "archive": false}).as_object().unwrap(),
+    )
+    .unwrap();
+    assert_eq!(moved["settings_updated"], json!(true));
+    let after = crate::host_settings::status_json(&shared.cfg.handoff_dir);
+    assert_eq!(after["last_cwd"], json!(canon_new));
+    assert_eq!(after["dir_bookmarks"][0]["cwd"], json!(canon_new));
+    assert_eq!(after["dir_history"].as_array().unwrap().len(), 3, "live dir_history must not be rewritten when sessions=none");
+    assert_eq!(after["dir_history"][0]["cwd"], json!(canon_old));
+    assert_eq!(after["dir_history_idx"], json!(1));
 }

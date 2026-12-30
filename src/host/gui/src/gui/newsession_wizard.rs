@@ -13,11 +13,10 @@ const STEPS: usize = 3;
 /// session); Terminal is on the top toolbar (`OD-226 B`).
 pub(super) const PICKS: [&str; 4] = ["claude", "agy", "codex", "local"];
 
-/// Where the wizard is: the step (`0` the icons, `1` the account and folder or the server, `2` the options and the start) and whether it is for a Bot session (no folder).
+/// Where the wizard is: the step (`0` the icons, `1` the account and folder or the server, `2` the options and the start).
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) struct Wiz {
     pub(crate) page: usize,
-    pub(crate) home: bool,
 }
 
 /// One of the icons of the first step as the window draws it.
@@ -126,16 +125,12 @@ impl App {
 }
 
 impl Form {
-    /// The rows of a step: the one-page form's own rows that are on it, then Back and Next (the last step ends with Back and then the Start row). A Bot session has no folder.
+    /// The rows of a step: the one-page form's own rows that are on it, then Back and Next (the last step ends with Back and then the Start row).
     pub(super) fn page_rows(&self, w: Wiz) -> Vec<Field> {
         if w.page == 0 {
             return (0..PICKS.len()).map(Field::Pick).collect();
         }
-        let mut rows: Vec<Field> = self
-            .all_rows()
-            .into_iter()
-            .filter(|r| page_of(*r) == w.page && !(w.home && matches!(r, Field::Folder | Field::Recent(_) | Field::Worktree | Field::Branch)))
-            .collect();
+        let mut rows: Vec<Field> = self.all_rows().into_iter().filter(|r| page_of(*r) == w.page).collect();
         if self.going_on.is_some() {
             rows.retain(|r| !matches!(r, Field::Name | Field::Keep)); // the name goes on too
         }
@@ -161,7 +156,6 @@ fn focus_of(p: &Panel, f: &Form, page: usize) -> Field {
     match page {
         0 => Field::Pick(PICKS.iter().position(|k| *k == p.provider).unwrap_or(0)),
         1 if f.local => Field::Server,
-        1 if f.wiz.is_some_and(|w| w.home) => Field::Account,
         1 => Field::Folder,
         _ if f.going_on.is_some() => Field::Start,
         _ => Field::Name,
@@ -169,16 +163,16 @@ fn focus_of(p: &Panel, f: &Form, page: usize) -> Field {
 }
 
 impl App {
-    /// File > New session, Ctrl+N and the plus of the toolbar (`home`: the robot, a Bot session): the three icons first.
-    pub(crate) fn form_open_wizard(&mut self, home: bool) {
+    /// File > New session, Ctrl+N and the robot icon of the toolbar: the provider icons first.
+    pub(crate) fn form_open_wizard(&mut self) {
         self.form_open(); // the accounts, the choices of the program, what the last session used: the form's own
-        self.wizard_begin(home);
+        self.wizard_begin();
     }
 
     /// `Continue in a local LLM` (`M33-P09`): the steps of a local session, from the server on; what is started there is the conversation of `from`, which ends then.
     pub(crate) fn form_go_on_local(&mut self, from: (String, i64)) {
         self.panel_close();
-        self.form_open_wizard(false);
+        self.form_open_wizard();
         let mut look = false;
         self.with_form(|p, f| {
             f.going_on = Some(from);
@@ -191,7 +185,7 @@ impl App {
     }
 
     /// The form that is open becomes the wizard, on its first step with the focus on the icon of the provider it opened on, or else on the first one that can be chosen.
-    pub(super) fn wizard_begin(&mut self, home: bool) {
+    pub(super) fn wizard_begin(&mut self) {
         self.clear_provider_install_offer();
         self.agy_look(); // is there an `agy` on this machine: looked for each time the wizard opens
         let first_pick = self.ui.panel.as_ref().map(|p| {
@@ -203,11 +197,7 @@ impl App {
             PICKS.iter().position(|k| *k == kind).unwrap_or(0)
         }).unwrap_or(0);
         self.with_form(|_, f| {
-            f.wiz = Some(Wiz { page: 0, home });
-            if home {
-                f.folder.clear();
-                f.checked_folder = "\x00".to_string();
-            }
+            f.wiz = Some(Wiz { page: 0 });
             f.focus = Field::Pick(first_pick); // (agy and the terminal are never the first focus of a form that opened on a provider)
         });
         self.form_check_git();
@@ -237,18 +227,10 @@ impl App {
         })
     }
 
-    /// Whether the wizard that is open is the one of a Bot session (the robot of the toolbar, `Ctrl+Shift+N`): a session of the Bots place, which has no folder.
-    fn bot_session_wizard(&self) -> bool {
-        self.ui.panel.as_ref().and_then(|p| p.form.as_ref()).and_then(|f| f.wiz).is_some_and(|w| w.home)
-    }
-
-    /// One touch (`M24-P02`): the folder is the one on the left (the rule of the Terminal and `agy` pictures; a Bot session has none, and when the left lists no folder of this machine the form's own
+    /// One touch (`M24-P02`): the folder is the one on the left (the rule of the Terminal and `agy` pictures; when the left lists no folder of this machine the form's own
     /// stays), then the start when `one_touch_ready`. A start the host refuses leaves the person on step two with the reason in the notice. True when a start was made.
     fn one_touch(&mut self) -> bool {
-        let home = self.bot_session_wizard();
-        if let Some(dir) = self.bot_dir() {
-            self.with_form(|_, f| f.folder = dir); // the Bot of this folder: the folder on the left does not matter
-        } else if let Some(dir) = self.terminal_start_dir().filter(|_| !home) {
+        if let Some(dir) = self.terminal_start_dir() {
             self.with_form(|_, f| f.folder = dir); // (the step the person may be shown next looks at the folder again: `wizard_go`)
         }
         if !self.one_touch_ready() {
@@ -310,8 +292,7 @@ impl App {
             if not_installed {
                 let already_offered = self.ui.panel.as_ref().and_then(|p| self.offered_install_for_panel(p)) == Some(kind);
                 if already_offered {
-                    let (wizard_home, bot_dir) = self.ui.panel.as_ref().and_then(|p| p.form.as_ref()).map_or((false, None), |f| (f.wiz.is_some_and(|w| w.home), f.bot_dir.clone()));
-                    self.open_provider_install(kind, super::super::super::provider_install_ui::ReturnTo::NewSession { wizard_home, bot_dir, one_page: false });
+                    self.open_provider_install(kind, super::super::super::provider_install_ui::ReturnTo::NewSession { one_page: false });
                     return;
                 }
                 self.offer_provider_install(kind);
@@ -327,18 +308,6 @@ impl App {
             return;
         }
         self.clear_provider_install_offer();
-        if self.bot_dir().is_some() && kind == "local" {
-            self.with_form(|p, f| {
-                f.focus = Field::Pick(i);
-                p.notice = "A Bot is a Claude, Codex or agy session.".into();
-            });
-            self.dirty = true;
-            return;
-        }
-        if kind == "agy" && self.bot_dir().is_some() {
-            self.bot_pin_agy();
-            return;
-        }
         if kind == "agy" {
             self.agy_session_start(); // a session of Lico's at once, no account and no other step (`M25-P05`)
             return;
@@ -361,10 +330,10 @@ impl App {
     }
 
     /// The `agy` picture was chosen (`M25-P05`): a session of Lico's at once, in the folder the left lists (the rule of the Terminal picture and of `agy` since `M23-P04d`, the Home scope included;
-    /// when the left lists none the host gives it a workspace of its own, and a Bot session has none: `M25-P38`), in `auto` as every program starts (`M25-P09`: the host answers each request of the program with the one-shot yes and says so;
+    /// when the left lists none the host gives it a workspace of its own), in `auto` as every program starts (`M25-P09`: the host answers each request of the program with the one-shot yes and says so;
     /// the program's own skip flag is never passed; the Session menu switches to asking). It has no account and no other step. A start the host refuses leaves the person on the pictures with the reason in the notice.
     pub(crate) fn agy_session_start(&mut self) {
-        let cwd = agy_start_folder(self.bot_session_wizard(), self.terminal_start_dir());
+        let cwd = self.terminal_start_dir();
         let mut request = json!({"op": "session.create", "kind": "agy", "mode": "auto"});
         if let Some(dir) = &cwd {
             request["cwd"] = json!(dir);
@@ -478,8 +447,8 @@ impl App {
 
     /// The text of the title: only what is being made. An icon of the first step makes the session at once, so no step is counted in the title (the owner's words of 2026-11-27); the step stays in the state (`step_title`).
     pub(crate) fn form_title(&self, p: &Panel) -> String {
-        let Some((w, f)) = p.form.as_ref().and_then(|f| Some((f.wiz?, f))) else { return "New session".into() };
-        (if f.going_on.is_some() { "Continue in a local LLM" } else if w.home { "New Bot session" } else { "New session" }).into()
+        let Some(f) = p.form.as_ref().filter(|f| f.wiz.is_some()) else { return "New session".into() };
+        (if f.going_on.is_some() { "Continue in a local LLM" } else { "New session" }).into()
     }
 
     /// The step and what it asks for, as the state says it (`wizard.title`, `wizard.name`): the window does not draw it.
@@ -488,7 +457,6 @@ impl App {
         let name = match w.page {
             0 => "Choose",
             1 if f.local => "Local LLM server",
-            1 if w.home => "Account",
             1 => "Account and folder",
             _ => "Options and start",
         };
@@ -546,9 +514,6 @@ impl App {
             }
             lines.push(local::context_footer(f));
         } else if w.page == 1 {
-            if w.home {
-                lines.push("Bot session: it gets a scratch workspace of its own, not a folder.".into());
-            }
             lines.push(settings_note(&p.provider).into());
         }
         lines
@@ -674,10 +639,10 @@ impl App {
         )
     }
 
-    /// What the state says of the wizard: the step, how many there are, whether it is a Bot session, the name of the step.
+    /// What the state says of the wizard: the step, how many there are, the name of the step.
     pub(super) fn wizard_json(&self, p: &Panel, f: &Form) -> Value {
         let Some(w) = f.wiz else { return Value::Null };
-        json!({"page": w.page, "pages": STEPS, "home": w.home, "title": self.step_title(p), "name": self.step_title(p).rsplit(" - ").next().unwrap_or("")})
+        json!({"page": w.page, "pages": STEPS, "title": self.step_title(p), "name": self.step_title(p).rsplit(" - ").next().unwrap_or("")})
     }
 
     /// The icons of the first step as the state says them, with the rectangle the window drew each in.
@@ -691,12 +656,6 @@ impl App {
                 .collect(),
         )
     }
-}
-
-/// The folder the `agy` picture starts its session in: the one the left lists (the rule of the Terminal picture, `M23-P04d`, the Home scope included), and none for a Bot session (`M25-P38`: the
-/// robot and `Ctrl+Shift+N` ask for a session of the Bots place, so the host gives it a workspace of its own, as it does for the pictures of Claude and Codex, and its tab carries the pin switch).
-fn agy_start_folder(bot_session: bool, listed: Option<String>) -> Option<String> {
-    listed.filter(|_| !bot_session)
 }
 
 #[cfg(test)]

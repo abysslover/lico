@@ -113,8 +113,8 @@ impl DirBookmarkEntry {
         let global = obj.get("global")?.as_bool()?;
         let page = obj.get("page")?.as_u64()?.min(10_000) as usize;
         let mut label = obj.get("label")?.as_str()?.to_string();
-        if global && label == "Home" {
-            label = "Bots".to_string(); // M25-P18: a bookmark kept under the old name of the Bots place is read as the new name (the next save writes it)
+        if global && label == "Bots" {
+            label = "Home".to_string(); // migrate legacy global bookmark label back to Home
         }
         let ssh_host = obj.get("ssh_host").and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_string);
         if label.trim().is_empty() || (!global && cwd.is_empty()) {
@@ -139,7 +139,7 @@ impl DirBookmarkEntry {
 
 fn make_bookmark_label(loc: &DirHistoryEntry) -> String {
     let base = if loc.global {
-        "Bots".to_string()
+        "Home".to_string()
     } else {
         let leaf = if loc.cwd == "/" {
             "/"
@@ -256,6 +256,33 @@ impl App {
         let idx = self.ui.sidebar.nav.index.min(self.ui.sidebar.nav.history.len() - 1);
         self.ui.sidebar.nav.index = idx;
         let target = self.ui.sidebar.nav.history[idx].clone();
+        let active_row = self
+            .selected_row()
+            .or_else(|| self.pending_show.as_ref().and_then(|(id, _)| self.ui.rows.iter().find(|r| r.session == *id)))
+            .or_else(|| self.ui.folder_tabs.front_wanted.as_deref().and_then(|id| self.ui.rows.iter().find(|r| r.session == id)));
+        if target.ssh_host.is_some() && active_row.is_some_and(|r| r.ssh_host.is_empty()) {
+            let local_dir = active_row.and_then(|r| {
+                if !r.worktree_repo.is_empty() {
+                    Some(r.worktree_repo.clone())
+                } else if !r.cwd.is_empty() {
+                    Some(r.cwd.clone())
+                } else {
+                    None
+                }
+            });
+            if let Some(id) = self.ui.folder_tabs.front_wanted.take() {
+                if self.session.is_empty() && self.pending_show.is_none() {
+                    self.switch_to(&id);
+                }
+            }
+            if let Some(dir) = local_dir {
+                if self.ui.sidebar.cwd.is_empty() && self.ui.sidebar.loading.is_none() {
+                    self.sidebar_start_dir(None, &dir, false, false, true);
+                    return true;
+                }
+            }
+            return false;
+        }
         self.ui.sidebar.nav.stepping = true;
         self.ui.sidebar.nav.target_page = Some(target.page);
         self.ui.sidebar.global_scope = target.global;

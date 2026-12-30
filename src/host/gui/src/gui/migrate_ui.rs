@@ -3,7 +3,7 @@
 //! - `Move to folder...`: asks for destination folder on the input line with `Tab` cycling `auto` / `in_place` / `renew`,
 //!   then sends `session.move` asynchronously (45 s timeout) and navigates the sidebar to `<NEW>` when the active tab moved.
 //! - `Migrate project...`: 2-step safe wizard (`AskDir` -> `Preview` -> `Running`) running `project.migrate` (`dry_run: true`)
-//!   first, showing source -> destination, Decision Board ID & `project_dir`, handoffs + inbox rewrites, pinned Bots, sessions,
+//!   first, showing source -> destination, Decision Board ID & `project_dir`, handoffs + inbox rewrites, sessions,
 //!   skipped sessions, and any `blocking` busy sessions clearly highlighted, with `M` to toggle mode, `Y` to confirm (90 s),
 //!   and `N`/`Esc` to cancel, then navigating the sidebar to `<NEW>` and refreshing `status` & `chats`.
 
@@ -71,9 +71,6 @@ pub(crate) struct PreviewHandoffs {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct PreviewBot { pub bot: String, pub session: String, pub from: String, pub dir: String }
-
-#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct PreviewSession { pub session: String, pub provider: String, pub from: String, pub dir: String, pub how: String }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -84,7 +81,7 @@ pub(crate) struct PreviewIssue { pub session: String, pub reason: String }
 pub(crate) struct DryRunPreview {
     pub ready: bool, pub already: bool, pub from: String, pub dir: String,
     pub project: Option<String>, pub project_dir: Option<String>, pub board_moved: bool,
-    pub handoffs: PreviewHandoffs, pub bots: Vec<PreviewBot>, pub sessions: Vec<PreviewSession>,
+    pub handoffs: PreviewHandoffs, pub sessions: Vec<PreviewSession>,
     pub skipped: Vec<PreviewIssue>, pub blocking: Vec<PreviewIssue>,
     pub workspace_tabs_updated: u64, pub settings_updated: bool, pub archive: String,
 }
@@ -98,8 +95,6 @@ impl DryRunPreview {
             renamed: h["renamed"].as_u64().unwrap_or(0), inboxes_updated: h["inboxes_updated"].as_u64().unwrap_or(0),
             entries_rewritten: h["entries_rewritten"].as_u64().unwrap_or(0),
         };
-        let bots = reply["bots"].as_array().into_iter().flatten()
-            .map(|b| PreviewBot { bot: s(b, "bot"), session: s(b, "session"), from: s(b, "from"), dir: s(b, "dir") }).collect();
         let sessions = reply["sessions"].as_array().into_iter().flatten()
             .map(|x| PreviewSession { session: s(x, "session"), provider: s(x, "provider"), from: s(x, "from"), dir: s(x, "dir"), how: s(x, "how") }).collect();
         let issues = |key: &str| reply[key].as_array().into_iter().flatten()
@@ -112,7 +107,7 @@ impl DryRunPreview {
             dir: reply["dir"].as_str().unwrap_or(fallback_dir).to_string(),
             project: reply["project"].as_str().filter(|x| !x.is_empty()).map(str::to_string),
             project_dir: reply["project_dir"].as_str().filter(|x| !x.is_empty()).map(str::to_string),
-            board_moved: reply["board_moved"] == json!(true), handoffs, bots, sessions,
+            board_moved: reply["board_moved"] == json!(true), handoffs, sessions,
             skipped: issues("skipped"), blocking,
             workspace_tabs_updated: reply["workspace_tabs_updated"].as_u64().unwrap_or(0),
             settings_updated: reply["settings_updated"] == json!(true), archive: s(reply, "archive"),
@@ -162,16 +157,6 @@ pub(crate) fn format_preview(pv: &DryRunPreview, mode: MigrateMode) -> Vec<Strin
         "Handoffs: {} files to copy, {} inbox entries to rewrite ({} inboxes)",
         pv.handoffs.copied, pv.handoffs.entries_rewritten, pv.handoffs.inboxes_updated
     ));
-    if pv.bots.is_empty() {
-        lines.push("Pinned Bots: none".into());
-    } else {
-        lines.push(format!("Pinned Bots ({}):", pv.bots.len()));
-        for b in pv.bots.iter().take(MAX_PREVIEW_ROWS) {
-            let id = if b.session.is_empty() { short_id(&b.bot) } else { short_id(&b.session) };
-            lines.push(format!("  {id} -> {}", b.dir));
-        }
-        if pv.bots.len() > MAX_PREVIEW_ROWS { lines.push(format!("  and {} more", pv.bots.len() - MAX_PREVIEW_ROWS)); }
-    }
     if pv.sessions.is_empty() {
         lines.push("Sessions: none".into());
     } else {
@@ -229,8 +214,6 @@ pub(crate) fn format_migrate_summary(reply: &Value, fallback_dir: &str) -> Strin
     if reply["board_moved"] == json!(true) { parts.push("board".into()); }
     let handoffs = reply["handoffs"]["copied"].as_u64().unwrap_or(0) + reply["handoffs"]["renamed"].as_u64().unwrap_or(0);
     if handoffs == 1 { parts.push("1 handoff".into()); } else if handoffs > 1 { parts.push(format!("{handoffs} handoffs")); }
-    let bots = reply["bots"].as_array().map_or(0, Vec::len);
-    if bots == 1 { parts.push("1 bot".into()); } else if bots > 1 { parts.push(format!("{bots} bots")); }
     let sessions = reply["sessions"].as_array().map_or(0, Vec::len);
     if sessions == 1 { parts.push("1 session moved".into()); } else if sessions > 1 { parts.push(format!("{sessions} sessions moved")); }
     if parts.is_empty() { format!("Migrated project to {dir}.") } else { format!("Migrated project: {}.", parts.join(", ")) }
@@ -251,7 +234,6 @@ impl App {
             None => Some("no session is open"),
             Some(r) if !matches!(r.provider.as_str(), "claude" | "codex" | "agy" | "local") => Some("not a provider session"),
             Some(r) if r.state == "exited" => Some("the session has ended"),
-            Some(r) if !r.bot.is_empty() => Some("pinned Bot cannot move here"),
             Some(r) if !r.ssh_host.is_empty() => Some("this machine only"),
             Some(r) if !r.worktree_repo.is_empty() || !r.worktree_branch.is_empty() => Some("git worktree session cannot move"),
             Some(_) => None,

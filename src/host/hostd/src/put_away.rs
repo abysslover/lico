@@ -55,10 +55,6 @@ fn archive_inner(shared: &Arc<Shared>, provider: &str, conversation: &str, on: b
         }
     }
     if on {
-        let bots = lico_bots::bots::load(state).unwrap_or_default();
-        if bots.iter().any(|bot| open.iter().any(|(id, ..)| *id == bot.session)) {
-            return Err("bot_pinned"); // a pinned Bot always lives
-        }
         for (id, generation, _, told, spoken) in open.iter().filter(|(_, _, state, ..)| matches!(state, State::Running | State::Disconnected)) {
             // a session in which nothing was said has no tab to be brought back from Chats, so a close that hides its tab is refused; here it is not lost: its card stays in the archive (M31-P07x)
             // (the program of Claude Code tells its own id with the first turn: until then there is nothing to close by, and the program is ended here)
@@ -195,29 +191,6 @@ mod tests {
         assert!(!archived::is("claude", "conv-busy-1"));
         assert_eq!(refuse_resume(&w.shared, ONE), Ok(()));
         archive(&w.shared, "claude", TWO, false, false).unwrap();
-    }
-
-    #[test]
-    fn pinned_bot_is_still_refused_even_when_force_is_true() {
-        let _guard = ARCHIVE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let w = world(&[ONE]);
-        let state = w.shared.cfg.registry_dir.parent().unwrap().to_path_buf();
-        archived::open(&state);
-        w.with(ONE, |s| {
-            s.provider = "agy";
-            s.codex_thread = Some("conv-bot-1".into());
-            s.set_state(State::Running);
-            s.set_busy(true);
-        });
-        std::fs::write(
-            state.join("bots.json"),
-            json!({"bots": [{"bot": "0123456789ab", "dir": "/work/demo", "session": ONE, "program": "agy", "created_at": 1, "paused": false, "origin": null, "pinned_at": 1, "former": []}]}).to_string(),
-        )
-        .unwrap();
-
-        assert_eq!(archive(&w.shared, "agy", "conv-bot-1", true, true).unwrap_err(), "bot_pinned");
-        assert!(!archived::is("agy", "conv-bot-1"));
-        w.with(ONE, |s| assert!(s.state == State::Running && s.busy));
     }
 
     #[test]

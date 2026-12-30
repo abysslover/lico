@@ -132,7 +132,10 @@ impl Host {
     /// The program as a command against this host.
     #[track_caller]
     pub fn cli(&self, args: &[&str]) -> Output {
-        crate::proc::run(Command::new(build().join("lico")).arg("--socket").arg(&self.socket).args(args).stdin(Stdio::null()), crate::COMMAND)
+        crate::proc::run(
+            Command::new(build().join("lico")).arg("--socket").arg(&self.socket).args(args).env_remove("LICO_SESSION").stdin(Stdio::null()),
+            crate::COMMAND,
+        )
     }
 
     pub fn errors(&self) -> String {

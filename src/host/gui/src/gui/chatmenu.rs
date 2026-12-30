@@ -24,7 +24,7 @@ pub(crate) enum Kind {
     Archive,
     /// The third line of the chat's menu (`M27-P04`): the same field window as F2.
     Rename,
-    /// Move the session's working folder (`session.move`), shown under `Rename` for local non-Bot non-worktree sessions.
+    /// Move the session's working folder (`session.move`), shown under `Rename` for local non-worktree sessions.
     MoveFolder,
     /// The last line of the chat's menu (`M33-P09`): compact, exit, or exit and go on, in one dialog.
     Reset,

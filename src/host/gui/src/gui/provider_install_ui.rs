@@ -43,7 +43,7 @@ pub(crate) enum ReturnTo {
     Accounts,
     AddAccount { from_form: bool, label: String },
     AccountLogin { account: String, method: String },
-    NewSession { wizard_home: bool, bot_dir: Option<String>, one_page: bool },
+    NewSession { one_page: bool },
 }
 
 /// Active state of `Step::ProviderInstall`.
@@ -266,8 +266,8 @@ impl App {
         if request["account"].as_str().is_some_and(|a| !a.is_empty() && self.ui.ssh_hosts.contains_key(a)) {
             return false;
         }
-        let (wizard_home, bot_dir, one_page) = self.ui.panel.as_ref().and_then(|p| p.form.as_ref()).map_or((false, None, true), |f| (f.wiz.is_some_and(|w| w.home), f.bot_dir.clone(), f.wiz.is_none()));
-        self.open_provider_install(kind, ReturnTo::NewSession { wizard_home, bot_dir, one_page })
+        let one_page = self.ui.panel.as_ref().and_then(|p| p.form.as_ref()).is_none_or(|f| f.wiz.is_none());
+        self.open_provider_install(kind, ReturnTo::NewSession { one_page })
     }
 
     /// Starts the official installer via `provider.install`. Never reinstalls an already-installed provider.
@@ -527,13 +527,12 @@ impl App {
                 if let Some(p) = self.ui.panel.as_mut() { (p.account, p.provider, p.step) = (account, provider, Step::Actions); }
                 self.start_login(&method);
             }
-            ReturnTo::NewSession { wizard_home, bot_dir, one_page } => {
-                if one_page { self.form_open(); } else { self.form_open_wizard(wizard_home); }
+            ReturnTo::NewSession { one_page } => {
+                if one_page { self.form_open(); } else { self.form_open_wizard(); }
                 if let Some(p) = self.ui.panel.as_mut() {
                     if provider == "agy" { p.agy = true; }
-                    if let Some(f) = p.form.as_mut() { f.bot_dir = bot_dir.clone(); }
                 }
-                if provider == "agy" && bot_dir.is_none() && !one_page {
+                if provider == "agy" && !one_page {
                     self.agy_session_start();
                     return;
                 }
@@ -562,9 +561,8 @@ impl App {
             ReturnTo::Accounts | ReturnTo::AccountLogin { .. } => self.panel_open(Step::Accounts),
             ReturnTo::AddAccount { from_form: false, .. } => { self.panel_open(Step::Accounts); self.open_add_account_from_accounts(); }
             ReturnTo::AddAccount { from_form: true, .. } => self.form_open(),
-            ReturnTo::NewSession { wizard_home, bot_dir, one_page } => {
-                if one_page { self.form_open(); } else { self.form_open_wizard(wizard_home); }
-                if let Some(f) = self.ui.panel.as_mut().and_then(|p| p.form.as_mut()) { f.bot_dir = bot_dir; }
+            ReturnTo::NewSession { one_page } => {
+                if one_page { self.form_open(); } else { self.form_open_wizard(); }
             }
         }
         self.dirty = true;
@@ -581,14 +579,14 @@ impl App {
     }
 
     fn open_offered_from_current_panel(&mut self) -> bool {
-        let Some((step, prov, from_form, wizard_home, bot_dir, one_page)) = self.ui.panel.as_ref().and_then(|p| {
+        let Some((step, prov, from_form, one_page)) = self.ui.panel.as_ref().and_then(|p| {
             let prov = self.offered_install_for_panel(p)?.to_string();
-            let (wh, bd, op) = p.form.as_ref().map_or((false, None, true), |f| (f.wiz.is_some_and(|w| w.home), f.bot_dir.clone(), f.wiz.is_none()));
-            Some((p.step, prov, p.form.is_some(), wh, bd, op))
+            let op = p.form.as_ref().is_none_or(|f| f.wiz.is_none());
+            Some((p.step, prov, p.form.is_some(), op))
         }) else { return false };
         let return_to = match step {
             Step::Label => ReturnTo::AddAccount { from_form, label: self.ed.text().trim().to_string() },
-            Step::NewSession => ReturnTo::NewSession { wizard_home, bot_dir, one_page },
+            Step::NewSession => ReturnTo::NewSession { one_page },
             _ => ReturnTo::Accounts,
         };
         self.open_provider_install(&prov, return_to)

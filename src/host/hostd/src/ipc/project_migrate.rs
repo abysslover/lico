@@ -2,27 +2,25 @@
 //!
 //! Executes the exact 5-step pipeline (with `dry_run` pre-flight):
 //! 0. Pre-flight validation (`dir` exists & allowed, `from`/`project` resolution, target board collision check,
-//!    pinned Bot collision check, busy/held session blocking check — zero writes on any refusal).
+//!    busy/held session blocking check — zero writes on any refusal).
 //! 1. Optional archive snapshot (`lico_archive::trigger_once_async` or `run_once_sync` when `wait_archive: true`).
 //! 2. Copy `<OLD>/.lico/doc/handoffs/` -> `<NEW>/.lico/doc/handoffs/` (preserving `0700`/`0600` + `.gitignore`,
 //!    skipping symlinks and identical files) and rewrite `<handoff_dir>/<sid>/given` inbox entries.
 //! 3. Rebind Decision Board (`projects.json` -> `root_of(NEW)`, preserving `project_id` and `board.sqlite`)
 //!    BEFORE moving any session so no fresh empty board is accidentally created.
-//! 4. Move matched pinned Bots (`bots::move_record` + `bot_index::forget`) and matched sessions (`session_move`).
+//! 4. Move matched sessions (`session_move`).
 //! 5. Rewrite `settings.json` (`last_cwd`, `dir_history`, `dir_bookmarks`), `recent_folders.json`, and
 //!    `workspace::Tagged` terminal/browser tabs.
 
-use std::collections::HashSet;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use lico_board::project;
-use lico_bots::bots::{self, Bot};
 use lico_host_guard::handoff_migrate;
 use serde_json::{json, Map, Value};
 
-use super::session_move::{self, MoveMode};
-use crate::core::{self, Reply, Shared};
+use super::session_move::{self, state_dir, MoveMode};
+use crate::core::{Reply, Shared};
 use crate::session::{obj, Session, State};
 
 static MIGRATING: Mutex<()> = Mutex::new(());
@@ -65,14 +63,6 @@ fn normalize_source(raw: &str) -> Result<String, &'static str> {
     Ok(if trimmed.is_empty() { "/".to_string() } else { trimmed.to_string() })
 }
 
-struct PlannedBot {
-    bot: Bot,
-    found: Arc<Mutex<Session>>,
-    target_dir: String,
-    planned_how: &'static str,
-    disconnected: bool,
-}
-
 struct PlannedSession {
     found: Arc<Mutex<Session>>,
     id: String,
@@ -97,7 +87,7 @@ fn planned_how(running: bool, mode: MoveMode) -> &'static str {
 /// `project.migrate` IPC handler (socket-only).
 pub(super) fn run(shared: &Arc<Shared>, request: &Map<String, Value>) -> Reply {
     let _guard = MIGRATING.lock().unwrap_or_else(|e| e.into_inner());
-    let state = super::bots_ops::state_dir(shared)?;
+    let state = state_dir(shared)?;
 
     let mode = MoveMode::parse(request.get("mode").and_then(Value::as_str))?;
     let sessions_scope = request.get("sessions").and_then(Value::as_str).unwrap_or("all");
@@ -144,7 +134,6 @@ pub(super) fn run(shared: &Arc<Shared>, request: &Map<String, Value>) -> Reply {
             "project_dir": proj.as_ref().map(|p| p.dir.clone()),
             "board_moved": false,
             "handoffs": {"copied": 0, "skipped": 0, "renamed": 0, "inboxes_updated": 0, "entries_rewritten": 0},
-            "bots": [],
             "sessions": [],
             "skipped": [],
             "blocking": [],
@@ -154,53 +143,8 @@ pub(super) fn run(shared: &Arc<Shared>, request: &Map<String, Value>) -> Reply {
         })));
     }
 
-    let all_bots = bots::load(state).map_err(|_| "settings_failed")?;
-    let all_bot_sessions: HashSet<String> = all_bots.iter().map(|b| b.session.clone()).collect();
-    let mut matched_bot_ids: HashSet<String> = HashSet::new();
-    let mut matched_bots: Vec<(Bot, String)> = Vec::new();
-    for b in &all_bots {
-        if let Some(remapped) = crate::host_settings::remap_path(&b.dir, &from_str, &to) {
-            matched_bot_ids.insert(b.id.clone());
-            matched_bots.push((b.clone(), remapped));
-        }
-    }
-
     let mut blocking: Vec<Value> = Vec::new();
     let mut skipped: Vec<Value> = Vec::new();
-    let mut planned_bots: Vec<PlannedBot> = Vec::new();
-
-    for (bot, remapped) in matched_bots {
-        let target_dir = match crate::folder_check::check_folder(shared, &remapped) {
-            Ok(c) => c,
-            Err(code) => {
-                blocking.push(json!({"session": bot.session, "reason": code}));
-                continue;
-            }
-        };
-        if all_bots.iter().any(|other| !matched_bot_ids.contains(&other.id) && other.dir == target_dir) {
-            return Err("bot_exists");
-        }
-        let Some(found) = core::find(shared, &bot.session) else {
-            skipped.push(json!({"session": bot.session, "reason": "unknown_session"}));
-            continue;
-        };
-        let check = {
-            let s = found.lock().unwrap();
-            (session_move::check_movable(shared, &s, &target_dir, true), s.state == State::Running)
-        };
-        match check {
-            (Ok(true), running) => planned_bots.push(PlannedBot {
-                bot,
-                found,
-                target_dir,
-                planned_how: planned_how(running, mode),
-                disconnected: !running,
-            }),
-            (Ok(false), _) => {}
-            (Err(reason), _) => blocking.push(json!({"session": bot.session, "reason": reason})),
-        }
-    }
-
     let mut planned_sessions: Vec<PlannedSession> = Vec::new();
     if sessions_scope != "none" {
         let all_sessions = shared.sessions.read().unwrap().clone();
@@ -221,7 +165,7 @@ pub(super) fn run(shared: &Arc<Shared>, request: &Map<String, Value>) -> Reply {
                     session_move::is_remote(shared, &s),
                 )
             };
-            if purged || exited || archived || remote || all_bot_sessions.contains(&sid) {
+            if purged || exited || archived || remote {
                 continue;
             }
             if wt_repo.as_deref().and_then(|r| crate::host_settings::remap_path(r, &from_str, &to)).is_some() {
@@ -240,7 +184,7 @@ pub(super) fn run(shared: &Arc<Shared>, request: &Map<String, Value>) -> Reply {
             };
             let check = {
                 let s = found.lock().unwrap();
-                session_move::check_movable(shared, &s, &target_dir, false)
+                session_move::check_movable(shared, &s, &target_dir)
             };
             match check {
                 Ok(true) => planned_sessions.push(PlannedSession {
@@ -263,10 +207,6 @@ pub(super) fn run(shared: &Arc<Shared>, request: &Map<String, Value>) -> Reply {
     if dry_run {
         let handoff_files = handoff_migrate::count_handoffs(Path::new(&from_str));
         let (inboxes, entries) = handoff_migrate::count_given_entries(&shared.cfg.handoff_dir, Path::new(&from_str));
-        let bots_json: Vec<Value> = planned_bots
-            .iter()
-            .map(|b| json!({"bot": b.bot.id, "session": b.bot.session, "from": b.bot.dir, "dir": b.target_dir, "how": b.planned_how}))
-            .collect();
         let sessions_json: Vec<Value> = planned_sessions
             .iter()
             .map(|s| json!({"session": s.id, "provider": s.provider, "from": s.from, "dir": s.target_dir, "how": s.planned_how, "generation": s.generation}))
@@ -280,7 +220,6 @@ pub(super) fn run(shared: &Arc<Shared>, request: &Map<String, Value>) -> Reply {
             "project_dir": proj.as_ref().map(|p| if would_move_board { board_root.clone() } else { p.dir.clone() }),
             "board_moved": would_move_board,
             "handoffs": {"copied": handoff_files, "skipped": 0, "renamed": 0, "inboxes_updated": inboxes, "entries_rewritten": entries},
-            "bots": bots_json,
             "sessions": sessions_json,
             "skipped": skipped,
             "blocking": blocking,
@@ -331,32 +270,11 @@ pub(super) fn run(shared: &Arc<Shared>, request: &Map<String, Value>) -> Reply {
     }
     let project_dir = proj.as_ref().map(|p| if board_moved { board_root.clone() } else { p.dir.clone() });
 
-    // Step 4: Move pinned Bots and matched sessions
-    let mut bots_json: Vec<Value> = Vec::new();
-    for pb in planned_bots {
-        let effective_mode = if pb.disconnected { MoveMode::InPlace } else { mode };
-        let res = bots::move_record(state, &pb.bot.id, &pb.target_dir, || {
-            session_move::move_session_inner(shared, &pb.found, pb.target_dir.clone(), effective_mode, true, false)
-        });
-        match res {
-            Ok((was, out)) => {
-                lico_search::bot_index::forget(state, &pb.bot.id);
-                bots_json.push(json!({
-                    "bot": was.id,
-                    "session": out.session,
-                    "from": was.dir,
-                    "dir": out.dir,
-                    "how": out.how,
-                }));
-            }
-            Err(reason) => skipped.push(json!({"session": pb.bot.session, "reason": reason})),
-        }
-    }
-
+    // Step 4: Move matched sessions
     let mut sessions_json: Vec<Value> = Vec::new();
     for ps in planned_sessions {
         let effective_mode = if ps.disconnected { MoveMode::InPlace } else { mode };
-        match session_move::move_session_inner(shared, &ps.found, ps.target_dir.clone(), effective_mode, false, false) {
+        match session_move::move_session_inner(shared, &ps.found, ps.target_dir.clone(), effective_mode, false) {
             Ok(out) => sessions_json.push(json!({
                 "session": out.session,
                 "provider": out.provider,
@@ -371,7 +289,8 @@ pub(super) fn run(shared: &Arc<Shared>, request: &Map<String, Value>) -> Reply {
     crate::registry::save(shared);
 
     // Step 5: Host settings, recent folders, and live workspace tags
-    let settings_updated = crate::host_settings::migrate_paths(&shared.cfg.handoff_dir, &from_str, &to).unwrap_or(false);
+    let rewrite_history = sessions_scope != "none";
+    let settings_updated = crate::host_settings::migrate_paths_opts(&shared.cfg.handoff_dir, &from_str, &to, rewrite_history).unwrap_or(false);
     crate::folders::migrate_recent(shared, &from_str, &to);
     let old_ws = proj.as_ref().map(|p| p.dir.clone()).unwrap_or_else(|| crate::workspace::of(None, &from_str));
     let mut workspace_tabs_updated = crate::workspace::rebind_workspace(&old_ws, &board_root);
@@ -394,7 +313,6 @@ pub(super) fn run(shared: &Arc<Shared>, request: &Map<String, Value>) -> Reply {
             "inboxes_updated": inboxes_updated,
             "entries_rewritten": entries_rewritten,
         },
-        "bots": bots_json,
         "sessions": sessions_json,
         "skipped": skipped,
         "blocking": [],

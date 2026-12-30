@@ -25,34 +25,51 @@ fn valid_accepts_required_fields_and_optional_mode_and_refuses_bad_shapes() {
 }
 
 #[test]
-fn check_movable_enforces_state_busy_worktree_archived_and_bot_guards() {
+fn check_movable_enforces_state_busy_worktree_and_archived_guards() {
     let scratch = Scratch::new("session_move_guards");
     let shared = crate::test_shared::shared(&scratch.0);
     let mut s = Session::new("s1111111111111111".into(), false, &shared.cfg.log_dir, 200, 20);
     s.provider = "claude";
     s.state = State::Running;
     s.settings.cwd = Some("/work/a".into());
-    assert_eq!(check_movable(&shared, &s, "/work/a", false), Ok(false));
-    assert_eq!(check_movable(&shared, &s, "/work/b", false), Ok(true));
+    assert_eq!(check_movable(&shared, &s, "/work/a"), Ok(false));
+    assert_eq!(check_movable(&shared, &s, "/work/b"), Ok(true));
 
     s.busy = true;
-    assert_eq!(check_movable(&shared, &s, "/work/b", false), Err("busy"));
+    assert_eq!(check_movable(&shared, &s, "/work/b"), Err("busy"));
     s.busy = false;
     s.renewing = true;
-    assert_eq!(check_movable(&shared, &s, "/work/b", false), Err("busy"));
+    assert_eq!(check_movable(&shared, &s, "/work/b"), Err("busy"));
     s.renewing = false;
 
     s.settings.worktree_repo = Some("/work/a".into());
-    assert_eq!(check_movable(&shared, &s, "/work/b", false), Err("option_unavailable"));
+    assert_eq!(check_movable(&shared, &s, "/work/b"), Err("option_unavailable"));
     s.settings.worktree_repo = None;
 
     s.provider = "synthetic";
-    assert_eq!(check_movable(&shared, &s, "/work/b", false), Err("option_unavailable"));
+    assert_eq!(check_movable(&shared, &s, "/work/b"), Err("option_unavailable"));
     s.provider = "local";
-    assert_eq!(check_movable(&shared, &s, "/work/b", false), Ok(true));
+    assert_eq!(check_movable(&shared, &s, "/work/b"), Ok(true));
 
     s.state = State::Exited;
-    assert_eq!(check_movable(&shared, &s, "/work/b", false), Err("session_exited"));
+    assert_eq!(check_movable(&shared, &s, "/work/b"), Err("session_exited"));
+}
+
+#[test]
+fn bring_back_restarts_disconnected_provider_without_reconnection_note() {
+    for provider in ["claude", "codex"] {
+        let dir = std::env::temp_dir().join(format!("lico_bring_{provider}_{}", lico_util::random::random_hex(6)));
+        let shared = crate::test_shared::shared(&dir);
+        let mut s = Session::new("s5a5a5a5a".into(), false, &shared.cfg.log_dir, 500, 20);
+        s.provider = provider;
+        s.state = State::Disconnected;
+        let found = Arc::new(Mutex::new(s));
+        shared.sessions.write().unwrap().push(found.clone());
+        let (result, said) = crate::program_calls_tests::asked(|_| bring_back(&shared, &found));
+        assert_eq!(result, Ok(()), "{provider}");
+        assert_eq!(said, [format!("{provider} restart")]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
 
 #[test]

@@ -202,7 +202,7 @@ fn a_name_after_an_at_calls_that_agent_with_what_was_said_before_and_the_call_ha
 fn the_mark_and_the_head_lead_to_the_call(w: &mut Two, window: &Window, id: &str, u: &Value) {
     let (lico, avatar) = (w.claude.0.clone(), w.codex.0.clone());
     let side = &u["sidebar"];
-    assert_eq!(side["tab_labels"], json!(["Directories", "Chats", "Bots"]));
+    assert_eq!(side["tab_labels"], json!(["Directories", "Chats"]));
     assert!(side["calls_tab_rect"].is_null() && side.get("call_entries").is_none() && side.get("call_peer_starters").is_none(), "{side}");
     let tab = |session: &str| u["tabs"]["items"].as_array().unwrap().iter().find(|tab| tab["session"] == session).unwrap().clone();
     assert!(tab(&lico)["room"] == id && tab(&avatar)["room"] == id);

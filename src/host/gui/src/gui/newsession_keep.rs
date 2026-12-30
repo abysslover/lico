@@ -28,7 +28,7 @@ pub(super) fn not_kept(reply: &Value) -> Option<String> {
 
 impl Form {
     pub(super) fn can_keep(&self) -> bool {
-        self.keep.here && !self.local && !self.worktree && self.bot_dir.is_none() && self.going_on.is_none() && !self.wiz.is_some_and(|w| w.home)
+        self.keep.here && !self.local && !self.worktree && self.going_on.is_none()
     }
 
     /// The name that is typed is to be the project's.

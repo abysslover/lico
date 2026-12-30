@@ -8,7 +8,6 @@
 use cosmic_text::{Color, SwashCache};
 use serde_json::{json, Value};
 
-use super::super::bot_switch;
 use super::super::controls::{self, Action};
 use super::super::editor;
 use super::super::App;
@@ -26,9 +25,6 @@ pub struct TabItemGeom {
     /// `M22-P03`: the call id of the room this session is in (the mark `⇄` on its tab), and the rect of the mark, whose click opens the room.
     pub room: Option<String>,
     pub mark_rect: Option<[f32; 4]>,
-    /// `M25-P37b`: the slide switch of a Bot tab (none on a tab that is no Bot's): the box of its click and whether the Bot is pinned.
-    pub switch_rect: Option<[f32; 4]>,
-    pub pinned: bool,
     pub rect: [f32; 4],
     pub close_rect: [f32; 4],
     /// `M29-P22`: the name of the picture at the front of the tab (the kind of the session) and where it was drawn.
@@ -103,12 +99,8 @@ impl App {
         }
     }
 
-    /// `M29-P22`: the picture at the front of a tab says the kind of its session, where a letter said it before: the chip of a Local LLM session (it has no folder, and is
-    /// not a Bot session), the robot of a Bot session (in the Bots place or pinned in a folder, `M25-P37b`), else the picture of its program, as on its card in Chats.
+    /// `M29-P22`: the picture at the front of a tab says the kind of its session, matching its card in Chats.
     pub(crate) fn tab_picture(row: &Row) -> (Icon, u32) {
-        if row.provider != "local" && (row.is_global() || !row.bot.is_empty()) {
-            return (Icon::Bot, 0xFF4E_D4B8);
-        }
         (super::icon_of(&row.provider), super::icon_argb(&row.provider))
     }
 
@@ -144,8 +136,6 @@ impl App {
                     "unread": t.unread,
                     "room": t.room,
                     "mark_rect": t.mark_rect,
-                    "switch_rect": t.switch_rect,
-                    "pinned": t.pinned,
                     "rect": t.rect,
                     "close_rect": t.close_rect,
                     "picture": t.picture,
@@ -211,7 +201,7 @@ impl App {
         } else if self.ui.tab_scroll >= total {
             self.ui.tab_scroll = total - 1;
         }
-        let entries: Vec<(String, String, bool, bool, String, bool, bool, Option<String>, Option<bool>)> = self
+        let entries: Vec<(String, String, bool, bool, String, bool, bool, Option<String>)> = self
             .ui
             .numbered
             .iter()
@@ -226,7 +216,6 @@ impl App {
                     self.row_unread(r),
                     !r.approvals.is_empty(),
                     self.ui.sidebar.calls.room_of(&r.session).map(|c| c.call_id.clone()),
-                    bot_switch::has_switch(r).then(|| bot_switch::is_pinned(r)), // the slide switch of a Bot tab, and where it stands (`M25-P37b`)
                 ))
             })
             .collect();
@@ -309,7 +298,7 @@ impl App {
         let picture_room = picture_side + 4.0 * s;
         let widths: Vec<f32> = entries
             .iter()
-            .map(|(_, cap, _, _, _, _, _, room, switch)| controls.width(fs, &if room.is_some() { format!("{cap} {mark_glyph}") } else { cap.clone() }) + 14.0 * s + picture_room + close_w + if switch.is_some() { bot_switch::room(s) } else { 0.0 })
+            .map(|(_, cap, _, _, _, _, _, room)| controls.width(fs, &if room.is_some() { format!("{cap} {mark_glyph}") } else { cap.clone() }) + 14.0 * s + picture_room + close_w)
             .collect();
         let browser_widths: Vec<f32> = browser_entries.iter().map(|(_, cap, ..)| controls.width(fs, cap) + 14.0 * s + picture_room + close_w).collect();
         let terminal_widths: Vec<f32> = terminal_entries.iter().map(|(_, cap, _)| controls.width(fs, cap) + 14.0 * s + picture_room + close_w).collect();
@@ -355,7 +344,7 @@ impl App {
             let _own = lico_gui_primitives::lang::as_is();
             let mut tx = x_left + 6.0 * s;
             for idx in self.ui.tab_scroll..entries.len() {
-                let (ref sid, ref cap, is_global, selected, ref state, unread, has_app, ref room, switch) = entries[idx];
+                let (ref sid, ref cap, is_global, selected, ref state, unread, has_app, ref room) = entries[idx];
                 let tw = widths[idx];
                 if tx + tw > tabs_limit_x && idx > self.ui.tab_scroll {
                     break;
@@ -376,23 +365,17 @@ impl App {
                 };
                 controls::fill(buf, width, height, trect, fill);
                 if selected {
-                    let accent = if is_global || switch == Some(true) { 0xFF4E_D4B8 } else { 0xFF56_B4FF };
+                    let accent = if is_global { 0xFF4E_D4B8 } else { 0xFF56_B4FF };
                     controls::fill(buf, width, height, [trect[0], trect[1], trect[2], trect[1] + 2.0 * s], accent);
                 }
                 let crect = [rx1 - close_w - 2.0 * s, by0 + 2.0 * s, rx1 - 2.0 * s, by1];
                 let label = if room.is_some() { format!("{cap} {mark_glyph}") } else { cap.clone() };
-                // `M25-P37b`: the slide switch of a Bot tab sits right of the title and before the cross; a tab too narrow to show it clear of the title has none drawn
-                let switch_at = switch.map(|pinned| (bot_switch::place(crect[0] - 2.0 * s, by0, y1 - 1.0, s, pinned), pinned)).filter(|(p, _)| p.hit[0] > tx + 12.0 * s + picture_room);
-                let label_end = switch_at.as_ref().map_or(crect[0], |(p, _)| p.hit[0]) - 2.0 * s;
+                let label_end = crect[0] - 2.0 * s;
                 let prect = [tx + 5.0 * s, by0 + s, tx + 5.0 * s + picture_side, by0 + s + picture_side];
                 super::icons::draw(buf, width, height, pictures[idx].0, prect, pictures[idx].1, fill);
                 let text_x = tx + 7.0 * s + picture_room;
                 controls.text(fs, swash, buf, width, height, text_x, by0 + s, label_end as i32, &label, text_col);
                 controls.target(trect, Action::Tab(sid.clone()));
-                if let Some((p, pinned)) = &switch_at {
-                    bot_switch::draw(buf, width, height, p, *pinned);
-                    controls.target(p.hit, Action::BotSwitch(sid.clone()));
-                }
                 // the mark: the last glyph of the label; it is registered after the tab, so its click wins and opens the room
                 let mark_rect = room.as_ref().and_then(|cid| {
                     let x1 = (text_x + controls.width(fs, &label)).min(label_end);
@@ -410,8 +393,6 @@ impl App {
                     label,
                     room: room.clone(),
                     mark_rect,
-                    switch_rect: switch_at.as_ref().map(|(p, _)| p.hit),
-                    pinned: switch_at.as_ref().is_some_and(|(_, pinned)| *pinned),
                     global: is_global,
                     selected,
                     state: state.clone(),
@@ -524,13 +505,9 @@ mod tests {
         let picture = |r: &Row| App::tab_picture(r).0;
         assert_eq!(["claude", "agy", "codex", "local"].map(|k| picture(&row(k))), [Icon::Claude, Icon::Agy, Icon::Codex, Icon::Local], "the picture of the program, as on its card in Chats");
         assert_eq!(["claude", "agy", "codex", "local"].map(|k| a.tab_caption(&row(k))), ["n", "n", "n", "n"], "no letter and no slash before the name (M29-P22)");
-        let no_folder = Row { cwd: String::new(), ..row("local") }; // a local session has no folder, and is still not a Bot session
+        let no_folder = Row { cwd: String::new(), ..row("local") };
         assert_eq!(picture(&no_folder), Icon::Local);
-        let bot = Row { cwd: String::new(), ..row("claude") }; // M25-P18: a Bot session (no folder) has the robot, whatever program runs it
-        let pinned = Row { bot: "0123456789ab".into(), ..row("agy") }; // M25-P37b: a Bot pinned in its folder is still a Bot, the slide switch says it is on
-        assert_eq!([picture(&bot), picture(&pinned)], [Icon::Bot, Icon::Bot]);
-        assert_eq!(a.tab_caption(&bot), "n");
-        let colours: Vec<u32> = [row("claude"), row("agy"), row("codex"), row("local"), bot].iter().map(|r| App::tab_picture(r).1).collect();
+        let colours: Vec<u32> = [row("claude"), row("agy"), row("codex"), row("local")].iter().map(|r| App::tab_picture(r).1).collect();
         assert!(colours.iter().enumerate().all(|(i, c)| colours[..i].iter().all(|d| d != c)), "each kind has a colour of its own: {colours:x?}");
     }
 }

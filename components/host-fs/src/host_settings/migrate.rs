@@ -37,10 +37,11 @@ fn is_local_nav_entry(obj: &serde_json::Map<String, Value>) -> bool {
     !global && !remote
 }
 
-fn remap_nav_array(arr: &[Value], from: &str, to: &str, dedup_adjacent: bool) -> (Vec<Value>, bool) {
+fn remap_nav_array(arr: &[Value], from: &str, to: &str, dedup_adjacent: bool, tracked_idx: Option<usize>) -> (Vec<Value>, bool, Option<usize>) {
     let mut out = Vec::with_capacity(arr.len());
     let mut changed = false;
-    for item in arr {
+    let mut mapped_idx = None;
+    for (i, item) in arr.iter().enumerate() {
         let mut next = item.clone();
         if let Some(obj) = next.as_object_mut().filter(|o| is_local_nav_entry(o)) {
             if let Some(new_cwd) = obj.get("cwd").and_then(Value::as_str).and_then(|c| remap_path(c, from, to)) {
@@ -48,18 +49,29 @@ fn remap_nav_array(arr: &[Value], from: &str, to: &str, dedup_adjacent: bool) ->
                 changed = true;
             }
         }
-        if dedup_adjacent && out.last() == Some(&next) {
+        let pos = if dedup_adjacent && out.last() == Some(&next) {
             changed = true;
-            continue;
+            out.len() - 1
+        } else {
+            out.push(next);
+            out.len() - 1
+        };
+        if tracked_idx == Some(i) {
+            mapped_idx = Some(pos);
         }
-        out.push(next);
     }
-    (out, changed)
+    (out, changed, mapped_idx)
 }
 
 /// Rewrites `last_cwd`, `dir_history`, and `dir_bookmarks` in `settings.json` atomically (`0600`) when any entry matches
 /// `from` or a subpath under `from`. Returns `Ok(true)` if the file was updated, `Ok(false)` if unchanged or absent.
 pub fn migrate_paths(handoff_dir: &Path, from: &str, to: &str) -> Result<bool, &'static str> {
+    migrate_paths_opts(handoff_dir, from, to, true)
+}
+
+/// Same as `migrate_paths`, allowing callers (e.g. `project.migrate --sessions none`) to leave live `dir_history`
+/// untouched while still updating `last_cwd` and `dir_bookmarks`.
+pub fn migrate_paths_opts(handoff_dir: &Path, from: &str, to: &str, rewrite_history: bool) -> Result<bool, &'static str> {
     if trim_slash(from) == trim_slash(to) {
         return Ok(false);
     }
@@ -72,20 +84,30 @@ pub fn migrate_paths(handoff_dir: &Path, from: &str, to: &str) -> Result<bool, &
         map.insert("last_cwd".into(), Value::String(new_cwd));
         changed = true;
     }
-    if let Some(arr) = map.get("dir_history").and_then(Value::as_array) {
-        let (next, c) = remap_nav_array(arr, from, to, true);
-        if c {
-            let len = next.len();
-            map.insert("dir_history".into(), Value::Array(next));
-            if let Some(idx) = map.get("dir_history_idx").and_then(Value::as_i64) {
-                let clamped = if len == 0 { 0 } else { idx.clamp(0, (len - 1) as i64) };
-                map.insert("dir_history_idx".into(), json!(clamped));
+    if rewrite_history {
+        if let Some(arr) = map.get("dir_history").and_then(Value::as_array) {
+            let raw_idx = map.get("dir_history_idx").and_then(Value::as_i64);
+            let tracked = raw_idx.and_then(|i| usize::try_from(i).ok());
+            let (next, c, mapped_idx) = remap_nav_array(arr, from, to, true, tracked);
+            if c {
+                let len = next.len();
+                map.insert("dir_history".into(), Value::Array(next));
+                if let Some(idx) = raw_idx {
+                    let next_idx = if len == 0 {
+                        0
+                    } else if let Some(m) = mapped_idx {
+                        (m as i64).clamp(0, (len - 1) as i64)
+                    } else {
+                        idx.clamp(0, (len - 1) as i64)
+                    };
+                    map.insert("dir_history_idx".into(), json!(next_idx));
+                }
+                changed = true;
             }
-            changed = true;
         }
     }
     if let Some(arr) = map.get("dir_bookmarks").and_then(Value::as_array) {
-        let (next, c) = remap_nav_array(arr, from, to, false);
+        let (next, c, _) = remap_nav_array(arr, from, to, false, None);
         if c {
             map.insert("dir_bookmarks".into(), Value::Array(next));
             changed = true;

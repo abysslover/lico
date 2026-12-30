@@ -109,13 +109,11 @@ pub(crate) fn question(row: &Row, limit: u64) -> (String, Vec<Choice>) {
             format!("The program starts again with an empty context and is told the last turns. Same name, folder and model.{runs}{taken_up}")
         };
         choices.push(choice(RENEW, "Exit and Continue", means, !keeps || nothing_ends || stays && !working)); // (card 60: nothing that runs ends with it)
-        if row.bot.is_empty() {
-            choices.extend(others(&row.provider).enumerate().map(|(i, (key, _, label))| Choice { over: (i == 0).then_some(ELSEWHERE), ..choice(key, label, String::new(), false) }));
-        }
+        choices.extend(others(&row.provider).enumerate().map(|(i, (key, _, label))| Choice { over: (i == 0).then_some(ELSEWHERE), ..choice(key, label, String::new(), false) }));
     }
-    if runs_now && row.bot.is_empty() {
+    if runs_now {
         let ends = if cut.is_empty() { String::new() } else { format!("{cut}.") };
-        choices.push(Choice { over: Some(""), ..choice(EXIT, "Exit", format!("The session ends. Its conversation stays in Chats, where a click opens it again.{runs}{timers}{ends}"), false) }); // (apart from the programs above it) // (a pinned Bot always lives)
+        choices.push(Choice { over: Some(""), ..choice(EXIT, "Exit", format!("The session ends. Its conversation stays in Chats, where a click opens it again.{runs}{timers}{ends}"), false) }); // (apart from the programs above it)
     }
     choices.push(choice(LATER, "Not now", "Nothing changes.".into(), false));
     (said, choices)

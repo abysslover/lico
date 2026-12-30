@@ -71,12 +71,9 @@ fn move_session_visibility_rules_match_supported_providers_and_exclusions() {
         assert_eq!(a.move_session_reason(), None, "{provider} disconnected local should be eligible");
     }
 
-    // Exclusions: exited, pinned Bot, remote SSH, git worktree, unsupported provider
+    // Exclusions: exited, remote SSH, git worktree, unsupported provider
     a.ui.rows = vec![local_row("claude", "exited", "/work/old")];
     assert_eq!(a.move_session_reason(), Some("the session has ended"));
-
-    a.ui.rows = vec![Row { bot: "bot-1".into(), ..local_row("claude", "running", "/work/old") }];
-    assert_eq!(a.move_session_reason(), Some("pinned Bot cannot move here"));
 
     a.ui.rows = vec![Row { ssh_host: "gpu-box".into(), ..local_row("claude", "running", "/work/old") }];
     assert_eq!(a.move_session_reason(), Some("this machine only"));
@@ -249,7 +246,6 @@ fn project_migrate_ask_dir_to_dry_run_preview_blocking_highlight_then_confirm_an
     assert!(text.contains("Destination: /work/new_proj/sub"), "{text}");
     assert!(text.contains("Decision Board: bbf6bdc0edf7 -> /work/new_proj (git root)"), "{text}");
     assert!(text.contains("Handoffs: 11 files to copy, 11 inbox entries to rewrite (4 inboxes)"), "{text}");
-    assert!(text.contains("Pinned Bots (1):") && text.contains("bsess99 -> /work/new_proj/sub"), "{text}");
     assert!(text.contains("Sessions (1):") && text.contains("s123456 (agy) -> /work/new_proj/sub"), "{text}");
     assert!(text.contains("Skipped (1):") && text.contains("wt12345"), "{text}");
     assert!(text.contains("BLOCKED") && text.contains("[!] busy123"), "blocking session highlighted: {text}");
@@ -286,7 +282,7 @@ fn project_migrate_ask_dir_to_dry_run_preview_blocking_highlight_then_confirm_an
 
     assert!(a.ui.panel.is_none(), "panel closed after migration");
     assert_eq!(a.ui.sidebar.cwd, "/work/new_proj/sub", "sidebar navigated to <NEW>");
-    assert_eq!(a.ui.flash.as_deref(), Some("Migrated project: board, 11 handoffs, 1 bot, 1 session moved."));
+    assert_eq!(a.ui.flash.as_deref(), Some("Migrated project: board, 11 handoffs, 1 session moved."));
 }
 
 #[test]
@@ -340,7 +336,6 @@ fn new_migrate_gui_strings_translate_into_korean() {
         "Migrated project: board, 11 handoffs, 1 session moved.",
         "Handoffs: 11 files to copy, 11 inbox entries to rewrite (4 inboxes)",
         "Decision Board: bbf6bdc0edf7 -> /work/new (git root)",
-        "pinned Bot cannot move here",
         "git worktree session cannot move",
     ];
     for s in samples {

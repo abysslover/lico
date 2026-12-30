@@ -87,7 +87,7 @@ fn accounts_screen_allows_ssh_remote_provider_even_when_not_installed_locally() 
 fn new_session_wizard_offers_install_for_uninstalled_providers_and_opens_installer() {
     let mut a = app(1.0, false);
     set_installed_map(&mut a, true, false, false);
-    a.form_open_wizard(false);
+    a.form_open_wizard();
     a.ui.panel.as_mut().unwrap().accounts = vec![("a1".into(), "claude".into(), "Work".into(), true), ("a2".into(), "codex".into(), "Code".into(), true)];
     let tiles = a.wizard_tiles().unwrap();
     assert_eq!(tiles.iter().map(|t| (t.provider, t.enabled)).collect::<Vec<_>>(), [("claude", true), ("agy", false), ("codex", false), ("local", true)]);
@@ -261,9 +261,9 @@ fn full_lifecycle_prompt_progress_cancel_failed_manual_cmd_and_done_refresh() {
 fn agy_install_done_immediately_enables_agy_without_restart_and_continues_to_new_session() {
     let mut a = app(1.0, false);
     set_installed_map(&mut a, true, true, false);
-    a.form_open_wizard(false);
+    a.form_open_wizard();
     assert!(!a.wizard_tiles().unwrap()[1].enabled);
-    assert!(a.open_provider_install("agy", ReturnTo::NewSession { wizard_home: false, bot_dir: None, one_page: false }));
+    assert!(a.open_provider_install("agy", ReturnTo::NewSession { one_page: false }));
     a.apply_install_start(
         "agy",
         &json!({

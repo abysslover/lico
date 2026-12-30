@@ -56,7 +56,7 @@ pub const USAGE: &str = "usage: lico [--socket PATH] <command>\n\
                  drive an owner-configured sandbox profile from <state_dir>/sandboxes.json (socket-only)\n\
   provider install claude|codex|agy | status [claude|codex|agy] | cancel claude|codex|agy\n\
                  install a missing provider CLI from its official user-space HTTPS installer, check status, or cancel (socket-only)\n\
-  project show [DIR] | move PROJECT DIR | migrate OLD_DIR|PROJECT NEW_DIR [--mode auto|in-place|renew] [--sessions all|open|none] [--no-archive|--wait-archive] [--dry-run]   project id, board rebind, or full automated project migration (handoffs, board, Bots, sessions, settings)\n\
+  project show [DIR] | move PROJECT DIR | migrate OLD_DIR|PROJECT NEW_DIR [--mode auto|in-place|renew] [--sessions all|open|none] [--no-archive|--wait-archive] [--dry-run]   project id, board rebind, or full automated project migration (handoffs, board, sessions, settings)\n\
   board show|check|cards [--state S] [--after N] [--limit N] | card N | card put TITLE [--body T] [--options JSON] [--card N --ver V] | card withdraw N --ver V | note KEY | note put KEY TEXT [--ver V] | search WORDS [--limit N] [--project ID]\n\
                  the decision board of a project (a sqlite file in the state folder, never in the project): `board aside --project ID` keeps a damaged one beside a new one, `board purge --project ID` deletes it, each after you type the id; `board` never answers a card\n\
   decision list [--state S] [--limit N] | get N | answer|change N OPTION [--note TEXT] [--no-tell] [--project ID]\n\
@@ -77,7 +77,6 @@ pub const USAGE: &str = "usage: lico [--socket PATH] <command>\n\
   session rebind ID ACCOUNT      move a session whose provider is gone to another account\n\
   session mode ID auto|default   switch a session's permission mode (restarts an idle Claude session cleanly)\n\
   session continue ID|--conversation PROGRAM:ID claude|codex|agy [--again ID | --account A --folder DIR --name N]   go on with a session (or with a conversation of a program's own files) in a new session of another program (--again: send once more to the one made before)\n\
-  bot pin DIR --program claude|codex|agy [--account ID] | bot pin --session ID [--dir DIR] | bot unpin ADDRESS | bot move ADDRESS NEWDIR | bot list | bot find ADDRESS WORDS [--kind files|commits|chats] [--limit N] | bot session ADDRESS CHAT [--before N] [--bytes N] | bot memory ADDRESS [--previous] | bot refresh ADDRESS   a pinned Bot: the session of a work directory, with an address of its own (lico://bot/ID); the host keeps it alive, the memory guard never closes it; a session that is there is moved into the folder and unpin puts it back; move says where the directory of the Bot is now (it keeps its address, its note and its conversation); find and session read what the Bot's folder holds (the places that hold every word, and one conversation of it by the name find gave, provider:id); memory prints the note the Bot keeps of its own (the one thing it writes; --previous the version before it); refresh asks it now to bring that note up to date (not more than once in ten minutes for a Bot, and a slash command in a session of its folder asks it too)\n\
   find WORDS [--sort main|between|sub]... [--limit N] [--after NAME] [--ssh-host HOST]   the conversations of this machine whose title, folder or one saying holds every word (the word search of the window; --sort: only the conversations of you and an agent, those between agents, or those of sub-agents, more than one may be given; --after: the place the last answer gave for the next page; --ssh-host: the chats kept on that computer, searched there: Local LLM, and Claude and Codex of your accounts on it)\n\
   session choices ID | choose ID [--model NAME] [--effort LEVEL] [--ultracode on|off]   the model and the effort of a live session: what it offers, and a switch\n\
   session choose ID [--planner NAME|default] [--executor NAME|default]   the two roles of agy's Orchestrator, written to the settings of the session's home\n\
@@ -347,7 +346,17 @@ pub fn run_with(args: Vec<String>, browser: &dyn BrowserCliPort, display: &dyn D
             let generation = session_generation(&mut conn, id);
             expect_ok(call(&mut conn, json!({"op": "session.rebind", "session": id, "generation": generation, "account": account})));
         }
-        ["find", rest @ ..] => lico_bots::bot_cli::finish(call(&mut connect(&socket), crate::find_cli::request(rest).unwrap_or_else(|_| die(1, USAGE)))),
+        ["find", rest @ ..] => {
+            let reply = call(&mut connect(&socket), crate::find_cli::request(rest).unwrap_or_else(|_| die(1, USAGE)));
+            let ok = reply["ok"] == json!(1);
+            match reply.get("text").and_then(Value::as_str).filter(|text| ok && !text.is_empty()) {
+                Some(text) => print!("{text}"),
+                None => println!("{reply}"),
+            }
+            if !ok {
+                std::process::exit(2);
+            }
+        }
         ["report", rest @ ..] => {
             let parsed = crate::report_cli::parse(rest).unwrap_or_else(|_| die(1, USAGE));
             let reply = call(&mut connect(&socket), parsed.request);
@@ -372,7 +381,6 @@ pub fn run_with(args: Vec<String>, browser: &dyn BrowserCliPort, display: &dyn D
             crate::board_cli::finish(call(&mut connect(&socket), crate::board_cli::confirmed_request(verb, rest, &typed).unwrap_or_else(|_| die(1, "the id typed is not the project's: nothing was changed"))))
         }
         ["board", rest @ ..] => crate::board_cli::finish(call(&mut connect(&socket), crate::board_cli::board_request(rest, &std::env::current_dir().unwrap_or_default()).unwrap_or_else(|_| die(1, USAGE)))),
-        ["bot", verb, rest @ ..] => lico_bots::bot_cli::finish(call(&mut connect(&socket), lico_bots::bot_cli::request(verb, rest, &std::env::current_dir().unwrap_or_default()).unwrap_or_else(|_| die(1, USAGE)))),
         ["session", "continue", id, rest @ ..] => drop(expect_ok(call(&mut connect(&socket), crate::continue_cli::request(id, rest).unwrap_or_else(|_| die(1, USAGE))))),
         ["session", verb @ ("choices" | "choose"), id, rest @ ..] => drop(expect_ok(call(&mut connect(&socket), crate::choices_cli::request(verb, id, rest, || session_generation(&mut connect(&socket), id)).unwrap_or_else(|_| die(1, USAGE))))),
         ["session", "mode", id, mode] => {

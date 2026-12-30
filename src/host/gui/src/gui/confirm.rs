@@ -162,7 +162,6 @@ impl App {
             worktree_exists: row.worktree_exists && act != Act::Context, // the question has one answer: the worktree is kept
             dirty_confirm: false,
             detail: match act {
-                Act::Rename if !row.bot.is_empty() => "bot".to_string(), // a Bot session: the hint says an empty name goes back to Bot
                 Act::Delete if row.provider == "local" => row.ssh_host.clone(), // its record is in the home of that computer, for every Lico that opened it
                 _ => String::new(),
             },
@@ -488,8 +487,7 @@ impl App {
         let folder = if ask.cwd.is_empty() { "Its scratch workspace is removed with it.".to_string() } else { format!("The folder {} is not touched.", ask.cwd) };
         match ask.act {
             Act::Rename => {
-                let empty = if ask.detail == "bot" { "Empty goes back to Bot." } else { "Empty goes back to the first name." };
-                ("Rename".into(), vec![format!("Type the new name of {named}."), format!("Enter saves, Esc cancels. {empty}"), "At most 60 characters. Other windows and the command line show the name too.".into()])
+                ("Rename".into(), vec![format!("Type the new name of {named}."), "Enter saves, Esc cancels. Empty goes back to the first name.".into(), "At most 60 characters. Other windows and the command line show the name too.".into()])
             }
             Act::Close | Act::CloseTab => ("Close session".into(), vec![format!("Stop the work of {named} and close it?"), "The turn that is running ends and what it has not said yet is lost.".into(), "The session and its conversation stay; Chats / Ctrl+R brings it back.".into(), String::new(), "Y  stop and close".into(), "N  keep it running".into()]),
             Act::Context => (String::new(), Vec::new()), // (answered above)

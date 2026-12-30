@@ -5,23 +5,23 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 33.2,
+    "compile_s": 20.6,
     "peak_mib": 0.0,
     "wall_s": 0.01
   },
   "date": "2026-12-30",
-  "hash": "dcf20a7e44b3f9db23dc31e9b7d34be08cf91e78038b11345acfc01009a4c465",
+  "hash": "530b5edbe062ced35fe09d1455dd4f1b15ee1465536c11ee9da157950b8a4017",
   "inputs": {
     "dependencies": [],
     "externals": [],
     "files": [
       [
         "Cargo.toml",
-        "a2d7abee906174317f4d545ea819cb43b080af0e7ddc33165a5b1a28e52a7926"
+        "8139da15bee0697bb1b5cedd783b044d780a193b8dbf01cee477dfa6662f4a9e"
       ],
       [
         "SPEC.md",
-        "3f038239fa1e5ca61cd95248b1e58acfa6b7358cb4b117b829cda31f95fc584e"
+        "c4b91ec134a7824f59b40bf25cf076b19a2531f82e7258387a8df1d9f90cea29"
       ],
       [
         "lang/en.txt",
@@ -29,15 +29,15 @@
       ],
       [
         "lang/ko.txt",
-        "3a0ee8b3f3dd3f424f3bf903684056753d0d840989fb8d2c900b63facb85b320"
+        "adb5d12e01f58d7f4615552e48eac4810f6155cae8db6d27cc5d2fede6845912"
       ],
       [
         "src/controls.rs",
-        "88347626ec9f331241c14cfbc57eacc9f4573f8851e69f0e1bc0f32f8cc06af4"
+        "154a4607a636aa552534108fbac0b16793bb8ab67f1b572eec47ac31b38b6ab9"
       ],
       [
         "src/icons.rs",
-        "20d76e25d089ae325abce0b8fc3e460ae71902f540a574ac55522279a31eb772"
+        "9ec485c54dedfde95f46df2eef8a5b8b821b4c50dc6c490a92e37a314b338913"
       ],
       [
         "src/icons_tests.rs",
@@ -81,7 +81,7 @@
       ],
       [
         "src/words.rs",
-        "3d1042d28985f6b70e9df17afdaa483a488887fc8cd1219c46979d0033aefceb"
+        "291e6e01cd8981edd6dd3ea33f6b77a5c214358d4a11abd6aa7e6bcb365c586f"
       ],
       [
         "tests/contract.rs",
@@ -97,7 +97,7 @@
     "ignored": 0,
     "passed": 54
   },
-  "surface_hash": "3b6887adff02e3c390d35f14d03cda2eb4e630e05543e54bbd0a3d301ea15fdd",
+  "surface_hash": "f4a556dd7299b251d3eca93ace725c3fbefb60563744f420a4e5d49050811460",
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.45"
+  "version": "0.0.46"
 }

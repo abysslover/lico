@@ -1,9 +1,8 @@
 //! The picture of agy in New session (M23-P04c, M25-P05): it is there when the program is found on this machine, and a click starts a session in the folder on the left, or in the Bots place when the
 //! wizard is the Bot session's. The host looks for a file named `agy` and tells the window; what it runs is the stand-in.
 
-use lico_stage::agy::{by_start, on_the_path, put_program, starts};
+use lico_stage::agy::{on_the_path, put_program, starts};
 use lico_stage::http::ToolDoor;
-use lico_stage::menus::SESSION;
 use lico_stage::{all_drawn, body, centre, each, new_session, size, wait_for, wait_until, Desk, Programs, Window};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -132,34 +131,6 @@ fn a_grey_picture_says_that_agy_is_not_installed_and_opens_nothing_and_each_open
     window.closed();
     std::fs::remove_file(own.join("agy")).unwrap();
     assert_eq!(new_session_panel(&window)["form"]["tiles"][1]["enabled"], false);
-}
-
-/// The owner's report of 2026-12-01 (M25-P38).
-#[test]
-fn agy_of_a_new_bot_session_starts_in_the_bots_place_and_the_switch_of_its_tab_pins_it_in_the_folder_on_the_left() {
-    let desk = desk();
-    let project = desk.folder.folder("project").canonicalize().unwrap();
-    let window = in_the_project(desk, &project, "files");
-    window.send("load");
-    window.until(|u| u["toolbar"]["shown"] == true);
-    window.menu_click(SESSION, "New Bot session");
-    let agy = window.panel(|p| all_drawn(&p["form"]["tiles"]))["form"]["tiles"][1].take();
-    assert!(agy["provider"] == "agy" && agy["enabled"] == true, "{agy}");
-    window.until(|u| u["sidebar"]["cwd"] == project.to_str().unwrap());
-    window.click(centre(&agy["rect"]));
-    let made = started(&window);
-    assert!(made["provider"] == "agy" && made["cwd"].as_str().unwrap_or("").is_empty() && made["scratch"] == true, "{made}");
-    assert_ne!(folder_of(&wait_for(|| starts(&window.folder).first().cloned())), project);
-    let sid = made["session"].as_str().unwrap();
-    let tab = window.tab(sid);
-    assert!(tab["switch_rect"].is_array() && tab["pinned"] == false, "{tab}");
-    window.click(centre(&tab["switch_rect"]));
-    let pinned = wait_for(|| Some(window.conn().session(sid)).filter(|s| s["bot"].is_string() || s["bot"].is_object() || s["bot"] == true));
-    assert_eq!(std::fs::canonicalize(pinned["cwd"].as_str().unwrap()).unwrap(), project);
-    wait_until(|| starts(&window.folder).len() == 2);
-    let moved = &by_start(&window.folder)[1];
-    assert!(folder_of(&starts(&window.folder)[1]) == project && !moved.iter().any(|m| m["method"] == "session/new"), "the same conversation goes on there: {moved:?}");
-    window.until(|u| u["tabs"]["items"].as_array().unwrap().iter().any(|t| t["session"] == sid && t["pinned"] == true));
 }
 
 #[test]

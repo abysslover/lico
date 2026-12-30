@@ -11,7 +11,6 @@ use serde_json::{json, Value};
 use winit::event::KeyEvent;
 use winit::keyboard::{Key, NamedKey};
 
-use super::super::bot_switch;
 use super::super::App;
 use super::tabs::TabItemGeom;
 
@@ -82,11 +81,10 @@ impl App {
         }
     }
 
-    /// A press on the tab of `session`: the drag is armed, unless the tab is a pinned Bot's or the only one.
+    /// A press on the tab of `session`: the drag is armed unless it is the only tab.
     pub(crate) fn tab_drag_arm(&mut self, session: &str, x: f32, y: f32) {
-        let pinned = self.ui.rows.iter().any(|r| r.session == session && bot_switch::is_pinned(r));
         let drawn = self.ui.tabs_geom.items.iter().any(|t| t.session == session); // the box of the conversations elsewhere names a session that has no tab here (M29-P19)
-        self.ui.tab_drag = (!pinned && drawn && self.ui.numbered.len() > 1).then(|| TabDrag { session: session.into(), from: (x, y), moving: false, landing: None, stepped: None });
+        self.ui.tab_drag = (drawn && self.ui.numbered.len() > 1).then(|| TabDrag { session: session.into(), from: (x, y), moving: false, landing: None, stepped: None });
     }
 
     /// The pointer moved: true when the picture changed.
@@ -110,8 +108,7 @@ impl App {
             let reach = (t.rect[3] - t.rect[1]) * REACH;
             y >= t.rect[1] - reach && y < t.rect[3] + reach
         });
-        let pinned = self.ui.numbered.iter().filter(|id| self.ui.rows.iter().any(|r| &r.session == *id && bot_switch::is_pinned(r))).count();
-        let lands = if near && step == 0 { landing(&self.ui.numbered, pinned, &shown, &drag.session, x) } else { None };
+        let lands = if near && step == 0 { landing(&self.ui.numbered, 0, &shown, &drag.session, x) } else { None };
         let changed = started || lands != drag.landing;
         drag.landing = lands;
         if step != 0 && drag.stepped.is_none_or(|at| at.elapsed() >= STEP_EVERY) {
@@ -210,7 +207,6 @@ mod tests {
 
     fn strip(a: &mut App) {
         a.ui.rows = ["p", "a", "b", "c"].iter().map(|id| Row { session: id.to_string(), provider: "claude".into(), ..Default::default() }).collect();
-        (a.ui.rows[0].bot, a.ui.rows[0].bot_pinned_at) = ("aaaaaaaaaaaa".into(), 10);
         a.refresh_list();
         assert_eq!(a.ui.numbered, ["p", "a", "b", "c"]);
         a.ui.tabs_geom.items = a.ui.numbered.iter().enumerate().map(|(i, id)| TabItemGeom { session: id.clone(), rect: [300.0 + 103.0 * i as f32, 40.0, 400.0 + 103.0 * i as f32, 70.0], ..Default::default() }).collect();
@@ -220,8 +216,6 @@ mod tests {
     fn a_press_arms_a_small_move_is_a_click_and_a_release_in_a_gap_asks_the_host_for_that_place() {
         let mut a = app(1.0, false);
         strip(&mut a);
-        a.tab_drag_arm("p", 350.0, 55.0);
-        assert!(a.ui.tab_drag.is_none(), "a pinned Bot's tab is not dragged");
         a.tab_drag_arm("c", 650.0, 55.0);
         a.ui.mouse = (653.0, 57.0);
         assert!(!a.tab_drag_move() && !a.ui.tab_drag.as_ref().unwrap().moving, "a few points are a click");
@@ -233,7 +227,7 @@ mod tests {
         assert!(!a.tab_drag_move(), "the same gap: nothing to draw again");
         a.ui.mouse = (320.0, 60.0);
         assert!(a.tab_drag_move());
-        assert_eq!(mark_x(a.ui.tab_drag.as_ref(), &a.ui.tabs_geom.items, 3.0), Some(401.5), "over the pinned Bot: the gap after it");
+        assert_eq!(mark_x(a.ui.tab_drag.as_ref(), &a.ui.tabs_geom.items, 3.0), Some(298.5), "left of the first tab: the leading edge");
         a.ui.mouse = (320.0, 400.0);
         assert!(a.tab_drag_move() && a.ui.tab_drag.as_ref().unwrap().landing.is_none(), "far below the strip nothing lands");
         assert_eq!(mark_x(a.ui.tab_drag.as_ref(), &a.ui.tabs_geom.items, 3.0), None);

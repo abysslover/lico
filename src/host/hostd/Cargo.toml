@@ -39,7 +39,6 @@ lico-util = { path = "../../../components/util" }
 lico-search = { path = "../../../components/search" }
 lico-usage = { path = "../../../components/usage" }
 lico-board = { path = "../../../components/board" }
-lico-bots = { path = "../../../components/bots" }
 lico-zstd = { path = "../../../components/zstd" }
 lico-text = { path = "../../../components/text" }
 lico-agy = { path = "../../../components/agy" }

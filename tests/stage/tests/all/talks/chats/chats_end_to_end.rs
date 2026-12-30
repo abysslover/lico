@@ -31,9 +31,9 @@ fn the_chats_tab_and_the_command_agree_and_one_click_resume_opens_the_latest_cha
     w.click(w.tab_body(&first_sid));
     w.until(|u| u["sidebar"]["cwd"] == path(&proj));
 
-    // 1. the three tabs and what the Chats tab lists
+    // 1. the two tabs and what the Chats tab lists
     let sb = w.ui()["sidebar"].clone();
-    assert_eq!(sb["tab_labels"], json!(["Directories", "Chats", "Bots"]));
+    assert_eq!(sb["tab_labels"], json!(["Directories", "Chats"]));
     w.click(centre(&sb["chats_tab_rect"]));
     let listed = wait_for(|| {
         let s = w.ui()["sidebar"].clone();

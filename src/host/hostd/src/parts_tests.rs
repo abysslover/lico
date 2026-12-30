@@ -1,4 +1,4 @@
-//! What the parts of the host give the kernel through `hooks`: the tools `bot` and `decision` of a session, offered by the place the session runs in (`Ipc`, M28-P07d), and the status of
+//! What the parts of the host give the kernel through `hooks`: the tool `decision` of a session, offered by the place the session runs in (`Ipc`, M28-P07d), and the status of
 //! the host as a whole, the card of a request that waits and the machine of a remote account (`HostWhole`, `Requests`, `AccountOfSession`, M28-P07e). Each test goes through the registry
 //! the host starts with, so a part that is not registered, or says the wrong thing, shows here.
 
@@ -12,16 +12,6 @@ fn args(value: Value) -> Map<String, Value> {
 }
 
 #[test]
-fn the_tool_bot_is_served_to_a_session_of_the_bots_place_through_the_registry() {
-    let w = world(&[ONE]);
-    let Ok(Answer::Text(text)) = crate::tools::run(&w.shared, ONE, "bot", &args(json!({"action": "status"}))) else { panic!("the tool bot answers a session in no folder") };
-    let said: Value = serde_json::from_str(&text).unwrap();
-    assert_eq!(said["place"], "bots", "{text}");
-    w.with(ONE, |s| s.settings.cwd = Some("/nowhere/at/all".into()));
-    assert_eq!(crate::tools::run(&w.shared, ONE, "bot", &args(json!({"action": "status"}))).err().as_deref(), Some("unknown tool"), "a session in a folder is not offered the tool bot");
-}
-
-#[test]
 fn the_tool_decision_is_offered_and_served_to_a_session_in_a_folder_and_to_no_other() {
     let w = world(&[ONE]);
     assert!(!crate::hooks::offers_tool(&w.shared, ONE, "decision"), "a session in no folder has no project to ask in");
@@ -32,7 +22,6 @@ fn the_tool_decision_is_offered_and_served_to_a_session_in_a_folder_and_to_no_ot
     assert!(crate::hooks::offers_tool(&w.shared, ONE, "decision"));
     let Ok(Answer::Text(text)) = crate::tools::run(&w.shared, ONE, "decision", &args(json!({"action": "list"}))) else { panic!("the tool decision answers a session in a folder") };
     assert!(serde_json::from_str::<Value>(&text).is_ok() || !text.is_empty(), "{text}");
-    assert!(!crate::hooks::offers_tool(&w.shared, ONE, "bot"), "the part says nothing about a tool it does not serve (the offer of the tool bot stays with the tools)");
 }
 
 #[test]

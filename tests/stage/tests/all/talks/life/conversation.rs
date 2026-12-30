@@ -390,11 +390,18 @@ fn agy_conversation_transfers_full_recorded_text_via_cli_and_supports_archive_cl
     assert!(unarch.status.success(), "{unarch:?}");
     assert_eq!(conn.session(&from)["archived"], Value::Null);
 
-    // Focus switches cleanly to target session and bumps seq
+    // Focus switches cleanly to target session and bumps seq (from owner shell, without LICO_SESSION)
     let foc2 = run.cli(&["session", "focus", &to[..7]]);
     assert!(foc2.status.success(), "{foc2:?}");
     let foc2_json: Value = serde_json::from_slice(&foc2.stdout).unwrap();
     assert_eq!(json!([foc2_json["session"], foc2_json["seq"]]), json!([to, 2]));
+
+    // Focus invoked from inside an agent session (`LICO_SESSION` set) is refused immediately and does not bump seq
+    let mut in_sess = std::process::Command::new(lico_stage::build().join("lico"));
+    in_sess.arg("--socket").arg(&run.socket).args(["session", "focus", &from[..7]]).env("LICO_SESSION", &to).stdin(std::process::Stdio::null());
+    let blocked = in_sess.output().unwrap();
+    assert!(!blocked.status.success() && String::from_utf8_lossy(&blocked.stderr).contains("not allowed from inside an agent session"), "{blocked:?}");
+    assert_eq!(conn.ok(json!({"op": "status"}))["focus"], json!({"seq": 2, "session": to}));
 
     // 4. Busy session refuses unforced `session archive` and succeeds with `--force`
     let (busy, busy_gen) = lico_stage::flows::session_with_a_turn(&mut conn, &run.log, &project, "claude", "Busy-Worker");

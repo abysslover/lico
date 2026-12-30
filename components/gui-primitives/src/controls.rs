@@ -31,8 +31,6 @@ pub enum Action {
     Session(String),
     Tab(String),
     CloseTab(String),
-    /// A click on the slide switch of the tab of session `.0`: it is pinned when it was not, let go when it was (`M25-P37b`).
-    BotSwitch(String),
     /// The slide of the automatic decisions, to on or to off, and the picture beside it, which opens the decisions nobody has looked at (`M33-P48`).
     AutoDecide(bool),
     AutoLeft,
@@ -49,7 +47,6 @@ pub enum Action {
     CloseTerminalTab(String),
     FocusSessionDir,
     SidebarTab(u8),
-    SidebarBotEntry(usize), // a line of the Bots tab (`M27-P04`)
     SidebarHost,
     SidebarHostItem(usize),
     SidebarDotfiles,

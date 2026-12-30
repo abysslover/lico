@@ -7,9 +7,11 @@ use super::controls::{self, Action};
 use super::editor;
 use super::panel::files_ui::HOST_POPUP_MAX_VIS;
 use super::sidebar::{SidebarEntryGeom, SidebarGeom};
-use super::sidebar_tabs::{palette, TAB_LABELS};
+use super::sidebar_tabs::palette;
 use super::ui::memrow;
 use super::{App, BACKGROUND};
+
+const SIDEBAR_TABS: [&str; 2] = ["Directories", "Chats"];
 
 fn ink_color(argb: u32) -> Color {
     Color::rgb((argb >> 16) as u8, (argb >> 8) as u8, argb as u8)
@@ -122,7 +124,7 @@ impl App {
         let mut out = json!({
             "shown": self.sidebar_shown(),
             "collapsed": sb.collapsed,
-            "tab": match sb.tab { 0 => "directories", 1 => "chats", _ => "bots" },
+            "tab": match sb.tab { 0 => "directories", _ => "chats" },
             "tab_index": sb.tab,
             "global_scope": sb.global_scope,
             "active_cwd_highlighted": self.sidebar_is_active_cwd(),
@@ -162,9 +164,7 @@ impl App {
             "entries": entries,
             "host_items": host_items,
         });
-        out["tab_labels"] = json!(TAB_LABELS);
-        out["bots_tab_rect"] = json!(sb.geom.bots_tab_rect);
-        out["bots_lines"] = json!(sb.bots.shown);
+        out["tab_labels"] = json!(SIDEBAR_TABS);
         out["new_chat_rect"] = json!(sb.geom.new_chat_rect);
         out["list_rect"] = json!(sb.geom.list_rect);
         out["dirmenu"] = self.dirmenu_json();
@@ -232,34 +232,28 @@ impl App {
         let tab_y1 = top + rows.first;
         controls::fill(buf, width, height, [0.0, top, x_right, tab_y1], 0xFF13_1A23);
         controls::fill(buf, width, height, [0.0, tab_y1 - 1.0, x_right, tab_y1], 0xFF2B_3646);
-        let (split1, split2) = ((x_right / 3.0).floor(), (x_right * 2.0 / 3.0).floor());
-        let d_rect = [2.0 * s, top + 2.0 * s, split1 - 1.0 * s, tab_y1 - 1.0];
-        let p_rect = [split1 + 1.0 * s, top + 2.0 * s, split2 - 1.0 * s, tab_y1 - 1.0];
-        let b_rect = [split2 + 1.0 * s, top + 2.0 * s, x_right - 2.0 * s, tab_y1 - 1.0];
+        let split = (x_right / 2.0).floor();
+        let d_rect = [2.0 * s, top + 2.0 * s, split - 1.0 * s, tab_y1 - 1.0];
+        let p_rect = [split + 1.0 * s, top + 2.0 * s, x_right - 2.0 * s, tab_y1 - 1.0];
         let tint = |tab: usize| {
-            let p = palette(tab, usize::from(tab_idx) == tab);
+            let p = palette(tab, usize::from(tab_idx.min(1)) == tab);
             (p.fill, ink_color(p.ink))
         };
         let (d_fill, d_col) = tint(0);
         let (p_fill, p_col) = tint(1);
-        let (b_fill, b_col) = tint(2);
         controls::fill(buf, width, height, d_rect, d_fill);
         controls::fill(buf, width, height, p_rect, p_fill);
-        controls::fill(buf, width, height, b_rect, b_fill);
-        let active_bar = [d_rect, p_rect, b_rect][usize::from(tab_idx).min(2)];
-        let bar_col = palette(usize::from(tab_idx).min(2), true).bar;
+        let active_bar = [d_rect, p_rect][usize::from(tab_idx).min(1)];
+        let bar_col = palette(usize::from(tab_idx).min(1), true).bar;
         controls::fill(buf, width, height, [active_bar[0], active_bar[1], active_bar[2], active_bar[1] + 2.0 * s], bar_col);
-        controls.text(fs, swash, buf, width, height, d_rect[0] + 6.0 * s, d_rect[1] + s, d_rect[2] as i32, TAB_LABELS[0], d_col);
+        controls.text(fs, swash, buf, width, height, d_rect[0] + 6.0 * s, d_rect[1] + s, d_rect[2] as i32, SIDEBAR_TABS[0], d_col);
         controls.target(d_rect, Action::SidebarTab(0));
-        controls.text(fs, swash, buf, width, height, p_rect[0] + 6.0 * s, p_rect[1] + s, p_rect[2] as i32, TAB_LABELS[1], p_col);
+        controls.text(fs, swash, buf, width, height, p_rect[0] + 6.0 * s, p_rect[1] + s, p_rect[2] as i32, SIDEBAR_TABS[1], p_col);
         controls.target(p_rect, Action::SidebarTab(1));
-        controls.text(fs, swash, buf, width, height, b_rect[0] + 6.0 * s, b_rect[1] + s, b_rect[2] as i32, TAB_LABELS[2], b_col);
-        controls.target(b_rect, Action::SidebarTab(2));
 
         let mut geom = SidebarGeom {
             dir_tab_rect: Some(d_rect),
             chats_tab_rect: Some(p_rect),
-            bots_tab_rect: Some(b_rect),
             ..Default::default()
         };
 
@@ -270,10 +264,6 @@ impl App {
 
         if tab_idx == 1 {
             self.draw_chats_sidebar(buf, width, height, x_right, tab_y1, hint_y, total_mem, geom);
-            return;
-        }
-        if tab_idx == 2 {
-            self.draw_bots_sidebar(buf, width, height, x_right, tab_y1, hint_y, total_mem, geom);
             return;
         }
 
@@ -410,7 +400,7 @@ impl App {
         }
         y += row_h + 4.0 * s;
 
-        // (`M27-P04`: the Bots pill, the line of the viewed folder and the `+ New chat` row are gone; the path bar at the bottom says the folder and the toolbar makes the sessions and the Bots)
+        // (the path bar at the bottom shows the folder and the toolbar opens new sessions)
 
         // 6. Optional `[..] (parent)` row when not filtering
         if parent.is_some() && filter.trim().is_empty() && !unreachable {

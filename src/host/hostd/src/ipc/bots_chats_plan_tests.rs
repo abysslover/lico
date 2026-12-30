@@ -148,7 +148,7 @@ fn a_record_cut_in_pieces_is_not_opened_by_a_search_whose_words_the_index_cannot
     let state = State::new();
     let mut convs: Vec<Conv> = (0..3).map(|k| conv(k, &[&format!("common w{k}"), "tail"])).collect();
     convs[1].how = How::Cut;
-    convs[1].said = vec!["common ".repeat(lico_search::bot_corpus::MAX_ROWS + 4), "common second".into()];
+    convs[1].said = vec!["common ".repeat(lico_search::hist_corpus::MAX_ROWS + 4), "common second".into()];
     build(state.path(), NOW_NS, &convs);
     let all: Vec<Option<Stamp>> = convs.iter().map(|c| Some(stamp_of_conv(c))).collect();
     let mine = [0, 1, 2];

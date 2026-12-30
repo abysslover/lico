@@ -14,5 +14,4 @@ pub mod offered_probe;
 pub mod project_file;
 pub mod project_images;
 pub mod quota;
-pub mod slash;
 pub mod tokens;

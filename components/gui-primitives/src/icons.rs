@@ -1,4 +1,4 @@
-//! The icons of the window (`M22-P04`, `M22-P04b`, `M23-P03`): a plus (New session), a robot's head (New Bot session), a browser window (Open browser), a person (Accounts), the three things a session
+//! The icons of the window (`M22-P04`, `M22-P04b`, `M23-P03`): a plus, a robot's head (New session), a browser window (Open browser), a person (Accounts), the three things a session
 //! can be (Claude, Codex, Local LLM) and a screen with a prompt (Terminal), drawn by the window itself from rectangles, so that no font glyph has to be checked and each icon is the same pixels in every font. Each is drawn
 //! inside a rectangle, centred, in one colour; the caller draws the button's own fill (and the colour that says it is hovered or greyed). Nothing is drawn outside the rectangle.
 

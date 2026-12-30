@@ -2,6 +2,7 @@
 
 use super::tests::{found, item, said, terms};
 use super::*;
+use std::time::Duration;
 
 const T0: u64 = 1_795_000_000;
 

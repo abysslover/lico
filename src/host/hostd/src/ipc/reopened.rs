@@ -19,7 +19,6 @@ pub(crate) fn run(shared: &Arc<Shared>, session: &str, anew: bool, give: Option<
     };
     done?;
     crate::guard::clear(session);
-    super::bots_ops::resumed(shared, session); // a pinned Bot is kept alive again
     Ok(())
 }
 

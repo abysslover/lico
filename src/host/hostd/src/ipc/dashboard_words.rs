@@ -5,7 +5,7 @@
 //! (its question is for that session), for one that was stopped or failed, for a session at work again or waiting at a request, for one that has an open card already, and never in a conversation over
 //! the person's limit, which the host does not wake.
 
-use super::bots_ops::state_dir;
+use super::session_move::state_dir;
 use super::decisions::{folder_of, lineage_of};
 use crate::core::{self, Shared};
 use crate::session::State;

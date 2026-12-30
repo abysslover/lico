@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use super::chatcard::{self, folder_of, Shown, State};
 use super::controls::{self, Action, Rect};
 use super::panel::AsyncJob;
-use super::sidebar::{norm_path, SidebarGeom, BOTS_PATH};
+use super::sidebar::{norm_path, SidebarGeom, HOME_PATH};
 use super::sidebar_render::{clip_cols, tail_path};
 use super::ui::{ctxrow, memrow};
 use super::App;
@@ -125,7 +125,6 @@ pub(super) fn chats_error_text(code: &str) -> String {
 fn put_away_error(code: &str) -> String {
     match code {
         "busy" => "It is at work now. Archive it when the answer is done.".into(),
-        "bot_pinned" => "This is a pinned Bot, which always lives. Unpin it first.".into(),
         "unknown_op" => chats_error_text(code),
         other => format!("Could not change the archive: {}.", lico_gui_primitives::words::clause(other)),
     }
@@ -741,9 +740,9 @@ fn kept_there_request(entry: &ChatEntry) -> Value {
     request
 }
 
-/// The place an ssh host's list is of: the Bots address, the host's home (`~`) or its folder (M25-P18: the Bots address was `lico://home`).
+/// The place an ssh host's list is of: the Home address, the host's home (`~`) or its folder.
 fn ssh_place(global_scope: bool, cwd: &str) -> String {
-    if global_scope { BOTS_PATH.to_string() } else if cwd.is_empty() { "~".to_string() } else { cwd.to_string() }
+    if global_scope { HOME_PATH.to_string() } else if cwd.is_empty() { "~".to_string() } else { cwd.to_string() }
 }
 
 #[cfg(test)]

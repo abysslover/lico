@@ -10,7 +10,7 @@ use lico_said::ReportQuery;
 use lico_usage::{day_from, day_of, day_text};
 use serde_json::{json, Map, Value};
 
-use super::bots_ops::state_dir;
+use super::session_move::state_dir;
 use crate::core::{Reply, Shared};
 use crate::session::{now_secs, obj};
 

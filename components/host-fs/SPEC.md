@@ -1,4 +1,4 @@
-# lico-host-fs 0.0.18: the specification
+# lico-host-fs 0.0.19: the specification
 
 **Purpose.** Encapsulate host-side filesystem primitives and persistence modules: safe descriptor-checked file I/O (`safe_open`), zero-decode PNG header parsing (`png_head`), the kind and size of a PNG, JPEG, GIF or WebP picture by its header (`picture_head`), protected host-state folder validation (`folder_check`), atomic owner-only `settings.json` management (`host_settings`), `sessions.json` settings serialization (`settings_record`), bounded capture temp directory/file lifecycle (`capture_files`), isolated git worktree session management (`worktree`), and on-demand bounded directory/file preview (`fsview`).
 
@@ -36,6 +36,8 @@ Unit tests across all 9 modules plus `tests/contract.rs` covering public contrac
 `0.0.7` (`Cargo.toml` and `RECEIPT.json`): the setting `agent_talk`: `Patch::agent_talk` and `agent_talk_allowed` added, allowed when no settings file or no word is there and asked when the file cannot be read or the word is no boolean (M31-P07j).
 
 ## Changes
+
+0.0.19: `host_settings::migrate_paths_opts` tracks the exact remapped index of `dir_history_idx` across adjacent duplicate drops (never shifting onto an unrelated SSH entry) and allows skipping `dir_history` rewrites when `rewrite_history` is `false`.
 
 0.0.18: `host_settings::{migrate_paths, remap_path}`: rewrite `last_cwd`, `dir_history`, and `dir_bookmarks` paths atomically for `project.migrate` (M33-P63).
 

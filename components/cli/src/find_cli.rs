@@ -1,6 +1,6 @@
 //! `lico find WORDS [--sort main|between|sub] [--limit N] [--after NAME] [--ssh-host HOST]` (`M25-P28e`): the command line of the operation `find.words` (`ipc/find_words.rs`), the word search of the window: the conversations of this
-//! machine whose title, folder or one saying holds every word. It builds the request from the arguments; `cli.rs` sends it over the socket and prints the text of the answer as `lico bot find` does
-//! (`bot_cli::finish`), and the host checks every value. `--after` is the place the last answer gave for the page that follows. With `--ssh-host` the words are searched in the chats kept on that
+//! machine whose title, folder or one saying holds every word. It builds the request from the arguments; `cli.rs` sends it over the socket and prints the text of the answer,
+//! and the host checks every value. `--after` is the place the last answer gave for the page that follows. With `--ssh-host` the words are searched in the chats kept on that
 //! computer (`M30-P03`; since `M30-P09` the Claude and Codex conversations of the person's accounts there too): the search runs there.
 //! `--sort` may be given more than once and names the conversations that are looked in (`M33-P52`): the ones of the person and an agent, the ones between agents, the ones of sub-agents; without it, all.
 

@@ -725,7 +725,7 @@ pub fn set_settings(handoff_dir: &Path, clipboard_write: Option<bool>, notificat
 }
 pub fn set_clipboard_write(handoff_dir: &Path, enabled: bool) -> lico_core::core::Reply { set_settings(handoff_dir, Some(enabled), None) }
 mod migrate;
-pub use migrate::{migrate_paths, remap_path};
+pub use migrate::{migrate_paths, migrate_paths_opts, remap_path};
 
 #[cfg(test)]
 mod agent_panes_tests;

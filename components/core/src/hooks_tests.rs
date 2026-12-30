@@ -71,11 +71,11 @@ fn a_tool_no_part_serves_is_offered_to_no_session_and_the_first_part_that_serves
     let dir = scratch("tool");
     let shared = shared(&dir);
     let offered = |given: Vec<Arc<dyn Part>>, name: &str| with_parts(given, || offers_tool(&shared, "s0000000000000001", name));
-    assert!(!offered(parts_of(vec![]), "bot"), "no part serves it");
-    assert!(!offered(parts_of(vec![Arc::new(Silent)]), "bot"), "a part that has no word serves no tool");
-    assert!(offered(parts_of(vec![Arc::new(Silent), Arc::new(Serves("bot", true))]), "bot"));
-    assert!(!offered(parts_of(vec![Arc::new(Serves("bot", true))]), "decision"), "another tool is not offered because this one is");
-    assert!(!offered(parts_of(vec![Arc::new(Serves("bot", false)), Arc::new(Serves("bot", true))]), "bot"), "the first part that serves the tool decides");
+    assert!(!offered(parts_of(vec![]), "decision"), "no part serves it");
+    assert!(!offered(parts_of(vec![Arc::new(Silent)]), "decision"), "a part that has no word serves no tool");
+    assert!(offered(parts_of(vec![Arc::new(Silent), Arc::new(Serves("decision", true))]), "decision"));
+    assert!(!offered(parts_of(vec![Arc::new(Serves("decision", true))]), "other"), "another tool is not offered because this one is");
+    assert!(!offered(parts_of(vec![Arc::new(Serves("decision", false)), Arc::new(Serves("decision", true))]), "decision"), "the first part that serves the tool decides");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

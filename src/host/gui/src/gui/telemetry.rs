@@ -35,13 +35,13 @@ pub struct TelemetryGeom {
     pub key_rect: Option<[f32; 4]>,
 }
 
-/// Where a Bot session is, for the bottom bar (M25-P18): `Bots  lico://bots`, or `Bots [ssh:HOST]` on an ssh host.
-pub(crate) fn bots_place(ssh_host: &str) -> String {
-    if ssh_host.is_empty() { crate::gui::sidebar::BOTS_LABEL.to_string() } else { format!("Bots [ssh:{ssh_host}]") }
+/// Where a global session is, for the bottom bar: `Home  lico://home`, or `Home [ssh:HOST]` on an ssh host.
+pub(crate) fn home_place(ssh_host: &str) -> String {
+    if ssh_host.is_empty() { format!("Home  {}", crate::gui::sidebar::HOME_PATH) } else { format!("Home [ssh:{ssh_host}]") }
 }
 
 /// Whether the strip leaves the place out because the path bar says it (`M27-P04`, the owner's words of 2026-12-09: the path bar is the one source of the folder and the strip no longer shows it). The one
-/// place the strip keeps is that of a Bot session on another machine, `Bots [ssh:HOST]`, which the bar does not say.
+/// place the strip keeps is that of a global session on another machine, `Home [ssh:HOST]`, which the bar does not say.
 pub(crate) fn place_is_said_by_the_bar(global: bool, ssh_host: &str) -> bool {
     !(global && !ssh_host.is_empty())
 }
@@ -133,7 +133,7 @@ impl App {
     pub(crate) fn start_lines(&self) -> Vec<String> {
         let mut lines = vec![
             "No session is open.".to_string(),
-            "Ctrl+N  new session   /   Ctrl+Shift+N  new Bot session".to_string(),
+            "Ctrl+N  new session".to_string(),
             "Ctrl+E  working directory files".to_string(),
             "Ctrl+Q  quit".to_string(),
         ];
@@ -237,7 +237,7 @@ impl App {
             return;
         }
         if row.is_global() {
-            self.ui.flash = Some("Bot session (no fixed working directory).".into());
+            self.ui.flash = Some("Global session (no fixed working directory).".into());
             self.dirty = true;
             return;
         }
@@ -260,7 +260,6 @@ impl App {
                     "tokens": r.tokens.map(|(i, o)| json!({"input": i, "output": o})),
                     "context": r.fill.map(|(used, size)| json!({"used": used, "size": size})),
                     "global": r.is_global(),
-                    "bot": if r.bot.is_empty() { Value::Null } else { json!(r.bot) },
                     "cwd": if r.cwd.is_empty() { Value::Null } else { json!(r.cwd) },
                     "ssh_host": if r.ssh_host.is_empty() { Value::Null } else { json!(r.ssh_host) },
                     "display_name": r.name(),
@@ -329,7 +328,7 @@ impl App {
         let cwd_text = if row.provider == "local" {
             "Local (no files)".to_string()
         } else if global {
-            bots_place(&row.ssh_host)
+            home_place(&row.ssh_host)
         } else {
             let host_prefix = if row.ssh_host.is_empty() { String::new() } else { format!("ssh:{}:", row.ssh_host) };
             let base = if !row.cwd.is_empty() { row.cwd.as_str() } else { row.worktree_repo.as_str() };
@@ -371,7 +370,7 @@ impl App {
         let (model_text, tokens_text, raw_cwd, global) = parts.unwrap_or_default();
         let s = self.ui.scale.max(1.0);
         let char_w = self.char_w() * s;
-        // M25-P25: the key of the login of the session's account (red lost, green signed in, none when not known) stands first; the place of a Bot session is left out when the path bar says it
+        // M25-P25: the key of the login of the session's account (red lost, green signed in, none when not known) stands first; the place is left out when the path bar says it
         let (account, ssh_host) = self.selected_row().map(|r| (r.account.clone(), r.ssh_host.clone())).unwrap_or_default();
         let mark = self.signin_mark(&account);
         let key_side = (hint_y - telem_y - 2.0 * s).max(8.0);
@@ -509,9 +508,9 @@ mod tests {
     }
 
     #[test]
-    fn a_bot_session_says_bots_in_the_bottom_bar_with_its_address_here_and_its_host_on_ssh() {
-        assert_eq!(bots_place(""), "Bots  lico://bots");
-        assert_eq!(bots_place("gpu-box"), "Bots [ssh:gpu-box]");
+    fn a_global_session_says_home_in_the_bottom_bar_with_its_address_here_and_its_host_on_ssh() {
+        assert_eq!(home_place(""), "Home  lico://home");
+        assert_eq!(home_place("gpu-box"), "Home [ssh:gpu-box]");
     }
 
     #[test]

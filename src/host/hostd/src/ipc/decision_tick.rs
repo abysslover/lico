@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use super::bots_ops::state_dir;
+use super::session_move::state_dir;
 use lico_board::answer::Delivery;
 use crate::core::{self, Shared};
 use lico_board::auto;
@@ -142,7 +142,7 @@ fn stand_of(shared: &Shared, state: &std::path::Path, session: &str, now: i64) -
     }
     let over_limit = crate::guard::over_limit(state, session); // the person's limit is of the conversation (M31-P07v)
     let spaced = COMPACTED.lock().unwrap().as_ref().and_then(|m| m.get(session)).is_none_or(|at| now - at >= COMPACT_SPACING_MS);
-    let can_compact = !over_limit && spaced && COMPACTING_PROGRAMS.contains(&provider) && lico_bots::bots::of_session(state, session).is_none();
+    let can_compact = !over_limit && spaced && COMPACTING_PROGRAMS.contains(&provider);
     Stand::Idle { over_limit, can_compact }
 }
 

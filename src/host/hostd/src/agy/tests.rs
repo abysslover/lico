@@ -93,8 +93,7 @@ fn a_start_asks_the_scratch_folder_the_stored_conversation_the_version_of_the_pr
     session.lock().unwrap().codex_thread = Some("conv-9".into());
     assert_eq!(surface(&shared, &session).begin().unwrap().stored.as_deref(), Some("conv-9"), "the conversation the registry kept is brought back");
     assert!(host.tool.lock().unwrap().is_none(), "no key of a tool was made");
-    let note = host.note().expect("a session of the Bots place is told where it is");
-    assert!(!note.contains("mcp_lico_bot"), "and is not told of a tool the program was not given: {note}");
+    assert_eq!(host.note(), None, "a session without a folder has no dashboard note");
     crate::session_tmp::remove_session(&shared, "s1a1a1a1");
 }
 
@@ -132,7 +131,7 @@ fn a_session_bound_to_an_account_is_started_in_the_home_of_that_account() {
 }
 
 #[test]
-fn every_session_is_given_the_tool_server_with_a_key_that_ends_with_the_surface_and_the_note_names_the_tool_bot_in_the_bots_place_only() {
+fn every_session_is_given_the_tool_server_with_a_key_that_ends_with_the_surface_and_the_note_names_decision_in_a_folder_only() {
     let _alone = crate::test_shared::alone_with_the_tools();
     let mut shared = world("tool");
     let state = shared.cfg.registry_dir.parent().unwrap().to_path_buf();
@@ -146,7 +145,7 @@ fn every_session_is_given_the_tool_server_with_a_key_that_ends_with_the_surface_
     assert_eq!((server["name"].as_str(), server["command"].as_str(), server["args"][0].as_str()), (Some(SERVER), std::env::current_exe().unwrap().to_str(), Some("mcp-stdio")), "{server}");
     let file = PathBuf::from(server["args"][1].as_str().unwrap());
     assert!(file.is_file(), "the file of the key is there while the surface is");
-    assert!(host.note().unwrap().contains("mcp_lico_bot"), "the note names the tool the program was given");
+    assert_eq!(host.note(), None, "a session without a folder has no decision note");
     drop(host);
     assert!(!file.exists(), "the key ends with the surface: the start ended, wherever it ended");
 
@@ -155,9 +154,9 @@ fn every_session_is_given_the_tool_server_with_a_key_that_ends_with_the_surface_
     let plain = session_of(&shared, "s6a6a6a6", 0);
     plain.lock().unwrap().settings.cwd = Some(folder.to_string_lossy().into_owned());
     let host = surface(&shared, &plain);
-    assert_eq!(host.begin().unwrap().servers.len(), 1, "a session in a folder that is no Bot's has the tools of talk (M31-P06b)");
+    assert_eq!(host.begin().unwrap().servers.len(), 1, "a session in a folder has the tools of talk and decision");
     let note = host.note().unwrap();
-    assert!(note.starts_with(lico_bots::bots::AGY_NOTE_HEAD) && note.contains("mcp_lico_decision") && note.contains("대시보드") && !note.contains("Bots place") && !note.contains('\n'), "it is told where the person decides (M31-P15), and of no place: {note}");
+    assert!(note.starts_with(AGY_NOTE_HEAD) && note.contains("mcp_lico_decision") && note.contains("대시보드") && !note.contains('\n'), "it is told where the person decides (M31-P15): {note}");
     crate::session_tmp::remove_session(&shared, "s5a5a5a5a");
     crate::session_tmp::remove_session(&shared, "s6a6a6a6");
 }
@@ -327,7 +326,7 @@ fn a_tool_of_lico_and_a_command_that_only_reads_the_folder_are_answered_at_once_
     let wire = loose(0);
     let own = shared.cfg.workspace_root.join("seeeeeee").join("a.md");
     let looks = format!("git status -sb && cat {}", own.display());
-    let at_once = vec![asking_for(json!(1), "mcp_lico_history", None), asking_for(json!(2), "mcp_lico_bot", None), asking_for(json!(3), "mcp_lico_decision", None), asking_for(json!(4), "run_command", Some(&looks))];
+    let at_once = vec![asking_for(json!(1), "mcp_lico_history", None), asking_for(json!(2), "mcp_lico_sessions", None), asking_for(json!(3), "mcp_lico_decision", None), asking_for(json!(4), "run_command", Some(&looks))];
     let done = surface(&shared, &session).apply(&wire.wire, 100, false, at_once);
     assert_eq!(done.answers, [(json!(1), true), (json!(2), true), (json!(3), true), (json!(4), true)]);
     assert!(session.lock().unwrap().approvals.is_empty());

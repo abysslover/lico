@@ -8,7 +8,7 @@ use serde_json::{Map, Value};
 use std::path::Path;
 use std::sync::Arc;
 
-use super::bots_ops::{remote, state_dir};
+use super::session_move::{remote, state_dir};
 
 use crate::core::{self, Shared};
 

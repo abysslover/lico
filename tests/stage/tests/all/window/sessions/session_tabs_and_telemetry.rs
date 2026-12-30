@@ -2,16 +2,12 @@
 //! 5h & Weekly quota with reset countdown, and CWD/Global scope).
 
 use lico_stage::accounts::account;
-use lico_stage::menus::{SESSION, VIEW};
+use lico_stage::menus::VIEW;
 use lico_stage::protocol;
 use lico_stage::{centre, new_session, wait_until, Desk, Programs};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::os::unix::fs::PermissionsExt;
-
-fn step_title(panel: &Value) -> &str {
-    panel["form"]["wizard"]["title"].as_str().unwrap_or("")
-}
 
 fn capitalize(word: &str) -> String {
     let mut chars = word.chars();
@@ -68,26 +64,17 @@ fn maximized_launch_global_sessions_top_tabs_and_live_telemetry_bar() {
     let claude_st0 = st0["sessions"].as_array().unwrap().iter().find(|s| s["session"] == s_claude).unwrap();
     assert!(claude_st0.get("tokens").is_none());
 
-    // 2. Create a dedicated Bot session via the Session menu (the tab row has no `+G` any more)
+    // 2. Create a scratch session with no folder (the tab row has no `+G` any more)
     assert!(u0["tabs"].get("new_global_rect").is_none());
-    w.menu_click(SESSION, "New Bot session");
-    let uf = w.until(|u| step_title(&u["panel"]) == "New Bot session - step 1 of 3 - Choose" && u["panel"]["form"]["wizard"]["home"] == true);
-    assert_eq!(uf["panel"]["form"]["folder"], "");
-    assert_eq!(uf["telemetry"]["shown"], false);
-
-    w.key("shift+Return");
-    let us = w.until(|u| u["panel"]["form"]["wizard"]["page"] == 1);
-    assert!(us["panel"]["body"].as_array().unwrap().iter().any(|l| l.as_str().is_some_and(|s| s.contains("Bot session"))));
-    w.key("Return");
-    w.until(|u| u["panel"]["form"]["wizard"]["page"] == 2);
-    w.key("Return");
+    let (s_global, _) = new_session(&mut conn, "claude", json!({"account": a_claude, "mode": "auto"}));
+    w.send("load");
+    w.send(&format!("show {s_global}"));
     let ug = w.until(|u| {
-        u["panel"].is_null() && u["tabs"]["items"].as_array().is_some_and(|ts| ts.len() == 3) && u["telemetry"]["shown"] == true && u["telemetry"]["global"] == true
+        u["panel"].is_null() && u["selected"] == s_global && u["tabs"]["items"].as_array().is_some_and(|ts| ts.len() == 3) && u["telemetry"]["shown"] == true && u["telemetry"]["global"] == true
     });
-    let s_global = ug["selected"].as_str().unwrap().to_string();
     assert!(s_global != s_claude && s_global != s_codex);
     let global_tab = ug["tabs"]["items"].as_array().unwrap().iter().find(|t| t["session"] == s_global).unwrap();
-    assert!(global_tab["global"] == true && global_tab["picture"] == "bot");
+    assert!(global_tab["global"] == true && global_tab["picture"] == "claude");
     assert!(ug["telemetry"]["cwd_text"] == "" && ug["telemetry"]["cwd_rect"].is_null());
     assert_eq!(ug["telemetry"]["tokens_text"], "Tok: in:-- out:--");
     assert!(ug["telemetry"]["context_text"] == "Ctx:--" && ug["telemetry"]["context_level"] == "unknown");

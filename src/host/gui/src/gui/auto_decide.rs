@@ -7,11 +7,49 @@ use serde_json::{json, Value};
 
 use super::controls::{self, Action, Controls, Rect};
 use super::ui::icons::{self, Icon};
-use super::{bot_switch, App};
+use super::App;
 
 /// The colour of the number: something waits for the person.
 const WAITS: Color = Color::rgb(0xF6, 0xBD, 0x58);
 const QUIET: u32 = 0xFF9E_ABBC;
+const SWITCH_ON: u32 = 0xFF3F_BF9F;
+const SWITCH_OFF: u32 = 0xFF3A_4656;
+const SWITCH_KNOB: u32 = 0xFFEC_F1F8;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct SwitchPlace {
+    hit: Rect,
+    track: Rect,
+    knob: Rect,
+}
+
+fn switch_place(x1: f32, y0: f32, y1: f32, s: f32, on: bool) -> SwitchPlace {
+    let h = (14.0 * s).min((y1 - y0 - 4.0 * s).max(6.0));
+    let cy = (y0 + y1) / 2.0;
+    let track = [x1 - 26.0 * s, cy - h / 2.0, x1, cy + h / 2.0];
+    let pad = 2.0 * s;
+    let d = h - 2.0 * pad;
+    let knob_x = if on { track[2] - pad - d } else { track[0] + pad };
+    let knob = [knob_x, track[1] + pad, knob_x + d, track[3] - pad];
+    SwitchPlace { hit: [track[0] - 2.0 * s, y0, track[2] + 2.0 * s, y1], track, knob }
+}
+
+fn draw_pill(buf: &mut [u32], width: usize, height: usize, r: Rect, colour: u32) {
+    let h = r[3] - r[1];
+    let radius = h / 2.0;
+    let rows = h.ceil() as i32;
+    for i in 0..rows {
+        let y = r[1] + i as f32;
+        let dy = (i as f32 + 0.5 - h / 2.0).abs().min(radius);
+        let cut = radius - (radius * radius - dy * dy).sqrt();
+        controls::fill(buf, width, height, [r[0] + cut, y, r[2] - cut, (y + 1.0).min(r[3])], colour);
+    }
+}
+
+fn draw_switch(buf: &mut [u32], width: usize, height: usize, p: &SwitchPlace, on: bool) {
+    draw_pill(buf, width, height, p.track, if on { SWITCH_ON } else { SWITCH_OFF });
+    draw_pill(buf, width, height, p.knob, SWITCH_KNOB);
+}
 
 #[derive(Default)]
 pub(crate) struct State {
@@ -40,7 +78,7 @@ impl State {
         if !self.known {
             return x1;
         }
-        let place = bot_switch::place(x1 - 6.0 * s, y0, y1, s, self.on);
+        let place = switch_place(x1 - 6.0 * s, y0, y1, s, self.on);
         let side = (y1 - y0 - 2.0 * s).max(8.0);
         let number = match self.number() {
             0 => String::new(),
@@ -52,11 +90,11 @@ impl State {
         let fill = if self.on { 0xFF19_3338 } else { 0xFF16_1F2A };
         controls::fill(buf, width, height, [x0, y0, x1, y1], fill);
         let at = [x0 + 6.0 * s, y0 + s, x0 + 6.0 * s + side, y0 + s + side];
-        icons::draw(buf, width, height, Icon::Decides, at, if self.on { bot_switch::ON } else { QUIET }, fill);
+        icons::draw(buf, width, height, Icon::Decides, at, if self.on { SWITCH_ON } else { QUIET }, fill);
         if !number.is_empty() {
             controls.text(fs, swash, buf, width, height, at[2] + 4.0 * s, y0 + s, place.track[0] as i32, &number, WAITS);
         }
-        bot_switch::draw(buf, width, height, &place, self.on);
+        draw_switch(buf, width, height, &place, self.on);
         let (look, slide) = ([x0, y0, place.hit[0], y1], [place.hit[0], y0, x1, y1]);
         controls.target(look, Action::AutoLeft);
         controls.target(slide, Action::AutoDecide(!self.on));

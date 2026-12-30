@@ -146,8 +146,20 @@ pub fn run_close_or_purge(socket: &str, op: &str, rest: &[&str], usage: &str) {
     expect_ok(call(&mut conn, req));
 }
 
+/// Refuses `lico session focus` when invoked from inside an agent session (`LICO_SESSION` set).
+pub fn focus_allowed(in_session: bool) -> Result<(), &'static str> {
+    if in_session {
+        Err("session focus is not allowed from inside an agent session: the person switches tabs in the window or from their own shell")
+    } else {
+        Ok(())
+    }
+}
+
 /// Executes `lico session focus <ID|NAME|PREFIX>`.
 pub fn run_focus(socket: &str, rest: &[&str], usage: &str) {
+    if let Err(msg) = focus_allowed(std::env::var_os("LICO_SESSION").is_some()) {
+        die(1, msg);
+    }
     let word = parse_focus(rest).unwrap_or_else(|_| die(1, usage));
     let mut conn = connect(socket);
     let (id, _) = resolve_session(&mut conn, &word);
@@ -206,5 +218,7 @@ mod tests {
         assert_eq!(parse_focus(&[]), Err("usage"));
         assert_eq!(parse_focus(&["a", "b"]), Err("usage"));
         assert_eq!(parse_focus(&["--bad"]), Err("usage"));
+        assert!(focus_allowed(false).is_ok());
+        assert!(focus_allowed(true).is_err());
     }
 }

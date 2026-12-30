@@ -9,8 +9,6 @@
 //!   and the session has a conversation, seamlessly fall back to cross-folder `renew`.
 //! - Disconnected (non-archived) sessions under `auto` or `in_place` simply retarget `cwd` without spawning
 //!   a process (`how: "retargeted"`).
-//! - Pinned Bots are refused via direct `session.move` (`bot_pinned`) so Bot dir metadata stays in sync;
-//!   `bot.move` and `project.migrate` call `move_session_inner` with `allow_bot: true` inside `bots::move_record`.
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -19,6 +17,36 @@ use serde_json::{json, Map, Value};
 
 use crate::core::{self, Reply, Shared};
 use crate::session::{obj, Session, State};
+
+pub(super) static MOVING: Mutex<()> = Mutex::new(());
+
+pub(super) fn state_dir(shared: &Shared) -> Result<&Path, &'static str> {
+    shared.cfg.registry_dir.parent().ok_or("settings_failed")
+}
+
+/// Whether the session runs on another machine (an SSH account): its folder is not on this machine.
+pub(super) fn remote(shared: &Shared, s: &Session) -> bool {
+    s.account.as_deref().is_some_and(|id| crate::accounts::of(shared).lock().unwrap().ssh_host(id).is_some())
+}
+
+/// Bring back a disconnected session's provider in its current `cwd` with the same conversation.
+pub(super) fn bring_back(shared: &Arc<Shared>, found: &Arc<Mutex<Session>>) -> Result<(), &'static str> {
+    let provider = {
+        let s = found.lock().unwrap();
+        if s.state != State::Disconnected {
+            return Err("busy");
+        }
+        s.provider
+    };
+    match lico_driver::get(provider) {
+        Some(driver) => crate::core::start_driver(&driver, shared, found)?,
+        None => crate::program::of_kind(provider).restart_after_change(&crate::program::handle(shared), found)?,
+    }
+    if found.lock().unwrap().state != State::Running {
+        return Err("busy");
+    }
+    Ok(())
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum MoveMode {
@@ -69,28 +97,19 @@ pub(super) fn movable_provider(provider: &str) -> bool {
 
 /// Whether `s` works on a remote machine's filesystem (SSH account or SSH-hosted local pane).
 pub(super) fn is_remote(shared: &Shared, s: &Session) -> bool {
-    super::bots_ops::remote(shared, s)
+    remote(shared, s)
         || (s.provider == "local"
             && s.settings.target.as_ref().is_some_and(|t| t.ssh_host.is_some() && t.pane_host != lico_driver::PaneHost::Local))
 }
 
 /// Pre-flight check whether `s` can move to canonical `target`.
 /// Returns `Ok(false)` if already at `target`, `Ok(true)` if movable, or a protocol error code.
-pub(super) fn check_movable(shared: &Shared, s: &Session, target: &str, allow_bot: bool) -> Result<bool, &'static str> {
+pub(super) fn check_movable(shared: &Shared, s: &Session, target: &str) -> Result<bool, &'static str> {
     if s.purged {
         return Err("unknown_session");
     }
     if s.state == State::Exited {
         return Err("session_exited");
-    }
-    if !allow_bot
-        && shared
-            .cfg
-            .registry_dir
-            .parent()
-            .is_some_and(|state| lico_bots::bots::of_session(state, &s.id).is_some())
-    {
-        return Err("bot_pinned");
     }
     if crate::chats::archived::shown(s) {
         return Err("archived");
@@ -111,7 +130,7 @@ pub(super) fn check_movable(shared: &Shared, s: &Session, target: &str, allow_bo
 /// Bring back a moved session and confirm live `agy`/`claude` processes actually opened up before committing the move.
 fn bring_back_checked(shared: &Arc<Shared>, found: &Arc<Mutex<Session>>) -> Result<(), &'static str> {
     found.lock().unwrap().opened = false;
-    super::bots_ops::bring_back(shared, found)?;
+    bring_back(shared, found)?;
     let needs_open = {
         let s = found.lock().unwrap();
         s.provider == "agy" || (s.provider == "claude" && s.claude.is_some())
@@ -129,13 +148,12 @@ pub(super) fn move_session_inner(
     found: &Arc<Mutex<Session>>,
     target: String,
     mode: MoveMode,
-    allow_bot: bool,
     start_disconnected_on_renew: bool,
 ) -> Result<MoveOutcome, &'static str> {
-    let _one = super::bots_ops::MOVING.lock().unwrap_or_else(|e| e.into_inner());
+    let _one = MOVING.lock().unwrap_or_else(|e| e.into_inner());
     let (sid, provider, was_running, from, cur_gen, has_conv) = {
         let s = found.lock().unwrap();
-        if !check_movable(shared, &s, &target, allow_bot)? {
+        if !check_movable(shared, &s, &target)? {
             return Ok(MoveOutcome {
                 session: s.id.clone(),
                 provider: s.provider,
@@ -220,7 +238,7 @@ pub(super) fn move_session_inner(
                 }
             }
             if from.as_deref().map_or(true, |d| Path::new(d).is_dir()) {
-                let _ = super::bots_ops::bring_back(shared, found);
+                let _ = bring_back(shared, found);
             }
             crate::registry::save(shared);
             Err(code)
@@ -237,7 +255,7 @@ pub(super) fn run(shared: &Arc<Shared>, session: &str, generation: i64, dir: &st
         core::check_generation(&s, Some(generation))?;
     }
     let canonical = crate::folder_check::check_folder(shared, dir)?;
-    let out = move_session_inner(shared, &found, canonical, mode, false, true)?;
+    let out = move_session_inner(shared, &found, canonical, mode, true)?;
     let mut reply = obj(json!({
         "session": out.session,
         "generation": out.generation,

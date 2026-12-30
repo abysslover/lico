@@ -349,27 +349,13 @@ fn mcp_rename(shared: &Arc<Shared>, caller: &str, arguments: &Map<String, Value>
     Ok(json!({"renamed": true, "session": caller, "name": done["name"]}).to_string())
 }
 
-/// Whether the session is in the Bots place (it has no folder), is a pinned Bot, or is the session a pin of its folder is making a Bot of: the tool `bot` is offered to it and to no other.
-pub(crate) fn offers_the_bot_tool(shared: &Shared, session: &str) -> bool {
-    let folder = core::find(shared, session).map(|found| found.lock().unwrap().settings.cwd.clone());
-    offered(shared, session, folder)
-}
-
-/// `folder` is `None` for a session that is not known, and `Some(its folder)` for one that is (the folder is none in the Bots place).
-fn offered(shared: &Shared, session: &str, folder: Option<Option<String>>) -> bool {
-    let no_folder = folder.as_ref().is_some_and(Option::is_none);
-    let being_pinned = folder.flatten().is_some_and(|dir| lico_bots::bots::pinning(&dir)); // the Bot is written just after its program started (M25-P40)
-    no_folder || being_pinned || shared.cfg.registry_dir.parent().is_some_and(|state| lico_bots::bots::of_session(state, session).is_some())
-}
-
 /// The other sessions of the host that run a provider (not the caller, not a purged one), as `tools_sessions` words them.
 fn sessions(shared: &Arc<Shared>, caller: &str) -> String {
     let list: Vec<_> = shared.sessions.read().unwrap().clone();
-    let bots = shared.cfg.registry_dir.parent().and_then(|state| lico_bots::bots::load(state).ok()).unwrap_or_default();
     let rows = list.iter().filter_map(|s| {
         let s = s.lock().unwrap();
         // a name was checked where it came in (create, rename, the registry): at most 60 characters, no control or hidden character
-        (s.id != caller && !s.purged && !s.provider.is_empty()).then(|| crate::tools_sessions::row(&s.id, s.settings.name.as_deref(), &s.provider, core::state_name(&s), s.busy, s.settings.cwd.as_deref(), bots.iter().any(|b| b.session == s.id)))
+        (s.id != caller && !s.purged && !s.provider.is_empty()).then(|| crate::tools_sessions::row(&s.id, s.settings.name.as_deref(), &s.provider, core::state_name(&s), s.busy, s.settings.cwd.as_deref()))
     });
     crate::tools_sessions::answer(rows.collect(), crate::pane::agent_tab::rows(shared))
 }
@@ -397,7 +383,6 @@ pub(crate) fn run(shared: &Arc<Shared>, caller: &str, name: &str, arguments: &Ma
         "computer" => crate::screen_tools_host::computer(shared, caller, arguments),
         "pane" => crate::pane::pane(shared, caller, arguments),
         "llm_endpoints" => crate::llm::tool::llm_endpoints(shared, caller, arguments).map(Answer::Text),
-        "bot" if offers_the_bot_tool(shared, caller) => crate::hooks::tool(shared, caller, name, arguments).unwrap_or_else(|| Err("unknown tool".into())).map(Answer::Text),
         "decision" if crate::hooks::offers_tool(shared, caller, name) => crate::hooks::tool(shared, caller, name, arguments).unwrap_or_else(|| Err("unknown tool".into())).map(Answer::Text),
         _ => Err("unknown tool".into()),
     }
@@ -459,7 +444,6 @@ fn serve_one(mut stream: TcpStream, shared: &Arc<Shared>, port: u16, limits: &Li
     };
     // the person's setting is read for each message, so that switching it needs no restart (SF-06)
     let mut switches = mcp::Switches::read(&shared.cfg.handoff_dir);
-    switches.bot = offers_the_bot_tool(shared, &session); // only a session of the Bots (a pinned Bot, or one in no folder) sees the tool `bot` (M25-P37)
     switches.decision = crate::hooks::offers_tool(shared, &session, "decision"); // a session in a folder of this machine has a project to ask in (M27-P02)
     let reach = if state().table.limited(&credential) { mcp::Reach::Limited } else { mcp::Reach::Whole }; // read for each request from the key: a relay that is changed or replaced cannot widen it (M25-P40)
     let big = match mcp::handle_scoped(&request.body, switches, reach, &mut |name, arguments| run(shared, &session, name, arguments), &mut || begin(&credential)) {

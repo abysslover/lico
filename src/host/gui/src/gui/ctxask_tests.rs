@@ -45,9 +45,6 @@ fn what_runs_in_the_background_or_a_turn_at_work_is_best_compacted_and_a_quiet_s
     assert_eq!(offered(&row("c", "claude", 301_400, "idle", 2)).1, [("C", true), ("E", false), ("1", false), ("2", false), ("3", false), ("X", false), ("N", false)]);
     assert_eq!(offered(&row("c", "agy", 301_400, "working", 0)).1, [("C", true), ("E", false), ("1", false), ("2", false), ("3", false), ("X", false), ("N", false)]);
     assert_eq!(offered(&row("c", "local", 301_400, "idle", 0)).1, [("E", true), ("1", false), ("2", false), ("3", false), ("X", false), ("N", false)], "a local model has no compaction");
-    let mut bot = row("c", "claude", 301_400, "idle", 0);
-    bot.bot = "b1".into();
-    assert_eq!(offered(&bot).1, [("C", false), ("E", true), ("N", false)], "a pinned Bot always lives");
     assert_eq!(offered(&row("c", "claude", 12_000, "idle", 0)).0, "This conversation holds 12k tokens, less than your limit of 300k.");
 }
 

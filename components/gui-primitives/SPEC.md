@@ -1,4 +1,4 @@
-# lico-gui-primitives 0.0.45: the specification
+# lico-gui-primitives 0.0.46: the specification
 
 **Purpose.** Provide the Layer-0 rendering primitives for the Lico window: software pixel blitting and clipping, dark/light/system theme colour mapping, scroll-step shift planning, cached `cosmic-text` labels/buttons/hitboxes, and drawn pixel icons, with no dependency on the window state (`App`, `UiState`), host, or OS windowing crates.
 
@@ -37,6 +37,8 @@
 - 0.0.6 (M31-P07r): `Action::StopTurn`.
 
 ## Changes
+
+0.0.46: Retired Bot UI primitives (`Action::BotSwitch`, `Action::SidebarBotEntry`, the four retired Bot error codes `unknown_bot`/`bot_exists`/`bot_pinned`/`not_in_folder`, and unused Bot entries in `lang/ko.txt`); `Icon::Bot` now serves `New session` (M33-P67).
 
 0.0.45: Korean translations for the 3-tab Dashboard (`Decisions`, `Search`), Decision Analytics (`Daily`/`Weekly`/`Monthly`/`Total`, `Manual`, `Auto N (since HH:MM)`, `Auto 0 (Attended)`, `Details`), and Indexed Conversation Reports (`Search words...`, top folders, sayings) (M33-P66).
 

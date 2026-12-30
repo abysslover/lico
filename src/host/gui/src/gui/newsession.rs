@@ -98,8 +98,6 @@ pub struct Form {
     pub(super) scan_req: u64,
     /// The wizard (`M22-P04b`): which step it is on; none for the one-page form.
     pub(crate) wiz: Option<wizard::Wiz>,
-    /// The wizard makes the Bot of this folder (`M27-P04`, the robot of the toolbar): the folder is fixed, the start is `bot.pin`, and only Claude, Codex and agy can be picked.
-    pub(crate) bot_dir: Option<String>,
     /// The session (and its generation) that goes on in the local model that is chosen here, and then ends (`M33-P09`).
     pub(super) going_on: Option<(String, i64)>,
 }
@@ -165,13 +163,6 @@ fn request_of(p: &Panel, f: &Form) -> Value {
     }
     if f.local {
         return f.servers.get(f.server).map_or_else(|| json!({"op": "session.create", "kind": "local"}), |s| local_rows::request(s, &f.local_model, &f.name, 0, local::local_cwd_for(f, s.ssh_host.as_deref())));
-    }
-    if let Some(dir) = &f.bot_dir {
-        let mut pin = json!({"op": "bot.pin", "dir": dir, "kind": p.provider});
-        if !p.account.is_empty() {
-            pin["account"] = json!(p.account);
-        }
-        return pin;
     }
     let mut request = json!({"op": "session.create", "kind": p.provider, "account": p.account, "mode": p.mode});
     for (key, value) in [("cwd", f.folder.trim()), ("name", f.name.trim()), ("model", f.model.as_str()), ("effort", f.effort.as_str())] {
@@ -263,7 +254,7 @@ impl App {
             host_popup_open: false, host_popup_sel: local_host_idx, host_popup_top: 0, scan_host: None, sidebar_host, sidebar_cwd,
             local_model: if kept_matches { kept.as_ref().map_or_else(String::new, |s| s.models[0].clone()) } else { String::new() },
             servers: if kept_matches { kept.iter().cloned().collect() } else { Vec::new() },
-            server: 0, kept, scanned: false, scan_req: 0, wiz: None, bot_dir: None, going_on: None,
+            server: 0, kept, scanned: false, scan_req: 0, wiz: None, going_on: None,
         });
         self.form_check_git();
         self.form_resume();
@@ -408,7 +399,7 @@ impl App {
             Field::Server => f.servers.get(f.server).map_or("(none yet)".to_string(), |s| format!("< {} >", local_rows::line(s))),
             Field::Account => p.chosen_account().map_or("< add a new account >".to_string(), |a| format!("< {}{} >", self.acct_display(a), if a.3 { " (default)" } else { "" })),
             Field::Folder | Field::Name => match self.live(p, f, field) {
-                t if t.is_empty() && field == Field::Folder => "(Bot session: gets a scratch workspace of its own)".into(),
+                t if t.is_empty() && field == Field::Folder => "(optional: scratch workspace if empty)".into(),
                 t if t.is_empty() => if f.project.is_empty() || f.worktree { "(optional)".into() } else { format!("{}  (from the project)", f.project) },
                 t => t,
             },
@@ -781,8 +772,6 @@ impl App {
     }
 }
 
-#[path = "bot_here.rs"]
-mod bot_here;
 #[path = "newsession_keep.rs"]
 mod keep;
 #[path = "newsession_local.rs"]

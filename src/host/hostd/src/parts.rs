@@ -114,7 +114,7 @@ impl Part for Memory {
     }
 }
 
-/// What the top of the host (`ipc`) gives the kernel: the answers that wait for a session (told with the first words that go to it), the listeners of slash commands, and the tools `bot` and `decision`.
+/// What the top of the host (`ipc`) gives the kernel: the answers that wait for a session (told with the first words that go to it) and the tool `decision`.
 struct Ipc;
 impl Part for Ipc {
     fn input_text(&self, shared: &Shared, session: &str, origin: Origin, text: &str, llm: Option<String>) -> Option<String> {
@@ -128,9 +128,6 @@ impl Part for Ipc {
     }
     fn sends_again(&self, shared: &Shared, session: &str) {
         crate::ipc::smooth::opens(shared, session); // the hand-over that stands there goes in front of it (M36-P01)
-    }
-    fn input_sent(&self, shared: &Shared, session: &str, text: &str) {
-        crate::ipc::slash_heard(shared, session, text); // the listeners of slash commands hear what was sent and change nothing of it (M25-P28c-3)
     }
     fn starts_again(&self, shared: &Shared, s: &mut Session) {
         crate::ipc::smooth::starts_again(shared, s); // it begins the new conversation once more when no turn of that one began (M36-P02)
@@ -162,11 +159,7 @@ impl Part for Ipc {
         crate::ipc::smooth::turn_over(shared, session); // agy that only waits for its work can go on in a short context (M36-P08)
     }
     fn tool(&self, shared: &Arc<Shared>, caller: &str, name: &str, arguments: &Map<String, Value>) -> Option<Result<String, String>> {
-        match name {
-            "bot" => Some(crate::ipc::bot_tool(shared, caller, arguments)),
-            "decision" => Some(crate::ipc::decision_tool(shared, caller, arguments)),
-            _ => None,
-        }
+        (name == "decision").then(|| crate::ipc::decision_tool(shared, caller, arguments))
     }
     fn offers_tool(&self, shared: &Shared, session: &str, name: &str) -> Option<bool> {
         (name == "decision").then(|| crate::ipc::offers_the_decision_tool(shared, session)) // a session in a folder of this machine has a project to ask in (M27-P02)

@@ -23,9 +23,6 @@ pub(super) fn elsewhere(shared: &Arc<Shared>, session: &str, generation: i64, ki
 }
 
 pub(super) fn elsewhere_in(shared: &Arc<Shared>, session: &str, generation: i64, kind: &str, target: Settings, new_cwd: Option<String>) -> Reply {
-    if shared.cfg.registry_dir.parent().is_some_and(|state| lico_bots::bots::of_session(state, session).is_some()) {
-        return Err("bot_pinned"); // a pinned Bot is its session
-    }
     let found = core::find(shared, session).ok_or("unknown_session")?;
     let mut chosen = target;
     if kind == "local" && chosen.target.is_none() {

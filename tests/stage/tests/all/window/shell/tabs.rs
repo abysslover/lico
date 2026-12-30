@@ -75,17 +75,16 @@ fn gap_before(window: &Window, session: &str) -> (f64, f64) {
 
 /// M29-P18: the bar in the gap says where the tab would land, and the release asks the host, so another window or a restart shows the same order.
 #[test]
-fn a_dragged_tab_stands_where_it_was_let_go_for_the_window_and_the_host_and_a_pinned_bot_stays_first() {
+fn a_dragged_tab_stands_where_it_was_let_go_for_the_window_and_the_host() {
     let desk = Desk::new();
     let work = project(desk.folder.path(), "repo");
     desk.host(0, &three_programs(&desk.folder, "yes"));
     desk.last_in(&work, json!({}));
     let window = desk.open();
     let mut conn = desk.conn();
-    let bot = conn.ok(json!({"op": "bot.pin", "dir": work, "kind": "claude"}))["session"].as_str().unwrap().to_string();
     let [a, b, c] = ["one", "two", "three"].map(|name| new_session(&mut conn, "claude", json!({"name": name})).0);
-    ordered(&window, &[&bot, &a, &b, &c]);
-    let mut others = || hosts(&mut conn).into_iter().filter(|s| *s != bot).collect::<Vec<_>>();
+    ordered(&window, &[&a, &b, &c]);
+    let mut others = || hosts(&mut conn);
     let no_drag = |window: &Window| window.until(|u| u["tabs"]["drag"].is_null());
 
     // the last tab goes between the first two
@@ -96,18 +95,18 @@ fn a_dragged_tab_stands_where_it_was_let_go_for_the_window_and_the_host_and_a_pi
     assert!(drag["session"] == c.as_str() && drag["lands"] == true && drag["before"] == b.as_str(), "{drag}");
     let mark = drag["mark_x"].as_f64().unwrap();
     assert!(edge(&a, 2) <= mark && mark <= edge(&b, 0), "the bar stands in the gap between the two: {tabs}");
-    assert_eq!(order(&window.settled()), [&bot, &a, &b, &c].map(String::as_str), "nothing moves while the button is held");
+    assert_eq!(order(&window.settled()), [&a, &b, &c].map(String::as_str), "nothing moves while the button is held");
     assert_eq!(others(), [&a, &b, &c].map(String::as_str));
     let_go(&window);
-    ordered(&window, &[&bot, &a, &c, &b]);
+    ordered(&window, &[&a, &c, &b]);
     no_drag(&window);
     assert_eq!(others(), [&a, &c, &b].map(String::as_str), "every window and a restart show the order of the host");
 
-    // over the pinned Bot it becomes the first after it
-    let tabs = held(&window, &b, window.tab_body(&bot));
+    // before the first tab becomes first
+    let tabs = held(&window, &b, gap_before(&window, &a));
     assert!(tabs["drag"]["lands"] == true && tabs["drag"]["before"] == a.as_str(), "{}", tabs["drag"]);
     let_go(&window);
-    ordered(&window, &[&bot, &b, &a, &c]);
+    ordered(&window, &[&b, &a, &c]);
     assert_eq!(others(), [&b, &a, &c].map(String::as_str));
 
     // past the last tab is the last place
@@ -115,10 +114,10 @@ fn a_dragged_tab_stands_where_it_was_let_go_for_the_window_and_the_host_and_a_pi
     let tabs = held(&window, &b, (last[2].as_f64().unwrap() + 40.0, centre(&last).1));
     assert!(tabs["drag"]["lands"] == true && tabs["drag"]["before"].is_null(), "{}", tabs["drag"]);
     let_go(&window);
-    ordered(&window, &[&bot, &a, &c, &b]);
+    ordered(&window, &[&a, &c, &b]);
     assert_eq!(others(), [&a, &c, &b].map(String::as_str));
 
-    // far below the strip, Escape, a pull at the pinned tab and a plain click move nothing
+    // far below the strip, Escape, and a plain click move nothing
     let gap = gap_before(&window, &a);
     let tabs = held(&window, &b, (gap.0, gap.1 + 300.0));
     assert_eq!(tabs["drag"], json!({"session": b, "lands": false, "before": null, "mark_x": null}));
@@ -128,36 +127,10 @@ fn a_dragged_tab_stands_where_it_was_let_go_for_the_window_and_the_host_and_a_pi
     window.key("Escape");
     assert!(window.ui()["tabs"]["drag"].is_null(), "Escape lets the tab go where it was");
     let_go(&window);
-    window.drag(window.tab_body(&bot), gap, 3);
-    window.until(|u| u["selected"] == bot.as_str());
-    assert!(window.ui()["tabs"]["drag"].is_null());
     front(&window, &c);
-    assert_eq!(order(&window.settled()), [&bot, &a, &c, &b].map(String::as_str));
+    assert_eq!(order(&window.settled()), [&a, &c, &b].map(String::as_str));
     assert_eq!(others(), [&a, &c, &b].map(String::as_str));
     assert!(window.ui()["sidebar"]["dirmenu"]["flash"].is_null(), "no refusal was shown");
-}
-
-#[test]
-fn a_pinned_bots_tab_cannot_be_dragged() {
-    let desk = Desk::new();
-    let work = project(desk.folder.path(), "repo");
-    desk.host(0, &three_programs(&desk.folder, "yes"));
-    desk.last_in(&work, json!({}));
-    let window = desk.open();
-    let mut conn = desk.conn();
-    let bot = conn.ok(json!({"op": "bot.pin", "dir": work, "kind": "claude"}))["session"].as_str().unwrap().to_string();
-    let (a, _) = new_session(&mut conn, "claude", json!({"name": "one"}));
-    ordered(&window, &[&bot, &a]);
-    let (from, to) = (window.tab_body(&bot), window.tab_body(&a));
-    window.display.point(from.0, from.1);
-    window.display.button(1, true);
-    for x in [to.0 - 6.0, to.0, to.0 + 3.0] {
-        window.display.point(x, to.1);
-    }
-    window.until(|u| u["selected"] == bot.as_str());
-    assert!(window.ui()["tabs"]["drag"].is_null());
-    let_go(&window);
-    assert_eq!(order(&window.settled()), [&bot, &a].map(String::as_str));
 }
 
 /// M29-P20 (the owner's answer to the card OD-235).
@@ -293,7 +266,7 @@ fn the_strip_shows_the_tabs_of_the_folder_on_the_left_and_a_box_says_what_waits_
     });
     let mut pictures = Vec::new();
     let front_word = |label: &Value| label.as_str().unwrap().split(' ').next().unwrap().to_string();
-    for (tab, (session, picture, name)) in drawn["items"].as_array().unwrap().iter().zip([(&a1, "claude", "a1"), (&a2, "claude", "a2"), (&bot, "bot", "bot")]) {
+    for (tab, (session, picture, name)) in drawn["items"].as_array().unwrap().iter().zip([(&a1, "claude", "a1"), (&a2, "claude", "a2"), (&bot, "claude", "bot")]) {
         assert!(tab["session"] == session.as_str() && tab["picture"] == picture && front_word(&tab["label"]) == name, "{tab}");
         pictures.push(tab.clone());
     }

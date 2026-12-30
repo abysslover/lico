@@ -2,9 +2,8 @@
 //! is read. A saying is judged by the same code as a Bot's search (`bots_read_folder_tests.rs` tries that part on a record that is read); what is tried here is what is new: the folder is part of what a title is
 //! judged on, a page starts where the last one ended, the answer names what the window opens a hit by, and no tool of a program reaches it.
 
-use super::super::{bots_ops, bots_read};
+use super::super::bots_read;
 use super::*;
-use crate::mcp;
 use crate::test_shared::world;
 
 const T0: u64 = 1_795_000_000;
@@ -119,19 +118,6 @@ fn a_search_that_ran_out_of_time_says_so_and_a_page_that_follows_starts_after_th
     assert_eq!(next_after(&cut(0, 3, 0), &items, 1), Some("claude:c3".into()), "the page began at the second conversation and looked at three: the next begins after the fourth");
     assert_eq!(next_after(&cut(0, 4, 0), &items, 1), None, "it reached the end of the list");
     assert_eq!(next_after(&cut(3, 4, 2), &items, 0), Some("claude:c1".into()), "more held every word than were kept: the next begins after the last one shown");
-}
-
-#[test]
-fn no_action_of_the_tool_bot_runs_it_so_a_program_in_a_bots_place_cannot_ask_it() {
-    let w = world(&["s1"]);
-    for action in ["words", "find.words", "find_words", "search"] {
-        let arguments = json!({"action": action, "query": "needle"});
-        let refused = bots_ops::tool(&w.shared, "s1", arguments.as_object().unwrap()).err().unwrap_or_default();
-        assert!(refused.starts_with("bad_request"), "{action}: {refused}");
-    }
-    let tool = mcp::TOOLS.iter().find(|t| t.name == mcp::BOT_TOOL).unwrap();
-    let actions = tool.args.iter().find(|(name, _)| *name == "action").unwrap().1;
-    assert_eq!(actions.split('|').collect::<Vec<_>>(), ["status", "pin", "unpin", "find", "chat", "memory", "remember"], "the actions the tool offers: a new one is a decision of its own, and this search is not among them");
 }
 
 /// A reply that says which work it is, so that a test sees whose answer it got.

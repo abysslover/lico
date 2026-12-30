@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use super::bots_ops::state_dir;
+use super::session_move::state_dir;
 use crate::continuation::smooth;
 use crate::core::{self, Shared};
 use crate::session::{Session, State};

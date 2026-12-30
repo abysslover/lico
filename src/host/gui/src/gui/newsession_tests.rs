@@ -543,7 +543,7 @@ fn clicking_a_wizard_server_card_selects_it_and_advances_to_step_three_when_read
     let mut app = app(1.0, false);
     app.panel_open(Step::NewSession);
     app.form_open_from(json!({"ok": 1, "last": {"kind": "claude", "mode": "auto"}}));
-    app.wizard_begin(false);
+    app.wizard_begin();
     app.wizard_pick(3); // Local LLM -> step 2
     assert_eq!(form(&app)["wizard"]["page"], 1);
     app.on_local_scan(0, json!({"ok": 1, "endpoints": [

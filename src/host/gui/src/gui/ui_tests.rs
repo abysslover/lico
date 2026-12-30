@@ -93,10 +93,11 @@ fn local_exit_and_quit_slash_commands_dismiss_tab_without_sending_input_and_tool
     // the toolbar is the account icon and the four others, the sixth being the word search (and Copy while lines are selected); Send to session is the Session menu's entry (M22-P04)
     let send = |app: &super::super::App| app.menu_entries(1).into_iter().find(|e| e.cmd == super::super::menu::Cmd::SendTo).map(|e| e.reason);
     let btns = app.toolbar_entries();
-    assert_eq!(btns.iter().map(|b| b.id).collect::<Vec<_>>(), ["accounts", "new_bot", "new_session", "new_browser", "new_terminal", "dashboard", "words", "call_tab", "fold_answers", "chat_verbosity", "theme"]);
+    assert_eq!(btns.iter().map(|b| b.id).collect::<Vec<_>>(), ["accounts", "new_session", "new_browser", "new_terminal", "dashboard", "words", "call_tab", "fold_answers", "chat_verbosity", "theme"]);
+    let new_btn = btns.iter().find(|b| b.id == "new_session").unwrap();
+    assert_eq!((new_btn.icon.map(super::icons::Icon::name), new_btn.label.as_str(), new_btn.reason, new_btn.gap_before, new_btn.at_right), (Some("bot"), "New session", None, false, false));
     let term_btn = btns.iter().find(|b| b.id == "new_terminal").unwrap();
     assert_eq!((term_btn.icon.map(super::icons::Icon::name), term_btn.reason, term_btn.gap_before, term_btn.at_right), (Some("terminal"), None, false, false));
-    assert_eq!(btns.iter().map(|b| b.label.as_str()).skip(1).take(2).collect::<Vec<_>>(), ["New global Bot", "New session"], "M25-P10/M27-P04: the Bot comes before the session; a row with no folder is the global space, so the robot says it makes a global Bot");
     assert_eq!(send(&app), Some(Some("nothing to send: type in the input box or select lines")));
 
     app.ui.sel = Some((0, 0));
@@ -130,7 +131,7 @@ fn the_left_column_starts_at_the_top_of_the_window_and_only_without_the_menu_bar
 }
 
 #[test]
-fn the_account_icon_comes_first_is_lit_only_when_the_host_says_there_is_no_account_and_never_greys_the_plus_or_the_bot() {
+fn the_account_icon_comes_first_is_lit_only_when_the_host_says_there_is_no_account_and_never_greys_new_session() {
     use serde_json::json;
     let mut app = super::super::scroll_oracle::app(1.0, false);
     let entry = |app: &super::super::App, id: &str| app.toolbar_entries().into_iter().find(|b| b.id == id).map(|b| (b.active, b.reason, b.icon.map(super::icons::Icon::name)));
@@ -138,8 +139,7 @@ fn the_account_icon_comes_first_is_lit_only_when_the_host_says_there_is_no_accou
     assert_eq!(entry(&app, "accounts"), Some((false, None, Some("account"))), "before the host has answered nothing is known, so nothing is lit");
     app.sync_accounts_value(&json!({"ok": 1, "accounts": []}));
     assert_eq!(entry(&app, "accounts"), Some((true, None, Some("account"))), "no account at all: the first step is lit");
-    assert_eq!(entry(&app, "new_session"), Some((false, None, Some("plus"))), "Local LLM needs no account, so the plus is never greyed");
-    assert_eq!(entry(&app, "new_bot"), Some((false, None, Some("bot"))));
+    assert_eq!(entry(&app, "new_session"), Some((false, None, Some("bot"))), "Local LLM needs no account, so new_session (robot icon) is never greyed");
     app.sync_accounts_value(&json!({"ok": 1, "accounts": [{"account": "a1", "provider": "codex", "label": "Lab"}]}));
     assert_eq!(entry(&app, "accounts"), Some((false, None, Some("account"))), "an account of any provider puts the light out");
     assert_eq!(app.ui.account_kinds.as_deref(), Some(&["codex".to_string()][..]));
@@ -147,7 +147,7 @@ fn the_account_icon_comes_first_is_lit_only_when_the_host_says_there_is_no_accou
     assert_eq!(word(&app), "Accounts");
     app.sync_accounts_value(&json!({"ok": 1, "accounts": []}));
     assert!(word(&app).contains("add one"), "the word beside the icon says what to do: {}", word(&app));
-    app.form_open_wizard(false);
+    app.form_open_wizard();
     assert!(app.ui.panel.is_some());
     app.toolbar_click("new_terminal");
     assert!(app.ui.panel.is_none(), "clicking the terminal toolbar icon closes an open panel");
@@ -190,9 +190,11 @@ fn the_dashboard_stands_in_the_middle_of_the_window_or_right_after_the_icons_and
     assert_eq!(dashboard_at(1920.0, 40.0, 640.0, &[200.0, 200.0, 200.0], 5.0, 1700.0), Some(940.0), "one before it, two behind it");
     assert_eq!(dashboard_at(1920.0, 40.0, 640.0, &[200.0, 200.0, 200.0], 5.0, 1390.0), Some(940.0));
     assert_eq!(dashboard_at(1920.0, 40.0, 640.0, &[200.0, 200.0, 200.0], 5.0, 1389.0), None, "a text button would fall off: it takes its place in the row");
-    let groups = [&["accounts"][..], &["new_bot", "new_session"], &["new_browser", "new_terminal"], &["dashboard"], &["words"], &["call_tab", "fold_answers", "chat_verbosity", "theme"]];
+    let groups = [&["accounts"][..], &["new_session"], &["new_browser", "new_terminal"], &["dashboard"], &["words"], &["call_tab", "fold_answers", "chat_verbosity", "theme"]];
     let grounds: std::collections::HashSet<u32> = groups.iter().map(|g| { assert!(g.iter().all(|id| ground(id) == ground(g[0]))); ground(g[0]) }).collect();
     assert_eq!(grounds.len(), groups.len(), "each group has a ground of its own");
+    assert_eq!(ground("accounts"), 0xFF2D_4220, "accounts has light-green ground in dark mode");
+    assert_eq!(lico_gui_primitives::theme::tone_with(lico_gui_primitives::theme::Mode::Light, ground("accounts")), 0xFFCA_DFBD, "accounts auto-maps to pastel light green (#CADFBD) in light mode");
 }
 
 #[test]

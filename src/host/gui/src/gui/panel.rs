@@ -420,8 +420,8 @@ impl App {
                 if let Some(ch) = super::key_letter(event) {
                     match ch {
                         'n' => {
-                            if !event.repeat {
-                                self.form_open_wizard(self.ui.mods.shift_key());
+                            if !event.repeat && !self.ui.mods.shift_key() {
+                                self.form_open_wizard();
                             }
                             return true;
                         }
