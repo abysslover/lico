@@ -5,10 +5,11 @@
 //! and `.gitignore`, skips byte-identical files for idempotency, and allocates the next `NNNNN_` prefix on name collision.
 
 use std::collections::{HashMap, HashSet};
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
-use lico_os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use lico_os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
+use lico_util::flags::O_NOFOLLOW;
 
 use crate::project_file::{self, folder, number, GIVEN, IGNORE, MOST_GIVEN, NUMBERS, PLACE};
 
@@ -281,3 +282,80 @@ pub fn rewrite_inboxes(handoff_dir: &Path, from: &Path, to: &Path, map: &HashMap
 #[cfg(test)]
 #[path = "handoff_migrate_tests.rs"]
 mod tests;
+
+fn files_equal(a: &Path, b: &Path) -> bool {
+    let (Ok(mut fa), Ok(mut fb)) = (
+        std::fs::OpenOptions::new().read(true).custom_flags(O_NOFOLLOW).open(a),
+        std::fs::OpenOptions::new().read(true).custom_flags(O_NOFOLLOW).open(b),
+    ) else {
+        return false;
+    };
+    let (Ok(ma), Ok(mb)) = (fa.metadata(), fb.metadata()) else { return false };
+    if ma.len() != mb.len() {
+        return false;
+    }
+    let (mut ba, mut bb) = ([0u8; 65536], [0u8; 65536]);
+    loop {
+        let Ok(na) = fa.read(&mut ba) else { return false };
+        if na == 0 {
+            return true;
+        }
+        if fb.read_exact(&mut bb[..na]).is_err() || ba[..na] != bb[..na] {
+            return false;
+        }
+    }
+}
+
+/// Copies `<from>/.lico/images/` verbatim into `<to>/.lico/images/` non-destructively and idempotently,
+/// skipping `.thumbs/`, `.remote/`, hidden files, and symlinks while enforcing `0700`/`0600`/`O_NOFOLLOW`.
+pub fn copy_images(from: &Path, to: &Path) -> std::io::Result<usize> {
+    let src_dir = from.join(".lico").join("images");
+    if !is_real_dir(&src_dir) {
+        return Ok(0);
+    }
+    let mut entries: Vec<(String, PathBuf)> = Vec::new();
+    for ent in std::fs::read_dir(&src_dir)?.flatten() {
+        let name = ent.file_name().to_string_lossy().into_owned();
+        let path = ent.path();
+        if name.starts_with('.') || !is_real_file(&path) {
+            continue;
+        }
+        entries.push((name, path));
+    }
+    if entries.is_empty() {
+        return Ok(0);
+    }
+    entries.sort();
+    let dst_dir = to.join(".lico").join("images");
+    crate::project_images::ensure_images_dir(&dst_dir)?;
+    let mut copied = 0usize;
+    for (name, src_path) in entries {
+        let dst_path = dst_dir.join(&name);
+        if std::fs::symlink_metadata(&dst_path).is_ok() {
+            if is_real_file(&dst_path) && files_equal(&src_path, &dst_path) {
+                continue;
+            }
+            continue; // never overwrite existing file or symlink at destination
+        }
+        let mut src = std::fs::OpenOptions::new().read(true).custom_flags(O_NOFOLLOW).open(&src_path)?;
+        let tmp = dst_dir.join(format!(".tmp-mig-{}", lico_util::random::random_hex(8)));
+        let res = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .custom_flags(O_NOFOLLOW)
+            .open(&tmp)
+            .and_then(|mut dst| {
+                let _ = dst.set_permissions(std::fs::Permissions::from_mode(0o600));
+                std::io::copy(&mut src, &mut dst)?;
+                dst.sync_all()
+            })
+            .and_then(|()| std::fs::rename(&tmp, &dst_path));
+        if let Err(e) = res {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(e);
+        }
+        copied += 1;
+    }
+    Ok(copied)
+}

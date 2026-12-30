@@ -192,7 +192,7 @@ impl App {
         let Some(fs) = self.font_system.as_mut() else { return };
         let targets = targets(texts);
         let spots = spots(&targets, rows, &mut self.ui.controls, fs);
-        let ctx = Ctx { cwd: dir, home: std::env::var("HOME").unwrap_or_default(), elsewhere: false };
+        let ctx = Ctx { cwd: dir, home: std::env::var("HOME").unwrap_or_default(), elsewhere: false, images_dir: None };
         let mouse = (self.ui.mouse.0 as f32, self.ui.mouse.1 as f32);
         self.ui.links.card_paint(Card { ctx, folders: folders(&targets), spots }, mouse, (buf, width, height), s);
         self.file_link_pointer();

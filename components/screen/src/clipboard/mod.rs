@@ -17,8 +17,10 @@
 //! use), `bad_image` (the bytes are not a PNG), `no_display`, `x_error`.
 
 pub mod drag;
+pub mod image_file;
 pub mod job;
 pub mod write;
+pub use image_file::{pick_image_target, read_image_to_file, ImageAtoms, StreamedWriter, TempClipImage};
 #[cfg(test)]
 mod write_tests;
 #[cfg(test)]
@@ -187,11 +189,11 @@ extern "C" {
 
 const POLLIN: i16 = 1;
 
-fn xe(e: impl std::fmt::Display) -> ClipError {
+pub(super) fn xe(e: impl std::fmt::Display) -> ClipError {
     ClipError::new("x_error", e.to_string())
 }
 
-fn timeout_error(since: Instant, deadline: Instant) -> ClipError {
+pub(super) fn timeout_error(since: Instant, deadline: Instant) -> ClipError {
     ClipError::new("timeout", format!("the owner did not finish within {} ms", deadline.saturating_duration_since(since).as_millis()))
 }
 
@@ -201,12 +203,12 @@ struct Taken {
     chunks: u32,
 }
 
-struct Session {
-    conn: RustConnection,
-    win: u32,
+pub(super) struct Session {
+    pub(super) conn: RustConnection,
+    pub(super) win: u32,
     selection: Atom,
-    property: Atom,
-    incr: Atom,
+    pub(super) property: Atom,
+    pub(super) incr: Atom,
     /// The time the request carries: a drop says its own, a paste has none (`CURRENT_TIME`).
     time: u32,
     start: Instant,
@@ -215,7 +217,7 @@ struct Session {
 
 impl Session {
     /// The next event, or `timeout` at the deadline of the whole read.
-    fn event(&self) -> Result<Event, ClipError> {
+    pub(super) fn event(&self) -> Result<Event, ClipError> {
         loop {
             if let Some(event) = self.conn.poll_for_event().map_err(xe)? {
                 return Ok(event);
@@ -235,7 +237,7 @@ impl Session {
     }
 
     /// Asks the owner to convert the selection to `target` into our property; `false` when the owner refuses.
-    fn ask(&self, target: Atom) -> Result<bool, ClipError> {
+    pub(super) fn ask(&self, target: Atom) -> Result<bool, ClipError> {
         self.conn.convert_selection(self.win, self.selection, target, self.property, self.time).map_err(xe)?;
         self.conn.flush().map_err(xe)?;
         loop {
@@ -287,7 +289,7 @@ impl Session {
 
     /// A transfer in chunks that is over the limit is taken to its end and thrown away, chunk by chunk and unread, within the deadline of the read. An owner that
     /// is left in the middle of its transfer may answer nobody any more (measured with xclip: every later paste ran into its deadline).
-    fn take_the_rest(&self) {
+    pub(super) fn take_the_rest(&self) {
         loop {
             // the cue of the next chunk; a property that is not there is deleted without an event
             if self.conn.delete_property(self.win, self.property).is_err() || self.conn.flush().is_err() {
@@ -309,7 +311,7 @@ impl Session {
         }
     }
 
-    fn targets(&self) -> Result<Option<Vec<Atom>>, ClipError> {
+    pub(super) fn targets(&self) -> Result<Option<Vec<Atom>>, ClipError> {
         let targets = self.atom(b"TARGETS")?;
         if !self.ask(targets)? {
             return Ok(None);
@@ -322,7 +324,7 @@ impl Session {
         Ok(Some(taken.value.chunks_exact(4).map(|c| u32::from_ne_bytes([c[0], c[1], c[2], c[3]])).collect()))
     }
 
-    fn atom(&self, name: &[u8]) -> Result<Atom, ClipError> {
+    pub(super) fn atom(&self, name: &[u8]) -> Result<Atom, ClipError> {
         Ok(self.conn.intern_atom(false, name).map_err(xe)?.reply().map_err(xe)?.atom)
     }
 
@@ -349,7 +351,7 @@ impl Session {
 }
 
 /// A connection of its own with a helper window, the atoms of a read, and the word that `selection` has an owner. The deadline of the whole read begins here.
-fn open(display: Option<&str>, selection: Selection, limits: &ReadLimits) -> Result<(Session, Atoms), ClipError> {
+pub(super) fn open(display: Option<&str>, selection: Selection, limits: &ReadLimits) -> Result<(Session, Atoms), ClipError> {
     let start = Instant::now();
     let deadline = start + limits.deadline;
     let (conn, num) = x11rb::connect(display).map_err(|e| ClipError::new("no_display", e.to_string()))?;
@@ -428,7 +430,7 @@ pub fn read_picture(display: Option<&str>, limits: &ReadLimits) -> Result<Image,
 }
 
 #[cfg(windows)]
-fn win_clip_err(code: &'static str) -> ClipError {
+pub(super) fn win_clip_err(code: &'static str) -> ClipError {
     let reason = if code == "unsupported" { "unsupported_format" } else { code };
     ClipError::new(reason, format!("Windows clipboard: {reason}"))
 }

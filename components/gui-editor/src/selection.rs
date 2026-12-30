@@ -2,6 +2,7 @@
 
 use cosmic_text::Buffer;
 
+use crate::tokens;
 use crate::{attached, prev_boundary, Editor, TAB_COLS};
 
 pub(crate) const UNDO_PER_SESSION: usize = 32;
@@ -168,7 +169,7 @@ impl<P> Editor<P> {
         self.rect.map_or(false, |[x0, y0, x1, y1]| x >= x0 && x <= x1 && y >= y0 && y <= y1)
     }
 
-    pub fn byte_at_point(&self, x: f32, y: f32) -> Option<usize> {
+    fn raw_byte_at_point(&self, x: f32, y: f32) -> Option<usize> {
         if self.row_hits.is_empty() {
             return None;
         }
@@ -195,20 +196,23 @@ impl<P> Editor<P> {
         }
     }
 
+    pub fn byte_at_point(&self, x: f32, y: f32) -> Option<usize> {
+        self.raw_byte_at_point(x, y).map(|raw| tokens::snap_nearest(&self.text, raw))
+    }
+
     pub fn mouse_press(&mut self, x: f32, y: f32, shift: bool) -> bool {
-        let Some(idx) = self.byte_at_point(x, y) else { return false };
+        let Some(raw) = self.raw_byte_at_point(x, y) else { return false };
         self.typing_run = false;
         self.goal = None;
         self.note = None;
         if shift {
-            if self.anchor.is_none() {
-                self.anchor = Some(self.cursor);
-            }
-            self.cursor = idx;
+            let anchor = *self.anchor.get_or_insert(self.cursor);
+            self.cursor = tokens::snap_cursor(&self.text, raw, raw >= anchor);
             if self.anchor == Some(self.cursor) {
                 self.anchor = None;
             }
         } else {
+            let idx = tokens::snap_nearest(&self.text, raw);
             self.anchor = Some(idx);
             self.cursor = idx;
         }
@@ -220,10 +224,9 @@ impl<P> Editor<P> {
         if !self.selecting {
             return false;
         }
-        let Some(idx) = self.byte_at_point(x, y) else { return false };
-        if self.anchor.is_none() {
-            self.anchor = Some(self.cursor);
-        }
+        let Some(raw) = self.raw_byte_at_point(x, y) else { return false };
+        let anchor = *self.anchor.get_or_insert(self.cursor);
+        let idx = tokens::snap_cursor(&self.text, raw, raw >= anchor);
         let changed = self.cursor != idx;
         self.cursor = idx;
         self.goal = None;
@@ -315,8 +318,10 @@ pub(crate) fn place_layout<P>(ed: &mut Editor<P>, buffer: &Buffer, lines: (usize
     ed.caret = None;
     ed.row_hits.clear();
     ed.sel_rects.clear();
+    ed.token_rects.clear();
     let live_box = caret.is_some() && ed.first + rows <= ed.rows.len();
     let sel = if live_box { ed.selection_range() } else { None };
+    let img_tokens = if live_box { tokens::find_tokens(&ed.text) } else { Vec::new() };
     for run in buffer.layout_runs().filter(|r| r.line_i >= first_line && r.line_i < first_line + rows) {
         let (y0, y1) = (oy + run.line_top, oy + run.line_top + run.line_height);
         (top, bottom) = (top.min(run.line_top), bottom.max(run.line_top + run.line_height));
@@ -354,6 +359,22 @@ pub(crate) fn place_layout<P>(ed: &mut Editor<P>, buffer: &Buffer, lines: (usize
             } else if spans_nl && start == end {
                 let px = glyphs.last().map_or(ox + 16.0 * s, |g| g.3);
                 ed.sel_rects.push([px, y0, (px + 6.0 * s).min(ox + text_w), y1]);
+            }
+        }
+        for token in &img_tokens {
+            let (t_lo, t_hi) = (token.start.max(start), token.end.min(end));
+            if t_lo < t_hi {
+                let (s_lo, s_hi) = (shown_offset(slice, t_lo - start), shown_offset(slice, t_hi - start));
+                let (mut x0, mut x1) = (f32::MAX, f32::MIN);
+                for &(gs, ge, gx0, gx1) in &glyphs {
+                    if ge > s_lo && gs < s_hi {
+                        x0 = x0.min(gx0);
+                        x1 = x1.max(gx1);
+                    }
+                }
+                if x1 > x0 {
+                    ed.token_rects.push([x0, y0, x1, y1]);
+                }
             }
         }
         ed.row_hits.push(RowHit { y0, y1, row, glyphs });

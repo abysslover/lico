@@ -315,8 +315,9 @@ pub(super) fn run(shared: &Arc<Shared>, request: &Map<String, Value>) -> Reply {
         lico_archive::trigger_once_async()
     };
 
-    // Step 2: Copy handoffs and rewrite inbox `given` paths
+    // Step 2: Copy handoffs and `.lico/images/`, and rewrite inbox `given` paths
     let copy = handoff_migrate::copy_handoffs(Path::new(&from_str), Path::new(&to)).map_err(|_| "write_failed")?;
+    let _ = handoff_migrate::copy_images(Path::new(&from_str), Path::new(&to)).map_err(|_| "write_failed")?;
     let (inboxes_updated, entries_rewritten) =
         handoff_migrate::rewrite_inboxes(&shared.cfg.handoff_dir, Path::new(&from_str), Path::new(&to), &copy.map).map_err(|_| "write_failed")?;
 

@@ -23,12 +23,15 @@ const fn crc_table() -> [u32; 256] {
 
 static CRC_TABLE: [u32; 256] = crc_table();
 
-pub(crate) fn crc32(data: &[u8]) -> u32 {
-    let mut c = !0u32;
+pub(crate) fn crc32_update(mut c: u32, data: &[u8]) -> u32 {
     for b in data {
         c = CRC_TABLE[((c ^ *b as u32) & 0xff) as usize] ^ (c >> 8);
     }
-    !c
+    c
+}
+
+pub(crate) fn crc32(data: &[u8]) -> u32 {
+    !crc32_update(!0u32, data)
 }
 
 struct Chunk<'a> {
@@ -54,7 +57,7 @@ fn chunk_at(png: &[u8], pos: usize) -> Result<(Chunk<'_>, usize), Error> {
     Ok((Chunk { kind, data }, end))
 }
 
-fn channels(colour: u8) -> usize {
+pub(crate) fn channels(colour: u8) -> usize {
     match colour {
         0 | 3 => 1,
         2 => 3,
@@ -63,15 +66,10 @@ fn channels(colour: u8) -> usize {
     }
 }
 
-fn read_header(png: &[u8]) -> Result<(Header, usize), Error> {
-    if png.len() < 8 || png[..8] != SIGNATURE {
-        return Err(Error::NotAnImage);
-    }
-    let (c, next) = chunk_at(png, 8)?;
-    if &c.kind != b"IHDR" || c.data.len() != 13 {
+pub(crate) fn parse_ihdr(d: &[u8]) -> Result<Header, Error> {
+    if d.len() != 13 {
         return Err(Error::Chunk("the first chunk is not a header of 13 bytes"));
     }
-    let d = c.data;
     let (width, height) = (u32::from_be_bytes([d[0], d[1], d[2], d[3]]), u32::from_be_bytes([d[4], d[5], d[6], d[7]]));
     let (depth, colour, compression, filter, interlace) = (d[8], d[9], d[10], d[11], d[12]);
     let ok = match colour {
@@ -98,7 +96,18 @@ fn read_header(png: &[u8]) -> Result<(Header, usize), Error> {
     if depth < 8 {
         return Err(Error::Unsupported("bit depths below 8"));
     }
-    Ok((Header { width, height, colour, depth, format: Format::Png }, next))
+    Ok(Header { width, height, colour, depth, format: Format::Png })
+}
+
+fn read_header(png: &[u8]) -> Result<(Header, usize), Error> {
+    if png.len() < 8 || png[..8] != SIGNATURE {
+        return Err(Error::NotAnImage);
+    }
+    let (c, next) = chunk_at(png, 8)?;
+    if &c.kind != b"IHDR" || c.data.len() != 13 {
+        return Err(Error::Chunk("the first chunk is not a header of 13 bytes"));
+    }
+    Ok((parse_ihdr(c.data)?, next))
 }
 
 pub(crate) fn header(png: &[u8]) -> Result<Header, Error> {
@@ -184,6 +193,43 @@ fn paeth(a: u8, b: u8, c: u8) -> u8 {
     }
 }
 
+/// Undoes the filter of one scanline in place (`line` is `row_bytes`, after its filter byte).
+pub(crate) fn unfilter_row(filter: u8, line: &mut [u8], prev: Option<&[u8]>, bpp: usize) -> Result<(), Error> {
+    let row_bytes = line.len();
+    match filter {
+        0 => {}
+        1 => {
+            for i in bpp..row_bytes {
+                line[i] = line[i].wrapping_add(line[i - bpp]);
+            }
+        }
+        2 => {
+            if let Some(p) = prev {
+                for i in 0..row_bytes {
+                    line[i] = line[i].wrapping_add(p[i]);
+                }
+            }
+        }
+        3 => {
+            for i in 0..row_bytes {
+                let a = if i >= bpp { line[i - bpp] as u16 } else { 0 };
+                let b = prev.map_or(0, |p| p[i] as u16);
+                line[i] = line[i].wrapping_add(((a + b) / 2) as u8);
+            }
+        }
+        4 => {
+            for i in 0..row_bytes {
+                let a = if i >= bpp { line[i - bpp] } else { 0 };
+                let b = prev.map_or(0, |p| p[i]);
+                let c = if i >= bpp { prev.map_or(0, |p| p[i - bpp]) } else { 0 };
+                line[i] = line[i].wrapping_add(paeth(a, b, c));
+            }
+        }
+        _ => return Err(Error::Chunk("a filter type that does not exist")),
+    }
+    Ok(())
+}
+
 /// Undoes the filter of every row in place (each row: its filter byte, then `row_bytes`).
 fn unfilter(raw: &mut [u8], rows: usize, row_bytes: usize, bpp: usize) -> Result<(), Error> {
     let stride = 1 + row_bytes;
@@ -191,44 +237,12 @@ fn unfilter(raw: &mut [u8], rows: usize, row_bytes: usize, bpp: usize) -> Result
         let (before, rest) = raw.split_at_mut(y * stride);
         let cur = &mut rest[..stride];
         let prev: Option<&[u8]> = (y > 0).then(|| &before[(y - 1) * stride + 1..]);
-        let filter = cur[0];
-        let line = &mut cur[1..];
-        match filter {
-            0 => {}
-            1 => {
-                for i in bpp..row_bytes {
-                    line[i] = line[i].wrapping_add(line[i - bpp]);
-                }
-            }
-            2 => {
-                if let Some(p) = prev {
-                    for i in 0..row_bytes {
-                        line[i] = line[i].wrapping_add(p[i]);
-                    }
-                }
-            }
-            3 => {
-                for i in 0..row_bytes {
-                    let a = if i >= bpp { line[i - bpp] as u16 } else { 0 };
-                    let b = prev.map_or(0, |p| p[i] as u16);
-                    line[i] = line[i].wrapping_add(((a + b) / 2) as u8);
-                }
-            }
-            4 => {
-                for i in 0..row_bytes {
-                    let a = if i >= bpp { line[i - bpp] } else { 0 };
-                    let b = prev.map_or(0, |p| p[i]);
-                    let c = if i >= bpp { prev.map_or(0, |p| p[i - bpp]) } else { 0 };
-                    line[i] = line[i].wrapping_add(paeth(a, b, c));
-                }
-            }
-            _ => return Err(Error::Chunk("a filter type that does not exist")),
-        }
+        unfilter_row(cur[0], &mut cur[1..], prev, bpp)?;
     }
     Ok(())
 }
 
-fn convert_row(row: &[u8], colour: u8, depth: u8, palette: Option<&[u8]>, out: &mut Vec<u32>) -> Result<(), Error> {
+pub(crate) fn convert_row(row: &[u8], colour: u8, depth: u8, palette: Option<&[u8]>, out: &mut Vec<u32>) -> Result<(), Error> {
     let step = if depth == 16 { 2 } else { 1 }; // 16 bits: the high byte of each sample
     let px = |r: u8, g: u8, b: u8, a: u8| (a as u32) << 24 | (r as u32) << 16 | (g as u32) << 8 | b as u32;
     match colour {

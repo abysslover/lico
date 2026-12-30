@@ -5,6 +5,16 @@ use std::sync::{Arc, OnceLock};
 
 use lico_core::core::{Reply, Shared};
 use lico_core::program::Picture;
+use lico_driver::InputImage;
+
+/// Result of resolving inline `[image_NNNNNNNN]` tokens in a person's input before dispatch.
+#[derive(Clone, Debug, Default)]
+pub struct ResolvedImages {
+    /// Wire text with `[image_NNNNNNNN]` expanded inline to `[image_NNNNNNNN: /abs/path/...]` (`None` if unchanged).
+    pub wire_text: Option<String>,
+    /// Optional inline images for `local` sessions with `vision == true` (downscaled in RAM only, never mutating disk).
+    pub local_images: Vec<InputImage>,
+}
 
 /// Host-supplied callbacks for approval notifications, session folder rename, Claude account home resolution, and pasted image attachments.
 pub trait CallsHost: Send + Sync {
@@ -26,6 +36,10 @@ pub trait CallsHost: Send + Sync {
                 format!("[{} pictures, {} KiB] {text}", many.len(), ((total + 512) / 1024).max(1))
             }
         }
+    }
+    /// Resolves `[image_NNNNNNNN]` tokens in a person's input against the session's image store (local or SSH).
+    fn resolve_image_tokens(&self, _shared: &Shared, _session: &str, _text: &str) -> ResolvedImages {
+        ResolvedImages::default()
     }
 }
 

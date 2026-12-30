@@ -165,16 +165,23 @@ impl App {
         self.dirty = true;
     }
 
-    /// A right click on a link of the conversation: the menu of an address, or of a file's name. False when no link is under the pointer.
+    /// A right click on a link of the conversation or an editor image token: the menu of an address, or of a file's name. False when no link is under the pointer.
     pub(crate) fn link_menu(&mut self) -> bool {
         let _ = self.file_link_moved();
-        let Some(hover) = self.ui.links.hover.clone() else { return false };
-        match hover.kind {
-            Kind::Folder | Kind::Call => return false,
-            Kind::File => self.file_menu_open(hover.path, hover.line),
-            Kind::Web => self.web_menu_open(hover.name),
+        if let Some(hover) = self.ui.links.hover.clone() {
+            match hover.kind {
+                Kind::Folder | Kind::Call => return false,
+                Kind::File => self.file_menu_open(hover.path, hover.line),
+                Kind::Web => self.web_menu_open(hover.name),
+            }
+            return true;
         }
-        true
+        let _ = self.editor_token_moved();
+        if let Some((_, path, _)) = self.ui.peek.editor_hover.clone() {
+            self.file_menu_open(path, None);
+            return true;
+        }
+        false
     }
 
     /// The menu of an address, where the pointer is.

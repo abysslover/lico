@@ -1,4 +1,4 @@
-# lico-calls 0.0.38: the specification
+# lico-calls 0.0.39: the specification
 
 **Purpose.** Implement session transfers, handoff formatting, agent `send` and `history` tools, pending human approvals, session input and mention routing, persistent Call Rooms, and continuation file builders, decoupled from `lico-host` via `CallsHost`.
 
@@ -9,7 +9,7 @@ The code was extracted from `src/host/hostd/src/` (`transfer_words.rs`, `peer_re
 ### `port`
 | Name | Meaning |
 |---|---|
-| `CallsHost` | Host-implemented trait supplying `on_approval_needed`, `rename_session`, `claude_home`, `pasted_take`, `pasted_echo`, and `pasted_echo_many` without depending on `lico-host`. |
+| `CallsHost` | Host-implemented trait supplying `on_approval_needed`, `rename_session`, `claude_home`, `pasted_take`, `pasted_echo`, `pasted_echo_many`, and `resolve_image_tokens` (`ResolvedImages`) without depending on `lico-host`. |
 | `register_host` | Registers the host's `CallsHost` implementation once at startup. |
 
 ### Modules
@@ -48,6 +48,8 @@ The code was extracted from `src/host/hostd/src/` (`transfer_words.rs`, `peer_re
 Unit tests across `transfer`, `continuation`, `call_room::ops`, `calls`, `pending`, `mention`, and `history`, plus public contract tests in `tests/contract.rs`.
 
 ## Changes
+
+0.0.39: added `ResolvedImages` and `CallsHost::resolve_image_tokens` hook called before the session lock on `Origin::Person` inputs so inline `[image_NNNNNNNN]` tokens expand on the wire (and optionally attach fitted `local_images` for vision-enabled `local` sessions) while keeping clean `[image_NNNNNNNN]` tokens in transcripts and preserving legacy CLI `attachments` (M33-P65).
 
 0.0.38: added `transfer::hand_over_full` (`full: true`) to export full conversation text from Lico's session log (`continuation::build`, with earlier context IDs noted) as a handoff file for `claude`, `agy`, `codex`, and `local` sessions while keeping `transfer::hand_over` M25-P09 defaults unchanged (M33-P64).
 

@@ -1,4 +1,4 @@
-# lico-host-guard 0.0.18: the specification
+# lico-host-guard 0.0.19: the specification
 
 **Purpose.** Host guardrails, telemetry, handoff storage, and local client/probe helpers extracted from `hostd`: memory guard (`guard`), per-account quota (`quota`), per-session token telemetry (`tokens`), slash command listener (`slash`), per-session call rate limits and refusal text (`call_limits`), Claude account issue classification (`account_issue`), abstract-socket credential key broker (`broker`), local host socket client (`client`), external conversation holder scanner (`held`), private handoff inbox storage and retention (`handoff`), bounded handoff reader (`inbox_read`), and isolated provider model probe (`offered_probe`).
 
@@ -18,6 +18,7 @@
 | `held` | `/proc` scanner for externally held conversations: `Holder`, `Limits`, `Held`, `scan`, `holder_in`, `held_by`, `annotate`, `refuse_resume`, `refuse_if_held`. |
 | `handoff` | Private `0700`/`0600` handoff inbox storage and retention: `KEEP_DAYS`, `KEEP_BYTES`, `Entry`, `doomed`, `inbox`, `remove_inbox`, `store`, `Origin`, `put` (into the project a text came from, else `store`), `sweep`; under `feature = "testing"`: `Scratch`, `usual_umask`, `mode_of`. |
 | `project_file` | What a session hands over, kept in its project under `.lico/doc/handoffs/YYYYMM/YYYYMMDD/NNNNN_<title>/`: `PLACE`, `DEPTH`, `project_of`, `title`, `keep`, `project_in`, `take_back`, and the receiver's own list of what it was given: `give`, `given`. |
+| `project_images` | Verbatim project-local `.lico/images/` (and scratch/SSH fallback) image store: `save_image_bytes`, `copy_image_file`, `commit_temp`, `ensure_images_dir`, `ensure_thumbs_dir`, `session_images_dir`, `parse_tokens`, `parse_token_id`, `resolve_token`, `expand_tokens_with`, `thumb_path_for`, `read_remote_path`, `write_remote_path`, `detect_ext`, `mime_for_ext`. |
 | `inbox_read` | Bounded symlink-refusing `read_handoff` implementation: `PART`, `read_handoff`, `number`. |
 | `offered_probe` | Isolated provider model/effort probe and 6 h cache: `Cache`, `CACHE`, `models`. |
 
@@ -41,6 +42,8 @@
 Unit tests live inside each module (`guard`, `quota`, `tokens`, `slash_tests`, `call_limits_tests`, `account_issue/tests`, `client_tests`, `held/tests`, `handoff`, `inbox_read/tests`, `offered_probe/tests`). Contract tests in `tests/contract.rs` verify public API surfaces across modules including `handoff::Scratch`, `call_limits`, `guard`, `quota`, `tokens`, `account_issue`, `slash`, `inbox_read`, and `offered_probe`.
 
 ## Changes
+
+0.0.19: added `project_images` (verbatim zero-downscale `.lico/images/` store, monotonic multi-window allocator, `0700`/`0600`/`O_NOFOLLOW`, `.gitignore`, scratch/SSH fallbacks, `[image_NNNNNNNN]` token parsing & idempotent expansion) and `handoff_migrate::copy_images` to copy `.lico/images/` non-destructively during `project.migrate` (M33-P65).
 
 0.0.18: `handoff_migrate`: copy `<OLD>/.lico/doc/handoffs/` into `<NEW>` (preserving `0700`/`0600`, `.gitignore`, skipping symlinks and identical files, renaming collisions idempotently) and rewrite `<handoff_dir>/<sid>/given` paths atomically for `project.migrate` (M33-P63).
 

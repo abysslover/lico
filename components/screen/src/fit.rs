@@ -2,20 +2,28 @@
 //! one that does not is decoded, shrunk to the size the programs work at anyway and written as a PNG. The pixels of the whole picture are held while it is shrunk (4 bytes
 //! each, at most `PIXELS_MAX` of them), so this is never the work of a window's own thread.
 //!
-//! What cannot be decoded here (a progressive JPEG, a WebP, a GIF) and is over the limit stays `too_large`.
+//! Hover previews (`view`) and sidecar thumbnails (`thumb_to_file`) use bounded-memory streaming decode (`lico_frame::thumbnail_from_reader`), preferring a fresh
+//! `.thumbs/image_NNNNNNNN.png` sidecar when present so hovering even an 8192×8192 original uses < 1 MiB decode RAM and < 3 ms on repeat hover.
+
+use std::fs::{File, OpenOptions};
+use std::io::Write;
+use std::path::{Path, PathBuf};
 
 use crate::capture::shrink::{agent_size, Shrinker};
 use crate::capture::AGENT_MAX_SIDE;
 use crate::clipboard::ClipError;
-use lico_frame::Limits;
+use lico_frame::{probe_dimensions, thumbnail_from_reader, Frame, Limits, ThumbError};
 use lico_host_fs::picture_head::picture_head;
-use lico_host_fs::safe_open::{open_chosen, read_checked, Fault, MAX_IMAGE_FILE};
+use lico_host_fs::safe_open::{open_chosen, MAX_IMAGE_FILE};
+use lico_os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use lico_png::PngEncoder;
-use std::path::Path;
+use lico_util::flags::O_NOFOLLOW;
 
-/// The largest file of a picture that is looked at.
+/// The largest file of a picture that `fit()` decodes in RAM for legacy/local-vision downscaling.
 pub const SOURCE_MAX: usize = 32 * 1024 * 1024;
-/// The most pixels that are decoded: a camera of 24 million.
+/// Maximum long-side dimension for `.thumbs/` sidecar thumbnails.
+pub const THUMB_MAX_SIDE: u32 = 512;
+/// The most pixels that `fit()` decodes in RAM: a camera of 24 million.
 const PIXELS_MAX: usize = 25_000_000;
 /// A writer that begins a new chunk every KiB still passes.
 const CHUNKS_MAX: usize = SOURCE_MAX / 1024;
@@ -71,33 +79,112 @@ pub struct View {
     pub bytes: u64,
 }
 
-/// The picture in the file at `path`, no larger than `room` and never larger than it is; or why there is none, in words for the person. The file is opened as one the
-/// person chose (`open_chosen`), and the limits are those of `fit`.
+/// Composites `0xAARRGGBB` thumbnail pixels onto white as packed RGB bytes.
+fn frame_to_rgb(frame: &Frame) -> Vec<u8> {
+    let mut out = Vec::with_capacity(frame.pixels.len() * 3);
+    for &pixel in &frame.pixels {
+        let [alpha, r, g, b] = pixel.to_be_bytes();
+        let a = u32::from(alpha);
+        let inv = 255 - a;
+        out.push(((u32::from(r) * a + 255 * inv + 127) / 255) as u8);
+        out.push(((u32::from(g) * a + 255 * inv + 127) / 255) as u8);
+        out.push(((u32::from(b) * a + 255 * inv + 127) / 255) as u8);
+    }
+    out
+}
+
+/// Stream-decodes `src` into a bounded thumbnail (`<= max_w x max_h`) and writes it atomically as an owner-only (`0600`) PNG at `dst`.
+pub fn thumb_to_file(src: &Path, dst: &Path, max_w: u32, max_h: u32) -> Result<(u32, u32), ThumbError> {
+    let opened = open_chosen(src).map_err(|_| ThumbError::Invalid("source image cannot be read"))?;
+    let frame = thumbnail_from_reader(opened.file, max_w.max(1), max_h.max(1))?;
+    let rgb = frame_to_rgb(&frame);
+    let (w, h) = (frame.width, frame.height);
+    let png = encoded(&rgb, w as usize, h as usize).map_err(|_| ThumbError::Invalid("could not encode thumbnail PNG"))?;
+    let parent = dst.parent().ok_or(ThumbError::Invalid("thumbnail path has no parent"))?;
+    let tmp = parent.join(format!(".tmp-thumb-{}.png", lico_util::random::random_hex(8)));
+    let write_res = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .custom_flags(O_NOFOLLOW)
+        .open(&tmp)
+        .and_then(|mut f| {
+            let _ = f.set_permissions(std::fs::Permissions::from_mode(0o600));
+            f.write_all(&png)?;
+            f.flush()
+        });
+    if write_res.is_err() || std::fs::rename(&tmp, dst).is_err() {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(ThumbError::Invalid("could not write thumbnail file"));
+    }
+    lico_util::heap::trim_heap();
+    Ok((w, h))
+}
+
+/// Auto-discovers `<dir>/.thumbs/image_NNNNNNNN.png` when `path` is a stored `image_NNNNNNNN.<ext>` file.
+fn auto_thumb_path(path: &Path) -> Option<PathBuf> {
+    let stem = path.file_stem()?.to_str()?;
+    let digits = stem.strip_prefix("image_")?;
+    if digits.len() != 8 || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    Some(path.parent()?.join(".thumbs").join(format!("{stem}.png")))
+}
+
+/// True when `thumb` is a regular non-symlink file at least as recent as `src_meta` (if mtimes are available).
+fn fresh_thumb(thumb: &Path, src_mtime: Option<std::time::SystemTime>) -> Option<File> {
+    let meta = std::fs::symlink_metadata(thumb).ok()?;
+    if !meta.file_type().is_file() || meta.len() < 8 {
+        return None;
+    }
+    if let (Some(tm), Some(sm)) = (meta.modified().ok(), src_mtime) {
+        if tm < sm {
+            return None;
+        }
+    }
+    OpenOptions::new().read(true).custom_flags(O_NOFOLLOW).open(thumb).ok()
+}
+
+/// The picture in the file at `path`, no larger than `room` and never larger than it is; or why there is none, in words for the person.
+/// Automatically prefers a fresh `.thumbs/image_NNNNNNNN.png` sidecar when present and streams originals via `lico_frame::thumbnail_from_reader`.
 pub fn view(path: &Path, room: (u32, u32)) -> Result<View, &'static str> {
-    let made = viewed(path, room);
-    lico_util::heap::trim_heap(); // the pixels go back at once
+    let auto = auto_thumb_path(path);
+    view_with_thumb(path, auto.as_deref(), room)
+}
+
+/// Like [`view`], with an explicit optional sidecar thumbnail path.
+pub fn view_with_thumb(path: &Path, thumb: Option<&Path>, room: (u32, u32)) -> Result<View, &'static str> {
+    let made = viewed(path, thumb, room);
+    lico_util::heap::trim_heap();
     made
 }
 
-fn viewed(path: &Path, room: (u32, u32)) -> Result<View, &'static str> {
-    let bytes = open_chosen(path).and_then(|file| read_checked(file, SOURCE_MAX as u64)).map_err(|fault| match fault {
-        Fault::TooBig(_) => "This picture is too large to show here.",
-        _ => "This file cannot be read.",
+fn viewed(path: &Path, thumb: Option<&Path>, room: (u32, u32)) -> Result<View, &'static str> {
+    let orig = open_chosen(path).map_err(|_| "This file cannot be read.")?;
+    let meta = orig.file.metadata().map_err(|_| "This file cannot be read.")?;
+    let bytes = meta.len();
+    let src_mtime = meta.modified().ok();
+    let (rw, rh) = (room.0.max(1), room.1.max(1));
+
+    if let Some(thumb_file) = thumb.and_then(|t| fresh_thumb(t, src_mtime)) {
+        if let Ok(frame) = thumbnail_from_reader(thumb_file, rw, rh) {
+            let whole = probe_dimensions(orig.file).unwrap_or((frame.src_width, frame.src_height));
+            return Ok(View { width: frame.width, height: frame.height, rgb: frame_to_rgb(&frame), whole, bytes });
+        }
+    }
+
+    let frame = thumbnail_from_reader(orig.file, rw, rh).map_err(|e| match e {
+        ThumbError::TooLarge(_) => "This picture is too large to show here.",
+        ThumbError::Unsupported(_) => "Lico cannot show this kind of picture. Click its name to open it.",
+        ThumbError::Invalid(_) => "This picture is damaged.",
     })?;
-    let limits = Limits { max_input: SOURCE_MAX, max_pixels: PIXELS_MAX, max_chunks: CHUNKS_MAX };
-    let whole = lico_frame::decode(&bytes, &limits).map_err(|e| match e {
-        lico_frame::Error::TooBig => "This picture is too large to show here.",
-        lico_frame::Error::NotAnImage | lico_frame::Error::Unsupported(_) => "Lico cannot show this kind of picture. Click its name to open it.",
-        _ => "This picture is damaged.",
-    })?;
-    let turn = orientation(&bytes).unwrap_or(1);
-    let on_its_side = (5..=8).contains(&turn);
-    let (w, h) = (whole.width, whole.height);
-    let room = if on_its_side { (room.1, room.0) } else { room };
-    let part = (f64::from(room.0) / f64::from(w)).min(f64::from(room.1) / f64::from(h)).min(1.0);
-    let (sw, sh) = ((f64::from(w) * part).max(1.0) as usize, (f64::from(h) * part).max(1.0) as usize);
-    let (rgb, width, height) = turned(shrunk(&whole, sw, sh), sw, sh, turn);
-    Ok(View { width: width as u32, height: height as u32, rgb, whole: if on_its_side { (h, w) } else { (w, h) }, bytes: bytes.len() as u64 })
+    Ok(View {
+        width: frame.width,
+        height: frame.height,
+        rgb: frame_to_rgb(&frame),
+        whole: (frame.src_width, frame.src_height),
+        bytes,
+    })
 }
 
 /// The picture at `w` x `h`, 3 bytes a pixel; what is see-through becomes white.

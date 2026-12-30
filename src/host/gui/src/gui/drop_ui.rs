@@ -1,22 +1,25 @@
-//! What is dragged onto the window and let go there goes into the chat that is open (M29-P14). The receiving side of the protocol is `lico_screen::clipboard::drag`, on a thread
-//! of its own; this module says whether a chat is there to take it, shows that with a bright frame round the conversation, and puts what came where a paste would go:
+//! What is dragged onto the window and let go there goes into the chat that is open (M29-P14, updated in Slice 5 for verbatim multi-image storage):
 //!
-//! - one picture, as a file or out of a web page, in a chat that takes pictures: the chip under the box, exactly as Ctrl+V of a picture;
-//! - any other files: their paths at the cursor, quoted as a shell reads them; never sent. A chat whose program works on another computer gets the paths of copies there:
-//!   the host makes them (`files.place`), the line under the box says so meanwhile, and the paths go into that chat's box when it is the one that is open;
+//! - 1 or N dropped image files (PNG/JPEG/WebP/GIF, by magic header), or a picture dragged from a web page, in a chat that takes pictures:
+//!   copied verbatim (`io::copy` 64 KiB buffer, zero downscaling) into `.lico/images/image_NNNNNNNN.<ext>` (or session/SSH store), thumbnail generated
+//!   asynchronously, and `[image_NNNNNNNN]` tokens inserted inline at the cursor in drop order;
+//! - any other files: their paths at the cursor, quoted as a shell reads them (or copied via `files.place` on SSH chats);
 //! - text: the ordinary paste.
-//!
-//! Nowhere else (a terminal, a web page, a form) is anything taken: the pointer of the source says so.
 
-use lico_os::unix::ffi::OsStrExt as _;
-use std::path::PathBuf;
+use std::fs::OpenOptions;
+use std::io::Read as _;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use lico_screen::clipboard::drag::{files, listen, Dropped, Shows, Signal, FILES_MAX};
+use lico_host_guard::project_images::{self, SavedImage};
+use lico_os::unix::ffi::OsStrExt as _;
+use lico_os::unix::fs::OpenOptionsExt as _;
+use lico_screen::clipboard::drag::{listen, Dropped, Shows, Signal, FILES_MAX};
 use lico_screen::clipboard::{ClipError, ReadLimits};
 use lico_screen::fit::SOURCE_MAX;
+use lico_util::flags::O_NONBLOCK;
 use serde_json::{json, Value};
 use winit::event::WindowEvent;
 use winit::event_loop::EventLoopProxy;
@@ -24,16 +27,14 @@ use winit::window::Window;
 
 use super::editor::PASTE_FETCH;
 use super::jobs::AsyncJob;
+use super::picture::{save_error_message, spawn_thumb, Pasted};
 use super::{controls, App, Ev};
 
-/// The whole read of what was let go, from the request to the last chunk.
+/// Whole read deadline for an XDND drop.
 const READ_TIME: Duration = Duration::from_secs(3);
 const FRAME: u32 = 0xFF56_B4FF; // the blue of the shown tab
-
-/// The host gives a copy 120 s; its answer comes a little later at the most.
 const COPY_WAIT: u64 = 125;
 
-const AS_PATH: &str = "That picture is too large to attach, so its path was put in.";
 const ODD_NAME: &str = "The name of that file cannot be typed here.";
 const TOO_LARGE: &str = "Not taken: it is too large.";
 const TIMEOUT: &str = "The program it came from did not answer.";
@@ -41,18 +42,12 @@ const UNKNOWN: &str = "That cannot be dropped here.";
 
 #[derive(Default)]
 pub(crate) struct Dragging {
-    /// Something is held over the window, by the word of our own receiver.
     over: bool,
-    /// Files are held over it, by winit's word: a GTK 4 program (the file manager of GNOME) speaks to our receiver first and then to winit, so each has its own mark.
     files_over: bool,
-    /// The files winit named so far: one event each, all within one round of the event loop, and none that says it was the last.
     let_go: Vec<PathBuf>,
-    /// Whether a chat is open that can take it: read by the thread that answers the source.
     takes: Arc<AtomicBool>,
-    /// The copies to another computer that are under way, and how many there were in all.
     copying: Vec<Copying>,
     copies: u64,
-    /// What arrived there and is not in its box yet: its chat is not the one that is open.
     arrived: Vec<(Copying, String)>,
 }
 
@@ -78,7 +73,6 @@ impl Dragging {
         });
     }
 
-    /// The line under the box of a chat while files are copied for it.
     pub(super) fn copy_line(&self, session: &str) -> Option<String> {
         self.copying.iter().find(|c| c.session == session).map(|c| format!("Copying to {} ...", c.host))
     }
@@ -92,7 +86,31 @@ impl Dragging {
     }
 }
 
-/// The paths as a shell reads them, separated by a space; none when a name holds a control character or is not UTF-8 (it could not be typed as it is).
+/// True when `path` is a readable regular image file (verified by PNG/JPEG/WebP/GIF magic header, zero pixel decode).
+pub(crate) fn is_image_file(path: &Path) -> bool {
+    let Ok(mut file) = OpenOptions::new().read(true).custom_flags(O_NONBLOCK).open(path) else { return false };
+    if !file.metadata().is_ok_and(|m| m.file_type().is_file() && m.len() >= 8) {
+        return false;
+    }
+    let mut head = [0u8; 16];
+    let n = file.read(&mut head).unwrap_or(0);
+    n >= 8 && project_images::detect_ext(&head[..n]).is_some()
+}
+
+/// Copies a slice of image files verbatim into `dir` in order, spawning async thumbnails when `async_thumbs` is true.
+fn copy_dropped_images(paths: &[PathBuf], dir: &Path, async_thumbs: bool) -> Result<Vec<SavedImage>, &'static str> {
+    let mut saved = Vec::with_capacity(paths.len());
+    for path in paths {
+        let item = project_images::copy_image_file(path, dir).map_err(|e| save_error_message(&e))?;
+        if async_thumbs {
+            spawn_thumb(item.path.clone());
+        }
+        saved.push(item);
+    }
+    Ok(saved)
+}
+
+/// The paths as a shell reads them, separated by a space; none when a name holds a control character or is not UTF-8.
 fn quoted(paths: &[PathBuf]) -> Option<String> {
     let plain = |c: char| c.is_alphanumeric() || "/._-+,:@%=".contains(c);
     let one = |path: &PathBuf| {
@@ -106,7 +124,6 @@ fn typed(path: &PathBuf) -> Option<&str> {
     std::str::from_utf8(path.as_os_str().as_bytes()).ok().filter(|name| !name.chars().any(char::is_control))
 }
 
-/// Why the files could not be copied to `host`.
 fn not_copied(code: &str, host: &str) -> String {
     match code {
         "too_large" => "Not copied: more than 256 MiB at once.".to_string(),
@@ -129,7 +146,6 @@ fn refusal(error: &ClipError) -> &'static str {
 }
 
 impl App {
-    /// A chat is open and its box can be written in: no form, page or terminal is shown, nobody else drives the session and no letter is being composed.
     fn chat_takes_a_drop(&self) -> bool {
         self.paste_allowed() && self.ui.panel.is_none() && !self.sandbox_text_mode() && !self.page_active()
     }
@@ -140,7 +156,7 @@ impl App {
         self.ui.drag.over = over;
         let Signal::Let(result) = signal else { return };
         if !self.chat_takes_a_drop() {
-            return; // the person moved on while the source was answering
+            return;
         }
         self.dirty = true;
         let said = match result {
@@ -149,16 +165,52 @@ impl App {
                 self.box_paste(Ok(text));
                 None
             }
-            Ok(Dropped::Picture(image)) => self.put_image(image),
-            Ok(Dropped::Files { shows: Shows::Picture(image), .. }) if self.chat_takes_pictures() => self.put_image(image),
-            Ok(Dropped::Files { paths, shows }) => self.drop_paths(&paths, (shows == Shows::TooLarge && self.chat_takes_pictures()).then_some(AS_PATH)),
+            Ok(Dropped::Picture(image)) => self.save_bytes_as_token(&image.bytes),
+            Ok(Dropped::Files { paths, shows }) => self.handle_dropped_files(paths, shows),
         };
         if let Some(line) = said {
             self.ed.say(line);
         }
     }
 
-    /// winit's word on files that are dragged (see `Dragging::files_over`).
+    fn handle_dropped_files(&mut self, paths: Vec<PathBuf>, shows: Shows) -> Option<&'static str> {
+        if !self.chat_takes_pictures() {
+            return self.drop_paths(&paths, None);
+        }
+        let (images, others): (Vec<PathBuf>, Vec<PathBuf>) = paths.into_iter().partition(|p| is_image_file(p));
+        if !images.is_empty() {
+            let Some(dir) = self.session_images_dir() else { return Some("Could not save image.") };
+            if let Some(proxy) = self.ui.proxy.clone() {
+                let session = self.session.clone();
+                std::thread::spawn(move || {
+                    let result = copy_dropped_images(&images, &dir, true);
+                    let _ = proxy.send_event(Ev::Paste(Pasted::ImageBatch { session, result }));
+                });
+            } else {
+                match copy_dropped_images(&images, &dir, false) {
+                    Ok(list) => {
+                        let tokens: Vec<String> = list.into_iter().map(|s| s.token).collect();
+                        self.insert_image_tokens(&tokens);
+                    }
+                    Err(msg) => {
+                        if msg.contains("disk is full") {
+                            self.ui.flash = Some(msg.into());
+                        }
+                        return Some(msg);
+                    }
+                }
+            }
+            if !others.is_empty() {
+                return self.drop_paths(&others, None);
+            }
+            return None;
+        }
+        if let Shows::Picture(image) = shows {
+            return self.save_bytes_as_token(&image.bytes);
+        }
+        self.drop_paths(&others, None)
+    }
+
     pub(super) fn on_file_event(&mut self, event: &WindowEvent) {
         let drag = &mut self.ui.drag;
         let over = matches!(event, WindowEvent::HoveredFile(_));
@@ -171,17 +223,16 @@ impl App {
         }
     }
 
-    /// The round of the event loop is over, so the files are complete: they are looked at on a thread of their own and come back as any other drop.
+    /// The round of the event loop is over, so winit's dropped files are complete: pass paths straight through without `fit()` downscaling.
     pub(super) fn take_dropped_files(&mut self) {
         if self.ui.drag.let_go.is_empty() {
             return;
         }
         let paths = std::mem::take(&mut self.ui.drag.let_go);
         let Some(proxy) = self.ui.proxy.clone() else { return };
-        std::thread::spawn(move || proxy.send_event(Ev::Drag(Signal::Let(Ok(files(paths))))).is_ok());
+        std::thread::spawn(move || proxy.send_event(Ev::Drag(Signal::Let(Ok(Dropped::Files { paths, shows: Shows::Nothing })))).is_ok());
     }
 
-    /// The paths go into the box, for a chat that works on another computer once the files are there. `after` is said when they are in.
     fn drop_paths(&mut self, paths: &[PathBuf], after: Option<&'static str>) -> Option<&'static str> {
         let Some(names) = quoted(paths) else { return Some(ODD_NAME) };
         let host = self.selected_row().filter(|_| self.ui.calls.active_call.is_none()).map(|r| r.ssh_host.clone()).unwrap_or_default();
@@ -197,13 +248,11 @@ impl App {
         None
     }
 
-    /// The names at the cursor, apart from the word before them.
     fn put_names(&mut self, names: &str) {
         let glued = self.ed.text()[..self.ed.cursor()].chars().next_back().is_some_and(|c| !c.is_whitespace());
         self.box_paste(Ok(format!("{}{names} ", if glued { " " } else { "" })));
     }
 
-    /// The host answered `files.place`.
     pub(crate) fn on_placed(&mut self, copying: Copying, reply: &Value) {
         self.ui.drag.copying.retain(|c| c.number != copying.number);
         self.dirty = true;
@@ -217,7 +266,6 @@ impl App {
         }
     }
 
-    /// What arrived for the chat that is open now goes into its box; the rest waits for its chat, and goes with a chat that is gone.
     pub(super) fn put_arrived(&mut self) {
         if self.ui.drag.arrived.is_empty() || !self.chat_takes_a_drop() || self.ui.calls.active_call.is_some() {
             return;
@@ -232,7 +280,6 @@ impl App {
         }
     }
 
-    /// The frame round the chat a drop would go to, while something is held over the window; true when it was drawn. Also the moment the thread learns whether there is one.
     pub(super) fn draw_drop_frame(&mut self, buf: &mut [u32], width: usize, height: usize, [x0, y0, x1, y1]: controls::Rect, s: f32) -> bool {
         let takes = self.chat_takes_a_drop();
         self.ui.drag.takes.store(takes, Ordering::Relaxed);

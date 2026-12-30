@@ -60,6 +60,8 @@ impl App {
         let status_said = status.as_deref().map(lang::say);
         self.ui.fill = (rows_avail, cols);
         let is_tx = panel_view.is_none(); let (link_ctx, marks) = (self.file_link_ctx(panel_view.is_some()), self.call_marks());
+        let ed_hover_active = self.ui.panel.is_none() && self.ui.chatmenu.is_none() && self.ui.menu_open.is_none() && !self.page_active();
+        let session_images_dir = ed_hover_active.then(|| self.session_images_dir()).flatten();
         let browser_rows = if panel_view.is_none() && self.page_active() { Some(rows_avail) } else { None }; let on_bar = self.browser_active(); // (the browser view has its bar at the top: M22-P05a)
         let (lines, raw_end): (Vec<(usize, i64, String, u16)>, usize) = match &panel_view {
             Some((_, body)) => {
@@ -105,6 +107,12 @@ impl App {
         // shaped layout: the buffer's lines are taken apart and put back by (style_tag, text), and only new text is shaped.
         let written = self.view.as_ref().filter(|_| is_tx && link_ctx.as_ref().is_some_and(|ctx| !ctx.elsewhere)).map(|v| &v.lines);
         let titles = filetitle::on_screen(&lines, first..end, |raw| written?.get(raw).map(|line| line.1.as_str()));
+        let prompt_tokens: Vec<Vec<std::ops::Range<usize>>> = if self.ui.panel.is_none() {
+            (0..pv.rows.len()).map(|i| self.ed.prompt_token_spans(i, &self.preedit)).collect()
+        } else {
+            Vec::new()
+        };
+        const PROMPT_TOKEN_TAG: u8 = 250;
         let mut prev_styles = std::mem::take(&mut self.ui.line_styles);
         let faces = &mut self.ui.faces;
         let mut build = |first: usize, end: usize, blank: usize, text: &mut String, buffer: &mut Buffer, fs: &mut FontSystem| {
@@ -113,27 +121,42 @@ impl App {
                 let tag = prev_styles.get(idx).copied().unwrap_or(0);
                 pool.entry((tag, line.text().to_string())).or_default().push(line);
             }
-            let plain = |s| (0u8, 0u16, s, None);
-            let mut wanted: Vec<(u8, u16, &str, Option<&Vec<filetitle::Title>>)> = if top_lines { text.split('\n').map(plain).collect() } else { Vec::new() };
+            let plain = |s| (0u8, 0u16, s, None, None);
+            let mut wanted: Vec<(u8, u16, &str, Option<&Vec<filetitle::Title>>, Option<&[std::ops::Range<usize>]>)> = if top_lines { text.split('\n').map(plain).collect() } else { Vec::new() };
             wanted.extend(lines[first..end].iter().enumerate().map(|(n, l)| {
                 let titles = titles.get(&(first + n));
                 let tag = if is_tx { 1 + (l.3 & super::super::transcript::STYLE_MASK) as u8 + titles.map_or(0, |_| filetitle::TAG) + super::super::transcript::whose(l.3) } else { 0 };
-                (tag, l.3, l.2.as_str(), titles)
+                (tag, l.3, l.2.as_str(), titles, None)
             }));
             wanted.extend(std::iter::repeat_n(plain(" "), blank)); // (a space: an empty line would have no height)
             wanted.extend(status_said.as_deref().map(plain));
-            wanted.extend(pv.rows.iter().chain(&pv.note).map(|s| plain(s.as_str())));
+            for (row_i, row_text) in pv.rows.iter().enumerate() {
+                let spans = prompt_tokens.get(row_i).filter(|s| !s.is_empty()).map(Vec::as_slice);
+                let tag = if spans.is_some() { PROMPT_TOKEN_TAG } else { 0 };
+                wanted.push((tag, 0, row_text.as_str(), None, spans));
+            }
+            if let Some(note) = &pv.note {
+                wanted.push(plain(note.as_str()));
+            }
             prev_styles.clear();
             prev_styles.reserve(wanted.len());
-            for (tag, role, line_text, titles) in wanted {
+            for (tag, role, line_text, titles, token_spans) in wanted {
                 prev_styles.push(tag);
                 let kept = pool.get_mut(&(tag, line_text.to_string())).and_then(Vec::pop);
                 let kept = kept.or_else(|| buffer.lines.last().filter(|l| line_text == " " && l.text() == " ").cloned()); // (the blank rows are one line, many times)
                 let line = kept.unwrap_or_else(|| {
-                    let written = if tag > 0 { lico_gui_transcript::marks::written(line_text, role) } else { line_text.into() };
+                    let tx_line = tag > 0 && tag != PROMPT_TOKEN_TAG;
+                    let written = if tx_line { lico_gui_transcript::marks::written(line_text, role) } else { line_text.into() };
                     let attrs = faces.line(fs, &written);
-                    let attrs = if tag > 0 { super::super::transcript::tint_role(attrs, &written, role) } else { attrs };
+                    let attrs = if tx_line { super::super::transcript::tint_role(attrs, &written, role) } else { attrs };
                     let attrs = if let Some(titles) = titles { filetitle::tint(attrs, titles) } else { attrs };
+                    let attrs = if let Some(spans) = token_spans {
+                        lico_gui_editor::tokens::tint_ranges(attrs, spans)
+                    } else if tx_line && line_text.contains("[image_") {
+                        lico_gui_editor::tokens::tint(attrs, line_text)
+                    } else {
+                        attrs
+                    };
                     BufferLine::new(line_text, LineEnding::None, attrs, Shaping::Advanced)
                 });
                 buffer.lines.push(line);
@@ -200,6 +223,7 @@ impl App {
         let (ox, oy) = (chat_l as i32 + (4.0 * s) as i32, chat_top as i32); self.ui.links.marks = marks; self.ui.links.frame(link_ctx, (ox as f32, oy as f32), &view.buffer, &self.ui.hit_lines, self.ui.mouse);
         let line_count = view.buffer.lines.len();
         self.ed.place(&view.buffer, (if on_bar { usize::MAX } else { line_count - n_prompt }, pv.rows.len(), pv.caret), [ox as f32, oy as f32, text_w as f32, s]);
+        self.ui.peek.sync_editor_hover(ed_hover_active, &self.ed, session_images_dir.as_deref(), self.ui.mouse);
         let mut recs: Vec<LineRec> = (0..line_count)
             .map(|i| {
                 let (key, role) = if i + n_prompt >= line_count {
@@ -245,7 +269,7 @@ impl App {
             corner: if self.ui.markers { 16 } else { 0 },
             overlay: Overlay {
                 menu: overlay_menu,
-                selection: self.ui.sel.is_some() || !self.ed.sel_rects.is_empty() || self.ui.links.hover.is_some(), search: self.ui.search.open || search_bar.is_some(),
+                selection: self.ui.sel.is_some() || !self.ed.sel_rects.is_empty() || self.ui.links.hover.is_some() || self.ui.peek.editor_hover.is_some(), search: self.ui.search.open || search_bar.is_some(),
                 panel: panel_view.is_some() || over_chat, // a question over the conversation dims it: rows kept from the last frame would be dimmed again
                 approval: bar.is_some(),
                 preedit: !self.preedit.is_empty(),
@@ -340,6 +364,13 @@ impl App {
             .collect();
         let mut extents: Vec<Extent> = frame.lines.iter().zip(&modes).map(|(l, m)| if matches!(m, Mode::All) { Extent::EMPTY } else { l.ext }).collect();
         blit_with(&mut view.buffer, fs, &mut view.swash, &mut buf, width, height, ox, oy, i32::MAX, ink, Some(Lines { modes: &modes, extents: &mut extents })); self.ui.times.paint(&mut super::super::times::GutterPainter { controls, fs, swash }, &mut buf, super::super::times::GutterArea { width, height, gutter, col_px, top_y: oy, hint_y: hint_row }, &self.ui.hit_lines, &|raw| view.lines.get(raw).map(|l| l.0), &super::super::transcript_host::GuiTranscriptHost); self.ui.links.paint(&view.buffer, &mut buf, width, height, s, ink);
+        if self.ui.panel.is_none() {
+            let thick = s.round().max(1.0);
+            for &r in &self.ed.token_rects {
+                let y = (r[3] - thick).round();
+                controls::fill(&mut buf, width, height, [r[0].floor(), y, r[2].ceil(), y + thick], lico_gui_editor::tokens::TOKEN_ARGB);
+            }
+        }
         for (line, extent) in frame.lines.iter_mut().zip(extents) {
             line.ext = extent;
         }

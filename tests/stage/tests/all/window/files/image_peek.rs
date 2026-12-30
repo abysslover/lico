@@ -61,9 +61,9 @@ fn a_picture_is_shown_while_the_pointer_is_on_its_name_and_a_click_opens_the_men
     window.point((at.0, (y0 + y1) / 2.0));
     window.until(|u| u["links"]["peek"]["path"] != picture.to_str().unwrap());
 
-    // Unsupported image format explains why it cannot be shown.
+    // Unsupported image format (WebP) shows the 0-decode metadata fallback card.
     window.point(middle(&odd));
-    window.until(|u| u["links"]["peek"]["why"].as_str().is_some_and(|w| w.contains("cannot show")));
+    window.until(|u| u["links"]["peek"]["meta"]["name"] == "odd.webp" && u["links"]["peek"]["rect"].is_array());
 
     // Click opens menu without popup covering it; Copy path, Open file, Open folder all work.
     let menu_line = |label: &str| {

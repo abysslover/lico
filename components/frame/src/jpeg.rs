@@ -1,9 +1,11 @@
 //! The JPEG container (markers, tables, the frame and scan headers), the entropy-coded scan, and the conversion to pixels. Baseline and extended-sequential Huffman JPEG at 8 bits, grey or
 //! three components (YCbCr), one scan with all the components, restart intervals, any sampling factors that divide each other (chroma is repeated, not interpolated).
 
-use crate::huffman::{Bits, Table};
+use crate::huffman::{BitSource, Bits, StreamBits, Table};
 use crate::idct;
-use crate::{Error, Format, Header, Image, Limits};
+use crate::thumb::{exif_orientation, fit_size, map_error, turn_pixels, RowShrinker, MAX_THUMB_DIM, MAX_THUMB_INFLATED, MAX_THUMB_ROW_BYTES};
+use crate::{Error, Format, Frame as ThumbFrame, Header, Image, Limits, ThumbError};
+use std::io::{self, Read};
 
 /// The natural position (row * 8 + column) of the coefficient at each place of the zigzag order.
 const ZIGZAG: [u8; 64] = [
@@ -358,7 +360,7 @@ fn decode_scan(p: &Parser<'_>, frame: &Frame, scan: &Scan) -> Result<Image, Erro
 }
 
 /// Decodes one block into `coef` (dequantised, natural order). True when only the first coefficient is not zero.
-fn block(bits: &mut Bits<'_>, plane: &Plane<'_>, prediction: &mut i32, coef: &mut [i32; 64]) -> Result<bool, Error> {
+fn block<B: BitSource>(bits: &mut B, plane: &Plane<'_>, prediction: &mut i32, coef: &mut [i32; 64]) -> Result<bool, Error> {
     *coef = [0; 64];
     let size = bits.symbol(plane.dc)? as u32;
     if size > 11 {
@@ -410,36 +412,305 @@ fn clamp8(x: i32) -> u32 {
     x.clamp(0, 255) as u32
 }
 
-/// Writes the rows of the planes (one row of units of the image, from line `y0`) into `pixels`: chroma repeated up to the size of the luma, then YCbCr to RGB as libjpeg 9 does (the constants of the JFIF text: 1.402, 0.344136286, 0.714136286 and 1.772, in 16 bits).
-fn convert_rows(frame: &Frame, planes: &[Plane<'_>], (hmax, vmax): (usize, usize), y0: usize, pixels: &mut [u32]) {
+/// Converts one row `r` of an MCU strip into `dst` (`frame.width` `0xAARRGGBB` pixels).
+fn convert_one_row(frame: &Frame, planes: &[Plane<'_>], (hmax, vmax): (usize, usize), r: usize, line: &mut [Vec<u8>; 3], dst: &mut [u32]) {
     let width = frame.width;
-    let rows = (8 * vmax).min(frame.height - y0);
+    for plane in planes {
+        let (rx, ry) = (hmax / plane.h, vmax / plane.v);
+        let row = &plane.samples[(r / ry) * plane.stride..][..plane.stride];
+        let out = &mut line[plane.index];
+        out.clear();
+        if rx == 1 {
+            out.extend_from_slice(&row[..width]);
+        } else {
+            out.extend((0..width).map(|x| row[x / rx]));
+        }
+    }
+    if frame.comps.len() == 1 {
+        for (d, y) in dst.iter_mut().zip(&line[0]) {
+            *d = 0xFF00_0000 | (*y as u32) * 0x0001_0101;
+        }
+    } else {
+        for (x, d) in dst.iter_mut().enumerate() {
+            let (y, cb, cr) = (line[0][x] as i32, line[1][x] as i32 - 128, line[2][x] as i32 - 128);
+            let red = y + ((91881 * cr + 32768) >> 16);
+            let green = y + ((-22553 * cb - 46802 * cr + 32768) >> 16);
+            let blue = y + ((116130 * cb + 32768) >> 16);
+            *d = 0xFF00_0000 | clamp8(red) << 16 | clamp8(green) << 8 | clamp8(blue);
+        }
+    }
+}
+
+/// Writes the rows of the planes (one row of units of the image, from line `y0`) into `pixels`: chroma repeated up to the size of the luma, then YCbCr to RGB as libjpeg 9 does (the constants of the JFIF text: 1.402, 0.344136286, 0.714136286 and 1.772, in 16 bits).
+fn convert_rows(frame: &Frame, planes: &[Plane<'_>], hv: (usize, usize), y0: usize, pixels: &mut [u32]) {
+    let width = frame.width;
+    let rows = (8 * hv.1).min(frame.height - y0);
     let mut line: [Vec<u8>; 3] = [Vec::new(), Vec::new(), Vec::new()];
     for r in 0..rows {
-        for plane in planes {
-            let (rx, ry) = (hmax / plane.h, vmax / plane.v);
-            let row = &plane.samples[(r / ry) * plane.stride..][..plane.stride];
-            let out = &mut line[plane.index];
-            out.clear();
-            if rx == 1 {
-                out.extend_from_slice(&row[..width]);
-            } else {
-                out.extend((0..width).map(|x| row[x / rx]));
-            }
-        }
         let dst = &mut pixels[(y0 + r) * width..][..width];
-        if frame.comps.len() == 1 {
-            for (d, y) in dst.iter_mut().zip(&line[0]) {
-                *d = 0xFF00_0000 | (*y as u32) * 0x0001_0101;
+        convert_one_row(frame, planes, hv, r, &mut line, dst);
+    }
+}
+
+// ---- Streaming baseline JPEG thumbnailer (1 MCU strip -> RowShrinker, zero full-image pixel buffer) ----
+
+fn read_exact_s<R: Read>(r: &mut R, dst: &mut [u8]) -> Result<(), Error> {
+    let mut got = 0;
+    while got < dst.len() {
+        match r.read(&mut dst[got..]) {
+            Ok(0) => return Err(Error::Truncated),
+            Ok(n) => got += n,
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(_) => return Err(Error::Truncated),
+        }
+    }
+    Ok(())
+}
+
+fn read_byte_s<R: Read>(r: &mut R) -> Result<u8, Error> {
+    let mut b = [0u8; 1];
+    read_exact_s(r, &mut b)?;
+    Ok(b[0])
+}
+
+struct StreamParser<R: Read> {
+    reader: R,
+    quant: [Option<[u16; 64]>; 4],
+    dc: [Option<Table>; 4],
+    ac: [Option<Table>; 4],
+    restart: usize,
+    frame: Option<Frame>,
+    orientation: u16,
+    seg_buf: Vec<u8>,
+}
+
+impl<R: Read> StreamParser<R> {
+    fn new(reader: R) -> Self {
+        Self { reader, quant: [None, None, None, None], dc: [None, None, None, None], ac: [None, None, None, None], restart: 0, frame: None, orientation: 1, seg_buf: Vec::new() }
+    }
+
+    fn marker(&mut self) -> Result<u8, Error> {
+        if read_byte_s(&mut self.reader)? != 0xFF {
+            return Err(Error::Marker("a marker was expected"));
+        }
+        let mut m = read_byte_s(&mut self.reader)?;
+        while m == 0xFF {
+            m = read_byte_s(&mut self.reader)?;
+        }
+        if m == 0 {
+            return Err(Error::Marker("a marker was expected"));
+        }
+        Ok(m)
+    }
+
+    fn read_segment(&mut self) -> Result<usize, Error> {
+        let mut head = [0u8; 2];
+        read_exact_s(&mut self.reader, &mut head)?;
+        let n = be16(&head);
+        if n < 2 {
+            return Err(Error::Marker("a segment shorter than its length"));
+        }
+        let body_len = n - 2;
+        self.seg_buf.resize(body_len, 0);
+        read_exact_s(&mut self.reader, &mut self.seg_buf[..body_len])?;
+        Ok(body_len)
+    }
+
+    fn skip_segment(&mut self) -> Result<(), Error> {
+        let mut head = [0u8; 2];
+        read_exact_s(&mut self.reader, &mut head)?;
+        let n = be16(&head);
+        if n < 2 {
+            return Err(Error::Marker("a segment shorter than its length"));
+        }
+        let mut rem = n - 2;
+        let mut scratch = [0u8; 4096];
+        while rem > 0 {
+            let take = rem.min(scratch.len());
+            read_exact_s(&mut self.reader, &mut scratch[..take])?;
+            rem -= take;
+        }
+        Ok(())
+    }
+
+    fn parse_tables_of_codes(&mut self, len: usize) -> Result<(), Error> {
+        let mut body = &self.seg_buf[..len];
+        while !body.is_empty() {
+            if body.len() < 17 {
+                return Err(Error::Marker("a table of Huffman codes is cut short"));
             }
-        } else {
-            for (x, d) in dst.iter_mut().enumerate() {
-                let (y, cb, cr) = (line[0][x] as i32, line[1][x] as i32 - 128, line[2][x] as i32 - 128);
-                let red = y + ((91881 * cr + 32768) >> 16);
-                let green = y + ((-22553 * cb - 46802 * cr + 32768) >> 16);
-                let blue = y + ((116130 * cb + 32768) >> 16);
-                *d = 0xFF00_0000 | clamp8(red) << 16 | clamp8(green) << 8 | clamp8(blue);
+            let (class, id) = (body[0] >> 4, (body[0] & 15) as usize);
+            if class > 1 || id > 3 {
+                return Err(Error::Marker("a table of Huffman codes of an unknown kind"));
+            }
+            let mut counts = [0u8; 16];
+            counts.copy_from_slice(&body[1..17]);
+            let n: usize = counts.iter().map(|c| *c as usize).sum();
+            let symbols = body.get(17..17 + n).ok_or(Error::Marker("a table of Huffman codes is cut short"))?;
+            let table = Table::build(&counts, symbols)?;
+            if class == 0 {
+                self.dc[id] = Some(table);
+            } else {
+                self.ac[id] = Some(table);
+            }
+            body = &body[17 + n..];
+        }
+        Ok(())
+    }
+
+    fn parse_tables_of_quantisers(&mut self, len: usize) -> Result<(), Error> {
+        let mut body = &self.seg_buf[..len];
+        while !body.is_empty() {
+            let (precision, id) = (body[0] >> 4, (body[0] & 15) as usize);
+            if precision > 1 || id > 3 {
+                return Err(Error::Marker("a table of quantisers of an unknown kind"));
+            }
+            let size = if precision == 0 { 64 } else { 128 };
+            let values = body.get(1..1 + size).ok_or(Error::Marker("a table of quantisers is cut short"))?;
+            let mut table = [0u16; 64];
+            for (k, q) in table.iter_mut().enumerate() {
+                *q = if precision == 0 { values[k] as u16 } else { be16(&values[2 * k..]) as u16 };
+            }
+            self.quant[id] = Some(table);
+            body = &body[1 + size..];
+        }
+        Ok(())
+    }
+
+    fn run_to_scan(&mut self) -> Result<Scan, Error> {
+        loop {
+            match self.marker()? {
+                0xD8 => return Err(Error::Marker("a second start of image")),
+                0xD9 => return Err(Error::Marker("the image ends before its data")),
+                0x01 | 0xD0..=0xD7 => return Err(Error::Marker("a marker that does not belong here")),
+                0xC0 | 0xC1 => {
+                    let len = self.read_segment()?;
+                    if self.frame.is_some() {
+                        return Err(Error::Marker("a second frame header"));
+                    }
+                    self.frame = Some(parse_frame(&self.seg_buf[..len])?);
+                }
+                0xC2 => return Err(Error::Unsupported("progressive JPEG")),
+                0xC9..=0xCB | 0xCD..=0xCF | 0xCC => return Err(Error::Unsupported("arithmetic-coded JPEG")),
+                0xC3 | 0xC5..=0xC7 => return Err(Error::Unsupported("lossless or hierarchical JPEG")),
+                0xDC => return Err(Error::Unsupported("a JPEG whose height comes later (DNL)")),
+                0xC4 => {
+                    let len = self.read_segment()?;
+                    self.parse_tables_of_codes(len)?;
+                }
+                0xDB => {
+                    let len = self.read_segment()?;
+                    self.parse_tables_of_quantisers(len)?;
+                }
+                0xDD => {
+                    let len = self.read_segment()?;
+                    if len != 2 {
+                        return Err(Error::Marker("a restart interval of the wrong length"));
+                    }
+                    self.restart = be16(&self.seg_buf[..2]);
+                }
+                0xE1 if self.orientation == 1 => {
+                    let len = self.read_segment()?;
+                    if let Some(o) = exif_orientation(&self.seg_buf[..len]) {
+                        self.orientation = o;
+                    }
+                }
+                0xDA => {
+                    let len = self.read_segment()?;
+                    let frame = self.frame.as_ref().ok_or(Error::Marker("a scan before the frame header"))?;
+                    return parse_scan(&self.seg_buf[..len], frame);
+                }
+                _ => self.skip_segment()?,
             }
         }
     }
+}
+
+/// Streams a baseline/extended-sequential JPEG from `reader` (positioned right after `FF D8`) directly into a `RowShrinker`
+/// and applies EXIF orientation to the tiny output thumbnail only.
+pub(crate) fn thumbnail_stream<R: Read>(reader: R, max_w: u32, max_h: u32) -> Result<ThumbFrame, ThumbError> {
+    let mut p = StreamParser::new(reader);
+    let scan = p.run_to_scan().map_err(map_error)?;
+    let frame = p.frame.as_ref().ok_or(ThumbError::Invalid("no frame header"))?;
+    let (w, h) = (frame.width as u32, frame.height as u32);
+    if w > MAX_THUMB_DIM || h > MAX_THUMB_DIM {
+        return Err(ThumbError::TooLarge("image dimensions exceed thumbnail cap"));
+    }
+    let row_bytes = frame.width.checked_mul(4).ok_or(ThumbError::TooLarge("scanline exceeds thumbnail cap"))?;
+    if row_bytes > MAX_THUMB_ROW_BYTES {
+        return Err(ThumbError::TooLarge("scanline exceeds thumbnail cap"));
+    }
+    let uncompressed = (frame.width as u64).checked_mul(frame.height as u64).and_then(|p| p.checked_mul(4)).ok_or(ThumbError::TooLarge("uncompressed size exceeds thumbnail cap"))?;
+    if uncompressed > MAX_THUMB_INFLATED {
+        return Err(ThumbError::TooLarge("uncompressed size exceeds thumbnail cap"));
+    }
+
+    let turn = p.orientation;
+    let on_its_side = (5..=8).contains(&turn);
+    let (target_w, target_h) = if on_its_side { (max_h, max_w) } else { (max_w, max_h) };
+    let (sw, sh) = fit_size(w, h, target_w, target_h);
+
+    let (hmax, vmax) = (frame.comps.iter().map(|c| c.h).max().unwrap_or(1), frame.comps.iter().map(|c| c.v).max().unwrap_or(1));
+    let (mcu_w, mcu_h) = (8 * hmax, 8 * vmax);
+    let (mcus_x, mcus_y) = (frame.width.div_ceil(mcu_w), frame.height.div_ceil(mcu_h));
+
+    let mut planes = Vec::with_capacity(scan.comps.len());
+    for (index, td, ta) in &scan.comps {
+        let c = &frame.comps[*index];
+        let quant = p.quant[c.tq].as_ref().ok_or(ThumbError::Invalid("a table of quantisers is missing"))?;
+        let dc = p.dc[*td].as_ref().ok_or(ThumbError::Invalid("a table of Huffman codes is missing"))?;
+        let ac = p.ac[*ta].as_ref().ok_or(ThumbError::Invalid("a table of Huffman codes is missing"))?;
+        let stride = mcus_x * c.h * 8;
+        planes.push(Plane { index: *index, h: c.h, v: c.v, quant, dc, ac, stride, samples: vec![0u8; stride * c.v * 8] });
+    }
+
+    let mut shrinker = RowShrinker::new(frame.width, frame.height, sw as usize, sh as usize);
+    let mut line: [Vec<u8>; 3] = [Vec::new(), Vec::new(), Vec::new()];
+    let mut px_row = vec![0u32; frame.width];
+    let mut bits = StreamBits::new(p.reader);
+    let mut predictions = [0i32; 3];
+    let mut coef = [0i32; 64];
+    let (mut unit, mut next_restart) = (0usize, 0u8);
+    for my in 0..mcus_y {
+        for mx in 0..mcus_x {
+            if p.restart > 0 && unit > 0 && unit % p.restart == 0 {
+                match bits.find_marker() {
+                    Some(m) if m == 0xD0 + next_restart => {}
+                    Some(_) => return Err(ThumbError::Invalid("a restart marker that is not the next one")),
+                    None => return Err(ThumbError::Invalid("the image is cut short")),
+                }
+                bits.skip_marker();
+                next_restart = (next_restart + 1) & 7;
+                predictions = [0; 3];
+            }
+            unit += 1;
+            for plane in planes.iter_mut() {
+                for by in 0..plane.v {
+                    for bx in 0..plane.h {
+                        let dc_only = block(&mut bits, plane, &mut predictions[plane.index], &mut coef).map_err(map_error)?;
+                        let at = by * 8 * plane.stride + (mx * plane.h + bx) * 8;
+                        idct::block(&coef, dc_only, &mut plane.samples[at..], plane.stride);
+                    }
+                }
+            }
+            if bits.overrun() {
+                return Err(ThumbError::Invalid("the image is cut short"));
+            }
+        }
+        let y0 = my * mcu_h;
+        let rows = mcu_h.min(frame.height - y0);
+        for r in 0..rows {
+            convert_one_row(frame, &planes, (hmax, vmax), r, &mut line, &mut px_row);
+            shrinker.push_pixels(&px_row);
+        }
+    }
+    match bits.find_marker() {
+        Some(0xD9) => {}
+        Some(0xDA) => return Err(ThumbError::Unsupported("more than one scan")),
+        Some(_) => return Err(ThumbError::Invalid("something other than the end of the image after the scan")),
+        None => return Err(ThumbError::Invalid("the image is cut short")),
+    }
+    let (pixels, fw, fh) = turn_pixels(shrinker.into_pixels(), sw as usize, sh as usize, turn);
+    let (src_width, src_height) = if on_its_side { (h, w) } else { (w, h) };
+    Ok(ThumbFrame { width: fw as u32, height: fh as u32, pixels, src_width, src_height })
 }

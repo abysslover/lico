@@ -107,7 +107,7 @@ fn a_file_that_is_named_alone_is_found_in_a_folder_the_card_names() {
     std::fs::write(other.join("made.png"), "x").expect("a file");
     let texts = [format!("Three are in {}/ now.\n1. made.png (688KB)\n2. both.png\n3. gone.png\n4. sub/made.png", other.display())];
     let targets = targets(&texts);
-    let ctx = Ctx { cwd: project.to_string_lossy().into_owned(), home: dir.to_string_lossy().into_owned(), elsewhere: false };
+    let ctx = Ctx { cwd: project.to_string_lossy().into_owned(), home: dir.to_string_lossy().into_owned(), elsewhere: false, images_dir: None };
     let mut card = Card { ctx, folders: folders(&targets), spots: Vec::new() };
     let mut state = State::default();
     let mut at = |card: &Card, name: &str| {

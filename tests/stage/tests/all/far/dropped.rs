@@ -1,10 +1,8 @@
 //! Files dropped onto a chat of another computer (M29-P15): they are copied there and the paths of the copies go into the box; a picture goes as a picture.
 
 use super::{account_there, bench, mode, picks, text, BOX};
-use lico_png::testing::read_png;
 use lico_stage::pictures::make_png;
 use lico_stage::{claude_args, drag_onto, protocol, wait_for, Desk, Window};
-use lico_util::base64::base64_decode;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
@@ -26,11 +24,14 @@ fn copies(temporary: &Path) -> Vec<PathBuf> {
     std::fs::read_dir(temporary).unwrap().map(|entry| entry.unwrap().path()).collect()
 }
 
-/// The content of the message with a picture the program there was given.
-fn picture_there(received: &Path) -> Option<Value> {
+/// The text of the user message sent to the remote program containing an expanded `[image_00000001: <path>]` token.
+fn token_message_there(received: &Path) -> Option<String> {
     let whole = std::fs::read_to_string(received).unwrap_or_default();
-    let messages = whole.lines().filter_map(|line| serde_json::from_str::<Value>(line).ok());
-    messages.map(|mut m| m["message"]["content"].take()).find(|content| content[0]["type"] == "image")
+    whole
+        .lines()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .map(|m| m["message"]["content"].as_array().into_iter().flatten().filter_map(|b| b["text"].as_str()).collect::<String>())
+        .find(|text| text.contains("[image_00000001: "))
 }
 
 #[test]
@@ -79,23 +80,21 @@ fn files_dropped_onto_a_chat_of_another_computer_are_copied_there_and_their_path
     assert!(std::fs::read(&data_there).unwrap() == bytes, "the copy holds the same bytes");
     assert_eq!((mode(made), mode(&data_there)), (0o700, 0o600));
 
-    // one picture over 3 MiB: a smaller copy of it is the chip, and the program on the other computer gets its bytes
+    // one picture over 3 MiB: stored verbatim with zero downscaling as `[image_00000001]`, then uploaded to the remote computer on send
     let (big, _) = make_png(1300, 1000, true);
     assert!(big.len() > MIB3);
-    std::fs::write(root.join("big.png"), big).unwrap();
+    std::fs::write(root.join("big.png"), &big).unwrap();
     drops(&window, &[text(&root.join("big.png")).to_string()]);
-    window.until(|u| u["editor"]["picture"].is_object());
+    window.until(|u| u["editor"]["text"].as_str().is_some_and(|t| t.contains("[image_00000001]")));
     let shown = editor(&window);
-    let (chip, size) = (&shown["picture"], shown["picture"]["bytes"].as_u64().unwrap());
-    assert!(chip["width"] == 1024 && chip["height"] == 788 && size as usize <= MIB3, "{chip}");
-    assert_eq!(shown["chip"], format!("[picture {} KiB, 1024x788, made smaller] - Esc removes it", (size + 512) / 1024));
-    assert!(shown["note"].is_null() && shown["text"] == written, "{shown}");
+    assert!(shown["picture"].is_null() && shown["chip"].is_null() && shown["note"].is_null(), "{shown}");
+    assert!(shown["text"].as_str().unwrap().starts_with(written.trim()), "{shown}");
     window.key("Return");
-    let sent = wait_for(|| picture_there(&bench.computers.received(BOX, "claude")));
-    let png = base64_decode(sent[0]["source"]["data"].as_str().unwrap()).unwrap();
-    let picture = read_png(&png).unwrap();
-    assert_eq!((sent[0]["source"]["media_type"].as_str(), png.len() as u64, picture.w, picture.h), (Some("image/png"), size, 1024, 788));
-    assert_eq!(sent[1]["text"].as_str().unwrap().trim(), written.trim());
+    let sent = wait_for(|| token_message_there(&bench.computers.received(BOX, "claude")));
+    assert!(sent.contains(written.trim()), "{sent}");
+    let after = sent.split_once("[image_00000001: ").unwrap().1;
+    let remote_path = PathBuf::from(after.split_once(']').unwrap().0);
+    assert_eq!(std::fs::read(&remote_path).unwrap(), big, "remote uploaded image is byte-for-byte original (> 3 MiB)");
     window.until(|u| u["editor"]["text"] == "");
 
     // the computer answers no more: the reason under the box, and nothing in the box

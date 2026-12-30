@@ -36,4 +36,8 @@ impl CallsHost for HostCalls {
     fn pasted_echo_many(&self, text: &str, pictures: &[Picture]) -> String {
         crate::pasted::echo_many(text, pictures)
     }
+
+    fn resolve_image_tokens(&self, shared: &Shared, session: &str, text: &str) -> lico_calls::ResolvedImages {
+        crate::image_store::resolve_for_input(shared, session, text)
+    }
 }

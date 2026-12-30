@@ -203,9 +203,16 @@ impl App {
         }
         let Some(proxy) = self.ui.proxy.clone() else { return };
         self.ui.paste_pending = true;
-        let (limit, image) = if self.ui.panel.is_some() || self.sandbox_text_mode() { (8192, false) } else { (PASTE_FETCH, selection == b"CLIPBOARD") };
+        let (limit, image_target) = if self.ui.panel.is_some() || self.sandbox_text_mode() {
+            (8192, None)
+        } else {
+            let target = (selection == b"CLIPBOARD" && self.chat_takes_pictures())
+                .then(|| self.session_images_dir().map(|dir| (self.session.clone(), dir)))
+                .flatten();
+            (PASTE_FETCH, target)
+        };
         thread::spawn(move || {
-            let _ = proxy.send_event(Ev::Paste(fetch_pasted(None, selection, limit, image)));
+            let _ = proxy.send_event(Ev::Paste(fetch_pasted(None, selection, limit, image_target)));
         });
     }
 

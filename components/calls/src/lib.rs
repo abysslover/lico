@@ -16,6 +16,6 @@ pub mod transfer_words;
 #[cfg(any(test, feature = "testing"))]
 pub mod test_support;
 
-pub use port::{register_host, CallsHost};
+pub use port::{register_host, CallsHost, ResolvedImages};
 #[cfg(any(test, feature = "testing"))]
 pub use port::with_host;

@@ -1965,3 +1965,10 @@ board => 보드
 1 session moved => 대화 1개 이동
 {#} sessions moved => 대화 {}개 이동
 git worktree sessions are skipped => git 작업 트리 대화는 건너뜁니다
+# inline image paste and hover
+Could not save image: disk is full. => 이미지를 저장하지 못했습니다: 디스크 공간이 부족합니다.
+Could not save image. => 이미지를 저장하지 못했습니다.
+Nothing to paste: only text and images (PNG, JPEG, WebP) can be pasted. => 붙여넣을 것이 없습니다: 글자나 이미지(PNG, JPEG, WebP)만 붙여넣을 수 있습니다.
+Paste refused: that is not a usable image. => 붙여넣기 거부: 사용할 수 있는 이미지가 아닙니다.
+Click to open => 눌러서 열기
+{} - Click to open => {} - 눌러서 열기

@@ -5,12 +5,18 @@
 mod huffman;
 mod idct;
 mod inflate;
+mod inflate_stream;
 mod jpeg;
 mod png;
+mod thumb;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod tests_jpeg;
+#[cfg(test)]
+mod tests_thumb;
+
+pub use thumb::{probe_dimensions, thumbnail_from_reader, MAX_THUMB_DIM, MAX_THUMB_INFLATED, MAX_THUMB_ROW_BYTES};
 
 use std::fmt;
 
@@ -59,6 +65,37 @@ pub struct Image {
     pub height: u32,
     pub pixels: Vec<u32>,
 }
+
+/// A bounded-memory thumbnail produced by [`thumbnail_from_reader`]: `0xAARRGGBB` pixels plus the original visual dimensions.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Frame {
+    pub width: u32,
+    pub height: u32,
+    pub pixels: Vec<u32>,
+    /// Original image dimensions (after EXIF orientation for JPEG).
+    pub src_width: u32,
+    pub src_height: u32,
+}
+
+/// Error returned by [`thumbnail_from_reader`], distinguishing unsupported formats, safety-bound refusals, and corrupt/truncated inputs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ThumbError {
+    Unsupported(&'static str),
+    TooLarge(&'static str),
+    Invalid(&'static str),
+}
+
+impl fmt::Display for ThumbError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ThumbError::Unsupported(what) => write!(f, "not supported: {what}"),
+            ThumbError::TooLarge(why) => write!(f, "too large: {why}"),
+            ThumbError::Invalid(why) => write!(f, "invalid image: {why}"),
+        }
+    }
+}
+
+impl std::error::Error for ThumbError {}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Error {

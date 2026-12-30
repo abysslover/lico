@@ -1,6 +1,6 @@
 [package]
 name = "lico-gui-editor"
-version = "0.0.2"
+version = "0.0.3"
 edition = "2021"
 description = "The pure text-editor engine of the input box: draft text, cursor and selection, grapheme-safe movement and wrapping, paste normalisation, per-session drafts, sent-input recall, bounded per-session undo/redo, and glyph hit-testing."
 publish = false

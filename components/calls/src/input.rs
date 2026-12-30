@@ -28,6 +28,13 @@ pub fn send_with_attachments(shared: &Shared, session: &str, generation: Option<
         None
     };
     let llm_buf = lico_core::hooks::input_text(shared, session, origin, text, llm_buf); // the answers that wait, once for each session (M27-P02)
+    let resolved_images = if origin == Origin::Person {
+        crate::port::host().resolve_image_tokens(shared, session, llm_buf.as_deref().unwrap_or(text))
+    } else {
+        crate::port::ResolvedImages::default()
+    };
+    let llm_buf = resolved_images.wire_text.or(llm_buf);
+    let local_images = resolved_images.local_images;
     let llm_buf = match origin {
         Origin::PeerReply | Origin::PeerReplySession(_) => Some(format!("{}\n{}", llm_buf.as_deref().unwrap_or(text), crate::transfer_words::ONLY_THE_PERSON)),
         _ => llm_buf,
@@ -63,7 +70,7 @@ pub fn send_with_attachments(shared: &Shared, session: &str, generation: Option<
         if !s.wait(request_id, send_text.to_string()) { return Err("busy"); }
         s.record_input(request_id, text, origin, lico_core::session::now_secs());
     } else if s.driver.is_some() {
-        if attachments.is_empty() {
+        if attachments.is_empty() && local_images.is_empty() {
             if crate::peer_reply::try_defer_peer_reply(&mut s, request_id, send_text, text, origin) {
                 let state = s.input_state(request_id).unwrap_or(InputState::Accepted);
                 return Ok(obj(json!({"session": s.id, "request_id": request_id, "state": state.name(), "duplicate": false, "held": true})));
@@ -76,6 +83,19 @@ pub fn send_with_attachments(shared: &Shared, session: &str, generation: Option<
             s.record_input(request_id, text, origin, lico_core::session::now_secs());
             if goes_past > 0 { s.peer_turn.goes_past(goes_past); }
             if !joins { s.peer_turn.last_waits(); }
+        } else if attachments.is_empty() {
+            let joins = !compacts(text) && (origin == Origin::Person || !s.peer_turn.answers_a_session());
+            let link = s.driver.as_mut().unwrap();
+            if link.takes_images() {
+                link.send_input_with_images(request_id, send_text, local_images)?;
+            } else if joins {
+                link.join_input(request_id, send_text)?;
+            } else {
+                link.send_input(request_id, send_text)?;
+            }
+            if !behind_the_answer { s.set_busy(true); }
+            s.record_input(request_id, text, origin, lico_core::session::now_secs());
+            if goes_past > 0 { s.peer_turn.goes_past(goes_past); }
         } else {
             if !s.driver.as_ref().is_some_and(|l| l.takes_images()) {
                 return Err("attachment_unsupported");
@@ -568,5 +588,61 @@ mod tests {
         assert!(aside.lock().unwrap().waiting.is_empty());
         lico_core::core::aside_no_more(&aside);
         assert!(lico_core::core::find(&w.shared, "s00000000000a51de").is_none());
+    }
+
+    #[test]
+    fn resolve_image_tokens_expands_wire_text_while_keeping_transcript_clean() {
+        struct CapLink(Arc<std::sync::Mutex<Vec<(String, usize)>>>, bool);
+        impl lico_driver::Link for CapLink {
+            fn send_input(&mut self, _: &str, text: &str) -> Result<(), &'static str> {
+                self.0.lock().unwrap().push((text.to_string(), 0));
+                Ok(())
+            }
+            fn takes_images(&self) -> bool { self.1 }
+            fn send_input_with_images(&mut self, _: &str, text: &str, images: Vec<lico_driver::InputImage>) -> Result<(), &'static str> {
+                self.0.lock().unwrap().push((text.to_string(), images.len()));
+                Ok(())
+            }
+            fn stop(&mut self) {}
+            fn purge(&mut self) {}
+        }
+        struct ImageHost(bool);
+        impl crate::port::CallsHost for ImageHost {
+            fn on_approval_needed(&self, _: &Shared, _: &str, _: Option<&str>, _: Option<&str>) {}
+            fn rename_session(&self, _: &Shared, _: &str, _: &str) -> Reply { Err("unavailable") }
+            fn claude_home(&self, _: &Shared, _: Option<&str>) -> Option<std::path::PathBuf> { None }
+            fn pasted_take(&self, _: &Shared, _: Option<&str>, _: bool) -> Result<Option<lico_core::program::Picture>, &'static str> { Ok(None) }
+            fn pasted_echo(&self, text: &str, _: Option<&lico_core::program::Picture>) -> String { text.to_string() }
+            fn resolve_image_tokens(&self, _: &Shared, _: &str, text: &str) -> crate::port::ResolvedImages {
+                let local_images = if self.0 {
+                    vec![lico_driver::InputImage { mime: "image/png".into(), data: "AA==".into(), size: 1 }]
+                } else {
+                    Vec::new()
+                };
+                crate::port::ResolvedImages {
+                    wire_text: Some(text.replace("[image_00000001]", "[image_00000001: /work/p/.lico/images/image_00000001.png]")),
+                    local_images,
+                }
+            }
+        }
+        let w = world(&[ONE]);
+        let log = Arc::new(std::sync::Mutex::new(Vec::new()));
+        w.with(ONE, |s| s.driver = Some(Box::new(CapLink(log.clone(), true))));
+        crate::port::with_host(Arc::new(ImageHost(false)), || {
+            send(&w.shared, ONE, None, "img-1", "Look at [image_00000001]", Origin::Person, None).unwrap();
+        });
+        crate::port::with_host(Arc::new(ImageHost(true)), || {
+            send(&w.shared, ONE, None, "img-2", "Vision [image_00000001]", Origin::Person, None).unwrap();
+        });
+        let got = log.lock().unwrap().clone();
+        assert_eq!(got, vec![
+            ("Look at [image_00000001: /work/p/.lico/images/image_00000001.png]".to_string(), 0),
+            ("Vision [image_00000001: /work/p/.lico/images/image_00000001.png]".to_string(), 1),
+        ]);
+        w.with(ONE, |s| {
+            let record: Vec<String> = s.window_after(-1).into_iter().map(|(_, b)| String::from_utf8_lossy(&b).into_owned()).collect();
+            assert!(record.iter().any(|l| l == ">> Look at [image_00000001]"), "transcript must keep clean token: {record:?}");
+            assert!(record.iter().any(|l| l == ">> Vision [image_00000001]"), "vision transcript must keep clean token: {record:?}");
+        });
     }
 }

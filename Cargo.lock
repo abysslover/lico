@@ -751,7 +751,7 @@ dependencies = [
 
 [[package]]
 name = "lico-calls"
-version = "0.0.38"
+version = "0.0.39"
 dependencies = [
  "lico-calls",
  "lico-chats",
@@ -904,7 +904,7 @@ dependencies = [
 
 [[package]]
 name = "lico-frame"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "lico-png",
 ]
@@ -926,6 +926,7 @@ dependencies = [
  "lico-gui-transcript",
  "lico-host",
  "lico-host-fs",
+ "lico-host-guard",
  "lico-markdown",
  "lico-memguard",
  "lico-os",
@@ -946,7 +947,7 @@ dependencies = [
 
 [[package]]
 name = "lico-gui-editor"
-version = "0.0.2"
+version = "0.0.3"
 dependencies = [
  "cosmic-text",
  "lico-core",
@@ -973,7 +974,7 @@ dependencies = [
 
 [[package]]
 name = "lico-gui-primitives"
-version = "0.0.43"
+version = "0.0.44"
 dependencies = [
  "cosmic-text",
 ]
@@ -1070,7 +1071,7 @@ dependencies = [
 
 [[package]]
 name = "lico-host-guard"
-version = "0.0.18"
+version = "0.0.19"
 dependencies = [
  "lico-core",
  "lico-host-guard",
@@ -1232,7 +1233,7 @@ dependencies = [
 
 [[package]]
 name = "lico-screen"
-version = "0.0.9"
+version = "0.0.10"
 dependencies = [
  "lico-frame",
  "lico-host-fs",

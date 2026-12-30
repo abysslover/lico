@@ -203,13 +203,15 @@ fn opens_outside(path: &str) -> bool {
     lico_host_fs::fsview::uses_system_opener(path) && !PROGRAMS.contains(&ending.as_str())
 }
 
-/// Where names are looked for: the folder of the session (relative names) and the home folder (`~/`).
+/// Where names are looked for: the folder of the session (relative names), the home folder (`~/`), and the session's local image store.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Ctx {
     pub cwd: String,
     pub home: String,
     /// The session runs on another computer: its files and its `localhost` are not of this one.
     pub elsewhere: bool,
+    /// Local image store directory for resolving `[image_NNNNNNNN]` tokens in transcripts (including local SSH mirrors).
+    pub images_dir: Option<PathBuf>,
 }
 
 /// The name under the pointer: where it is in the layout (the line of the buffer and its bytes), what was written, where it is on the machine and what it is.
@@ -334,11 +336,18 @@ impl State {
         self.link_at(text, line_i, at, &ctx).or_else(|| super::super::call_link::names_a_call(text, &self.marks).then(call))
     }
 
-    /// The link at byte `at` of a line: a web address, or the name of a file that is there.
+    /// The link at byte `at` of a line: a web address, an inline `[image_NNNNNNNN]` token in the session store, or the name of a file that is there.
     fn link_at(&mut self, text: &str, line_i: usize, at: usize, ctx: &Ctx) -> Option<Hover> {
         if let Some(a) = weblink::addresses(text).into_iter().find(|a| (a.start..a.end).contains(&at)) {
             let there = ctx.elsewhere && weblink::place(&a.url) == weblink::Place::Here { local: true };
             return (!there).then(|| Hover { line_i, start: a.start, end: a.end, name: a.url, path: PathBuf::new(), kind: Kind::Web, line: None });
+        }
+        if let Some(dir) = ctx.images_dir.as_deref() {
+            if let Some(tok) = lico_host_guard::project_images::parse_tokens(text).into_iter().find(|t| (t.start..t.end).contains(&at)) {
+                if let Some(path) = lico_host_guard::project_images::resolve_token(dir, tok.id) {
+                    return Some(Hover { line_i, start: tok.start, end: tok.end, name: text[tok.start..tok.end].to_string(), path, kind: Kind::File, line: None });
+                }
+            }
         }
         if ctx.elsewhere {
             return None;
@@ -363,7 +372,11 @@ impl State {
         self.drawn.clear();
         filetitle::paint(&self.titles, buffer, buf, (width, height), self.origin, s);
         let Some(h) = &self.hover else { return };
-        let argb = 0xFF00_0000 | (ink.r() as u32) << 16 | (ink.g() as u32) << 8 | ink.b() as u32;
+        let argb = if lico_host_guard::project_images::parse_token_id(&h.name).is_some() {
+            lico_gui_editor::tokens::TOKEN_ARGB
+        } else {
+            0xFF00_0000 | (ink.r() as u32) << 16 | (ink.g() as u32) << 8 | ink.b() as u32
+        };
         for sp in spans(buffer, h.line_i, h.start, h.end) {
             let y = (sp.line_y + self.origin.1 + (2.0 * s).round()).round();
             let rect = [(sp.x0 + self.origin.0).floor(), y, (sp.x1 + self.origin.0).ceil(), y + s.round().max(1.0)]; // whole pixels: the stretch covers the glyphs' span, never less
@@ -431,7 +444,7 @@ impl App {
             return None;
         }
         let row = if self.active_call_open() { self.call_speaker(self.raw_under_pointer())? } else { self.selected_row()? };
-        Some(Ctx { cwd: row.cwd.clone(), home: std::env::var("HOME").unwrap_or_default(), elsewhere: !row.ssh_host.is_empty() })
+        Some(Ctx { cwd: row.cwd.clone(), home: std::env::var("HOME").unwrap_or_default(), elsewhere: !row.ssh_host.is_empty(), images_dir: self.session_images_dir_for(&row.session) })
     }
 
     /// The line of the conversation the pointer is on.
@@ -462,6 +475,11 @@ impl App {
                         found.push(json!({"name": a.url, "line": null, "rect": [sp.x0 + ox, sp.top + oy, sp.x1 + ox, sp.bottom + oy]}));
                     }
                 }
+                for tok in lico_host_guard::project_images::parse_tokens(line.text()) {
+                    if let Some(sp) = spans(&view.buffer, i, tok.start, tok.end).first() {
+                        found.push(json!({"name": &line.text()[tok.start..tok.end], "line": null, "rect": [sp.x0 + ox, sp.top + oy, sp.x1 + ox, sp.bottom + oy]}));
+                    }
+                }
             }
         }
         json["names"] = self.ui.links.card_json().unwrap_or(Value::Array(found));
@@ -480,9 +498,9 @@ impl App {
         changed
     }
 
-    /// The pointer is a hand while a name is under it and the window's own elsewhere (it is told to the window when it changes).
+    /// The pointer is a hand while a name or inline image token is under it and the window's own elsewhere (it is told to the window when it changes).
     pub(crate) fn file_link_pointer(&mut self) {
-        let on = self.ui.links.hover.is_some();
+        let on = self.ui.links.hover.is_some() || self.ui.peek.editor_hover.is_some();
         if on != self.ui.links.hand {
             self.ui.links.hand = on;
             if let Some(window) = &self.window {

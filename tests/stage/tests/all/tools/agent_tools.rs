@@ -473,10 +473,10 @@ fn the_view_menu_switches_clipboard_write_and_captures_the_screen_into_the_claud
     let cap = w.menu_reveal(MORE, &|l| l.starts_with("Capture screen to input")).unwrap();
     assert!(cap["enabled"] == true && cap["key"] == "Ctrl+Shift+P", "{cap}");
     w.click(centre(&cap["rect"]));
-    let chip = w.when(|u| u["editor"]["chip"].as_str().map(str::to_string));
-    assert!(chip.starts_with("[picture ") && chip.contains("1200x800]"), "{chip}");
-    w.key("Escape");
-    w.until(|u| u["editor"]["chip"].is_null());
+    let text = w.when(|u| u["editor"]["text"].as_str().filter(|t| t.contains("[image_")).map(str::to_string));
+    assert_eq!(text, "[image_00000001]", "{text}");
+    w.key("BackSpace");
+    w.until(|u| u["editor"]["text"] == "");
 }
 
 #[test]

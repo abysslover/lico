@@ -92,3 +92,42 @@ fn copy_handoffs_ignores_symlinks_and_empty_source() {
     assert_eq!((rep.copied, rep.skipped), (0, 0));
     assert!(!new.join(".lico").exists(), "nothing created when no valid regular files exist");
 }
+
+#[test]
+fn copy_images_copies_verbatim_skips_thumbs_remote_symlinks_and_is_idempotent() {
+    let scratch = Scratch::new("images-mig");
+    let (old, new, outside) = (scratch.0.join("old"), scratch.0.join("new"), scratch.0.join("outside"));
+    std::fs::create_dir_all(&old).unwrap();
+    std::fs::create_dir_all(&new).unwrap();
+    std::fs::create_dir_all(&outside).unwrap();
+
+    let src_imgs = old.join(".lico/images");
+    crate::project_images::ensure_images_dir(&src_imgs).unwrap();
+    crate::project_images::ensure_thumbs_dir(&src_imgs).unwrap();
+    let remote = src_imgs.join(".remote");
+    std::fs::create_dir_all(&remote).unwrap();
+
+    let png = b"\x89PNG\r\n\x1a\nfake-png-payload";
+    let jpg = b"\xff\xd8\xff\xe0fake-jpg-payload";
+    std::fs::write(src_imgs.join("image_00000001.png"), png).unwrap();
+    std::fs::write(src_imgs.join("image_00000002.jpg"), jpg).unwrap();
+    std::fs::write(src_imgs.join(".thumbs/image_00000001.png"), b"thumb").unwrap();
+    std::fs::write(remote.join("image_00000001.path"), b"/remote/x.png").unwrap();
+    let secret = outside.join("secret.png");
+    std::fs::write(&secret, b"secret").unwrap();
+    lico_os::unix::fs::symlink(&secret, src_imgs.join("image_00000003.png")).unwrap();
+
+    assert_eq!(copy_images(&old, &new).unwrap(), 2);
+    let dst_imgs = new.join(".lico/images");
+    assert_eq!(mode_of(&dst_imgs), 0o700);
+    assert_eq!(mode_of(&dst_imgs.join(".gitignore")), 0o600);
+    assert_eq!(mode_of(&dst_imgs.join("image_00000001.png")), 0o600);
+    assert_eq!(std::fs::read(dst_imgs.join("image_00000001.png")).unwrap(), png);
+    assert_eq!(std::fs::read(dst_imgs.join("image_00000002.jpg")).unwrap(), jpg);
+    assert!(!dst_imgs.join("image_00000003.png").exists(), "symlink skipped");
+    assert!(!dst_imgs.join(".thumbs").exists(), ".thumbs skipped");
+    assert!(!dst_imgs.join(".remote").exists(), ".remote skipped");
+
+    // Re-running is idempotent (0 new copies).
+    assert_eq!(copy_images(&old, &new).unwrap(), 0);
+}

@@ -119,3 +119,25 @@ fn a_picture_file_is_shown_no_larger_than_the_room_and_a_file_that_cannot_be_say
     assert_eq!(view(&dir.join("none.png"), (9, 9)), Err("This file cannot be read."));
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn thumb_to_file_creates_sidecar_and_view_prefers_it_while_keeping_original_metadata() {
+    let dir = std::env::temp_dir().join(format!("lico-fit-thumb-{}", std::process::id()));
+    let thumbs = dir.join(".thumbs");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&thumbs).unwrap();
+    let png = encoded(&quarters(800, 400, 0), 800, 400).unwrap();
+    let orig = dir.join("image_00000001.png");
+    let sidecar = thumbs.join("image_00000001.png");
+    std::fs::write(&orig, &png).unwrap();
+
+    let (tw, th) = thumb_to_file(&orig, &sidecar, THUMB_MAX_SIDE, THUMB_MAX_SIDE).unwrap();
+    assert_eq!((tw, th), (512, 256));
+    assert!(sidecar.is_file());
+
+    // view() auto-discovers .thumbs/image_00000001.png and still reports original whole=(800, 400) & bytes=png.len()
+    let v = view(&orig, (256, 256)).unwrap();
+    assert_eq!((v.width, v.height, v.whole, v.bytes), (256, 128, (800, 400), png.len() as u64));
+    assert_eq!(seen(&encoded(&v.rgb, 256, 128).unwrap()), [0, 1, 2, 3]);
+    std::fs::remove_dir_all(&dir).unwrap();
+}

@@ -109,19 +109,17 @@ fn m02_milestone_review_labels_search_cause_and_heap_trim() {
     w.key("Escape");
     w.until(|u| u["selection"].is_null());
 
-    // R4 / MB-06: pasting a ~2.3 MiB PNG chip increases GUI RssAnon, and Escape reclaims it immediately via malloc_trim(0)
+    // R4 / MB-06: pasting a ~2.3 MiB PNG streams straight to disk as an inline `[image_00000001]` token without holding the PNG in GUI RAM
     let anon_before = rss_anon_kib(w.pid());
     owners.png(&png);
     w.key("ctrl+v");
-    w.until(|u| !u["editor"]["picture"].is_null());
+    w.until(|u| u["editor"]["text"].as_str().is_some_and(|t| t.contains("[image_00000001]")));
     owners.nothing();
-    let anon_peak = rss_anon_kib(w.pid());
-    assert!(anon_peak.saturating_sub(anon_before) >= 1800, "before={anon_before} peak={anon_peak}");
-
-    w.display.keys(&["Escape"], std::time::Duration::from_millis(12)); // looked at as soon as the picture is gone
-    w.until(|u| u["editor"]["picture"].is_null());
     let anon_after = rss_anon_kib(w.pid());
-    assert!(anon_peak.saturating_sub(anon_after) >= 1500, "before={anon_before} peak={anon_peak} after={anon_after}");
+    assert!(anon_after <= anon_before + 8192, "streaming paste should stay bounded in GUI RSS: before={anon_before} after={anon_after}");
+
+    w.key("BackSpace");
+    w.until(|u| u["editor"]["text"] == "");
 
     // MB-02: Escape with empty box hides/detaches the view cleanly
     w.key("Escape");

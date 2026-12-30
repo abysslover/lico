@@ -6,6 +6,7 @@
 //! 128 KiB across all sessions. A draft is never dropped (a deleted session's goes with it: `forget`).
 
 mod selection;
+pub mod tokens;
 
 use std::collections::{HashMap, VecDeque};
 
@@ -101,27 +102,21 @@ pub(crate) fn next_boundary(text: &str, at: usize) -> usize {
 }
 
 fn word_left(text: &str, mut i: usize) -> usize {
-    while let Some(c) = text[..i].chars().next_back().filter(|c| class(*c) == Class::Space) {
-        i -= c.len_utf8();
-    }
+    while let Some(c) = text[..i].chars().next_back().filter(|c| class(*c) == Class::Space) { i -= c.len_utf8(); }
+    if let Some(r) = tokens::token_before(text, i) { return r.start; }
     let Some(last) = text[..i].chars().next_back() else { return i };
     let k = class(last);
-    while let Some(c) = text[..i].chars().next_back().filter(|c| class(*c) == k || attached(*c)) {
-        i -= c.len_utf8();
-    }
-    i
+    while let Some(c) = text[..i].chars().next_back().filter(|c| class(*c) == k || attached(*c)) { i -= c.len_utf8(); }
+    tokens::snap_cursor(text, i, false)
 }
 
 fn word_right(text: &str, mut i: usize) -> usize {
-    while let Some(c) = text[i..].chars().next().filter(|c| class(*c) == Class::Space) {
-        i += c.len_utf8();
-    }
+    while let Some(c) = text[i..].chars().next().filter(|c| class(*c) == Class::Space) { i += c.len_utf8(); }
+    if let Some(r) = tokens::token_after(text, i) { return r.end; }
     let Some(first) = text[i..].chars().next() else { return i };
     let k = class(first);
-    while let Some(c) = text[i..].chars().next().filter(|c| class(*c) == k || attached(*c)) {
-        i += c.len_utf8();
-    }
-    i
+    while let Some(c) = text[i..].chars().next().filter(|c| class(*c) == k || attached(*c)) { i += c.len_utf8(); }
+    tokens::snap_cursor(text, i, true)
 }
 
 /// A paste (or a typed run) as text for the box: CR and CRLF become LF, a tab stays, any other control character and any direction override is
@@ -224,8 +219,9 @@ pub struct Editor<P = ()> {
     undo: VecDeque<Snap>,
     redo: Vec<Snap>,
     typing_run: bool,
-    row_hits: Vec<RowHit>,
+    pub(crate) row_hits: Vec<RowHit>,
     pub sel_rects: Vec<[f32; 4]>,
+    pub token_rects: Vec<[f32; 4]>,
     pub pictures: P, // the pasted pictures: one chip per session, and those on their way to the host
     pub rect: Option<[f32; 4]>, // the box on screen, as the last frame drew it
     pub caret: Option<[f32; 4]>,
@@ -355,7 +351,7 @@ impl<P> Editor<P> {
         if text.is_empty() || text.len() > MAX_TEXT || self.parked.contains_key(session) {
             return;
         }
-        let cursor = if text.is_char_boundary(cursor) { cursor } else { text.len() };
+        let cursor = if text.is_char_boundary(cursor) { tokens::snap_cursor(text, cursor, true) } else { text.len() };
         self.parked.insert(session.to_string(), Parked { cursor, ..Parked::typed(text) });
     }
 
@@ -371,6 +367,7 @@ impl<P> Editor<P> {
             return false;
         }
         let sel = self.selection_range();
+        if sel.is_none() { self.cursor = tokens::snap_cursor(&self.text, self.cursor, false); }
         let removed = sel.map_or(0, |(lo, hi)| hi - lo);
         if self.text.len() - removed + s.len() > MAX_TEXT {
             self.say(format!("The box is full: one input holds at most {} KiB. That was not added.", MAX_TEXT / 1024));
@@ -432,7 +429,7 @@ impl<P> Editor<P> {
             return false;
         }
         self.push_undo();
-        let from = prev_boundary(&self.text, self.cursor);
+        let from = tokens::backspace_from(&self.text, self.cursor);
         self.text.replace_range(from..self.cursor, "");
         self.cursor = from;
         self.edited();
@@ -447,7 +444,7 @@ impl<P> Editor<P> {
             self.edited();
             return true;
         }
-        let to = next_boundary(&self.text, self.cursor);
+        let to = tokens::delete_to(&self.text, self.cursor);
         self.cut(self.cursor, to)
     }
 
@@ -501,12 +498,12 @@ impl<P> Editor<P> {
     }
 
     pub fn left(&mut self) {
-        self.cursor = prev_boundary(&self.text, self.cursor);
+        self.cursor = tokens::step_left(&self.text, self.cursor);
         self.goal = None;
     }
 
     pub fn right(&mut self) {
-        self.cursor = next_boundary(&self.text, self.cursor);
+        self.cursor = tokens::step_right(&self.text, self.cursor);
         self.goal = None;
     }
 
@@ -545,23 +542,23 @@ impl<P> Editor<P> {
         let mut used = 0;
         for (i, c) in self.text[start..end].char_indices() {
             if used + cells(c) > goal {
-                return start + i;
+                return tokens::snap_nearest(&self.text, start + i);
             }
             used += cells(c);
         }
-        self.row_end(row)
+        tokens::snap_nearest(&self.text, self.row_end(row))
     }
 
     /// Home and End go to the ends of the row that shows the cursor.
     pub fn home(&mut self) {
         self.fit();
-        self.cursor = self.rows[self.row_of(self.cursor)].0;
+        self.cursor = tokens::snap_cursor(&self.text, self.rows[self.row_of(self.cursor)].0, false);
         self.goal = None;
     }
 
     pub fn end(&mut self) {
         self.fit();
-        self.cursor = self.row_end(self.row_of(self.cursor));
+        self.cursor = tokens::snap_cursor(&self.text, self.row_end(self.row_of(self.cursor)), true);
         self.goal = None;
     }
 

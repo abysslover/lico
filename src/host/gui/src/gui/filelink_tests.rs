@@ -487,7 +487,7 @@ fn the_edges_of_a_row_and_of_a_glyph_belong_to_the_row_below_and_to_the_glyph_af
     assert_eq!(under(buffer, (last.x + last.w - 0.5, top + 1.0)), Some((named, 7)), "inside the last glyph of the name");
     assert_eq!(under(buffer, (last.x + last.w, top + 1.0)), Some((named, 8)), "the right edge of the last glyph is the space's left edge: {:?}", (last.x, last.w, space.x));
     // the rows of the conversation that count (hit_lines) are the same: the top edge is in, the bottom edge is out
-    let ctx = Some(Ctx { cwd: dir.to_string_lossy().into_owned(), home: String::new(), elsewhere: false });
+    let ctx = Some(Ctx { cwd: dir.to_string_lossy().into_owned(), home: String::new(), elsewhere: false, images_dir: None });
     let pointer = |y: f32| ((ox + first.x + 1.0) as f64, y as f64);
     let (y_top, y_bottom) = (oy + top, oy + bottom);
     let mut st = State::default();
@@ -592,4 +592,52 @@ fn a_film_a_page_and_a_document_open_in_the_persons_own_program_and_a_program_or
     for stays in ["/a/notes.txt", "/a/main.rs", "/a/tool.exe", "/a/Tool.AppImage", "/a/lib.so", "/a/x.deb", "/a/noending", "/a/run.sh"] {
         assert!(!super::opens_outside(stays), "{stays}");
     }
+}
+
+#[test]
+fn transcript_image_token_resolves_for_hover_underline_menu_and_ssh_mirror() {
+    let dir = temp("img_token");
+    let images_dir = dir.join(".lico/images");
+    let png = lico_screen::clipboard::x_support::fake_png(32, 32, 256);
+    let saved = lico_host_guard::project_images::save_image_bytes(&png, &images_dir).expect("saved png");
+
+    let line = format!("check {} and [image_00000099] here", saved.token);
+    let (mut a, _) = scene(1.0, W, &[&line], &dir);
+
+    // Existing token resolves to Kind::File with full path and hand cursor; missing token does not.
+    assert_eq!(over(&mut a, &saved.token), Some((saved.token.clone(), Kind::File)));
+    assert_eq!(a.ui.links.hover.as_ref().map(|h| h.path.as_path()), Some(saved.path.as_path()));
+    assert!(a.ui.links.hand);
+    assert_eq!(over(&mut a, "[image_00000099]"), None, "missing image id is not a link");
+
+    // Hover underline for transcript image token uses #82CAFF (TOKEN_ARGB).
+    a.ui.mouse = point(&a, &saved.token);
+    let mut buf = vec![0u32; W * H];
+    assert!(a.compose(&mut buf, W, H, 0).is_some());
+    let rects: Vec<[f32; 4]> = serde_json::from_value(a.ui.links.json()["hover"]["underline"].clone()).expect("underline rects");
+    assert_eq!(rects.len(), 1);
+    let px = buf[rects[0][1] as usize * W + rects[0][0] as usize + 1];
+    assert_eq!(px, lico_gui_editor::tokens::TOKEN_ARGB, "transcript image token underline uses #82CAFF");
+
+    // Click opens file menu (Open file / Open folder / Copy path) for the resolved image.
+    let at = point(&a, &saved.token);
+    click(&mut a, at);
+    let labels: Vec<String> = a.ui.chatmenu.as_ref().map(|m| m.items.iter().map(|i| i.label.clone()).collect()).unwrap_or_default();
+    assert_eq!(labels, ["Open file", "Open folder", "Copy path"]);
+    assert_eq!(a.ui.chatmenu.as_ref().and_then(|m| m.file.as_ref()).map(|(p, _)| p.as_path()), Some(saved.path.as_path()));
+    assert!(a.chatmenu_close());
+
+    // SSH session: local mirror resolves `[image_00000001]` even though `elsewhere == true`.
+    let ssh_sid = format!("test-ssh-{}", lico_util::random::random_hex(6));
+    a.ui.rows[0].session = ssh_sid.clone();
+    a.ui.rows[0].ssh_host = "far".into();
+    a.session = ssh_sid;
+    let ssh_dir = a.session_images_dir().expect("ssh mirror dir");
+    let ssh_saved = lico_host_guard::project_images::save_image_bytes(&png, &ssh_dir).expect("ssh mirror png");
+    assert!(a.compose(&mut buf, W, H, 1).is_some());
+    assert_eq!(over(&mut a, &ssh_saved.token), Some((ssh_saved.token.clone(), Kind::File)));
+    assert_eq!(a.ui.links.hover.as_ref().map(|h| h.path.as_path()), Some(ssh_saved.path.as_path()));
+
+    let _ = std::fs::remove_dir_all(&ssh_dir);
+    let _ = std::fs::remove_dir_all(dir);
 }

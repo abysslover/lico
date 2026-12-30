@@ -70,3 +70,26 @@ fn contract_forget_notifies_picture_store_and_clears_session_state() {
     let dump = ed.dump("s2");
     assert_eq!(dump["text"], "draft-2");
 }
+
+#[test]
+fn contract_atomic_image_tokens_and_tinting() {
+    use lico_gui_editor::tokens::{find_tokens, snap_cursor, tint, token_after, token_before, token_containing, TOKEN_ARGB, TOKEN_INK, TOKEN_LEN};
+    assert_eq!((TOKEN_LEN, TOKEN_ARGB), (16, 0xFF82_CAFF));
+    let mut ed: Editor = Editor::default();
+    assert!(ed.put("Compare [image_00000001] with [image_00000002]"));
+    let spans = find_tokens(ed.text());
+    assert_eq!(spans.len(), 2);
+    assert_eq!(token_containing(ed.text(), spans[0].start + 3), Some(spans[0].clone()));
+    assert_eq!(token_before(ed.text(), spans[0].end), Some(spans[0].clone()));
+    assert_eq!(token_after(ed.text(), spans[1].start), Some(spans[1].clone()));
+    assert_eq!(snap_cursor(ed.text(), spans[0].start + 2, false), spans[0].start);
+    assert_eq!(snap_cursor(ed.text(), spans[0].start + 2, true), spans[0].end);
+
+    assert!(ed.backspace());
+    assert_eq!(ed.text(), "Compare [image_00000001] with ");
+    assert!(ed.undo());
+    assert_eq!(ed.text(), "Compare [image_00000001] with [image_00000002]");
+    assert_eq!(ed.token_at_point(0, 0), None);
+    let attrs = tint(cosmic_text::AttrsList::new(&cosmic_text::Attrs::new()), ed.text());
+    assert_eq!(attrs.get_span(spans[0].start).color_opt, Some(TOKEN_INK));
+}

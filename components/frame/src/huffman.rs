@@ -1,6 +1,13 @@
 //! The Huffman tables of a JPEG and the bit reader of its entropy-coded data.
 
 use crate::Error;
+use std::io::{self, Read};
+
+/// Shared bit source implemented by both slice-backed `Bits` and streaming `StreamBits`.
+pub(crate) trait BitSource {
+    fn receive(&mut self, n: u32) -> u32;
+    fn symbol(&mut self, table: &Table) -> Result<u8, Error>;
+}
 
 /// A table of canonical Huffman codes (JPEG Annex C): the codes of up to 9 bits through a lookup of 512 entries, the longer ones (up to 16 bits) by comparing with the largest code of each length.
 pub(crate) struct Table {
@@ -179,5 +186,164 @@ impl<'a> Bits<'a> {
     pub(crate) fn skip_marker(&mut self) {
         self.pos += 2;
         self.ended = false;
+    }
+}
+
+impl BitSource for Bits<'_> {
+    fn receive(&mut self, n: u32) -> u32 {
+        Bits::receive(self, n)
+    }
+    fn symbol(&mut self, table: &Table) -> Result<u8, Error> {
+        Bits::symbol(self, table)
+    }
+}
+
+/// Streaming entropy-coded JPEG bit reader over any `Read` (8 KiB input buffer, zero full-file allocation).
+pub(crate) struct StreamBits<R: Read> {
+    reader: R,
+    buf: [u8; 8192],
+    pos: usize,
+    len: usize,
+    acc: u64,
+    nbits: u32,
+    pad: u32,
+    ended: bool,
+    pending_marker: Option<u8>,
+    io_err: bool,
+}
+
+impl<R: Read> StreamBits<R> {
+    pub(crate) fn new(reader: R) -> Self {
+        Self { reader, buf: [0; 8192], pos: 0, len: 0, acc: 0, nbits: 0, pad: 0, ended: false, pending_marker: None, io_err: false }
+    }
+
+    pub(crate) fn overrun(&self) -> bool {
+        self.io_err || self.nbits < self.pad
+    }
+
+    fn read_raw_byte(&mut self) -> Option<u8> {
+        while self.pos >= self.len {
+            match self.reader.read(&mut self.buf) {
+                Ok(0) => return None,
+                Ok(n) => {
+                    self.pos = 0;
+                    self.len = n;
+                }
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                Err(_) => {
+                    self.io_err = true;
+                    return None;
+                }
+            }
+        }
+        let b = self.buf[self.pos];
+        self.pos += 1;
+        Some(b)
+    }
+
+    fn next_byte(&mut self) -> Option<u8> {
+        if self.ended {
+            return None;
+        }
+        loop {
+            let Some(b) = self.read_raw_byte() else {
+                self.ended = true;
+                return None;
+            };
+            if b != 0xFF {
+                return Some(b);
+            }
+            loop {
+                match self.read_raw_byte() {
+                    Some(0x00) => return Some(0xFF),
+                    Some(0xFF) => continue,
+                    Some(m) => {
+                        self.pending_marker = Some(m);
+                        self.ended = true;
+                        return None;
+                    }
+                    None => {
+                        self.ended = true;
+                        return None;
+                    }
+                }
+            }
+        }
+    }
+
+    fn fill(&mut self) {
+        while self.nbits <= 56 {
+            match self.next_byte() {
+                Some(b) => self.acc = (self.acc << 8) | b as u64,
+                None => {
+                    self.acc <<= 8;
+                    self.pad += 8;
+                }
+            }
+            self.nbits += 8;
+        }
+    }
+
+    pub(crate) fn find_marker(&mut self) -> Option<u8> {
+        self.acc = 0;
+        self.nbits = 0;
+        self.pad = 0;
+        self.ended = false;
+        if let Some(m) = self.pending_marker {
+            return Some(m);
+        }
+        loop {
+            let b = self.read_raw_byte()?;
+            if b != 0xFF {
+                continue;
+            }
+            loop {
+                match self.read_raw_byte()? {
+                    0x00 => break,
+                    0xFF => continue,
+                    m => {
+                        self.pending_marker = Some(m);
+                        return Some(m);
+                    }
+                }
+            }
+        }
+    }
+
+    pub(crate) fn skip_marker(&mut self) {
+        self.pending_marker = None;
+        self.ended = false;
+    }
+}
+
+impl<R: Read> BitSource for StreamBits<R> {
+    fn receive(&mut self, n: u32) -> u32 {
+        if self.nbits < n {
+            self.fill();
+        }
+        let v = ((self.acc >> (self.nbits - n)) & ((1u64 << n) - 1)) as u32;
+        self.nbits -= n;
+        v
+    }
+
+    fn symbol(&mut self, table: &Table) -> Result<u8, Error> {
+        if self.nbits < 16 {
+            self.fill();
+        }
+        let entry = table.lookup[((self.acc >> (self.nbits - 9)) & 0x1FF) as usize];
+        if entry != 0 {
+            self.nbits -= (entry >> 8) as u32;
+            return Ok(entry as u8);
+        }
+        let word = ((self.acc >> (self.nbits - 16)) & 0xFFFF) as i32;
+        for l in 10..=16usize {
+            let code = word >> (16 - l);
+            if code <= table.maxcode[l] {
+                let symbol = table.symbols.get((code + table.valoffset[l]) as usize).copied().ok_or(Error::Huffman("a code outside its table"))?;
+                self.nbits -= l as u32;
+                return Ok(symbol);
+            }
+        }
+        Err(Error::Huffman("a code that no symbol has"))
     }
 }
