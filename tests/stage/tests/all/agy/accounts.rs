@@ -53,7 +53,8 @@ fn an_account_is_a_private_home_on_this_computer_and_the_program_signs_in_there_
     let seen: Value = serde_json::from_slice(&std::fs::read(home.join("seen.json")).unwrap()).unwrap();
     assert!(seen["words"] == json!(["acp", "--login", "--disable-telemetry"]) && seen["cwd"] == home.to_str().unwrap(), "{seen}");
     // no display, no bus, no variable of another provider, none of the host; `RUSTUP_HOME` names programs only (M33-P49)
-    assert!(within(&seen["env"], &["HOME", "RUSTUP_HOME", "NO_COLOR", "BROWSER", "PATH", "LANG", "PWD", "SHLVL", "_", "LC_CTYPE"]), "{seen}");
+    assert!(within(&seen["env"], &["HOME", "RUSTUP_HOME", "NO_COLOR", "BROWSER", "PATH", "LANG", "PWD", "SHLVL", "_", "LC_CTYPE", "AGY_CLI_FORCE_FILE_TOKEN_STORAGE"]), "{seen}");
+    assert!(seen["env"].as_array().unwrap().contains(&json!("AGY_CLI_FORCE_FILE_TOKEN_STORAGE")), "agy login stores tokens strictly in the account home: {seen}");
     assert!(home.join(".gemini/antigravity-cli/signed_in").exists() && !folder.join("home/.gemini").exists(), "what the program keeps is in the home of the account");
     for secret in ["CANARYCODE9", "CANARYURLSTATE7"] {
         assert!(that_hold(secret, &[&host.log, &folder.join("registry")]).is_empty() && !host.errors().contains(secret), "{secret}");
@@ -84,7 +85,12 @@ fn a_session_runs_in_the_home_of_its_account_else_of_the_default_one_else_of_the
     let (alone, _) = new_session(&mut conn, "agy", json!({"cwd": work}));
     let started = wait_for(|| starts(&folder).into_iter().next());
     let kept = ["PATH", "LANG", "HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "LICO_SESSION", "LC_CTYPE", "TMPDIR"];
-    assert!(within(&started["env"], &kept) && started["env"].as_array().unwrap().contains(&json!("XDG_CONFIG_HOME")), "{started}");
+    assert!(
+        within(&started["env"], &kept)
+            && started["env"].as_array().unwrap().contains(&json!("XDG_CONFIG_HOME"))
+            && !started["env"].as_array().unwrap().contains(&json!("AGY_CLI_FORCE_FILE_TOKEN_STORAGE")),
+        "{started}"
+    );
     wait_until(|| marks(&own) == 1);
     assert!(conn.session(&alone).get("account").is_none());
 
@@ -96,7 +102,11 @@ fn a_session_runs_in_the_home_of_its_account_else_of_the_default_one_else_of_the
     assert_eq!(conn.session(&sid)["account"], one, "the first account is the default");
     wait_until(|| marks(&homes(&one)) == 1);
     let env = starts(&folder)[1]["env"].take();
-    assert!(within(&env, &["PATH", "LANG", "HOME", "RUSTUP_HOME", "LC_CTYPE", "LICO_SESSION", "TMPDIR"]), "no folder of the person's but the Rust programs: {env}");
+    assert!(
+        within(&env, &["PATH", "LANG", "HOME", "RUSTUP_HOME", "LC_CTYPE", "LICO_SESSION", "TMPDIR", "AGY_CLI_FORCE_FILE_TOKEN_STORAGE"])
+            && env.as_array().unwrap().contains(&json!("AGY_CLI_FORCE_FILE_TOKEN_STORAGE")),
+        "no folder of the person's but the Rust programs, plus file-based token storage: {env}"
+    );
     assert_eq!(marks(&own), 1);
     let (other, _) = new_session(&mut conn, "agy", json!({"cwd": work, "account": two}));
     assert_eq!(conn.session(&other)["account"], two);

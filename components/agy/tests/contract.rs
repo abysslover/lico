@@ -353,7 +353,7 @@ fn the_program_gets_the_names_it_needs_and_the_home_of_the_account_and_nothing_e
     std::env::set_var("LICO_CONTRACT_SECRET", "must-not-reach-the-program");
     std::env::set_var("XDG_CONFIG_HOME", "/nonexistent/xdg");
     std::env::set_var("GH_CONFIG_DIR", "/nonexistent/host-gh");
-    let preamble = "printf '%s\\n' \"HOME=$HOME\" \"XDG=${XDG_CONFIG_HOME:-unset}\" \"SECRET=${LICO_CONTRACT_SECRET:-unset}\" \"BUS=${DBUS_SESSION_BUS_ADDRESS:-unset}\" \"GH=${GH_CONFIG_DIR:-unset}\" \"TMP=${TMPDIR:-unset}\" > env.out";
+    let preamble = "printf '%s\\n' \"HOME=$HOME\" \"XDG=${XDG_CONFIG_HOME:-unset}\" \"SECRET=${LICO_CONTRACT_SECRET:-unset}\" \"BUS=${DBUS_SESSION_BUS_ADDRESS:-unset}\" \"GH=${GH_CONFIG_DIR:-unset}\" \"TMP=${TMPDIR:-unset}\" \"FILE_TOK=${AGY_CLI_FORCE_FILE_TOKEN_STORAGE:-unset}\" > env.out";
     let run = |name: &str, home: Option<PathBuf>, bus: Option<String>, gh_config: Option<PathBuf>, tmp_dir: Option<PathBuf>| -> Vec<String> {
         let work = dir(name);
         let host = seen(Ok(Begin { home, bus, gh_config, tmp_dir, ..begin(&work) }), Policy::Ask(1));
@@ -364,23 +364,23 @@ fn the_program_gets_the_names_it_needs_and_the_home_of_the_account_and_nothing_e
     };
     assert_eq!(
         run("env_own", None, Some("unix:path=/ignored".into()), Some("/ignored/gh".into()), None),
-        [format!("HOME={}", std::env::var("HOME").unwrap()), "XDG=/nonexistent/xdg".into(), "SECRET=unset".into(), "BUS=unset".into(), "GH=unset".into(), "TMP=unset".into()],
-        "the person's own places, and no secret, host TMPDIR, or account-only bus/gh override of the host"
+        [format!("HOME={}", std::env::var("HOME").unwrap()), "XDG=/nonexistent/xdg".into(), "SECRET=unset".into(), "BUS=unset".into(), "GH=unset".into(), "TMP=unset".into(), "FILE_TOK=unset".into()],
+        "the person's own places, and no secret, host TMPDIR, or account-only bus/gh/file-token override of the host"
     );
     assert_eq!(
         run("env_own_tmp", None, None, None, Some("/tmp/agy/s12345678".into())),
-        [format!("HOME={}", std::env::var("HOME").unwrap()), "XDG=/nonexistent/xdg".into(), "SECRET=unset".into(), "BUS=unset".into(), "GH=unset".into(), "TMP=/tmp/agy/s12345678".into()],
+        [format!("HOME={}", std::env::var("HOME").unwrap()), "XDG=/nonexistent/xdg".into(), "SECRET=unset".into(), "BUS=unset".into(), "GH=unset".into(), "TMP=/tmp/agy/s12345678".into(), "FILE_TOK=unset".into()],
         "an own-home session receives its isolated per-session TMPDIR"
     );
     assert_eq!(
         run("env_account", Some("/accounts/a1/home".into()), None, None, None),
-        ["HOME=/accounts/a1/home", "XDG=unset", "SECRET=unset", "BUS=unset", "GH=unset", "TMP=unset"],
-        "the account's home, and no place or host GH_CONFIG_DIR of the person's"
+        ["HOME=/accounts/a1/home", "XDG=unset", "SECRET=unset", "BUS=unset", "GH=unset", "TMP=unset", "FILE_TOK=1"],
+        "the account's home with file-based token storage, and no place or host GH_CONFIG_DIR of the person's"
     );
     assert_eq!(
         run("env_account_gh", Some("/accounts/a1/home".into()), Some("unix:path=/accounts/a1/keys.sock".into()), Some("/accounts/a1/gh".into()), Some("/tmp/agy/s87654321".into())),
-        ["HOME=/accounts/a1/home", "XDG=unset", "SECRET=unset", "BUS=unix:path=/accounts/a1/keys.sock", "GH=/accounts/a1/gh", "TMP=/tmp/agy/s87654321"],
-        "an account with allowed keys gets its bus, private gh configuration folder, and per-session TMPDIR"
+        ["HOME=/accounts/a1/home", "XDG=unset", "SECRET=unset", "BUS=unix:path=/accounts/a1/keys.sock", "GH=/accounts/a1/gh", "TMP=/tmp/agy/s87654321", "FILE_TOK=1"],
+        "an account with allowed keys gets its bus, private gh configuration folder, per-session TMPDIR, and file-based token storage"
     );
 }
 

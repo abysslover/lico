@@ -93,3 +93,23 @@ fn only_the_accounts_of_this_machine_are_asked_when_the_host_starts() {
     ];
     assert_eq!(at_start(&rows), ["near", "blank", "plain"], "a remote one is not asked, a row with no id is nothing");
 }
+
+#[test]
+fn private_environment_forces_file_token_storage_for_agy_accounts_only() {
+    let root = std::env::temp_dir().join(format!("lico_signin_env_{}", lico_util::random::random_hex(6)));
+    let shared = crate::test_shared::shared(&root);
+    let agy_id = crate::accounts::of(&shared).lock().unwrap().create("agy", "Google").unwrap().id;
+    let claude_id = crate::accounts::of(&shared).lock().unwrap().create("claude", "Anthropic").unwrap().id;
+    let codex_id = crate::accounts::of(&shared).lock().unwrap().create("codex", "OpenAI").unwrap().id;
+    let env_of = |account: &str| -> std::collections::BTreeMap<String, String> {
+        let mut cmd = Command::new("true");
+        private_environment(&mut cmd, &shared, account).unwrap();
+        cmd.get_envs().filter_map(|(k, v)| Some((k.to_string_lossy().into_owned(), v?.to_string_lossy().into_owned()))).collect()
+    };
+    let agy_env = env_of(&agy_id);
+    assert_eq!(agy_env.get("AGY_CLI_FORCE_FILE_TOKEN_STORAGE").map(String::as_str), Some("1"), "agy login stays in isolated file storage");
+    assert!(!agy_env.contains_key("DBUS_SESSION_BUS_ADDRESS"), "login never inherits the host session bus");
+    assert!(!env_of(&claude_id).contains_key("AGY_CLI_FORCE_FILE_TOKEN_STORAGE"), "claude login is untouched");
+    assert!(!env_of(&codex_id).contains_key("AGY_CLI_FORCE_FILE_TOKEN_STORAGE"), "codex login is untouched");
+    let _ = std::fs::remove_dir_all(&root);
+}

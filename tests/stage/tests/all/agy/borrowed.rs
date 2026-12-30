@@ -72,6 +72,7 @@ fn the_sign_in_of_gh_is_there_only_for_an_account_that_was_allowed_it_and_goes_a
     let (sid, _) = new_session(&mut conn, "agy", json!({"cwd": work, "account": allowed}));
     let env = environ_of(&host, &sid);
     let (home, bus, gh) = (env["HOME"].as_str(), env["DBUS_SESSION_BUS_ADDRESS"].as_str(), env["GH_CONFIG_DIR"].as_str());
+    assert_eq!(env.get("AGY_CLI_FORCE_FILE_TOKEN_STORAGE").map(String::as_str), Some("1"), "account session with key_door still keeps agy tokens in isolated file storage");
     assert!(bus.starts_with("unix:path=") && bus.ends_with("/keys.sock") && bus.contains(&allowed), "a door of the account's own, not the bus of the person: {bus}");
     assert_eq!(Path::new(gh), home_of(&folder, &allowed).join("gh"));
     let hosts = Path::new(gh).join("hosts.yml");

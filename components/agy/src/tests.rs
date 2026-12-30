@@ -677,13 +677,22 @@ fn the_program_runs_in_the_home_of_its_account_with_the_path_and_no_other_place_
     };
     let own = named(&agy.command(workspace, None, None, "s7"));
     assert_eq!(own.get("LICO_SESSION").map(String::as_str), Some("s7"), "the program is told the id of its own session");
+    assert!(!own.contains_key("AGY_CLI_FORCE_FILE_TOKEN_STORAGE"), "own-home sessions keep native keyring storage untouched");
     assert!(own.keys().all(|k| k == "LICO_SESSION" || super::KEPT_ENV.contains(&k.as_str())), "the person's own home: the seven names and nothing else: {own:?}");
     let home = std::path::Path::new("/accounts/a1/home");
     let account = named(&agy.command(workspace, Some(home), None, "s8"));
     assert_eq!(account.get("HOME").map(String::as_str), Some("/accounts/a1/home"), "the account's home is the program's home");
     assert_eq!(account.get("LICO_SESSION").map(String::as_str), Some("s8"), "and so is the program of an account");
-    assert!(account.keys().all(|k| ["PATH", "LANG", "HOME", "LICO_SESSION", "RUSTUP_HOME"].contains(&k.as_str())), "no XDG name of the person's reaches the program of an account: {account:?}");
+    assert_eq!(account.get("AGY_CLI_FORCE_FILE_TOKEN_STORAGE").map(String::as_str), Some("1"), "account sessions store tokens strictly in the account home");
+    assert!(
+        account.keys().all(|k| ["PATH", "LANG", "HOME", "LICO_SESSION", "RUSTUP_HOME", "AGY_CLI_FORCE_FILE_TOKEN_STORAGE"].contains(&k.as_str())),
+        "no XDG name of the person's reaches the program of an account: {account:?}"
+    );
     assert_eq!(account.get("PATH"), own.get("PATH"), "the path is the host's, as for every program it starts");
+    let usage_account = named(&agy.program_in(workspace, Some(home), None, &["usage", "--json"]));
+    assert_eq!(usage_account.get("AGY_CLI_FORCE_FILE_TOKEN_STORAGE").map(String::as_str), Some("1"), "account usage reads tokens from the account home");
+    let usage_own = named(&agy.program_in(workspace, None, None, &["usage", "--json"]));
+    assert!(!usage_own.contains_key("AGY_CLI_FORCE_FILE_TOKEN_STORAGE"), "own-home usage keeps native keyring storage untouched");
 }
 
 #[test]

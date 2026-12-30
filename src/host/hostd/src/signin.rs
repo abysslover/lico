@@ -144,9 +144,18 @@ pub(crate) fn command_of(shared: &Shared, provider: &str, words: &[&str]) -> Com
 
 /// The private environment of a login: the account's directories and nothing else of the host's (no display, so the browser is the person's to open).
 pub(crate) fn private_environment(command: &mut Command, shared: &Shared, account: &str) -> Result<(), &'static str> {
-    let homes = crate::accounts::of(shared).lock().unwrap().homes(account).ok_or("unknown_account")?;
+    let (provider, homes) = {
+        let accounts = crate::accounts::of(shared).lock().unwrap();
+        let provider = accounts.get(account).ok_or("unknown_account")?.provider.clone();
+        let homes = accounts.homes(account).ok_or("unknown_account")?;
+        (provider, homes)
+    };
     // BROWSER names a harmless command: the provider's own attempt to open the address then does nothing and the window is the only opener (one tab)
     command.env_bare().env_home(&homes.home).env(homes.variable, &homes.provider_home).env("NO_COLOR", "1").env("BROWSER", if cfg!(windows) { "NUL" } else { "/usr/bin/true" });
+    if provider == "agy" {
+        // Keep isolated account OAuth tokens strictly in the account's private home, never the host OS keyring.
+        command.env("AGY_CLI_FORCE_FILE_TOKEN_STORAGE", "1");
+    }
     for key in ["PATH", "LANG"] {
         if let Some(value) = std::env::var_os(key) {
             command.env(key, value);

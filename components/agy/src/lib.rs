@@ -214,6 +214,8 @@ impl Agy {
         }
         if let Some(home) = home {
             command.env_home(home);
+            // Keep isolated account OAuth tokens strictly in the account's private home, never the host OS keyring or key_door.
+            command.env("AGY_CLI_FORCE_FILE_TOKEN_STORAGE", "1");
         }
         if let Some(tmp_dir) = tmp_dir {
             command.env("TMPDIR", tmp_dir);
