@@ -18,7 +18,7 @@ impl Conn {
                 "queue": self.queue.iter().map(|w| (&w.request_id, &w.text, w.joins)).collect::<Vec<_>>(),
                 "flights": self.flights.iter().map(|f| (&f.id, &f.text, &f.request_id, f.observed, &f.note)).collect::<Vec<_>>(),
                 "held": self.held.iter().map(|a| (&a.request_id, &a.prompt, a.options.iter().map(|o| (&o.option_id, &o.kind, &o.name)).collect::<Vec<_>>())).collect::<Vec<_>>(),
-                "choosing": self.choosing, "can_see": self.can_see,
+                "choosing": self.choosing, "can_see": self.can_see, "lives": self.lives.said(), "shorter": self.shorter_said(),
                 "pictures": self.queue.iter().map(|w| (&w.request_id, &w.pictures)).chain(self.flights.iter().map(|f| (&f.request_id, &f.pictures))).filter(|(_, all)| !all.is_empty())
                     .map(|(id, all)| (id, all.iter().map(|p| (&p.mime, &p.data, p.size)).collect::<Vec<_>>())).collect::<Vec<_>>(),
             })
@@ -46,6 +46,8 @@ impl Conn {
         let option = |(option_id, kind, name)| Opt { option_id, kind, name };
         conn.held = held.into_iter().map(|(request_id, prompt, options)| Approval { request_id, prompt, options: options.into_iter().map(option).collect(), tool: String::new(), command: None }).collect();
         conn.choosing = serde_json::from_value(said["choosing"].clone()).ok()?;
+        conn.lives = crate::lives::Lives::of(&said["lives"]);
+        conn.shorter_of(&said["shorter"]);
         Some(conn)
     }
 }

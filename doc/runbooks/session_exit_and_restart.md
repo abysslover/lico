@@ -55,7 +55,7 @@ When the session in front is red, does not go on by itself (a local model, or th
 
 A compaction asked for during a turn waits for its end. The line says `compacts after this turn`, then `compacting`, and Lico does not ask again. When Lico is updated in between, it is sent again.
 
-**Why Compact exists.** A background process, a sub-agent or an answer that a session waits for belongs to the running program. Where a new program starts, the session loses it: a sub-agent and a wait end and cannot be brought back, and a command of agy may go on with nobody who hears its end. For Codex and agy, and for Claude in the middle of an answer that shall not be cut, Compact is the way that keeps it. In every other case Exit and Continue gives the better context.
+**Why Compact exists.** A background process, a sub-agent or an answer that a session waits for belongs to the running program. Where a new program starts, the session loses it: a sub-agent and a wait end and cannot be brought back. For Codex, and for Claude in the middle of an answer that shall not be cut, Compact is the way that keeps it. In every other case Exit and Continue gives the better context.
 
 ## Claude stays in its program
 
@@ -79,6 +79,27 @@ Since M36-P02 Exit and Continue of a running Claude session ends no work. The pr
 **When the first answer of the new context does not come to its end,** because the session was closed or its program or Lico ended, the session is opened again where it was, with what was said and done there. Closed before that first answer began, it begins the new context once more, is told the message you had written there, and the hand-over says that what ran in the background ended with the program.
 
 **A turn that you stop** in that moment is not taken up again.
+
+## agy stays in its program and its conversation
+
+Since M36-P08 Exit and Continue of a running agy session ends no work either. agy cannot empty its conversation, so Lico has it made short: `/compact` with one line, and then the hand-over as the next message, before all that waited.
+
+| What | What becomes of it |
+|---|---|
+| Background commands, timers, crons, sub-agents, the workers of a swarm, a goal | go on; the end of each comes to the session as before |
+| The model, the effort, the mode, the MCP servers | stay as they are |
+| The turn that runs | is not cut: its step is finished first, and it goes on in the short context |
+| The list of steps of the model | is lost |
+
+**When a new program starts all the same.** An agy that holds nothing gets a new program and an empty context, as before. Lico knows what agy holds from its calls: a call that has not ended, a sub-agent or a swarm that was ever begun, `/goal` and `/swarm`. What it cannot know counts as held: a sub-agent that ended meanwhile, and a program that an older Lico started. To get a new program in such a session: Exit, and open it again.
+
+**A question of agy that is open** is answered first. The line says `goes on after your answer`, and nothing is sent to agy until then; a `/compact` that you ask for waits too.
+
+**How Lico knows that it is done.** agy writes a step `CHECKPOINT` into its own file of the conversation. The end of `/compact` proves nothing. No such step within 10 seconds: the line says `is being shortened`, the session is free, and a late sign finishes the change. agy finishes its step first, and the summary of a long conversation takes a while, so this is no fault. What you write waits for the end of the change; when agy ends before that, the hand-over tells it. A picture is refused as busy: send it again after the change. The window has no key that stops the shortening, because a stop ends what agy runs in the background too. Press **Exit and Continue** once more to start the program again: that ends what it runs, and the question before it says so.
+
+**When agy cannot make it short** (its model did not answer, for example), nothing was changed: the conversation, the work and what waited stay. The record says `[not compacted]`, the line says `the context could not be shortened`, and it can be tried again. Near the limit Lico tries again after the next answer. agy tries that summary again by itself the next time it works; the hand-over comes then.
+
+**Where that file cannot be read** the press is refused with nothing asked of agy. To get a new context there: Exit, and open the session again, then press while it holds nothing.
 
 ## What Exit and Continue hands over
 
@@ -122,7 +143,7 @@ A new context begins with Exit and Continue, when a session goes on in another p
 |---|---|---|
 | Claude Code | its own `/compact` | waits for the end of the turn |
 | Codex | `thread/compact/start` | waits for the end of the turn |
-| agy | its own `/compact`; the new size is known with the next answer (`--` until then) | waits for the end of the turn |
+| agy | its own `/compact`; `[compacted]` only when agy wrote that it was done, else `[not compacted]`; the new size is known with the next answer (`--` until then) | waits for the end of the turn, and for your answer to an open question |
 
 ## A decision that waits
 

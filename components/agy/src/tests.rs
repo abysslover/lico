@@ -18,7 +18,7 @@ use super::map::{answer, approval_prompt, map_stream, request_id_ok, valid_optio
 mod handed; mod joined;
 mod live;
 mod note;
-mod servers;
+mod servers; mod shorter;
 
 fn texts(mapped: &Mapped) -> Vec<String> {
     mapped.records.iter().map(|r| r.text().to_string()).collect()
@@ -551,7 +551,7 @@ fn an_answer_of_the_person_goes_to_the_conversation_once_and_only_for_an_approva
     let (tx, rx) = mpsc::sync_channel::<Msg>(1);
     let asked: Asked = Arc::new(Mutex::new([(3, json!(100)), (4, json!("r-4"))].into_iter().collect()));
     let alive = Arc::new(AtomicBool::new(true));
-    let mut handle = Handle { tx, alive: alive.clone(), pending: Arc::new(AtomicUsize::new(0)), asked: asked.clone(), pipes: handed::pipes() };
+    let mut handle = Handle { tx, alive: alive.clone(), pending: Arc::new(AtomicUsize::new(0)), asked: asked.clone(), line: Arc::default(), seen: Arc::default(), pipes: handed::pipes() };
     assert_eq!(handle.answer(9, true), Err("unknown_approval"), "a number that was never put to the person");
     assert_eq!(handle.answer(3, false), Ok(()));
     assert!(matches!(rx.try_recv(), Ok(Msg::Answer { request_id, allow: false }) if request_id == json!(100)), "the request of the program, and the person's no");

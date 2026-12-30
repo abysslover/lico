@@ -28,6 +28,7 @@ pub fn known(code: &str) -> Option<&'static str> {
         "chat_running_elsewhere" => "that conversation is open in another terminal",
         "send_limit" => "too many conversations that agents made are open; close one first",
         "option_unavailable" => "that is not possible here",
+        "not_shortened" => "the conversation could not be shortened, and goes on as it was",
         "unknown_request" | "unknown_approval" => "that question does not wait any more",
         "expired" => "the time for an answer has run out",
         "unknown_call" => "that talk between two agents is gone",

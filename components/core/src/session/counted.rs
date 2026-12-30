@@ -13,7 +13,7 @@ impl Session {
         if let Some(number) = number {
             after(&mut self.counted, number, now_secs());
             // (Codex and agy have named the new conversation already; Claude, whose session still stands on the one before, does it with its first answer)
-            let named = self.codex_thread.clone().filter(|held| !self.was_in(held));
+            let named = self.codex_thread.clone().filter(|held| matches!(how, Begins::Shortened) || !self.was_in(held));
             if let Some(now) = self.counted.last_mut() { now.conversation = named; }
         }
         self.append(contexts::line(number, self.provider, &how).into_bytes());

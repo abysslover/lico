@@ -1,4 +1,4 @@
-# lico-gui-primitives 0.0.41: the specification
+# lico-gui-primitives 0.0.42: the specification
 
 **Purpose.** Provide the Layer-0 rendering primitives for the Lico window: software pixel blitting and clipping, dark/light/system theme colour mapping, scroll-step shift planning, cached `cosmic-text` labels/buttons/hitboxes, and drawn pixel icons, with no dependency on the window state (`App`, `UiState`), host, or OS windowing crates.
 
@@ -37,6 +37,8 @@
 - 0.0.6 (M31-P07r): `Action::StopTurn`.
 
 ## Changes
+
+0.0.42: The Korean of agy that goes on in a short context, of what goes on and what is lost, of a change that waits for an answer, of a conversation that is being shortened, and of one that could not be; the words for the code `not_shortened` (M36-P08).
 
 0.0.41: Korean translations for stopping a working session to archive it (`Archive (stops current work)`, `Archive session`, `Stop the work of {} and archive it?`, `Y  stop and archive`, and the read-only note) (M33-P62).
 

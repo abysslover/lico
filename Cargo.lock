@@ -671,7 +671,7 @@ dependencies = [
 
 [[package]]
 name = "lico-agy"
-version = "0.0.23"
+version = "0.0.24"
 dependencies = [
  "lico-agy-store",
  "lico-driver",
@@ -686,7 +686,7 @@ dependencies = [
 
 [[package]]
 name = "lico-agy-store"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "lico-agy-store",
  "lico-os",
@@ -751,7 +751,7 @@ dependencies = [
 
 [[package]]
 name = "lico-calls"
-version = "0.0.36"
+version = "0.0.37"
 dependencies = [
  "lico-calls",
  "lico-chats",
@@ -817,7 +817,7 @@ dependencies = [
 
 [[package]]
 name = "lico-cli"
-version = "0.0.33"
+version = "0.0.34"
 dependencies = [
  "lico-archive",
  "lico-bots",
@@ -841,7 +841,7 @@ dependencies = [
 
 [[package]]
 name = "lico-core"
-version = "0.0.53"
+version = "0.0.54"
 dependencies = [
  "lico-agy-store",
  "lico-bots",
@@ -866,7 +866,7 @@ dependencies = [
 
 [[package]]
 name = "lico-driver"
-version = "0.0.8"
+version = "0.0.9"
 dependencies = [
  "serde_json",
 ]
@@ -973,7 +973,7 @@ dependencies = [
 
 [[package]]
 name = "lico-gui-primitives"
-version = "0.0.41"
+version = "0.0.42"
 dependencies = [
  "cosmic-text",
 ]
@@ -992,7 +992,7 @@ dependencies = [
 
 [[package]]
 name = "lico-gui-transcript"
-version = "0.0.12"
+version = "0.0.13"
 dependencies = [
  "cosmic-text",
  "lico-core",
@@ -1070,7 +1070,7 @@ dependencies = [
 
 [[package]]
 name = "lico-host-guard"
-version = "0.0.16"
+version = "0.0.17"
 dependencies = [
  "lico-core",
  "lico-host-guard",
@@ -1319,7 +1319,7 @@ dependencies = [
 
 [[package]]
 name = "lico-text"
-version = "0.0.5"
+version = "0.0.6"
 dependencies = [
  "lico-util",
  "serde_json",

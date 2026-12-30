@@ -14,6 +14,13 @@ use lico_text::lines;
 
 #[path = "handed.rs"]
 mod handed;
+#[path = "shorter.rs"]
+mod shorter;
+
+use crate::lives::Lives;
+use shorter::{compacts, Shorter};
+#[cfg(test)]
+pub(crate) use shorter::{ALONE, ENDS, SETTLES, THINKS};
 
 /// The version of the Agent Client Protocol this host speaks (the record `capabilities.json` pins it).
 pub const PROTOCOL: u64 = 1;
@@ -44,8 +51,16 @@ pub enum Effect {
     Turn { ok: bool, more: bool },
     /// The words of one input went into the turn that runs (M31-P07u): the program closed the earlier prompt and goes on under the later one, so there is one input less and no end of a turn.
     Joined,
-    /// The program answered `/compact`: the conversation is its gist now, and how much that is comes with the next answer (M31-P07v).
+    /// A `/compact` made the conversation its gist, and the program wrote the sign of it (M36-P08): how much it holds now comes with the next answer (M31-P07v).
     Compacted,
+    /// A `/compact` was answered, and no sign came of it (M36-P08): the conversation is as it was. `blind`: no sign can be seen here, so nobody knows.
+    NotCompacted { blind: bool },
+    /// The conversation was made short for the host (`Conn::shorten`), or, without `done`, is as it was. `open`: a turn runs. The host says in the same step how it goes on (`Applied::lead`).
+    Shortened { done: bool, open: bool },
+    /// A prompt is answered that was no input, or gave way to one: no turn ended, and no words of anybody joined.
+    Passed,
+    /// An input was not sent as a prompt of its own and will not be: a `/compact` that a short conversation has no use for, or words of the host that another one carries.
+    Unsent(String),
     /// A permission request that waits for the person (only when the conversation was made to ask).
     Approval(Approval),
     /// What the program offers for its model and its effort, and what it runs on (M25-P14): from the answer that opened the conversation.
@@ -97,9 +112,8 @@ struct Waiting {
 }
 
 impl Waiting {
-    /// It shortens the conversation: that is a turn of its own, never words into another one.
     fn compacts(&self) -> bool {
-        self.text.split_whitespace().next() == Some("/compact")
+        compacts(&self.text)
     }
 }
 
@@ -147,7 +161,7 @@ pub(crate) fn fill_of(message: &Value) -> Option<(u64, u64)> {
 }
 
 /// The update of the conversation that this message is, when it is one of `kind`.
-fn update_of<'a>(message: &'a Value, kind: &str) -> Option<&'a Value> {
+pub(crate) fn update_of<'a>(message: &'a Value, kind: &str) -> Option<&'a Value> {
     let update = message.get("params").filter(|_| message.get("method").and_then(Value::as_str) == Some("session/update"))?.get("update")?;
     (update.get("sessionUpdate").and_then(Value::as_str) == Some(kind)).then_some(update)
 }
@@ -186,6 +200,10 @@ pub struct Conn {
     client_version: &'static str,
     /// What `Effect::Rests` said last.
     rests: usize,
+    /// What would end with the program.
+    lives: Lives,
+    /// A `/compact` that is out, or to go out.
+    shorter: Shorter,
 }
 
 impl Conn {
@@ -212,6 +230,8 @@ impl Conn {
             servers: Vec::new(),
             client_version: "",
             rests: 0,
+            lives: Lives::default(),
+            shorter: Shorter::default(),
         }
     }
 
@@ -275,6 +295,7 @@ impl Conn {
             out.push(Effect::Failed(request_id.to_string()));
             return out;
         }
+        self.shorter.heard |= !compacts(text);
         self.queue.push_back(Waiting { request_id: request_id.to_string(), text: text.to_string(), joins, pictures });
         self.pump(&mut out);
         self.say_rest(&mut out);
@@ -284,8 +305,12 @@ impl Conn {
     /// Sends the next input when the program can take it. Into a turn that runs, that is when it took up the prompt before (two sent at once reach its model in any order) and waits for no
     /// permission (it refuses words then): both measured with agy 1.6.4.
     fn pump(&mut self, out: &mut Vec<Effect>) {
+        if self.makes_way(out) {
+            return;
+        }
         let at = match self.flights.as_slice() {
             _ if self.phase != Phase::Ready => None,
+            [] if self.lives.asks() => self.queue.iter().position(|waiting| self.may_answer(waiting)), // (the next words are the answer to its question)
             [] => Some(0),
             [running] if running.observed && self.held.is_empty() && !self.refused => {
                 let rests = self.mapper.rests() > 0;
@@ -294,6 +319,7 @@ impl Conn {
             _ => None,
         };
         let Some(Waiting { request_id, text, pictures, .. }) = at.and_then(|at| self.queue.remove(at)) else { return };
+        self.shorter.behind.retain(|id| *id != request_id);
         let mut blocks = Vec::with_capacity(pictures.len() + 2);
         if self.can_see {
             for picture in &pictures {
@@ -313,6 +339,10 @@ impl Conn {
         }
         let params = json!({"sessionId": self.session_id(), "prompt": blocks});
         let id = self.request(out, "session/prompt", params);
+        self.lives.told(&text);
+        if compacts(&text) {
+            self.compact_is_out();
+        }
         self.flights.push(Flight { id, text, request_id: request_id.clone(), observed: false, pictures, note });
         out.push(Effect::Submitted(request_id));
     }
@@ -321,9 +351,16 @@ impl Conn {
     fn joined(&mut self, out: &mut Vec<Effect>, at: usize, message: &Value, cut: bool) {
         let failed = message.get("error").is_some_and(Value::is_object);
         let flight = self.flights.remove(at);
+        let passes = flight.ours() || self.flights[0].ours() || at == 0 && self.shorter.lead.as_ref() == Some(&self.flights[0].request_id); // (nobody's words went into the turn)
         if failed && at == 1 {
             self.mapper.drop_request(&flight.id);
+            if flight.ours() {
+                self.again();
+                self.refused = true;
+                return;
+            }
             self.note = flight.note.or(self.note.take());
+            self.shorter.behind.push(flight.request_id.clone()); // (it asks something, and these words were written before it did)
             self.queue.push_front(Waiting { request_id: flight.request_id, text: flight.text, joins: true, pictures: flight.pictures });
             self.refused = true;
             return;
@@ -338,10 +375,23 @@ impl Conn {
         for taken in self.flights.iter_mut().filter(|f| !f.observed) {
             taken.observed = true;
             taken.pictures = Vec::new(); // the earlier prompt is closed because this one was taken
-            out.push(Effect::Observed(taken.request_id.clone()));
+            if !taken.ours() {
+                out.push(Effect::Observed(taken.request_id.clone()));
+            }
         }
-        out.push(Effect::Joined);
+        out.push(if passes { Effect::Passed } else { Effect::Joined });
         self.pump(out);
+    }
+
+    /// The conversation, once it is open.
+    pub fn conversation(&self) -> Option<&str> {
+        self.stored.as_deref()
+    }
+
+    /// The inputs that were taken and that the program has not begun on.
+    pub fn line(&self) -> Vec<String> {
+        let sent = self.flights.iter().filter(|flight| !flight.observed && !flight.ours()).map(|flight| &flight.request_id);
+        sent.chain(self.queue.iter().map(|waiting| &waiting.request_id)).cloned().collect()
     }
 
     fn session_id(&self) -> String {
@@ -408,7 +458,7 @@ impl Conn {
 
     fn drain_records(&mut self, out: &mut Vec<Effect>) {
         let mapped = self.mapper.take();
-        out.extend(mapped.records.into_iter().map(Effect::Rec));
+        out.extend(mapped.records.into_iter().map(|rec| Effect::Rec(self.of_nobody(rec))));
     }
 
     /// A message of the program, parsed. `cut` says that the reader cut a string of it.
@@ -424,6 +474,12 @@ impl Conn {
             self.open(&mut out, now, Way::Load);
             return out;
         }
+        if self.phase == Phase::Ready {
+            self.lives.hears(message);
+        }
+        if self.ends_unsigned(&mut out, now, message) {
+            return out;
+        }
         let closes = message.get("id").filter(|_| self.flights.len() == 2 && message.get("method").is_none());
         if let Some(at) = closes.and_then(|id| self.flights.iter().position(|f| &f.id == id)) {
             self.joined(&mut out, at, message, cut);
@@ -435,7 +491,7 @@ impl Conn {
         out.extend(usage_of(message).map(|(input, again, output)| Effect::Usage { input, again, output }));
         out.extend(fill_of(message).map(|(used, size)| Effect::Fill { used, size }));
         out.extend(update_of(message, "available_commands_update").map(|u| Effect::Commands(lico_offered::commands_of_agy(u))));
-        out.extend(mapped.records.into_iter().map(Effect::Rec));
+        out.extend(mapped.records.into_iter().map(|rec| Effect::Rec(self.of_nobody(rec))));
         for approval in mapped.approvals {
             self.held.push(approval.clone());
             out.push(Effect::Approval(approval));
@@ -447,12 +503,15 @@ impl Conn {
             if let [flight] = self.flights.as_mut_slice() { // with two open, what is said may still be of the earlier one
                 if !std::mem::replace(&mut flight.observed, true) {
                     flight.pictures = Vec::new();
-                    out.push(Effect::Observed(flight.request_id.clone()));
+                    if !flight.ours() {
+                        out.push(Effect::Observed(flight.request_id.clone()));
+                    }
                 }
             }
             self.refused = false;
             self.pump(&mut out);
         }
+        self.says_after_it(&mut out, now, message);
         for answered in mapped.answered {
             if self.phase == Phase::Dead {
                 break;
@@ -527,16 +586,16 @@ impl Conn {
             (Phase::Ready, "session/prompt") => {
                 let Some(flight) = self.flights.pop() else { return };
                 let ok = !failed && result.get("stopReason").and_then(Value::as_str) == Some("end_turn");
-                if !flight.observed {
+                if result.get("stopReason").and_then(Value::as_str) == Some("cancelled") {
+                    self.lives.cancelled();
+                }
+                if !flight.observed && !flight.ours() {
                     if failed {
                         self.note = flight.note; // the program never took the prompt up, so it never had the note: the next prompt carries it
                     }
                     out.push(if failed { Effect::Failed(flight.request_id) } else { Effect::Observed(flight.request_id) }); // an input the program refused was never taken up
                 }
-                if ok && flight.text.trim() == "/compact" {
-                    out.push(Effect::Compacted);
-                }
-                self.end_turn(out, ok);
+                self.compact_ends(out, ok);
             }
             _ => {}
         }
@@ -546,18 +605,24 @@ impl Conn {
         self.held.clear(); // a request the turn left unanswered is over with it: the program does not wait for it any more
         self.mapper.forget_pending();
         self.refused = false;
+        (self.shorter.failed, self.shorter.heard, self.shorter.stops) = (false, false, false);
         self.mapper.turn_over();
         self.say_rest(out);
-        out.push(Effect::Turn { ok, more: !self.queue.is_empty() });
+        let asks = self.lives.asks(); // (its question ended the turn, and the person answers it)
+        out.push(Effect::Turn { ok, more: self.queue.iter().any(|waiting| !asks || self.may_answer(waiting)) });
         self.pump(out);
     }
 
     /// Says when the agent begins to wait for its own work and when it stops. Its turn may stay open for days then, so what waited for the end of it goes in now, in its order (M33-P47).
     fn say_rest(&mut self, out: &mut Vec<Effect>) {
+        if self.shorter.out.as_ref().is_some_and(|sent| sent.ours) || self.shorter.told.is_some() {
+            return; // (the words of the host are no work, and what runs is as it was)
+        }
         let rests = self.mapper.rests();
         if std::mem::replace(&mut self.rests, rests) != rests {
             out.push(Effect::Rests(self.mapper.running()));
             if rests > 0 {
+                self.shorter.failed &= !std::mem::take(&mut self.shorter.heard); // (what was said since has its answer)
                 self.queue.iter_mut().filter(|waiting| !waiting.compacts()).for_each(|waiting| waiting.joins = true);
                 self.pump(out);
                 self.say_rest(out);
@@ -586,6 +651,7 @@ impl Conn {
             return out;
         }
         let params = json!({"sessionId": self.session_id()});
+        self.shorter.stops = true;
         self.send(&mut out, json!({"jsonrpc": "2.0", "method": "session/cancel", "params": params}));
         for approval in std::mem::take(&mut self.held) {
             if self.mapper.waiting(&approval.request_id) {
@@ -605,13 +671,16 @@ impl Conn {
 
     /// The moment a request that must be answered runs out, if one is waiting.
     pub fn due(&self) -> Option<Instant> {
-        self.deadline.map(|(at, _)| at)
+        self.deadline.map(|(at, _)| at).into_iter().chain(self.settles()).chain(self.shorter.seen).min()
     }
 
     pub fn expired(&mut self, now: Instant) -> Vec<Effect> {
         let mut out = Vec::new();
         if let Some((_, what)) = self.deadline.filter(|(at, _)| *at <= now) {
             self.fatal(&mut out, &format!("[error] agy did not answer {what} in time"));
+        }
+        if self.settles().is_some_and(|at| at <= now) {
+            self.settled(&mut out, now);
         }
         out
     }

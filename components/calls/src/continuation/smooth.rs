@@ -18,9 +18,10 @@ pub fn begins_at(compacts_at: Option<u64>, window: Option<u64>, limit: u64) -> u
 }
 
 /// Whether the session rests, so that another program can take its place unnoticed: no turn, no question, nothing that waits for the program and no session that waits for an answer. A goal
-/// of Codex is of its conversation and would be lost with it. What a program runs in the background ends with it: only Claude and Codex empty their conversation without an end of the program (M33-P24).
+/// of Codex is of its conversation and would be lost with it. What a program runs in the background is no hindrance: the conversation is emptied, or made short, without an end of the program (M33-P24, M36-P08),
+/// for agy also in a turn that only waits for that work.
 pub fn rests(s: &Session) -> bool {
-    !s.busy && s.peer_turn.owes_nothing() && undisturbed(s)
+    (!s.busy || s.resting && s.provider == "agy") && s.peer_turn.owes_nothing() && undisturbed(s)
 }
 
 /// Whether the turn that runs can be ended between two of its steps and its work go on in an empty context (M33-P41). Only Claude Code asks between its steps. An answer that is owed to another
@@ -33,7 +34,7 @@ pub fn may_be_cut(s: &Session) -> bool {
 pub const LEAST: u64 = 100_000;
 
 fn undisturbed(s: &Session) -> bool {
-    let quiet = s.state == State::Running && !s.purged && !s.going_on && !s.renewing && s.emptying.is_none() && (s.background == 0 || matches!(s.provider, "claude" | "codex")) && s.approvals.is_empty();
+    let quiet = s.state == State::Running && !s.purged && !s.going_on && !s.renewing && s.emptying.is_none() && s.approvals.is_empty();
     let nothing_waits = s.waiting.is_empty() && !s.compacting && s.choice.is_empty() && !s.choosing;
     let no_goal = !s.offered.said.goal.as_ref().is_some_and(|goal| goal.active());
     matches!(s.provider, "claude" | "codex" | "agy") && s.codex_thread.is_some() && quiet && nothing_waits && no_goal
@@ -90,10 +91,12 @@ mod tests {
             put(&mut s);
             assert!(!may_be_cut(&s), "{what}");
         }
-        for (provider, goes_on) in [("claude", true), ("codex", true), ("agy", false)] {
+        for provider in ["claude", "codex", "agy"] {
             let mut s = made();
             (s.provider, s.background) = (provider, 1);
-            assert_eq!(rests(&s), goes_on, "background work of {provider}");
+            assert!(rests(&s), "background work of {provider} goes on");
+            (s.busy, s.resting) = (true, true);
+            assert_eq!(rests(&s), provider == "agy", "a turn of {provider} that only waits for it");
         }
     }
 }

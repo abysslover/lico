@@ -5,28 +5,28 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 0.1,
-    "peak_mib": 12.4,
-    "wall_s": 0.18
+    "compile_s": 2.9,
+    "peak_mib": 11.7,
+    "wall_s": 0.54
   },
-  "date": "2026-12-29",
-  "hash": "910094cab66645691321aeeb8787f1ee069172a178828c4f1dd7656f5b7bfaef",
+  "date": "2026-12-30",
+  "hash": "5a4ba73cfb246ff655931e4ef62c90f89e296825db1dba5262bf2ff5aec57d0b",
   "inputs": {
     "dependencies": [
       {
-        "hash": "3205dddfc98e13f6439bc104462f8533c1829d875abb0f456508ce2094b5413e",
+        "hash": "d21dfb2ab6953f80e361bf52d44d6d68eb0c649d6e77d2a94b44aafd04122a4c",
         "name": "lico-claude-record"
       },
       {
-        "hash": "c9bff05d2ec46445cb11b8f961e60b8015d856c2ffc2f33f00fcc87d79f31c73",
+        "hash": "3dcc7429eb4a104b474ce20d76ea6a6f336f0d17c9872a64d51917591840a38d",
         "name": "lico-core"
       },
       {
-        "hash": "8080c30c65f612a5cbddfe58e48c14892392da017deebff0130ea7625b016454",
+        "hash": "94e2deabba069af60054ae4d293141ce2940d48be8d34e3f0e4bd3bb6cab0a4c",
         "name": "lico-driver"
       },
       {
-        "hash": "43532b1d066f7c96ee6445a36cf6332035fe8fef89195f5ae8bdd2bbb3168276",
+        "hash": "bdd38cef7d2a4f32d7a725edccb8eec732cdf2df5531be1906671e4dd21d1e02",
         "name": "lico-host-guard"
       },
       {
@@ -34,7 +34,7 @@
         "name": "lico-os"
       },
       {
-        "hash": "7c97c767b82263183eb7c0fa4dbe67335d77d848ad753c3980d52dca4413c36a",
+        "hash": "eda44794750ed6bf87894cd984565b481e2e5ad8039d96dfdfec5d400821cf62",
         "name": "lico-text"
       },
       {
@@ -42,7 +42,7 @@
         "name": "lico-util"
       },
       {
-        "hash": "ededa13c2ddd1adede2c0054736b69bd28c55696a4185676222e7b7a77b7d934",
+        "hash": "44d0d00533cd7787c24d7253ca037ad57698345be08cd985daed4b09b9e88445",
         "name": "lico-chats (dev)"
       }
     ],
@@ -50,11 +50,11 @@
     "files": [
       [
         "Cargo.toml",
-        "e4bac75f21b323b3dc971ad428af15464a865a0dd1e39a181c8dbeb832d8d8e7"
+        "97c118fb268b02ac5b47eb04b8dc6801b4bef9d6a549832d2c1e3c103e166165"
       ],
       [
         "SPEC.md",
-        "491aca904035ac0816d40bb69c2193a365ba6cdbda03653875519c7589d23b43"
+        "c129b6449b13e662f0f2f0ae5b0b5ce80b1791d009c88c43eda3699ee41115a0"
       ],
       [
         "src/call_room/mod.rs",
@@ -74,7 +74,7 @@
       ],
       [
         "src/continuation/handoff.rs",
-        "1e0ed931b26cc27bf11f2517a793131b62f775659a7e200465fc8ddf8eb7a4fb"
+        "b5f8d6911d43550b7c20b551afd7950bde2000482ba511efe3364d4a2e7b6ee8"
       ],
       [
         "src/continuation/mod.rs",
@@ -86,7 +86,7 @@
       ],
       [
         "src/continuation/smooth.rs",
-        "f7babfa2856c9abbf24dd7c4ab3759f08d7259ad241460b1dcb7921b8b726274"
+        "488758b0d5a554467feb63e09e7303c025433de91ac56e1dd5a7ee3243392ce5"
       ],
       [
         "src/continuation/tests.rs",
@@ -102,7 +102,7 @@
       ],
       [
         "src/input.rs",
-        "01004ffcf418e2bcd91638d90a9c07f68aaeff6d8e9bb6483edfbbb7a29f121e"
+        "43ad093cc8c2f0da6b19585cd3e1dd3c90ec66e4c4fba7b1722fcf42f313b1b8"
       ],
       [
         "src/lib.rs",
@@ -118,7 +118,7 @@
       ],
       [
         "src/peer_reply.rs",
-        "8613f7423eef173ccf9f9f4a2614b0cff6c303a3dd3ed46acd9ee0e40992284c"
+        "f654f168dc5b6833014003972afef7fd01301fadb8922716a7f2fea75cf973ad"
       ],
       [
         "src/pending.rs",
@@ -157,12 +157,12 @@
     "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
   },
   "result": {
-    "count": 165,
+    "count": 168,
     "failed": 0,
     "ignored": 0,
-    "passed": 165
+    "passed": 168
   },
-  "surface_hash": "aea43a2f43a35a99fcfe5a08f6ff47bebea751b5dab64b156b61ed6c6caadf6e",
+  "surface_hash": "7d5c97acb9de5b35133ff824dca141bf984ac0a228bea7fe10af7a70dbbef029",
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.36"
+  "version": "0.0.37"
 }

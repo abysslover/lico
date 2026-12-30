@@ -155,6 +155,12 @@ impl Part for Ipc {
     fn emptied(&self, shared: &Shared, s: &mut Session, given: crate::program::Given, done: bool) {
         crate::ipc::in_place::emptied(shared, s, given, done); // the session goes on in the conversation that is empty now (M36-P02)
     }
+    fn shortened(&self, shared: &Shared, s: &mut Session, done: bool, open: bool) -> Option<(String, String)> {
+        crate::ipc::shorter::shortened(shared, s, done, open) // or in the one that is short now (M36-P08)
+    }
+    fn turn_rests(&self, shared: &Shared, session: &str) {
+        crate::ipc::smooth::turn_over(shared, session); // agy that only waits for its work can go on in a short context (M36-P08)
+    }
     fn tool(&self, shared: &Arc<Shared>, caller: &str, name: &str, arguments: &Map<String, Value>) -> Option<Result<String, String>> {
         match name {
             "bot" => Some(crate::ipc::bot_tool(shared, caller, arguments)),

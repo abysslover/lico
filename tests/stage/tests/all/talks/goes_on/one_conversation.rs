@@ -18,7 +18,7 @@ use serde_json::{json, Value};
 use std::path::Path;
 use std::time::SystemTime;
 
-use crate::talks::common::{begins_anew, conversation_of, generation_of, host_that_goes_on, known, place, tells, text, until_said, valid};
+use crate::talks::common::{begins_anew, conversation_of, generation_of, host_that_goes_on, kept_of, known, place, tells, text, until_said, valid};
 
 /// What a turn is told so that the program says that its context is nearly full.
 fn full(kind: &str) -> &str {
@@ -85,7 +85,15 @@ fn stays_one_conversation(kind: &str, way: Way, spoken: bool) { stays_one(kind, 
 
 /// `patience`: for how many ms the host waits for the word of the program that its conversation is empty.
 #[track_caller]
-fn stays_one(kind: &str, way: Way, spoken: bool, patience: &str) {
+fn stays_one(kind: &str, way: Way, spoken: bool, patience: &str) { goes_on(kind, way, spoken, patience, false); }
+
+/// agy stays in its conversation, which it makes shorter (M36-P08): the same four things hold, and the number stays the same as well.
+#[track_caller]
+fn stays_the_same_conversation(way: Way, patience: &str) { goes_on("agy", way, true, patience, true); }
+
+/// `same`: the program goes on in its conversation; else in another one, which is waited for.
+#[track_caller]
+fn goes_on(kind: &str, way: Way, spoken: bool, patience: &str, same: bool) {
     let folder = Folder::new();
     let project = place(&folder, "work");
     let run = host(&folder, Start::default().args(three_programs(&folder, "yes")).args(["--codex-arg", "--own-numbers"]).env("LICO_EMPTIES_MS", patience));
@@ -104,7 +112,14 @@ fn stays_one(kind: &str, way: Way, spoken: bool, patience: &str) {
     if spoken {
         tells(&mut conn, &now, "what is next");
     }
-    let new = wait_for(|| conversation_of(&folder, &now).filter(|number| *number != first));
+    let new = if same {
+        until_said(&run.log, &now, "what is next");
+        wait_until(|| !folder.join("openings").join(&now).exists());
+        assert_eq!((now == session, kept_of(&folder, &now)), (true, (Some(first.clone()), vec![])), "it is the one conversation of the session, and there is none before it");
+        first.clone()
+    } else {
+        wait_for(|| conversation_of(&folder, &now).filter(|number| *number != first))
+    };
 
     let open: Vec<_> = conn.ok(json!({"op": "status"}))["sessions"].as_array().unwrap().iter().filter(|s| s["state"] == "running").map(|s| text(&s["session"]).to_string()).collect();
     assert_eq!(open, [now.clone()], "what was open is open, once");
@@ -137,7 +152,7 @@ fn stays_one(kind: &str, way: Way, spoken: bool, patience: &str) {
         seeds::record(&path, &lines, at);
     };
     left(&first, "fix the build", "it is mended", clock - 60);
-    if now == session {
+    if now == session && !same {
         left(&new, "what is next", "the tests", clock);
     }
     if kind == "agy" {
@@ -347,6 +362,68 @@ fn an_agy_session_that_the_person_resets_stays_one_conversation() {
 #[test]
 fn an_agy_session_that_goes_on_by_itself_near_its_limit_stays_one_conversation() {
     stays_one_conversation("agy", by_itself, true);
+}
+
+fn agy_works_in_the_background(conn: &mut Conn, session: &str) {
+    tells(conn, session, "background");
+    wait_until(|| conn.session(session)["background"] == 1);
+}
+
+#[test]
+fn an_agy_session_that_the_person_resets_with_work_in_the_background_stays_one_conversation() {
+    let way: Way = |conn, session| {
+        agy_works_in_the_background(conn, session);
+        renewed(conn, session, None)
+    };
+    stays_the_same_conversation(way, "20000");
+}
+
+#[test]
+fn an_agy_session_that_the_person_resets_in_a_turn_stays_one_conversation() {
+    let way: Way = |conn, session| {
+        tells(conn, session, "stall");
+        wait_until(|| conn.session(session)["activity"] == "working");
+        renewed(conn, session, None)
+    };
+    stays_the_same_conversation(way, "20000");
+}
+
+#[test]
+fn an_agy_session_that_goes_on_by_itself_with_work_in_the_background_stays_one_conversation() {
+    let way: Way = |conn, session| {
+        tells(conn, session, "background:301000");
+        session.to_string()
+    };
+    stays_the_same_conversation(way, "20000");
+}
+
+#[test]
+fn an_agy_session_whose_sign_comes_late_stays_one_conversation() {
+    let way: Way = |conn, session| {
+        agy_works_in_the_background(conn, session);
+        let deaf = Path::new(conn.session(session)["cwd"].as_str().unwrap()).with_file_name("agy_received.txt.deaf");
+        std::fs::write(&deaf, "").unwrap();
+        let now = renewed(conn, session, None);
+        wait_until(|| conn.session(session)["renewal"] == "late");
+        std::fs::remove_file(&deaf).unwrap();
+        now
+    };
+    stays_the_same_conversation(way, "600");
+}
+
+#[test]
+fn an_agy_session_that_makes_up_for_a_shortening_that_failed_stays_one_conversation() {
+    let way: Way = |conn, session| {
+        agy_works_in_the_background(conn, session);
+        let fails = Path::new(conn.session(session)["cwd"].as_str().unwrap()).with_file_name("agy_received.txt.no_summary");
+        std::fs::write(&fails, "").unwrap();
+        let generation = generation_of(conn, session);
+        assert_eq!(conn.refused(json!({"op": "session.renew", "session": session, "generation": generation})), "not_shortened");
+        std::fs::remove_file(&fails).unwrap();
+        tells(conn, session, "how far is it"); // (the next question to its model, with which it tries again)
+        session.to_string()
+    };
+    stays_the_same_conversation(way, "20000");
 }
 
 /// This is how it broke on 2026-12-29: a reviewer asked for the session of agy that was off, and got a second one named `… - made by …`.

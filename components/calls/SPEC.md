@@ -1,4 +1,4 @@
-# lico-calls 0.0.36: the specification
+# lico-calls 0.0.37: the specification
 
 **Purpose.** Implement session transfers, handoff formatting, agent `send` and `history` tools, pending human approvals, session input and mention routing, persistent Call Rooms, and continuation file builders, decoupled from `lico-host` via `CallsHost`.
 
@@ -23,7 +23,7 @@ The code was extracted from `src/host/hostd/src/` (`transfer_words.rs`, `peer_re
 | `call_room` | `CallEntry`, `CallRoom`, `of`, `call_id7`, `strip_call_done`, `strip_call_done_display_line`, `status_json`, `op_list`, `op_get`, `dispatch_op`, `sync_labels`, `advance_burst`, `refuse_hung_up`, `is_owner_authorized`, `peek_pair_call_id`, `record_session_transfer`, `record_peer_reply`, `settle_call_idle`, `connect_inline_mention`, `dispatch_leading_mentions`, `append_call_summary_card` |
 | `calls` | `send`, `perform_send`, `before_peer_deliver`, `format_explicit_peer_reply`, `after_peer_deliver`, `dispatch_assistant_mentions`, `deliver_peer_reply`, `flush_deferred` |
 | `pending` | `PER_SESSION`, `TOTAL_TEXT`, `MAX_KEPT`, `PAGE`, `held_text`, `now`, `Request`, `Asked`, `kept`, `ask`, `answer`, `text_page`, `notify`, `sweep`, `sweep_all`, `annotate` |
-| `input` | `send`, `send_led`, `send_with_attachments`, `status`, `approval_answer`, `interrupt`, `send_pending_notice`, `notice`, `carry_on` |
+| `input` | `send`, `send_led`, `send_with_attachments`, `status`, `approval_answer`, `interrupt`, `changed`, `changed_in_a_turn`, `send_pending_notice`, `notice`, `carry_on` |
 | `history` | `DEFAULT`, `MOST`, `BYTES`, `history`, `perform` |
 | `continuation` | `HEAD_RESERVE`, `Head`, `Times`, `Built`, `Verdict`, `build`, `read` |
 
@@ -48,6 +48,8 @@ The code was extracted from `src/host/hostd/src/` (`transfer_words.rs`, `peer_re
 Unit tests across `transfer`, `continuation`, `call_room::ops`, `calls`, `pending`, `mention`, and `history`, plus public contract tests in `tests/contract.rs`.
 
 ## Changes
+
+0.0.37: agy goes on in its conversation: the words of the hand-over say "a short context", that the earlier requests above are done, and never that work was stopped; a swarm that goes on is not told to add its workers again. While the conversation is made short agy gets no input but the answer to a question of its own, and a `/compact` is never that answer. `input::changed_in_a_turn`: what waited goes into the turn that is open, and what another session asked behind it. `continuation::smooth::rests`: work in the background is no hindrance for agy, also in a turn that only waits for it. The words leave out what agy says to its own shortening (`[after the summary]`, `⚠ agent executor error`). What waits is given when the conversation is short, or when the program was started again, as it was written: into one row, with a turn of its own for a `/compact` and for what another session asked, answered or wrote after its question, and never as the answer to a question that came after it. A picture is refused as `busy` while the conversation is made short. `interrupt` stops the `/compact` also when no turn is open (M36-P08).
 
 0.0.36: `handoff::unfinished` and `handoff::unfinished_since` (`handoff::Interrupted`) detect unfinished work at the tail of a session record (a failed or refused turn before any completed/stopped turn, or an unanswered person message, peer reply, peer turn, or non-opening host notice) while honoring explicit `[turn stopped]` / `[turn interrupted]`; `Handoff::failed` carries this into `handoff::words` so `Way::Press` and `Way::Pressed` immediately resume unfinished work (and `Way::Press` with ended background tasks resumes without contradicting itself) while clean idle sessions keep the 3-line summary and wait; `handoff::whole` filters raw host status/failure notes (`[account issue]`, `[turn failed]`, `[turn stopped]`, `[turn interrupted]`, `[error]`, `[input refused]`) and collapses consecutive identical program lines so repeated billing/auth failures do not crowd out real work context.
 

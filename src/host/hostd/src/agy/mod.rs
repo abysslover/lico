@@ -52,6 +52,11 @@ fn asks_nothing(approval: &Approval, session: &Session, shared: &Shared) -> bool
     approval.tool == "run_command" && approval.command.as_deref().is_some_and(|line| lico_agy::only_reads(line, &folder))
 }
 
+/// The home of the account a session is bound to, none for the places of the person. An account that was removed under a session is refused: no program is started in another home.
+fn home_of(shared: &Shared, account: Option<&str>) -> Result<Option<PathBuf>, &'static str> {
+    account.map(|id| crate::accounts::of(shared).lock().unwrap().homes(id).map(|homes| homes.home).ok_or("unknown_account")).transpose()
+}
+
 /// The component `lico-agy` on the driver port: the two downcasts of the host's handles, and the surface of the session.
 pub struct Port {
     agy: Arc<Agy>,
@@ -93,7 +98,8 @@ impl Driver for Port {
         let shared: Arc<Shared> = shared.clone().downcast().map_err(|_| "bad_request")?;
         let session: Arc<Mutex<Session>> = session.clone().downcast().map_err(|_| "bad_request")?;
         let tool = said["host"].as_str().map(|key| ToolKey(key.to_string()));
-        self.agy.take_over(Arc::new(HostSurface { shared, session, agy: self.agy.clone(), tool: Mutex::new(tool) }), pid, said, input, output)
+        let home = home_of(&shared, session.lock().unwrap().account.as_deref()).unwrap_or(None);
+        self.agy.take_over(Arc::new(HostSurface { shared, session, agy: self.agy.clone(), tool: Mutex::new(tool) }), pid, said, home, input, output)
     }
 }
 
@@ -113,10 +119,7 @@ impl Surface for HostSurface {
         let workspace = crate::folders::working_dir(&self.shared, &self.session)?;
         let stored = self.session.lock().unwrap().to_open();
         let account = self.session.lock().unwrap().account.clone();
-        let home = match &account {
-            Some(id) => Some(crate::accounts::of(&self.shared).lock().unwrap().homes(id).ok_or("unknown_account")?.home), // an account that was removed under a session: it is not started in another home
-            None => None,
-        };
+        let home = home_of(&self.shared, account.as_deref())?;
         let servers = match lico_server(&self.shared, &self.session) {
             Some((key, server)) => {
                 *self.tool.lock().unwrap() = Some(key); // a refusal from here to the end of the process drops the surface, and the key ends with it
@@ -169,7 +172,7 @@ impl Surface for HostSurface {
         let mut used = Vec::new(); // what the turns that ended used: no record of the program says it, so it is added to the sums of the day (M33-P21)
         let mut limits_of = None; // the conversation is open or a turn is over: the program is asked what is left (M31-P16)
         let mut turn_ended: Option<(String, Option<String>, Option<String>)> = None;
-        let mut began = None;
+        let (mut began, mut rests) = (None, None);
         {
             let mut s = self.session.lock().unwrap();
             if s.agent_pid != pid {
@@ -188,10 +191,18 @@ impl Surface for HostSurface {
                     }
                     Effect::Submitted(request_id) => s.advance_input(&request_id, InputState::Submitted),
                     Effect::Observed(request_id) => {
+                        wire.taken(&request_id);
                         s.advance_input(&request_id, InputState::Observed);
                         began = Some(s.id.clone());
                     }
-                    Effect::Failed(request_id) => s.advance_input(&request_id, InputState::Failed),
+                    Effect::Failed(request_id) => {
+                        wire.taken(&request_id);
+                        s.advance_input(&request_id, InputState::Failed);
+                    }
+                    Effect::Unsent(request_id) => {
+                        wire.taken(&request_id);
+                        wire.turn_ended();
+                    }
                     Effect::Session(id) => {
                         s.holds(&id);
                     }
@@ -215,8 +226,15 @@ impl Surface for HostSurface {
                     }
                     Effect::Compacted => {
                         crate::tokens::forget_fill(&s.id);
+                        s.compacting = false; // (its turn may go on for hours)
                         s.append(crate::tokens::COMPACTED.as_bytes().to_vec());
                     }
+                    Effect::NotCompacted { blind } => s.append(if blind { crate::tokens::NOT_SEEN } else { crate::tokens::NOT_COMPACTED }.as_bytes().to_vec()),
+                    Effect::Passed => { // (the host's own words joined or ended: no turn of anybody, and nobody's answer)
+                        wire.turn_ended();
+                        used.push(crate::tokens::agy_turn_ended(&s.id));
+                    }
+                    Effect::Shortened { done: short, open } => done.lead = crate::hooks::shortened(&self.shared, &mut s, short, open),
                     Effect::Joined => {
                         wire.turn_ended();
                         used.push(crate::tokens::agy_turn_ended(&s.id)); // the program counts the tokens of the later prompt from nothing
@@ -228,6 +246,7 @@ impl Surface for HostSurface {
                         used.push(crate::tokens::agy_turn_ended(&s.id));
                         if !more {
                             s.set_busy(false);
+                            s.cut &= s.emptying.is_none(); // (it came to its end before the conversation was made short: there is nothing to go on with)
                         }
                         s.drop_program_approvals(); // a request the turn left unanswered is over with it
                         wire.forget_asked();
@@ -264,6 +283,7 @@ impl Surface for HostSurface {
                             let (sid, label) = (s.id.clone(), crate::transfer::session_label(&s));
                             peer_done.push(s.peer_turn.rests(&sid, label)); // the turn may never end: who asked is answered now (M33-P47)
                             crate::calls::flush_deferred(&mut s);
+                            rests = Some(sid);
                         }
                     }
                     Effect::Fatal => done.fatal = true,
@@ -285,6 +305,7 @@ impl Surface for HostSurface {
                 crate::limits::ask_agy(&self.agy, account.as_deref(), home);
             }
         }
+        if let Some(id) = rests { crate::hooks::turn_rests(&self.shared, &id); }
         if let Some((id, name, cwd)) = turn_ended {
             crate::notify::on_turn_finished(&self.shared, &id, name.as_deref(), cwd.as_deref());
         }

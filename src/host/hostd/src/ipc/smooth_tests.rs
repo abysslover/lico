@@ -308,3 +308,32 @@ fn an_input_that_waits_has_the_words_of_the_last_press_alone() {
         assert_eq!(w.with(ONE, |s| s.waiting[0].1.clone()), if in_place { "written meanwhile" } else { "the second words\n\nwritten meanwhile" });
     }
 }
+
+/// The words of a shortening that failed are kept for the program that was asked, and for no other, until they come or another hand-over is made (M36-P08).
+#[test]
+fn the_words_of_a_shortening_that_failed_come_when_the_same_program_makes_up_for_it() {
+    let w = world(&[ONE]);
+    let at = place(&w.shared, ONE).unwrap();
+    let fails = || {
+        runs(&w, 7);
+        waits(&w, 12, "for a later one");
+        w.with(ONE, |s| { for_the_same(&w.shared, s, "for the one\nthat runs"); late::keeps(&w.shared, s, 12); });
+        put_back(&w);
+        assert!(!waiting(&w.shared, ONE), "the conversation is as it was");
+    };
+    let comes = || w.with(ONE, |s| late::comes(&w.shared, s));
+    fails();
+    assert_eq!((comes(), told(&w, 7).as_deref(), told(&w, 8).as_deref()), (Some(12), Some("for the one\nthat runs"), Some("for a later one")));
+    assert_eq!(comes(), None, "once");
+    remove(&at);
+    fails();
+    runs(&w, 8);
+    assert!(comes().is_none() && !waiting(&w.shared, ONE), "another program was asked nothing");
+    runs(&w, 7);
+    waits(&w, 13, "of another press");
+    assert_eq!((comes(), told(&w, 7).as_deref()), (None, Some("of another press")));
+    remove(&at);
+    fails();
+    removed(&w.shared, ONE);
+    assert!(names(&at).is_empty(), "{:?}", names(&at));
+}

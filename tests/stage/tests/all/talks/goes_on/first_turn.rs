@@ -69,8 +69,8 @@ fn a_first_turn_of_codex_and_of_agy_that_is_cut_is_taken_up_again() {
         tells(&mut conn, &session, lasts);
         until_said(&run.log, &session, says);
         wait_until(|| !folder.join("openings").join(&session).exists()); // (the beginning of the turn is on the disk a moment after its first words)
+        wait_until(|| known(&folder, &session) != first); // (the host writes it with its next tick)
         let second = known(&folder, &session);
-        assert_ne!(second, first, "{kind}");
         for op in ["session.close", "session.resume"] {
             let generation = generation_of(&mut conn, &session);
             conn.ok(json!({"op": op, "session": session, "generation": generation}));

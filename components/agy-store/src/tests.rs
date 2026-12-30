@@ -225,8 +225,9 @@ fn the_file_of_a_conversation_is_under_the_home_for_a_plain_id_and_never_for_a_p
     let home = Path::new("/h");
     assert_eq!(store_path(home, "f5968056-23b3-4cdb-bca2-f8d1d72621d7").unwrap(), Path::new("/h/.gemini/antigravity-cli/conversations/f5968056-23b3-4cdb-bca2-f8d1d72621d7.db"));
     for bad in ["", "../x", "a/b", "a b", ".."] {
-        assert!(store_path(home, bad).is_none(), "{bad:?}");
+        assert!(store_path(home, bad).is_none() && transcript_path(home, bad).is_none(), "{bad:?}");
     }
+    assert_eq!(transcript_path(home, "f5968056").unwrap(), Path::new("/h/.gemini/antigravity-cli/brain/f5968056/.system_generated/logs/transcript.jsonl"));
 }
 
 #[test]

@@ -1,6 +1,6 @@
 # M36 - Exit and Continue Keeps the Work
 
-- Status: in progress (P01 is installed as `dbadbcc3`; P02 is built and not installed; P03 is next)
+- Status: in progress (P01 is installed as `dbadbcc3`; P02 and P08 are built and not installed; P03 is next)
 - Version: 1.0.0
 - Project: Lico
 - Updated: 2026-12-29
@@ -9,7 +9,7 @@
 - Not approved with it: a move to `main`, a push to GitHub, a release, a session of the real programs that costs tokens beyond the check of P10.
 - Decisions: section 11, cards 57 to 61 of the Dashboard, decided automatically on 2026-12-29 while the owner was away. The owner may still change each of them.
 
-Only P01 and P02 are built. Written 2026-12-29 against the tree `1f40c73a` (M33-P58).
+Only P01, P02, P05 and P08 are built. Written 2026-12-29 against the tree `1f40c73a` (M33-P58).
 Programs: Claude Code 2.1.358, codex 0.180.0 (model gpt-6.2-sol), agy 1.6.5. All were run with a private empty home, a fake key and a stand-in model.
 
 Marks: **[M]** measured with the real program. **[R]** read in the code of Lico. **[N]** not measured, or only inferred.
@@ -258,10 +258,11 @@ Each can be installed and looked at alone. New rules get a stage test with the s
 **P07 - `lico work list | read | stop`** for the holders of codex.
 - Files: `components/cli/src`, `hostd/src/ipc`, `codex/threads.rs`. Tests in `tests/stage/tests/all/cli`.
 
-**P08 - agy goes on in its conversation.**
+**P08 - agy goes on in its conversation.** Built, not installed: `20261230_04_M36-P08_agy_goes_on_in_its_conversation_plan.md`.
 - `/compact` joins an open turn; the sign from `transcript.jsonl`; the hand-over behind it; failure said truly, also for plain Compact; `ask_question` blocks; near the limit with work running. While `renewing`, the joined prompt settles no owed answer.
-- Files: `components/agy/src/{conn,lib}.rs`, `components/agy-store`, `hostd/src/agy/mod.rs`, `renewed.rs`, `components/chats/src/chats/helpers.rs`.
-- Tests: `components/agy/src/tests.rs`, `here.rs`; the stand-in agy writes `CHECKPOINT`, fails on request, and swallows a prompt while a question is open.
+- Files: `components/agy/src/{conn,lib,shorter,sign,lives}.rs`, `components/{agy-store,driver}`, `components/calls/src/{input,continuation}`, `hostd/src/agy/mod.rs`, `hostd/src/ipc/{smooth_late,renewed/shorter,renewed/shorter_tests}.rs`, `gui/{ctxask,row}.rs`.
+- Tests: `components/agy/src/tests/shorter.rs`, `components/agy/tests/between.rs`, `goes_on/{shorter,one_conversation}.rs`; the stand-in agy writes `CHECKPOINT`, fails on request, and takes a prompt for the answer while a question is open.
+- Open: a try with one real session (risk 3), and a session on another computer (risk 4), whose transcript is not read there: it is refused, and nothing is asked of agy.
 
 **P09 - A new process by rule** (section 6): version and start hash, the line in the row, "Start the program again", ending orphans.
 - Files: `hostd/src/lifecycle.rs`, `renewed.rs`, `components/procs`, `ctxask.rs`.

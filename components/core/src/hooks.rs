@@ -127,6 +127,13 @@ pub trait Part: Send + Sync {
     fn turn_cut(&self, _shared: &Shared, _session: &str) {}
     /// The program of `s` said that it has emptied its conversation, as it was asked (`Program::empties`), or, without `done`, that it does not (`s` is locked by the caller): what it was given goes on.
     fn emptied(&self, _shared: &Shared, _s: &mut Session, _given: Given, _done: bool) {}
+    /// The conversation of `s` was to be made short in the program that runs (`lico_driver::Link::shorten`), which it was with `done`; a turn is `open` in it (`s` is locked by the caller). The words it goes
+    /// on with before anything else, and their request id.
+    fn shortened(&self, _shared: &Shared, _s: &mut Session, _done: bool, _open: bool) -> Option<(String, String)> {
+        None
+    }
+    /// The turn of a session goes on and only waits for work of its own (no lock is held).
+    fn turn_rests(&self, _shared: &Shared, _session: &str) {}
     /// A tool of the host that this part serves (`None`: not this part's tool).
     fn tool(&self, _shared: &Arc<Shared>, _caller: &str, _name: &str, _arguments: &Map<String, Value>) -> Option<Result<String, String>> {
         None
@@ -355,6 +362,16 @@ pub fn turn_cut(shared: &Shared, session: &str) {
 /// A conversation was emptied in the program that runs, or its program refused to.
 pub fn emptied(shared: &Shared, s: &mut Session, given: Given, done: bool) {
     parts().iter().for_each(|p| p.emptied(shared, s, given.clone(), done));
+}
+
+/// It is known whether a conversation was made short in the program that runs: the words of the first part that has some.
+pub fn shortened(shared: &Shared, s: &mut Session, done: bool, open: bool) -> Option<(String, String)> {
+    parts().iter().find_map(|p| p.shortened(shared, s, done, open))
+}
+
+/// The turn of a session only waits for work of its own.
+pub fn turn_rests(shared: &Shared, session: &str) {
+    parts().iter().for_each(|p| p.turn_rests(shared, session));
 }
 
 /// The answer of the first part that serves the tool `name`, none when no part does.

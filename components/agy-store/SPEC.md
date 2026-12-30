@@ -1,4 +1,4 @@
-# lico-agy-store 0.0.4: the specification
+# lico-agy-store 0.0.5: the specification
 
 **Purpose.** Read the conversation store that `agy` keeps without the program and without a SQLite library: where the store of a session is, a page of its steps with the numbers Lico gives them, the times of steps, a follower that reads only what is new, the list the program keeps of its conversations, and the small cursor files of the scroll. It owns no session, no socket and no policy, and it never writes the store. It is the reader of one of the three programs (Claude, Codex, agy) whose own files Lico reads; the reader of Claude's files and that of Codex's are separate parts (M28-P05d).
 
@@ -9,6 +9,7 @@ The code is the host library's own module `agy_store` (`M25-P26`, the write-ahea
 | Name | Meaning |
 |---|---|
 | `store_path(home, id) -> Option<PathBuf>` | `<home>/.gemini/antigravity-cli/conversations/<id>.db`; `None` for an id that is not a plain session id (never a path) |
+| `transcript_path(home, id) -> Option<PathBuf>` | `<home>/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript.jsonl`, the steps of a conversation as the program writes them, one JSON object on each line; `None` as for `store_path` |
 | `read_page(path, before, Limits) -> Result<Page, Refused>` | what the person and the program said, oldest first, in a page that ends below the step `before` (`None`: the newest page), within the `Limits` (things said, bytes of their text, steps looked at); `Page.next_before` asks for the page above, `Page.top` is the newest step of the newest page |
 | `layout(path) -> Result<Layout, Refused>` | the `user_version` and the text of the table of steps, for a caller that compares both with what it knows |
 | `times(path, lo, hi) -> Result<Vec<(idx, at)>, Refused>` | the time of every step in `lo..hi` that has one |
@@ -54,6 +55,8 @@ A change of what is read or refused, of a limit, of a number or of a name is a n
 The unit tests next to the code (the SQLite pages and records, the protobuf fields, the write-ahead log and its checksum chain, the cursor files; 32, and one that is ignored and counts the list of this computer) and `tests/contract.rs` (19: the path of a store, everything said in order, the limits and the pages above, the layout, the refusals, the private-file rule, no write, the times, a store with its log, the follower and a saying still being written, one that was left unfinished before a later one, the mark of a place, the bounds of the whole, the numbers of lines, the cursor files, the list of the conversations and its refusals). The tests of the host that read through the component (`records/tests.rs`: the adapter of agy's record) take the stores from `testing`. `make-agy-fixtures` (`tests/stage/src/bin/make_agy_fixtures.rs`) makes the stores with the real SQLite library via `lico_stage::agy_store`.
 
 ## Changes
+
+0.0.5: `transcript_path`: where the program writes the steps of a conversation as they come (M36-P08).
 
 0.0.4: `summaries`: the title, the folder and the parent of every conversation; `Follow.running`: the last saying was taken though it is not finished (M33-P52). `serde_json` is a dependency. Only the last saying of a store is waited for: before, one that a program had left unfinished held back everything after it. `Reader::{whole, read_on, is_at}`, `Follow.{left, cut}`, `MAX_WHOLE`.
 

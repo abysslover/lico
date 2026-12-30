@@ -10,8 +10,8 @@ use serde_json::{json, Value};
 const TAG: &str = "[agent] ";
 
 /// What the host writes too and the table does not name.
-const NOT_IN_THE_TABLE: [&str; 10] = [
-    "<< x", "[peer turn started]", "[peer reply] x", "[host notice] x", "[call summary]", "[compacted]", "[new context]", "[person] x", "[lico call 7 | x]", "[host verification: x]",
+const NOT_IN_THE_TABLE: [&str; 11] = [
+    "<< x", "[peer turn started]", "[peer reply] x", "[host notice] x", "[call summary]", "[compacted]", "[not compacted] x", "[new context]", "[person] x", "[lico call 7 | x]", "[host verification: x]",
 ];
 
 /// The lines of the table with the record of each; a long one is written there as what it is made of.

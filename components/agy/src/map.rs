@@ -7,7 +7,7 @@
 //! A message is mapped as it comes: `host_message` sees what the host sent (the requests it makes and the answers it gives), `agent_message` what the program sent.
 
 use serde_json::{json, Value};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use lico_text::{clip, sanitize};
 use lico_text::lines;
@@ -210,6 +210,8 @@ pub struct Mapper {
     loading: HashSet<String>,
     /// Tool call id -> its result has been recorded.
     tools: HashMap<String, bool>,
+    /// Open tool calls of the current step (none once the model has answered past them).
+    steps: BTreeSet<String>,
     /// What the calls that run are, in the program's words.
     titles: HashMap<String, String>,
     /// Agent request ids (as JSON text) of permission requests waiting for the person.
@@ -223,12 +225,12 @@ pub struct Mapper {
 
 impl Mapper {
     pub fn new(ask: bool) -> Mapper {
-        Mapper { out: Mapped::default(), buffer: String::new(), methods: HashMap::new(), loading: HashSet::new(), tools: HashMap::new(), titles: HashMap::new(), pending: HashSet::new(), ask, said: false, rests: false }
+        Mapper { out: Mapped::default(), buffer: String::new(), methods: HashMap::new(), loading: HashSet::new(), tools: HashMap::new(), steps: BTreeSet::new(), titles: HashMap::new(), pending: HashSet::new(), ask, said: false, rests: false }
     }
 
     /// All that is kept between two messages, as words (`handed.rs`).
     pub fn said(&self) -> Value {
-        json!({"buffer": self.buffer, "methods": self.methods, "loading": self.loading, "tools": self.tools, "titles": self.titles, "pending": self.pending, "ask": self.ask, "said": self.said, "rests": self.rests})
+        json!({"buffer": self.buffer, "methods": self.methods, "loading": self.loading, "tools": self.tools, "steps": self.steps, "titles": self.titles, "pending": self.pending, "ask": self.ask, "said": self.said, "rests": self.rests})
     }
 
     pub fn of(said: &Value) -> Option<Mapper> {
@@ -238,6 +240,7 @@ impl Mapper {
             methods: serde_json::from_value(said["methods"].clone()).ok()?,
             loading: serde_json::from_value(said["loading"].clone()).ok()?,
             tools: serde_json::from_value(said["tools"].clone()).ok()?,
+            steps: serde_json::from_value(said["steps"].clone()).unwrap_or_default(),
             titles: serde_json::from_value(said["titles"].clone()).unwrap_or_default(),
             pending: serde_json::from_value(said["pending"].clone()).ok()?,
             ask: said["ask"].as_bool()?,
@@ -252,6 +255,16 @@ impl Mapper {
         if self.rests { self.tools.values().filter(|done| !**done).count() } else { 0 }
     }
 
+    /// The turn is at a step: a tool call has not ended, and the model did not go on without it.
+    pub fn at_a_step(&self) -> bool {
+        !self.steps.is_empty()
+    }
+
+    /// The model said something and then ended its answer.
+    pub fn has_answered(&self) -> bool {
+        self.rests
+    }
+
     /// The calls that `rests` counts: the number of each and what it is.
     pub fn running(&self) -> Vec<(String, String)> {
         let calls = self.tools.iter().filter(|(_, done)| self.rests && !**done);
@@ -263,6 +276,7 @@ impl Mapper {
     /// The turn is over: what it left open is not waited for.
     pub fn turn_over(&mut self) {
         self.tools.clear();
+        self.steps.clear();
         self.titles.clear();
         self.goes_on();
     }
@@ -308,6 +322,7 @@ impl Mapper {
             // the end of an answer: the program counts it. Its last line has no newline, and the turn may stay open for hours: held back, it would be shown below the next words of the person (M33-P45)
             Some("usage_update") if self.said => {
                 self.rests = true;
+                self.steps.clear();
                 self.flush();
             }
             Some("agent_thought_chunk" | "plan" | "tool_call" | "tool_call_update") => self.goes_on(),
@@ -350,6 +365,7 @@ impl Mapper {
         }
         self.flush();
         self.tools.insert(call_id.to_string(), false);
+        self.steps.insert(call_id.to_string());
         let command = update.get("rawInput").and_then(|raw| raw.get("command")).and_then(Value::as_str);
         match (update.get("kind").and_then(Value::as_str), command) {
             (Some("execute"), Some(command)) => {
@@ -375,6 +391,7 @@ impl Mapper {
         }
         self.flush();
         self.tools.insert(call_id.to_string(), true);
+        self.steps.remove(call_id);
         self.titles.remove(call_id);
         if status == Some("failed") {
             self.out.emit("[tool error]");

@@ -191,16 +191,23 @@ impl PeerTurn {
         turns.chain(slots).chain(asks).filter(|id| *id == old).for_each(|id| *id = new.to_string());
     }
 
+    /// The input that was recorded last goes to the program before the `waiting` ones that were recorded ahead of it (the answer to a question of agy, M36-P08).
+    pub fn goes_past(&mut self, waiting: usize) {
+        let Some(last) = self.turns.pop_back() else { return };
+        let at = self.turns.len().saturating_sub(waiting);
+        if let Some(first) = self.turns.front_mut().filter(|_| at == 0) {
+            first.ask = self.active.take().map(|(caller, call_id, round, _)| (caller, call_id, round)).or(first.ask.take());
+        }
+        self.turns.insert(at, last);
+        self.enter_turn();
+    }
+
     /// An input of the person that waits, with `behind` others after it, is not sent.
     pub fn not_sent(&mut self, behind: usize) {
         let Some(at) = self.turns.len().checked_sub(behind + 1) else { return };
         if self.turns[at].person && self.turns[at].ask.is_none() && self.turns[at].carried.is_none() { self.turns.remove(at); }
     }
 
-    /// The program has all but the first of `inputs` as turns of their own (a driver).
-    pub fn all_wait(&mut self, inputs: usize) {
-        self.turns.iter_mut().take(inputs).skip(1).for_each(|turn| turn.own = true);
-    }
 
     /// No session is owed an answer, and no reply of another one waits for its turn.
     pub fn owes_nothing(&self) -> bool { self.queue.is_empty() && self.deferred_replies.is_empty() && !self.answers_a_session() }

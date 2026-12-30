@@ -33,6 +33,11 @@ const ELSEWHERE: &str = "Or go on in another program: a new session of the same 
 const STAYS: &str = "The program stays: only its conversation is emptied, and it is told the last turns. Background tasks, sub-agents and timers go on; a goal set with /goal does not.";
 const IN_IT: &str = " A command that runs in this turn goes on, a call of an MCP tool is cut.";
 const LATE: &str = "The program was asked to empty it and has not answered yet; that may still come.";
+/// The same of agy, which is not emptied but goes on in its conversation (M36-P08).
+const STAYS_SHORT: &str = "The program and its conversation stay: it goes on in a short context, and is told the last turns. Background commands, timers, sub-agents, a swarm and a goal go on, with the same model and effort. Its list of steps is lost.";
+const IN_IT_SHORT: &str = " The step that runs is finished first.";
+const LATE_SHORT: &str = "The program was asked to shorten it. It finishes its step first, and the summary of a long conversation takes a while.";
+const ANSWER_FIRST: &str = "It goes on in a short context after your answer to the open question.";
 
 /// The other programs a conversation of `provider` can go on in, each with its key.
 fn others(provider: &str) -> impl Iterator<Item = (&'static str, &'static str, &'static str)> + '_ {
@@ -69,9 +74,16 @@ pub(crate) fn question(row: &Row, limit: u64) -> (String, Vec<Choice>) {
         _ => said,
     };
     let runs_now = row.state == "running"; // (one that was closed has nothing to compact or to end)
-    let said = if row.renewal == "late" { format!("{said} {LATE}") } else { said };
-    // what Claude has under way, it goes on with in the program that stays (M36-P02); every other way ends the program
-    let (stays, late) = (runs_now && row.renewal == "stays", row.renewal == "late");
+    let agy = row.provider == "agy";
+    let said = if row.not_shortened { format!("{said} It could not be shortened the last time.") } else { said };
+    let said = match row.renewal.as_str() {
+        "answer" => format!("{said} {ANSWER_FIRST}"),
+        "late" => format!("{said} {}", if agy { LATE_SHORT } else { LATE }),
+        _ => said,
+    };
+    // what Claude and agy have under way, they go on with in the program that stays (M36-P02, P08); every other way ends the program
+    let (stays, late) = (runs_now && row.renewal == "stays", matches!(row.renewal.as_str(), "late" | "answer"));
+    let nothing_ends = stays && agy; // (also not the answer that is being written)
     let runs = match row.background {
         _ if late => " What it runs in the background and its timers end with it.".to_string(),
         0 if row.provider == "claude" => String::new(),
@@ -85,16 +97,18 @@ pub(crate) fn question(row: &Row, limit: u64) -> (String, Vec<Choice>) {
     let mut choices = Vec::new();
     if runs_now && !late && matches!(row.provider.as_str(), "claude" | "codex" | "agy") && row.compaction.is_empty() { // (while the emptying is not confirmed a `/compact` is held back, and dropped when the word comes)
         let when = if working { "When the answer that is being written is done, the" } else { "The" };
-        choices.push(choice(COMPACT, "Compact", format!("{when} conversation is shortened to its gist and goes on. Background tasks, sub-agents and waits keep running."), keeps && (working || !stays)));
+        choices.push(choice(COMPACT, "Compact", format!("{when} conversation is shortened to its gist and goes on. Background tasks, sub-agents and waits keep running."), keeps && !nothing_ends && (working || !stays)));
     }
     if PROGRAMS.iter().any(|(kind, _)| *kind == row.provider) {
         let taken_up = if cut.is_empty() { String::new() } else { format!("{cut} and taken up again.") };
-        let means = if stays {
+        let means = if nothing_ends {
+            format!("{STAYS_SHORT}{}", if working { IN_IT_SHORT } else { "" })
+        } else if stays {
             format!("{STAYS}{taken_up}{}", if working { IN_IT } else { "" })
         } else {
             format!("The program starts again with an empty context and is told the last turns. Same name, folder and model.{runs}{taken_up}")
         };
-        choices.push(choice(RENEW, "Exit and Continue", means, !keeps || stays && !working)); // (card 60: nothing that runs ends with it)
+        choices.push(choice(RENEW, "Exit and Continue", means, !keeps || nothing_ends || stays && !working)); // (card 60: nothing that runs ends with it)
         if row.bot.is_empty() {
             choices.extend(others(&row.provider).enumerate().map(|(i, (key, _, label))| Choice { over: (i == 0).then_some(ELSEWHERE), ..choice(key, label, String::new(), false) }));
         }
@@ -206,6 +220,7 @@ impl App {
         let offered = row.is_some_and(|row| question(row, 0).1.iter().any(|c| c.key == key));
         let used = row.and_then(|r| r.fill).map_or(0, |f| f.0);
         let working = row.is_some_and(|r| r.holds_a_turn());
+        let agy = row.is_some_and(|r| r.provider == "agy");
         match key {
             COMPACT if offered => {
                 self.panel_close();
@@ -217,8 +232,12 @@ impl App {
             RENEW if offered => {
                 let reply = self.host_call_within(json!({"op": "session.renew", "session": ask.session, "generation": ask.generation}), RENEW_SECONDS);
                 self.panel_close();
+                let shorter = agy && reply["generation"] == json!(ask.generation); // (the program is the same)
                 self.ui.flash = Some(match reply["error"].as_str() {
+                    None if reply["late"] == json!(true) && shorter => "The conversation is not short yet. The session goes on, and the hand-over is kept for it.".into(),
                     None if reply["late"] == json!(true) => "The program has not said yet that its conversation is empty. The session goes on, and the hand-over is kept for it.".into(),
+                    None if reply["ok"] == json!(1) && shorter => "The session goes on in a short context.".into(),
+                    Some("not_shortened") => "Not done: the context could not be shortened. The session goes on as it was.".into(),
                     None if reply["ok"] == json!(1) => "The session goes on in an empty context.".into(),
                     Some("no_conversation_yet") => "Not done: nothing was said in this session yet.".into(),
                     Some("read_only") => "Not done: another program drives this conversation.".into(),

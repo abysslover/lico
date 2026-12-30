@@ -30,6 +30,7 @@ use crate::session::{obj, tasks::Task, Session, State};
 
 mod elsewhere;
 pub(crate) mod in_place;
+pub(crate) mod shorter;
 use elsewhere::elsewhere;
 
 /// The documents a folder may have, and whether their beginning is shown: the ones that say where the work stands.
@@ -266,17 +267,25 @@ fn told_now<'a>(shared: &Arc<Shared>, found: &'a Arc<Mutex<Session>>, generation
     }
 }
 
-/// The same session in an empty context: its program is started again with no conversation, or, for Claude that has something under way, goes on in an empty one (`in_place`). Claude answers nothing when no
-/// turn was cut: the words stand before the next message (card 59). The others read them in a turn of their own.
+/// What waits for the program is given to the next one as inputs: the last turns that it is told do not name it, or it would be done twice (M36-P08).
+fn without_what_waits(s: &Session, end: &mut Last) {
+    if s.waiting.is_empty() { return; }
+    let rest = last(&in_place::without_what_comes(s.window_after(-1), &s.waiting.iter().map(|(_, text)| text.as_str()).collect::<Vec<_>>()));
+    if !rest.said.is_empty() { *end = rest; }
+}
+
+/// The same session in an empty context: its program is started again with no conversation, or, for Claude that has something under way, goes on in an empty one (`in_place`), and agy that has in a short one
+/// (`shorter`). Claude answers nothing when no turn was cut: the words stand before the next message (card 59). The others read them in a turn of their own.
 fn here(shared: &Arc<Shared>, found: &Arc<Mutex<Session>>, session: &str, generation: i64) -> Reply {
-    let quietly = found.lock().unwrap().provider == "claude";
+    let quietly = { let s = found.lock().unwrap(); s.provider == "claude" || s.emptying.is_some() || in_place::stays(&s) };
     let (all, mut s, ran, failed) = if quietly {
         match in_place::pressed(shared, found, session, generation)? {
             in_place::Pressed::Done(said) => return Ok(said),
             in_place::Pressed::Anew(all, s, ran, failed) => (all, s, ran, failed),
         }
     } else {
-        let (all, s) = told_now(shared, found, generation, false, None)?;
+        let (mut all, s) = told_now(shared, found, generation, false, None)?;
+        without_what_waits(&s, &mut all.end);
         let failed = failed_now(&all, &s) || all.swarm_works && s.state != State::Running;
         (all, s, false, failed)
     };
@@ -546,7 +555,7 @@ fn hand_over(all: &Told, way: Way, cut: bool, failed: bool, same: bool, lost: bo
     let Told { source, name, end, path, held, documents, tasks, swarm, .. } = all;
     let (label, held) = (name.as_deref().unwrap_or(&source.label), *held);
     let text = words(&crate::transfer_words::hhmm_now(), &Handoff { name: label, provider: source.provider, moved: None, folder: source.folder.as_deref(), held, documents, record: path.to_str(), cut, failed, tasks: if same { tasks } else { &[] }, ended: if same { &[] } else { tasks }, goal: None, swarm: swarm.as_ref(), way, same, lost }, end);
-    leads(swarm.as_ref(), source.provider).map_or(text.clone(), |lead| format!("{lead}\n{text}"))
+    leads(swarm.as_ref(), source.provider).filter(|_| !same).map_or(text.clone(), |lead| format!("{lead}\n{text}")) // (a conversation that goes on is in its mode)
 }
 
 /// The word that lets a program go on whose turn was ended. It is no line of the record: the person sees the work go on.
@@ -614,7 +623,7 @@ fn in_its_process(shared: &Shared, found: &Arc<Mutex<Session>>, mut s: MutexGuar
 /// they go with the next message. With `cut` a turn was ended between two steps for it (M33-P41): the session waits already, an answer it owes stays owed, and the work goes on at once. `Ok(None)`: something began while the record was read, and the end of that turn asks again. When the new program does not start, the earlier conversation is taken up again.
 pub(super) fn by_itself(shared: &Arc<Shared>, found: &Arc<Mutex<Session>>, cut: bool) -> Result<Option<Duration>, &'static str> {
     let _under_way = UnderWay::begins();
-    let stays = |s: &Session| in_place::stays(s) || s.provider != "claude" && s.background > 0;
+    let stays = |s: &Session| in_place::stays(s) || s.provider == "codex" && s.background > 0;
     let (id, seen, mut same) = { let s = found.lock().unwrap(); (s.id.clone(), (s.next_seq, s.generation), stays(&s)) };
     let began = Instant::now();
     let (Told { source, end, held, tasks, .. }, text, mut s) = loop {
@@ -622,7 +631,7 @@ pub(super) fn by_itself(shared: &Arc<Shared>, found: &Arc<Mutex<Session>>, cut: 
         let text = spoken(&all, Way::ByItself, cut, false, same);
         let words = super::smooth::made(shared, &id, all.source.last, &if same { for_a_later_one(&all, Way::ByItself, cut, false) } else { text.clone() })?;
         let s = found.lock().unwrap();
-        let rests = continuation::smooth::rests(&s) && crate::input::unseen(&s) == 0 && crate::chats::helpers::at_work(&id) == 0 && (s.next_seq, s.generation) == seen;
+        let rests = continuation::smooth::rests(&s) && crate::input::unseen(&s) == 0 && shorter::lets_go_on(&s) && (s.next_seq, s.generation) == seen;
         let waits = cut && s.going_on && s.state == State::Running && !s.purged && s.generation == seen.1;
         if !rests && !waits { return Ok(None); }
         if same || !stays(&s) {
@@ -633,8 +642,9 @@ pub(super) fn by_itself(shared: &Arc<Shared>, found: &Arc<Mutex<Session>>, cut: 
     };
     let said = |how: &str| eprintln!("lico-host: went on by itself{how} session={id} program={} background={} sayings={} chars={} held={} ms={}", source.provider, tasks.len(), end.said.len(), text.chars().count(), held.unwrap_or(0), began.elapsed().as_millis());
     if same {
-        if source.provider != "claude" { super::smooth::for_the_same(shared, &s, &text); } // (it reads them with its next message)
-        let done = if source.provider == "claude" { in_place::by_itself(shared, found, s, source.last, &text) } else { in_its_process(shared, found, s) };
+        let codex = source.provider == "codex";
+        if codex { super::smooth::for_the_same(shared, &s, &text); } // (it reads them with its next message)
+        let done = if !codex { in_place::by_itself(shared, found, s, source.last, &text) } else { in_its_process(shared, found, s) };
         crate::registry::save(shared);
         said(if done.is_ok() { " in its program" } else { " not in its program" });
         return done.map(|()| Some(began.elapsed()));

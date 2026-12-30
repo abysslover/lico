@@ -545,8 +545,7 @@ fn an_input_that_is_not_sent_has_no_turn_but_one_that_somebody_waits_for_keeps_i
     turn.not_sent(1);
     turn.not_sent(7);
     assert_eq!(waiting(&turn), ["P", "a"]);
-    turn.all_wait(2);
-    assert_eq!(turn.turns.iter().map(|t| t.own).collect::<Vec<_>>(), [false, true]);
+
     // the words of the person that somebody waits for, or that carry the reply of a call
     turn.turns[0].ask = Some(call("a", Some("c2"), 1));
     turn.not_sent(1);
@@ -572,4 +571,22 @@ fn a_session_that_goes_on_as_another_one_is_owed_and_owes_as_that_one() {
     turn.goes_on_in("old", "new");
     assert_eq!(waiting(&turn), ["-", "new", "b"]);
     assert!(turn.active.as_ref().unwrap().0 == "new" && turn.also[0].0 .0 == "new" && turn.queue[0].0 == "new" && turn.next_reply_slot.as_ref().unwrap().0 == "new" && turn.deferred_replies[0].reply_slot.as_ref().unwrap().0 == "new");
+}
+
+/// The answer to a question of agy goes past what waits: with nothing under way it is the turn that runs, and answers nobody but the one it is of (M36-P08).
+#[test]
+fn an_input_that_goes_past_what_waits_is_the_turn_that_runs_or_the_next_after_it() {
+    let mut turn = PeerTurn::default();
+    question(&mut turn, "a", "c1"); // (its input waits)
+    turn.on_record_input(true);
+    turn.goes_past(1);
+    assert!(turn.active.is_none(), "what is said now is no answer to it");
+    assert_eq!(waiting(&turn), ["P", "a"]);
+    turn.on_record_input(true);
+    turn.goes_past(1);
+    assert_eq!(waiting(&turn), ["P", "P", "a"]);
+    turn.merge_steered_turn();
+    assert_eq!(waiting(&turn), ["P", "a"], "it joined the turn that runs, and not what waits");
+    turn.finish("me", "me".into());
+    assert!(turn.active.as_ref().is_some_and(|asked| asked.0 == "a"));
 }

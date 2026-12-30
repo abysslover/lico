@@ -107,6 +107,30 @@ fn what_claude_keeps_in_the_program_that_stays_is_said_and_no_more() {
 }
 
 #[test]
+fn agy_that_stays_goes_on_in_a_short_context_and_it_is_said_what_goes_on_and_what_is_lost() {
+    let means = |r: &Row, key: &str| question(r, 300_000).1.into_iter().find(|c| c.key == key).unwrap().means;
+    let is = |renewal: &str, activity: &str| Row { renewal: renewal.into(), ..row("c", "agy", 301_000, activity, 1) };
+    let best = |r: &Row| offered(r).1.into_iter().filter(|c| c.1).map(|c| c.0).collect::<Vec<_>>();
+    let said = means(&is("stays", "idle"), "E");
+    for part in ["it goes on in a short context", "Background commands, timers, sub-agents, a swarm and a goal go on, with the same model and effort.", "Its list of steps is lost."] { assert!(said.contains(part), "{said}"); }
+    assert!(!said.contains("empt") && !said.contains(" cut"), "{said}");
+    assert_eq!(means(&is("stays", "working"), "E"), format!("{said} The step that runs is finished first."));
+    assert_eq!((best(&is("stays", "idle")), best(&is("stays", "working"))), (vec!["E"], vec!["E"]), "nothing ends with it, also not the answer that is being written");
+    assert!(means(&is("stays", "idle"), "X").contains("1 background task ends with it."));
+    // it waits for the person, or for the program: another press starts the program again
+    for (renewal, words, part) in [("answer", "after your answer to the open question.", " | BG: 1 | goes on after your answer"), ("late", "It finishes its step first, and the summary of a long conversation takes a while.", " | BG: 1 | is being shortened")] {
+        let row = is(renewal, "idle");
+        assert!(offered(&row).0.ends_with(words) && row.background_part() == part, "{} {}", offered(&row).0, row.background_part());
+        assert!(means(&row, "E").starts_with("The program starts again with an empty context") && means(&row, "E").ends_with("What it runs in the background and its timers end with it."));
+    }
+    // it was tried and nothing was changed
+    let failed = Row { not_shortened: true, ..is("stays", "idle") };
+    assert!(offered(&failed).0.ends_with("It could not be shortened the last time.") && failed.background_part().ends_with(" | the context could not be shortened"));
+    // one that holds nothing starts again, as before
+    assert!(means(&is("", "idle"), "E").starts_with("The program starts again with an empty context"));
+}
+
+#[test]
 fn the_question_lies_over_the_conversation_and_a_press_on_any_line_of_a_choice_takes_it() {
     let mut a = crate::gui::scroll_oracle::app(1.0, false);
     a.ui.rows = vec![row("session-s0", "claude", 301_000, "idle", 0)];

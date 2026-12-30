@@ -106,6 +106,11 @@ pub fn store_path(home: &Path, id: &str) -> Option<PathBuf> {
     Some(home.join(".gemini").join("antigravity-cli").join("conversations").join(format!("{id}.db")))
 }
 
+/// Where `agy` writes the steps of the conversation `id` under a home as they come, one JSON object on each line (measured with 1.6.5). None for an id that is no plain session id.
+pub fn transcript_path(home: &Path, id: &str) -> Option<PathBuf> {
+    lico_util::shape::valid_provider_session(id).then(|| home.join(".gemini").join("antigravity-cli").join("brain").join(id).join(".system_generated").join("logs").join("transcript.jsonl"))
+}
+
 /// A file as this module opens it: a regular file of the asking user, not a link, and with `private` one with no group or other permission bit.
 fn open_own(path: &Path, private: bool) -> Result<std::fs::File, Refused> {
     if !std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_file()) {

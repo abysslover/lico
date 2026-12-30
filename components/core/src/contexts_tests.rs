@@ -51,6 +51,15 @@ fn a_session_begins_in_context_0_and_each_new_one_is_one_more_with_a_line_that_s
     assert_eq!(of_line(&s)[1], "[new context] #2 / Claude / The conversation was emptied: nothing of it was handed over.");
     assert_eq!(of(&s.contexts(), "claude", "c1").map(|of| (of.first, of.last.number)), Some((1, 1)));
     assert!(of(&s.contexts(), "claude", "other").is_none() && of(&s.contexts(), "codex", "c1").is_none(), "what is not known has no number");
+    // agy that goes on in its conversation (made shorter, M36-P08): same conversation, next number
+    let mut agy = session(&dir, "agy");
+    agy.holds("a0");
+    agy.going_on = true;
+    agy.begins_context(Begins::Shortened);
+    agy.going_on = false;
+    assert_eq!(known(&agy), named(&[(0, "a0"), (1, "a0")]));
+    assert_eq!(of(&agy.contexts(), "agy", "a0").map(|of| of.number()), Some("#0-#1".into()));
+    assert_eq!(of_line(&agy), ["[new context] #1 / agy / The conversation goes on from here in a short context, in the same program; its last turns were handed over."]);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

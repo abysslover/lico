@@ -9,8 +9,11 @@
 //! | `stop:J` | the turn ends with the result J (a JSON object), whatever reason it names |
 //! | `model?` | `on: <family>/<level>`, what a switch left it on |
 //! | `stall` | "stalling", then nothing until the file `<received>.end` is there or the host cancels; a prompt that comes meanwhile joins the turn |
-//! | `background` | a command in the background, and the turn stays open until that ends (`<received>.end`) |
-//! | `authfail`, `crash`, `hostile`, `/compact`, `fill:N` | the prompt fails; the program ends; far too much of everything; nothing is said; it holds N tokens |
+//! | `background`, `background:N` | (it holds N tokens then) a command in the background, and the turn stays open until that ends (`<received>.end`) |
+//! | `permission` | it asks for a permission, and goes on as with `stall` when it has the answer |
+//! | `authfail`, `crash`, `hostile`, `fill:N` | the prompt fails; the program ends; far too much of everything; it holds N tokens |
+//! | `/compact ...`, `question`, `leaves:T` | the conversation is made shorter, also in an open turn; it asks the person, and the next prompt is the answer; a tool call T that goes on when the turn has ended (`agy/shorter.rs`) |
+//! | `helper` | it has begun a sub-agent, whose call ends at once |
 //! | `This is a continuation of ...` | it opens the file named there and says the code in it; not with `--reads no` |
 //! | anything else | the words back |
 //!
@@ -28,7 +31,13 @@ use std::time::{Duration, Instant};
 
 use super::parts::{as_given, continuation, exists, held_back, lines_of_input, out, uuid, Args, Log};
 
+mod shorter;
+
+use shorter::Went;
+
 const VERSION: &str = "1.5.28";
+/// What `make all` gave.
+const MADE: &str = "Duration: 1s\nCommand exited with code 0.\n\nCommand output:\nall is made\r\n";
 /// The families of models as 1.5.28 lists them; an id is `<family>-<level>`, and a family without levels is itself an id. `xhigh` is not offered for Carbon.
 const FAMILIES: [(&str, &str, &[&str]); 3] =
     [("gemini-4-neon", "Gemini 4 Neon", &["low", "medium", "high", "xhigh"]), ("gemini-4-carbon", "Gemini 4 Carbon", &["low", "medium", "high"]), ("gpt-sim-fixed", "GPT Sim Fixed", &[])];
@@ -62,6 +71,17 @@ struct Agy {
     used: u32,
     /// The prompt that is answered when the turn ends.
     open: Value,
+    /// A question of its own is open; and a command of a turn that was closed runs on.
+    asks: bool,
+    left: bool,
+    /// A `/compact` was given to it; and the tokens it holds.
+    shorter: bool,
+    holds: i64,
+    /// The summary that failed is tried again with the next question to the model.
+    owes: bool,
+    /// What runs with no turn: its conversation and its call; and what was read while it was at something else.
+    timer: Option<(String, String)>,
+    early: std::collections::VecDeque<Value>,
 }
 
 pub fn run(args: Vec<String>) {
@@ -98,9 +118,16 @@ pub fn run(args: Vec<String>) {
         relays: HashMap::new(),
         used: 0,
         open: Value::Null,
+        asks: false,
+        left: false,
+        shorter: false,
+        holds: 13,
+        owes: false,
+        timer: None,
+        early: Default::default(),
     };
     agy.sessions = agy.kept();
-    while let Some(message) = agy.next() {
+    while let Some(message) = agy.rests() {
         if message["method"].is_string() {
             agy.handle(&message);
         }
@@ -151,6 +178,9 @@ impl Agy {
     // ---------------------------------------------------------------- what it reads and keeps
 
     fn within(&mut self, upto: Duration) -> Result<Value, RecvTimeoutError> {
+        if let Some(message) = self.early.pop_front() {
+            return Ok(message);
+        }
         let raw = self.input.recv_timeout(upto)?;
         self.log.line(&raw);
         Ok(serde_json::from_str(&raw).unwrap_or(Value::Null))
@@ -158,6 +188,17 @@ impl Agy {
 
     fn next(&mut self) -> Option<Value> {
         self.within(Duration::from_secs(86400)).ok()
+    }
+
+    /// The next message when no turn runs. What ended meanwhile begins a turn of its own, which no prompt asked for.
+    fn rests(&mut self) -> Option<Value> {
+        loop {
+            match self.within(Duration::from_millis(50)) {
+                Ok(message) => return Some(message),
+                Err(RecvTimeoutError::Timeout) => self.wakes(),
+                Err(RecvTimeoutError::Disconnected) => return None,
+            }
+        }
     }
 
     fn beside(&self, name: &str) -> String {
@@ -302,6 +343,7 @@ impl Agy {
     fn prompt(&mut self, id: &Value, session: &str, params: &Value) {
         let text: String = params["prompt"].as_array().into_iter().flatten().filter(|b| b["type"] == "text").filter_map(|b| b["text"].as_str()).collect();
         self.keep(session, "user", &text);
+        self.hears(session, &text);
         self.open = id.clone();
         let mut said = String::new();
         let mut say = |text: &str| {
@@ -309,9 +351,39 @@ impl Agy {
             said += text;
         };
         let mut stop = "end_turn";
+        let held: i64 = text.strip_prefix("background:").map_or(13, |held| held.parse().expect("background: takes a number"));
         // a session's words come with lines of the host around them
-        let asked = if text.starts_with('[') && text.lines().any(|line| line.trim() == "background") { "background" } else if text.starts_with("[from lico | ") && text.ends_with("\nstall") { "stall" } else { text.as_str() };
+        let asked = if text.starts_with('[') && text.lines().any(|line| line.trim() == "background") || text.starts_with("background:") { "background" } else if text.starts_with("[from lico | ") && text.ends_with("\nstall") || text.starts_with("[lico call ") && text.lines().any(|line| line.trim() == "stall") { "stall" } else { text.as_str() };
+        if !shorter::compacts(&text) {
+            self.makes_up(session);
+        }
         match asked {
+            _ if self.asks => {
+                self.is_told(session, &text);
+                stop = self.stall(session, &mut said, || {});
+            }
+            _ if shorter::compacts(&text) => stop = self.shortens_alone(session, &mut said),
+            _ if self.left => {
+                say(&format!("echo: {text}\n"));
+                update(session, json!({"sessionUpdate": "usage_update", "used": self.holds, "size": 1_048_576}));
+                stop = self.stall(session, &mut said, || ends(session));
+            }
+
+            "question" => self.questions(session),
+            "step" => {
+                self.step_of_work(session);
+                stop = self.stall(session, &mut said, || {});
+            }
+            "permission" => {
+                self.permits(session);
+                stop = self.stall(session, &mut said, || {});
+            }
+            "helper" => {
+                for (kind, status) in [("tool_call", "in_progress"), ("tool_call_update", "completed")] {
+                    update(session, json!({"sessionUpdate": kind, "toolCallId": "helper", "title": "Run invoke_subagent", "status": status}));
+                }
+                say("It works.");
+            }
             "fixture" => said = self.replay(session),
             "model?" => {
                 let (model, level) = self.on(session);
@@ -319,7 +391,6 @@ impl Agy {
             }
             "authfail" => return refuse(id, -32000, "Authentication required"),
             "crash" => exit(3),
-            "/compact" => {} // 1.6.4: nothing is said, and the size comes with the next answer
             "stall" => {
                 say("stalling\n");
                 stop = self.stall(session, &mut said, || {});
@@ -328,14 +399,16 @@ impl Agy {
             "background" => {
                 update(session, json!({"sessionUpdate": "tool_call", "status": "in_progress", "toolCallId": "bg", "title": "make all", "kind": "execute", "rawInput": {"command": "make all"}}));
                 chunk(session, "I wait for it."); // with no newline, as the real one ends its answers
-                update(session, json!({"sessionUpdate": "usage_update", "used": 13, "size": 1_048_576}));
-                stop = self.stall(session, &mut said, || update(session, json!({"sessionUpdate": "tool_call_update", "toolCallId": "bg", "status": "completed"})));
+                update(session, json!({"sessionUpdate": "usage_update", "used": held, "size": 1_048_576}));
+                (self.left, self.holds) = (true, held);
+                stop = self.stall(session, &mut said, || ends(session));
             }
             "hostile" => hostile(session),
             _ if text.starts_with("This is a continuation of Lico session") || text.starts_with("This is a continuation of the conversation") => say(&continuation(&self.args, &text)),
             _ => match text.split_once(':') {
                 Some(("say", list)) => serde_json::from_str::<Vec<Value>>(list).expect("say: takes a JSON list").iter().for_each(|part| say(&as_given(part))),
                 Some(("tool", wish)) => say(&self.use_tool(session, wish)),
+                Some(("leaves", title)) => self.leaves(session, title),
                 Some(("stop", result)) => return send(json!({"id": id, "result": serde_json::from_str::<Value>(result).expect("stop: takes a JSON object")})),
                 Some(("fill", held)) => {
                     update(session, json!({"sessionUpdate": "usage_update", "used": held.parse::<i64>().unwrap(), "size": 1_048_576}));
@@ -346,6 +419,7 @@ impl Agy {
         }
         if !said.is_empty() {
             self.keep(session, "agent", &said);
+            self.answers(session, &said);
         }
         self.save(session);
         send(json!({"id": self.open, "result": {"stopReason": stop}}));
@@ -399,17 +473,43 @@ impl Agy {
     fn stall(&mut self, session: &str, said: &mut String, released: impl Fn()) -> &'static str {
         while !exists(&self.beside("end")) {
             match self.within(Duration::from_millis(100)) {
-                Ok(message) if message["method"] == "session/cancel" => return "cancelled",
+                Ok(message) if message["method"] == "session/cancel" => {
+                    self.is_stopped(session);
+                    return "cancelled";
+                }
                 Ok(message) if message["method"] == "session/prompt" => {
                     send(json!({"id": self.open, "result": {"stopReason": "end_turn"}}));
                     self.open = message["id"].clone();
-                    chunk(session, &format!("echo: {}\n", message["params"]["prompt"][0]["text"].as_str().unwrap()));
+                    let text: String = message["params"]["prompt"].as_array().into_iter().flatten().filter_map(|b| b["text"].as_str()).collect();
+                    let text = text.as_str();
+                    self.hears(session, text);
+                    if !shorter::compacts(text) {
+                        self.makes_up(session);
+                        chunk(session, &format!("echo: {text}\n"));
+                        if self.left && self.shorter {
+                            update(session, json!({"sessionUpdate": "usage_update", "used": self.holds, "size": 1_048_576})); // it has answered, and waits for its command again; before a `/compact` it stays at it
+                        }
+                    } else if exists(&self.beside("asks_first")) {
+                        self.questions(session); // (it asks before it takes that up: the prompt is answered, and the question is open)
+                        return "end_turn";
+                    } else {
+                        match self.shortens(session) {
+                            Went::Well => self.says_its_line(session),
+                            Went::Wrong => {
+                                self.timer = self.left.then(|| (session.to_string(), "bg".to_string()));
+                                return "end_turn"; // the turn is closed with it, and what it ran goes on
+                            }
+                            Went::Cut => return "cancelled",
+                        }
+                    }
                 }
                 Ok(_) | Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => exit(0),
             }
         }
         released();
+        self.left = false;
+        self.timer.take_if(|(_, call)| call == "bg");
         chunk(session, "released");
         *said += "released";
         "end_turn"
@@ -444,6 +544,15 @@ impl Agy {
         update(session, json!({"sessionUpdate": "tool_call_update", "toolCallId": call, "status": if failed { "failed" } else { "completed" }}));
         format!("{title} -> {}{body}", if failed { "error: " } else { "" })
     }
+}
+
+fn ends(session: &str) {
+    ended(session, "bg", MADE);
+}
+
+/// The end of a call that ran, with what it gave.
+fn ended(session: &str, call: &str, gave: &str) {
+    update(session, json!({"sessionUpdate": "tool_call_update", "toolCallId": call, "status": "completed", "content": [{"type": "content", "content": {"type": "text", "text": gave}}]}));
 }
 
 fn hostile(session: &str) {

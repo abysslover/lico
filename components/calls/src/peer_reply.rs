@@ -34,9 +34,9 @@ pub fn try_defer_peer_reply(
 }
 
 /// Whether the program was asked to empty its conversation, has not said so (M36-P02), and has an input already. The next one waits here: what is taken up just before the conversation is empty is given to
-/// the new one again, and stands before all that waits.
+/// the new one again, and stands before all that waits. agy, whose conversation is made short, gets none (M36-P08).
 pub fn one_at_a_time(s: &Session) -> bool {
-    s.emptying.is_some() && (s.busy || lico_core::program::of_link(s).is_some_and(|program| !program.has(s).is_empty()))
+    s.emptying.is_some() && (s.driver.is_some() || s.busy || lico_core::program::of_link(s).is_some_and(|program| !program.has(s).is_empty()))
 }
 
 /// A turn of `s` is over: hand its program the peer replies that were held back. The program of a driver keeps inputs in line by itself, so it gets them also when another input is there

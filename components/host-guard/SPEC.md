@@ -1,4 +1,4 @@
-# lico-host-guard 0.0.16: the specification
+# lico-host-guard 0.0.17: the specification
 
 **Purpose.** Host guardrails, telemetry, handoff storage, and local client/probe helpers extracted from `hostd`: memory guard (`guard`), per-account quota (`quota`), per-session token telemetry (`tokens`), slash command listener (`slash`), per-session call rate limits and refusal text (`call_limits`), Claude account issue classification (`account_issue`), abstract-socket credential key broker (`broker`), local host socket client (`client`), external conversation holder scanner (`held`), private handoff inbox storage and retention (`handoff`), bounded handoff reader (`inbox_read`), and isolated provider model probe (`offered_probe`).
 
@@ -41,6 +41,8 @@
 Unit tests live inside each module (`guard`, `quota`, `tokens`, `slash_tests`, `call_limits_tests`, `account_issue/tests`, `client_tests`, `held/tests`, `handoff`, `inbox_read/tests`, `offered_probe/tests`). Contract tests in `tests/contract.rs` verify public API surfaces across modules including `handoff::Scratch`, `call_limits`, `guard`, `quota`, `tokens`, `account_issue`, `slash`, `inbox_read`, and `offered_probe`.
 
 ## Changes
+
+0.0.17: `tokens::NOT_COMPACTED` and `tokens::NOT_SEEN`: the lines of the record that say that a conversation was not shortened, or that Lico cannot see whether it was (M36-P08).
 
 0.0.16: `tokens::observe_codex` takes whether the message is of the main thread. The tokens of each thread of a Codex program are counted for themselves and added up; an agent no longer says how full the conversation is (M36-P05).
 

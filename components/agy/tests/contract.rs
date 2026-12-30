@@ -509,3 +509,34 @@ fn a_line_that_is_over_the_limit_and_is_no_whole_message_is_said_with_its_size_l
     assert!(all.iter().any(|e| matches!(e, Effect::Rec(Rec::Note(text)) if text.starts_with("[line ") && text.ends_with(" omitted]"))), "{all:?}");
     link.stop();
 }
+
+/// The conversation is made short in the program that runs (M36-P08): the sign is looked for in the transcript under the home the program has, and whoever asked hears of it when the host was told.
+#[test]
+fn a_link_makes_the_conversation_short_when_the_sign_stands_in_the_transcript_and_asks_nothing_when_it_cannot_be_seen() {
+    let dir = dir("shorter");
+    let logs = dir.join(".gemini/antigravity-cli/brain/sess-1/.system_generated/logs");
+    let sign = json!({"step_index": 13, "source": "SYSTEM", "type": "CHECKPOINT", "status": "DONE"});
+    let first = json!({"jsonrpc": "2.0", "id": 3, "result": {"stopReason": "end_turn"}});
+    let short = json!({"jsonrpc": "2.0", "id": 4, "result": {"stopReason": "end_turn"}});
+    let arms = format!("3) {} ;;\n  4) printf '%s\\n' '{sign}' >> '{}'; {} ;;", say(first), logs.join("transcript.jsonl").display(), say(short));
+    let agy = Agy::new(program(&dir, "", &arms), Vec::new());
+    let seen = seen(Ok(Begin { home: Some(dir.clone()), ..begin(&dir) }), Policy::Allow);
+    let mut link = agy.start(seen.clone()).unwrap();
+    link.join_input("r1", "one").unwrap();
+    waited_for(&seen, "the end of the first turn", |e| matches!(e, Effect::Turn { .. }));
+    let (tell, told) = std::sync::mpsc::channel();
+    let tells = |tell: std::sync::mpsc::Sender<bool>| Box::new(move |done| { let _ = tell.send(done); });
+    assert_eq!(link.shorten(tells(tell.clone())).unwrap_err(), "option_unavailable");
+    std::fs::create_dir_all(&logs).unwrap();
+    std::fs::write(logs.join("transcript.jsonl"), format!("{sign}\n")).unwrap();
+    link.shorten(tells(tell.clone())).unwrap();
+    assert_eq!(told.recv_timeout(Duration::from_secs(10)), Ok(true));
+    let effects = effects_of(&seen);
+    assert!(effects.contains(&Effect::Shortened { done: true, open: false }) && sent(&effects).len() == 4, "{effects:?}");
+    assert!(!link.stand().holds && link.has() == ["r1"], "this host takes nothing out of the line");
+    // a program that ends first tells nobody
+    link.shorten(tells(tell)).unwrap();
+    link.stop();
+    assert!(told.recv_timeout(Duration::from_secs(10)).is_err());
+    std::fs::remove_dir_all(&dir).unwrap();
+}

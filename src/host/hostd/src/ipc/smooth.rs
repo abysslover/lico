@@ -4,7 +4,7 @@
 //! Claude Code also asks between two steps of a turn (`claude::between`, M33-P41): a long piece of work is stopped there before the program would make its conversation shorter, and goes on in the empty one.
 //!
 //! Nothing is lost by it: the record and the program's own file of the earlier conversation stay; a session with a question or a goal waits for its end, and one with
-//! background work goes on in the program that runs, where that work and the news of its end stay (Claude and Codex, M33-P24; agy waits); the login is the same.
+//! background work goes on in the program that runs, where that work and the news of its end stay (Claude and Codex, M33-P24; agy in a short context, M36-P08); the login is the same.
 
 use std::collections::HashSet;
 use std::io::{Read, Write};
@@ -17,6 +17,9 @@ use super::bots_ops::state_dir;
 use crate::continuation::smooth;
 use crate::core::{self, Shared};
 use crate::session::{Session, State};
+
+#[path = "smooth_late.rs"]
+pub(super) mod late;
 
 /// The largest hand-over that is read back.
 const MOST: u64 = 1 << 20;
@@ -102,6 +105,7 @@ impl Made {
     /// to nothing (`put_back`); the words of an emptying that is not confirmed are none of that: the conversation they are for did not come.
     pub(super) fn stands(self, s: &Session) -> Result<(), &'static str> {
         let place = &self.place;
+        late::forgotten(place);
         if s.emptying.is_none() {
             forget(place);
             if place.exists() {
@@ -131,6 +135,20 @@ pub(super) fn put_back(shared: &Shared, s: &Session) {
 /// The program of `s` goes on as it is, and reads `text` in the place of the words that stand there: those are for a program that is started later, which has nothing of the work that runs now.
 pub(super) fn for_the_same(shared: &Shared, s: &Session, text: &str) {
     if let Some(place) = place(shared, &s.id) { let _ = written(&place.with_extension("same"), &format!("{}\n{text}", s.agent_pid)); }
+}
+
+/// The program of `s` goes on in a conversation that is short now (M36-P08): its words learn what was said since they were made.
+pub(super) fn was_shortened(shared: &Shared, s: &mut Session, since: Option<&str>) {
+    let Some(place) = place(shared, &s.id) else { return };
+    if let Some((since, words)) = since.zip(words_for(&place, s)) { for_the_same(shared, s, &format!("{words}{since}")); }
+    the_old_are_over(&place, s);
+}
+
+/// The words that stand there for the program of `s`, which is given them now.
+pub(super) fn taken(shared: &Shared, s: &mut Session) -> Option<String> {
+    let words = place(shared, &s.id).filter(|place| !has(place, s.agent_pid)).and_then(|place| words_for(&place, s))?;
+    given(shared, s);
+    Some(words)
 }
 
 /// The words that stand there, and the last record they know (none: a build of the host before M36-P02 wrote them).
@@ -234,8 +252,7 @@ pub(crate) fn turn_cut(shared: &Shared, session: &str) {
 
 fn due(shared: &Shared, session: &str, found: &Arc<Mutex<Session>>) -> bool {
     full(shared, session, 0).is_some()
-        && crate::chats::helpers::at_work(session) == 0 // (the workers of a swarm and the sub-agents of agy end with the program)
-        && { let s = found.lock().unwrap(); smooth::rests(&s) && crate::hooks::refuse_input(&s).is_ok() }
+        && { let s = found.lock().unwrap(); smooth::rests(&s) && super::shorter::lets_go_on(&s) && crate::hooks::refuse_input(&s).is_ok() }
 }
 
 fn go_on(shared: &Arc<Shared>, found: &Arc<Mutex<Session>>, cut: bool) {
@@ -246,6 +263,7 @@ fn go_on(shared: &Arc<Shared>, found: &Arc<Mutex<Session>>, cut: bool) {
     if let Err(code) = done {
         let session = found.lock().unwrap().id.clone();
         eprintln!("lico-host: did not go on by itself session={session} cause={code}");
+        if code == super::shorter::FAILED { return; } // (the next turn may end better)
         REFUSED.lock().unwrap().get_or_insert_with(HashSet::new).insert(session);
     }
 }
@@ -300,6 +318,7 @@ pub(crate) fn starts_again(shared: &Shared, s: &mut Session) {
 pub(crate) fn removed(shared: &Shared, session: &str) {
     let Some(place) = place(shared, session) else { return };
     remove(&place);
+    late::forgotten(&place);
     let unfinished = |name: &str| name.strip_prefix(session).is_some_and(|rest| rest.starts_with(".new"));
     for one in place.parent().and_then(|folder| std::fs::read_dir(folder).ok()).into_iter().flatten().flatten() {
         if one.file_name().to_str().is_some_and(unfinished) { let _ = std::fs::remove_file(one.path()); } // (of a host that ended while it wrote them)

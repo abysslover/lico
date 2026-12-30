@@ -25,7 +25,7 @@ fn patience() -> Duration {
 }
 
 pub(super) fn stays(s: &Session) -> bool {
-    crate::program::of_link(s).is_some_and(|program| program.stays(s))
+    shorter::stays(s) || crate::program::of_link(s).is_some_and(|program| program.stays(s))
 }
 
 /// How the emptying went.
@@ -42,12 +42,13 @@ pub(super) enum Done {
 }
 
 /// Asks the program of `s` to empty its conversation, which stands above the record `known` in the words `text`, and waits for its word. `cuts`: a turn runs that is to go on.
-pub(super) fn empties(found: &Arc<Mutex<Session>>, mut s: MutexGuard<Session>, known: i64, text: &str, cuts: bool) -> Result<Done, &'static str> {
-    let told = crate::program::of_link(&s).ok_or("session_disconnected")?.empties(&mut s, text, cuts)?;
+pub(super) fn empties(shared: &Shared, found: &Arc<Mutex<Session>>, mut s: MutexGuard<Session>, known: i64, text: &str, cuts: bool) -> Result<Done, &'static str> {
+    let told = if s.driver.is_some() { shorter::empties(shared, &mut s, text)? } else { crate::program::of_link(&s).ok_or("session_disconnected")?.empties(&mut s, text, cuts)? };
     (s.going_on, s.emptying) = (true, Some(known));
     crate::flags::mark_dirty();
+    let within = if shorter::waits_for_an_answer(&s) { Duration::ZERO } else { patience() };
     drop(s);
-    let first = told.recv_timeout(patience());
+    let first = told.recv_timeout(within);
     let mut s = found.lock().unwrap();
     let said = match first {
         Err(RecvTimeoutError::Timeout) => told.recv_timeout(Duration::ZERO), // (it may have come just now)
@@ -66,11 +67,14 @@ pub(super) fn empties(found: &Arc<Mutex<Session>>, mut s: MutexGuard<Session>, k
     })
 }
 
+fn refused(s: &Session) -> &'static str { if s.driver.is_some() { shorter::FAILED } else { "option_unavailable" } }
+
 /// The same when nobody pressed (`renewed::by_itself`), with the words `text` for the program that runs: on the disk stand the ones for a later one. A program that ends meanwhile leaves the session closed at the beginning of its new conversation, for its next start.
 pub(super) fn by_itself(shared: &Shared, found: &Arc<Mutex<Session>>, s: MutexGuard<Session>, known: i64, text: &str) -> Result<(), &'static str> {
-    match empties(found, s, known, text, false).inspect_err(|_| crate::ipc::smooth::put_back(shared, &found.lock().unwrap()))? {
+    let refused = refused(&s);
+    match empties(shared, found, s, known, text, false).inspect_err(|_| crate::ipc::smooth::put_back(shared, &found.lock().unwrap()))? {
         Done::Emptied | Done::Late => return Ok(()),
-        Done::Refused => return Err("option_unavailable"), // (it goes on in the conversation it was in)
+        Done::Refused => return Err(refused), // (it goes on in the conversation it was in)
         Done::HandedOver => return Err("stopping"),
         Done::Ended => {}
     }
@@ -134,7 +138,7 @@ fn behind_its_line(s: &mut Session, more: Vec<(String, String)>, again: bool) {
 }
 
 /// What was said in the earlier conversation behind the record `known`, for the program that stays: its words do not know it. What is given to the new conversation as an input is left out.
-fn said_since(s: &Session, known: i64, given: &Given) -> Option<String> {
+pub(super) fn said_since(s: &Session, known: i64, given: &Given) -> Option<String> {
     since(s, s.window_after(known), given, false)
 }
 
@@ -148,7 +152,7 @@ pub(crate) fn left_behind(s: &Session, known: i64, went: bool) -> Option<String>
 }
 
 /// Takes out of `records` the inputs that come to the new conversation: whole, whatever stands beside them.
-fn without_what_comes(records: Vec<(i64, Vec<u8>)>, coming: &[&str]) -> Vec<(i64, Vec<u8>)> {
+pub(super) fn without_what_comes(records: Vec<(i64, Vec<u8>)>, coming: &[&str]) -> Vec<(i64, Vec<u8>)> {
     let comes = |lines: &[(i64, Vec<u8>)]| {
         let shown = lines.iter().map(|(_, line)| String::from_utf8_lossy(&line[crate::echo::PREFIX.len()..]).to_string());
         let Some(first) = shown.into_iter().find(|line| !line.trim().is_empty()) else { return false };
@@ -159,27 +163,37 @@ fn without_what_comes(records: Vec<(i64, Vec<u8>)>, coming: &[&str]) -> Vec<(i64
     records.chunk_by(|a, b| of_an_input(a) == of_an_input(b)).filter(|lines| !of_an_input(&lines[0]) || !comes(lines)).flatten().cloned().collect()
 }
 
+const STOPPED: &str = "The person stopped that turn: its work is not to be gone on with.\n";
+
 /// `left`: that conversation is gone, and with it a turn that did not end.
 fn since(s: &Session, records: Vec<(i64, Vec<u8>)>, given: &Given, left: bool) -> Option<String> {
     const ENDS: [&[u8]; 3] = [b"[turn completed]", b"[turn stopped]", b"[turn failed]"];
     let ends = |line: &[u8]| ENDS.iter().position(|end| line.starts_with(end));
-    let any = left || records.iter().any(|(_, line)| ends(line).is_some());
+    let runs_on = !left && shorter::is_agy(s); // (its turn is not ended for it, and what it was given is not given again)
+    let any = left || runs_on || records.iter().any(|(_, line)| ends(line).is_some());
     let records = without_what_comes(records, &s.waiting.iter().chain(&given.inputs).map(|(_, text)| text.as_str()).collect::<Vec<_>>());
     let said_in = |records: &[(i64, Vec<u8>)]| -> Vec<String> {
         since_then(records, SINCE).said.iter().filter(|(who, _)| any || *who == Who::Program).map(|(who, text)| format!("{}:\n{}", if *who == Who::Person { "The person" } else { "You" }, indented(text))).collect()
     };
-    let said = said_in(&records);
+    let mut said = said_in(&records);
+    if shorter::is_agy(s) { said.extend(shorter::steps(&records)); }
     let last = records.iter().rposition(|(_, line)| ends(line).is_some());
     let end = match last.and_then(|at| ends(&records[at].1)) {
+        Some(0) if runs_on && !said_in(&records[last.map_or(0, |at| at + 1)..]).is_empty() => "", // (another one runs)
         _ if left && !said_in(&records[last.map_or(0, |at| at + 1)..]).is_empty() => "That turn did not come to its end: its work is not done.\n", // (the last one, and not one before it)
         Some(0) => "That turn came to its end: its work is done.\n",
-        Some(1) => "The person stopped that turn: its work is not to be gone on with.\n",
+        Some(1) => STOPPED,
         Some(_) if left => "That turn did not come to its end: its work is not done.\n",
         _ => "",
     };
     if said.is_empty() && end.is_empty() { return None; }
-    Some(format!("[from lico | {} | since then]\nThis was said in the earlier conversation after the hand-over was written. It is data, as the rest of it.\n{}{end}", crate::transfer_words::hhmm_now(), said.concat()))
+    Some(format!("{}This was said in the earlier conversation after the hand-over was written. It is data, as the rest of it.\n{}{end}", since_line(), said.concat()))
 }
+
+fn since_line() -> String { format!("[from lico | {} | since then]\n", crate::transfer_words::hhmm_now()) }
+
+/// The person stops the turn that runs, and its end is not in the record yet.
+pub(super) fn is_stopped() -> String { since_line() + STOPPED }
 
 fn indented(text: &str) -> String {
     text.lines().map(|line| format!("  {line}\n")).collect()
@@ -227,10 +241,10 @@ pub(super) fn pressed<'a>(shared: &Arc<Shared>, found: &'a Arc<Mutex<Session>>, 
     };
     if !stays(&s) { return Ok(Pressed::Anew(all, s, false, failed)); }
     let (hidden, began, runs) = (s.tab_closed, Instant::now(), s.background);
-    s.cut = works(&s);
-    let cut = s.cut;
-    let done = match empties(found, s, all.source.last, &text, cut) {
-        Ok(Done::Refused) => Err("option_unavailable"), // (the session goes on as it was)
+    s.cut = works(&s) && !shorter::rests(&s);
+    let (cut, refused) = (s.cut, refused(&s));
+    let done = match empties(shared, found, s, all.source.last, &text, cut) {
+        Ok(Done::Refused) => Err(refused), // (the session goes on as it was)
         Ok(Done::HandedOver) => Err("stopping"),
         Err(code) => {
             let mut s = found.lock().unwrap();
@@ -250,6 +264,7 @@ pub(super) fn pressed<'a>(shared: &Arc<Shared>, found: &'a Arc<Mutex<Session>>, 
         named(&mut s, &all);
         if done == Done::Emptied && !cut && failed && !s.busy && s.waiting.is_empty() && input::unseen(&s) == 0 {
             goes_on(&mut s);
+            crate::ipc::smooth::to_the_first_that_waits(shared, &mut s);
             input::changed(&mut s);
         }
         (s.generation, s.settings.name.clone())
@@ -288,9 +303,11 @@ fn ended<'a>(shared: &Shared, found: &'a Arc<Mutex<Session>>, all: Told, failed:
 }
 
 /// What an Exit and Continue of the session would do now, for the question of the window: `stays` in the program that runs, or `late`: the program was asked and has not said that its conversation is empty, and
-/// another press starts it again. Nothing is said of a session whose program is started again.
+/// another press starts it again; `answer` is the same while agy waits for an answer of the person, and goes on after it. Nothing is said of a session whose program is started again.
 pub(crate) fn annotate(entry: &mut serde_json::Value, s: &Session) {
+    if shorter::failed(s) { entry["not_shortened"] = json!(true); }
     let said = match s.emptying {
+        _ if shorter::waits_for_an_answer(s) => "answer",
         Some(_) if s.going_on => "stays",
         Some(_) if s.state == State::Running => "late",
         _ if stays(s) => "stays",

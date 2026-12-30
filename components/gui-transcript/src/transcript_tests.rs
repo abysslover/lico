@@ -25,6 +25,7 @@ fn internal_control_events_are_classified_for_hiding_while_errors_tools_forged_l
         "[turn interrupted]",
         "[error] rate limit",
         "[tool error]",
+        "[not compacted] The conversation could not be shortened.",
         "[input refused] busy",
         "[account issue] token expired",
         "[log recovered: 8 byte(s) of a damaged tail and 1 segment(s) set aside]",

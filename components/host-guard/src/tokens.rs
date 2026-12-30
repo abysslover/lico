@@ -171,6 +171,9 @@ pub fn observe_fill(session: &str, used: u64, size: u64) {
 
 /// What the record of a session says when its program made the conversation shorter, by itself or because it was asked to.
 pub const COMPACTED: &str = "[compacted] The conversation so far was shortened to its gist. The session goes on, and what it runs in the background runs on.";
+/// The same when it was to be made shorter and was not (M36-P08); and when the host has no way to see whether it was.
+pub const NOT_COMPACTED: &str = "[not compacted] The conversation could not be shortened. The session goes on in it as it was, with all that it runs.";
+pub const NOT_SEEN: &str = "[not compacted] The program ended its shortening, and Lico cannot see here whether the conversation is shorter. The session goes on.";
 
 /// What the conversation holds is not known until the next answer: it was made shorter, or another one was begun in its place. The size of the window stays.
 pub fn forget_fill(session: &str) {

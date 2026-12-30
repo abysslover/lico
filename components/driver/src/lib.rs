@@ -105,6 +105,22 @@ pub struct Given {
 /// The work that makes a `Given`: it is done with nothing locked, by the time it is given at the latest.
 pub type HandOver = Box<dyn FnOnce(std::time::Instant) -> Option<Given> + Send>;
 
+/// Who is told how a wish came out.
+pub type Told = Box<dyn FnOnce(bool) + Send>;
+
+/// What a program that runs holds and waits for (`Link::stand`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Stand {
+    /// Something would end with the program: a turn, work beside it, a helper, a timer, a goal, or it is not known that there is none.
+    pub holds: bool,
+    /// Work that was seen to begin and not to end runs beside the turn.
+    pub runs: bool,
+    /// A question of the program is open: the next words it is given are the answer.
+    pub asks: bool,
+    /// The conversation could not be made shorter when that was tried last, and nothing was said to it since.
+    pub not_shortened: bool,
+}
+
 /// What a session of a driver kind holds while it is alive.
 pub trait Link: Send {
     /// The host is about to become another build of itself, and the pipes of its programs are shut to further lines: how what runs goes over. None (a kind whose work is in the host itself): it is
@@ -150,6 +166,21 @@ pub trait Link: Send {
     /// A switch of the program's model (`what` is `model`) or effort (`effort`) to `value` (M25-P14): the request goes to the program and its answer is given to `offered::answer` with `token`.
     /// Never blocks and never takes the session's lock. A kind whose program has no such choice (a local model server) refuses.
     fn choose(&mut self, _token: &str, _what: &str, _value: &str) -> Result<(), &'static str> {
+        Err("option_unavailable")
+    }
+    /// What the program holds and waits for now (M36-P08), as its link knows it. Nothing for a kind that cannot make its conversation shorter in the program that runs.
+    fn stand(&self) -> Stand {
+        Stand::default()
+    }
+    /// These inputs, given to it before or after this, are no answer to a question of its program: they were written before it asked. Only a later one is.
+    fn no_answers(&mut self, _request_ids: Vec<String>) {}
+    /// The inputs that were given to it and that its program has not begun on, by their request ids.
+    fn has(&self) -> Vec<String> {
+        Vec::new()
+    }
+    /// The conversation is to be made short in the program that runs, for a new context that the host hands it (M36-P08). `tell` hears whether it was, after the host was told; it is let go of when
+    /// the program ends first. An error: nothing was asked of the program. Never blocks and never takes the session's lock.
+    fn shorten(&mut self, _tell: Told) -> Result<(), &'static str> {
         Err("option_unavailable")
     }
 }

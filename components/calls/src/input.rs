@@ -41,6 +41,8 @@ pub fn send_with_attachments(shared: &Shared, session: &str, generation: Option<
         return Ok(obj(json!({"session": s.id, "request_id": request_id, "state": state.name(), "duplicate": true})));
     }
     if s.closes { return Err("session_disconnected"); } // the person closed it while its program was changed, and that change is coming to its end
+    let shortens = s.driver.is_some() && s.emptying.is_some() && s.state == State::Running && !asks(&s);
+    if shortens && has_attachment { return Err("busy"); } // (agy is given nothing while its conversation is made short, and a picture that went would go past the words before it, M36-P08)
     if s.going_on {
         if has_attachment { return Err("busy"); } // a picture is given to a program that is there and is kept nowhere for one that is not: the sender still has it, and is told to send it again
         if !s.wait(request_id, send_text.to_string()) { return Err("busy"); } // its program is being changed (M33-P17): handed over as soon as the new one is there
@@ -55,6 +57,8 @@ pub fn send_with_attachments(shared: &Shared, session: &str, generation: Option<
     let ran = s.busy;
     if !ran && s.waiting.is_empty() { s.peer_turn.at_rest(); }
     let held_back = !has_attachment && holds_back(&s, text);
+    let goes_past = if s.driver.is_some() && !held_back && !compacts(text) && (!ran || s.emptying.is_some()) { let with_it = if ran { has(&s) } else { Vec::new() }; s.waiting.iter().filter(|(id, _)| !with_it.contains(id)).count() } else { 0 }; // (an answer to a question goes past what waits, M36-P08)
+    let behind_the_answer = !ran && compacts(text) && asks(&s); // (a question is no place for it: its link keeps it until the question was answered, M36-P08)
     if held_back {
         if !s.wait(request_id, send_text.to_string()) { return Err("busy"); }
         s.record_input(request_id, text, origin, lico_core::session::now_secs());
@@ -68,8 +72,9 @@ pub fn send_with_attachments(shared: &Shared, session: &str, generation: Option<
             let joins = !compacts(text) && (origin == Origin::Person || !s.peer_turn.answers_a_session());
             let link = s.driver.as_mut().unwrap();
             if joins { link.join_input(request_id, send_text)?; } else { link.send_input(request_id, send_text)?; }
-            s.set_busy(true);
+            if !behind_the_answer { s.set_busy(true); }
             s.record_input(request_id, text, origin, lico_core::session::now_secs());
+            if goes_past > 0 { s.peer_turn.goes_past(goes_past); }
             if !joins { s.peer_turn.last_waits(); }
         } else {
             if !s.driver.as_ref().is_some_and(|l| l.takes_images()) {
@@ -124,8 +129,9 @@ pub fn send_with_attachments(shared: &Shared, session: &str, generation: Option<
     }
     if opened.is_some() { lico_core::hooks::opening_went(shared, &mut s, true); }
     if held_back { // (it waits already)
-    } else if ran || s.emptying.is_some() { // (what the program has while its conversation is emptied may come to the new one, M36-P02)
+    } else if ran || behind_the_answer || s.emptying.is_some() { // (what the program has while its conversation is emptied may come to the new one, M36-P02)
         s.wait(request_id, if has_attachment { format!("{send_text}\n[{} picture(s) sent with this were lost when Lico was started again: ask for them if you need them]", attachments.len()) } else { send_text.to_string() });
+        if let Some(at) = s.waiting.len().checked_sub(goes_past + 1).filter(|_| goes_past > 0) { s.waiting[at..].rotate_right(1); }
     } else if compacts(text) {
         s.compacting = s.busy;
     }
@@ -180,7 +186,8 @@ pub fn interrupt(shared: &Shared, session: &str, generation: i64) -> Reply {
     }
     lico_core::hooks::refuse_input(&s)?; // a turn of another process on this conversation is not ours to end (M25-P30)
     let state = if !s.busy {
-        "idle"
+        let at_it = s.emptying.is_some() && !asks(&s); // (with no turn open agy may still be at the `/compact` it was given, M36-P08)
+        if at_it && s.driver.as_mut().is_some_and(|link| link.interrupt().is_ok()) { "stopping" } else { "idle" }
     } else {
         if let Some(program) = lico_core::program::of_link(&s) {
             program.interrupt(&mut s)?;
@@ -248,19 +255,68 @@ pub fn changed(s: &mut lico_core::session::Session) {
     hand_over(s);
 }
 
+/// The same when a turn is open in the program and goes on (agy, M36-P08): what waited goes into it. What another session asked, or answered, stays a turn of its own, behind it.
+pub fn changed_in_a_turn(s: &mut lico_core::session::Session) {
+    (s.going_on, s.made_for_it, s.cut, s.told) = (false, false, false, None);
+    if std::mem::take(&mut s.closes) { return s.ends_closed(); }
+    if s.state != State::Running { return s.keep_all(); }
+    let (with_it, waiting) = (has(s), std::mem::take(&mut s.waiting));
+    let from = s.peer_turn.turns.len().saturating_sub(waiting.len());
+    no_answers(s, &waiting);
+    for (at, (request_id, text)) in waiting.into_iter().enumerate() {
+        if !with_it.contains(&request_id) {
+            if let Err(code) = gives(s, from + at, &request_id, &text) {
+                s.append(not_sent_again(code));
+                continue;
+            }
+            s.track_input(&request_id);
+        }
+        s.wait(&request_id, text);
+    }
+}
+
+/// What waited was written before the program asked something: it is no answer.
+fn no_answers(s: &mut lico_core::session::Session, waiting: &[(String, String)]) {
+    if asks(s) { s.driver.as_mut().into_iter().for_each(|link| link.no_answers(waiting.iter().map(|(id, _)| id.clone()).collect())); }
+}
+
+/// Gives the program of a driver an input that waited and has the turn `at`, as it would have been given when it was written (`send_with_attachments`): the words of the person go into the turn that is open, so that nothing
+/// they write later goes past them. A `/compact` is a turn of its own, and so is all that is not the person's while another session is owed an answer: nothing that it wrote goes past what it asked before.
+fn gives(s: &mut lico_core::session::Session, at: usize, request_id: &str, text: &str) -> Result<(), &'static str> {
+    let person = s.peer_turn.turns.get(at).is_some_and(|turn| turn.person) && crate::continuation::handoff::of_the_person(text); // (the turn of what the person let another session send counts as theirs)
+    let alone = compacts(text) || !person && s.peer_turn.answers_a_session();
+    let link = s.driver.as_mut().ok_or("session_disconnected")?;
+    if alone { link.send_input(request_id, text)? } else { link.join_input(request_id, text)? }
+    if let Some(turn) = s.peer_turn.turns.get_mut(at).filter(|_| alone && at > 0) { turn.own = true; } // (the first is the turn that runs)
+    Ok(())
+}
+
+fn not_sent_again(code: &str) -> Vec<u8> {
+    format!("[error] an input that waited could not be sent again ({code}): send it once more if it still matters").into_bytes()
+}
+
 /// A turn is over and the session is not being changed: its program gets what was held back for the time after it.
 pub fn turn_ended(s: &mut lico_core::session::Session) {
     if s.emptying.is_some() { hand_over(s); }
     crate::peer_reply::flush_deferred(s);
 }
 
-/// While it is not known whether the conversation is emptied (M36-P02) an input goes to the program only when it has no other, and a `/compact` not at all: a new conversation has no use for it.
+/// While it is not known whether the conversation is emptied (M36-P02) an input goes to the program only when it has no other, and a `/compact` not at all: a new conversation has no use for it. agy, whose
+/// conversation is made short (M36-P08), gets none but the answer to a question of its own.
 fn holds_back(s: &lico_core::session::Session, text: &str) -> bool {
-    s.emptying.is_some() && compacts(text) || crate::peer_reply::one_at_a_time(s)
+    s.emptying.is_some() && compacts(text) || crate::peer_reply::one_at_a_time(s) && !asks(s)
+}
+
+/// Whether agy asked the person something: the next words are the answer.
+fn asks(s: &lico_core::session::Session) -> bool {
+    s.driver.as_ref().is_some_and(|link| link.stand().asks)
 }
 
 fn has(s: &lico_core::session::Session) -> Vec<String> {
-    lico_core::program::of_link(s).map_or(Vec::new(), |program| program.has(s))
+    match &s.driver {
+        Some(link) => link.has(),
+        None => lico_core::program::of_link(s).map_or(Vec::new(), |program| program.has(s)),
+    }
 }
 
 /// How many inputs the program has in its own line of which nothing waits here: they were sent while it rested.
@@ -273,10 +329,15 @@ pub fn hand_over(s: &mut lico_core::session::Session) {
     if s.state != State::Running {
         return s.keep_all(); // (nothing is lost by a program that is not there)
     }
-    if s.driver.is_some() { s.peer_turn.all_wait(s.waiting.len()); }
+    if s.driver.is_some() {
+        if s.emptying.is_some() { return; } // (also with a question open: only what is written after it is the answer)
+        if s.peer_turn.turns.len() < s.waiting.len() { s.peer_turn.goes_over(s.waiting.len()); } // (a program that was started again: each has a turn)
+    }
     let (with_it, waiting) = (has(s), std::mem::take(&mut s.waiting));
+    let from = s.peer_turn.turns.len().saturating_sub(waiting.len());
+    no_answers(s, &waiting);
     lico_core::flags::mark_dirty();
-    for (request_id, text) in waiting {
+    for (at, (request_id, text)) in waiting.into_iter().enumerate() {
         if with_it.contains(&request_id) || holds_back(s, &text) {
             s.wait(&request_id, text);
             continue;
@@ -284,7 +345,7 @@ pub fn hand_over(s: &mut lico_core::session::Session) {
         let ran = s.busy;
         let sent = match (lico_core::program::of_link(s), s.driver.is_some()) {
             (Some(program), _) => program.send_input(s, &request_id, &text, Vec::new()),
-            (None, true) => s.driver.as_mut().map_or(Err("session_disconnected"), |link| link.send_input(&request_id, &text)),
+            (None, true) => gives(s, from + at, &request_id, &text),
             (None, false) => s.input_tx.as_ref().and_then(|tx| tx.try_send(format!("I {request_id} {}", lico_util::hex::hex(text.as_bytes()))).ok()).ok_or("session_disconnected"),
         };
         match sent {
@@ -294,7 +355,7 @@ pub fn hand_over(s: &mut lico_core::session::Session) {
                 s.compacting |= !ran && compacts(&text);
                 if ran || s.emptying.is_some() || s.gone_over { s.wait(&request_id, text); }
             }
-            Err(code) => s.append(format!("[error] an input that waited could not be sent again ({code}): send it once more if it still matters").into_bytes()),
+            Err(code) => s.append(not_sent_again(code)),
         }
     }
 }
@@ -376,6 +437,111 @@ mod tests {
         });
         assert_eq!((w.delivered(ONE).as_deref(), w.delivered(ONE)), (Some("third"), None));
         assert!(w.with(ONE, |s| { s.advance_input("r4", InputState::Observed); s.waiting.is_empty() && !s.gone_over }));
+    }
+
+    /// A program of a driver kind: what it was given, whether that joins the turn, and how it stands.
+    struct Program(std::sync::Arc<std::sync::Mutex<(Vec<String>, lico_driver::Stand)>>);
+
+    impl lico_driver::Link for Program {
+        fn send_input(&mut self, _: &str, text: &str) -> Result<(), &'static str> {
+            self.0.lock().unwrap().0.push(format!("own {text}"));
+            Ok(())
+        }
+        fn join_input(&mut self, _: &str, text: &str) -> Result<(), &'static str> {
+            self.0.lock().unwrap().0.push(format!("joins {text}"));
+            Ok(())
+        }
+        fn stand(&self) -> lico_driver::Stand {
+            self.0.lock().unwrap().1
+        }
+        fn stop(&mut self) {}
+        fn purge(&mut self) {}
+        fn no_answers(&mut self, request_ids: Vec<String>) {
+            self.0.lock().unwrap().0.push(format!("no answers {}", request_ids.join(" ")));
+        }
+        fn interrupt(&mut self) -> Result<(), &'static str> {
+            self.0.lock().unwrap().0.push("stops".into());
+            Ok(())
+        }
+        fn takes_images(&self) -> bool {
+            true
+        }
+        fn alive(&self) -> bool {
+            true
+        }
+    }
+
+    /// agy gets nothing while its conversation is made short, but the answer to a question of its own; then what waited goes into the turn that is open, and what another session asked behind it (M36-P08).
+    #[test]
+    fn while_the_conversation_of_agy_is_made_short_only_the_answer_to_its_question_reaches_it() {
+        let w = world(&[ONE]);
+        let program = Program(Default::default());
+        let (given, asks) = (program.0.clone(), |given: &std::sync::Mutex<(Vec<String>, lico_driver::Stand)>, asks| given.lock().unwrap().1.asks = asks);
+        let taken = || std::mem::take(&mut given.lock().unwrap().0);
+        w.with(ONE, |s| { (s.state, s.provider, s.emptying) = (State::Running, "agy", Some(3)); s.driver = Some(Box::new(program)); s.set_busy(true); s.peer_turn.on_record_input(true); });
+        for (id, text) in [("r1", "first"), ("r2", "/compact")] { send(&w.shared, ONE, None, id, text, Origin::Person, None).unwrap(); }
+        w.with(ONE, |s| { s.peer_turn.begin_call("s1", None, 1); });
+        send(&w.shared, ONE, None, "r3", "a question", Origin::Session(1), None).unwrap();
+        w.with(ONE, |s| hand_over(s));
+        assert!(taken().is_empty() && w.with(ONE, |s| s.waiting.len()) == 3);
+        asks(&given, true);
+        send(&w.shared, ONE, None, "r4", "left", Origin::Person, None).unwrap();
+        assert_eq!(taken(), ["joins left"]);
+        send(&w.shared, ONE, None, "r5", "/compact", Origin::Person, None).unwrap();
+        assert!(taken().is_empty(), "it is no answer");
+        asks(&given, false);
+        w.with(ONE, |s| { s.advance_input("r4", InputState::Observed); s.peer_turn.merge_steered_turn(); s.emptying = None; s.needs_no_compact(); changed_in_a_turn(s); });
+        assert_eq!(taken(), ["joins first", "own a question"]);
+        assert!(w.with(ONE, |s| s.busy && s.waiting.len() == 2 && s.peer_turn.turns.len() == 3 && s.peer_turn.turns[2].own), "kept until the program takes them");
+        // with nothing under way a question of the program keeps a `/compact` waiting, and the session is not at work for it
+        w.with(ONE, |s| { s.waiting.clear(); s.set_busy(false); });
+        asks(&given, true);
+        send(&w.shared, ONE, None, "r6", "/compact", Origin::Person, None).unwrap();
+        assert_eq!((taken(), w.with(ONE, |s| (s.busy, s.compaction()))), (vec!["own /compact".to_string()], (false, Some("waits"))));
+    }
+
+    /// What was left for agy while its conversation was made short, or its program was started again, is no answer to a question that it asked, and goes in the order it was written (M36-P08).
+    #[test]
+    fn what_waited_is_no_answer_to_agy_and_keeps_its_place_and_its_turn() {
+        let w = world(&[ONE]);
+        let program = Program(Default::default());
+        let given = program.0.clone();
+        let taken = || std::mem::take(&mut given.lock().unwrap().0);
+        w.with(ONE, |s| { (s.state, s.provider, s.emptying) = (State::Running, "agy", Some(3)); s.driver = Some(Box::new(program)); });
+        // the person stops agy, which has no turn open and is still at the `/compact`
+        assert_eq!((interrupt(&w.shared, ONE, w.with(ONE, |s| s.generation as i64)).unwrap()["state"].as_str(), taken()), (Some("stopping"), vec!["stops".to_string()]));
+        // a picture is not taken past the words that come before it, and is one that the sender still has
+        assert_eq!(send_with_attachments(&w.shared, ONE, None, "p1", "look", Origin::Person, &["a".to_string()]).unwrap_err(), "busy");
+        w.with(ONE, |s| { for (id, text) in [("r1", "first"), ("r2", "/compact"), ("r3", "second")] { s.peer_turn.on_record_input(true); assert!(s.wait(id, text.into())); } });
+        given.lock().unwrap().1.asks = true;
+        w.with(ONE, |s| { s.set_busy(true); hand_over(s) });
+        assert!(taken().is_empty() && w.with(ONE, |s| s.waiting.len()) == 3, "nothing goes until its conversation is short, also with a question open");
+        assert_ne!(send_with_attachments(&w.shared, ONE, None, "p2", "look", Origin::Person, &["a".to_string()]).unwrap_err(), "busy", "a picture may be the answer");
+        w.with(ONE, |s| { s.emptying = None; changed_in_a_turn(s); });
+        assert_eq!(taken(), ["no answers r1 r2 r3", "joins first", "own /compact", "joins second"]);
+        // a program that was started again: nothing of the turns before is left
+        given.lock().unwrap().1.asks = false;
+        w.with(ONE, |s| {
+            s.waiting.clear();
+            s.set_busy(false);
+            s.peer_turn = Default::default();
+            for (id, text) in [("r4", "third"), ("r5", "fourth")] { assert!(s.wait(id, text.into())); }
+            hand_over(s);
+            assert!(s.busy && s.peer_turn.turns.len() == 2, "each has a turn");
+        });
+        assert_eq!(taken(), ["joins third", "joins fourth"], "in one row: a later word of the person cannot go past them");
+        // what another session wrote stays behind what it asked, as it was written; the words of the person go into the turn that runs, as always
+        w.with(ONE, |s| {
+            s.waiting.clear();
+            s.peer_turn = Default::default();
+            s.peer_turn.on_record_input(true);
+            s.peer_turn.begin_call("other", Some("call-1".into()), 1);
+            s.peer_turn.on_record_question();
+            for _ in 0..2 { s.peer_turn.on_record_input(true); }
+            for (id, text) in [("r6", "asked"), ("r7", "[from session 'other' (s1) | message]\nsent"), ("r8", "third")] { assert!(s.wait(id, text.into())); }
+            changed_in_a_turn(s);
+        });
+        assert_eq!(taken(), ["own asked", "own [from session 'other' (s1) | message]\nsent", "joins third"]);
     }
 
     #[test]

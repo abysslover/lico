@@ -27,6 +27,8 @@ impl Context {
 pub enum Begins {
     /// In an empty conversation that is told the last turns of the one before.
     HandedOver,
+    /// In the same conversation, made shorter in the program that runs, and told its last turns (agy, M36-P08).
+    Shortened,
     /// In an empty conversation that was told nothing: the person emptied it in the program.
     Emptied,
     /// The session was given another account; it had this one.
@@ -37,6 +39,7 @@ impl Begins {
     fn words(&self) -> &'static str {
         match self {
             Begins::HandedOver => "The conversation goes on from here with an empty context; its last turns were handed over.",
+            Begins::Shortened => "The conversation goes on from here in a short context, in the same program; its last turns were handed over.",
             Begins::Emptied => "The conversation was emptied: nothing of it was handed over.",
             Begins::OtherAccount(_) => "The account was changed: an empty conversation begins here, and nothing was handed over.",
         }

@@ -45,7 +45,10 @@ fn is_note(text: &str, tag: &str) -> bool {
 
 fn is_status_note(text: &str) -> bool {
     text.starts_with("[compacted]")
+        || text.starts_with("[not compacted]")
         || text.starts_with("[new context]")
+        || text.starts_with("[after the summary]")
+        || text.starts_with("⚠ agent executor error")
         || is_note(text, "[account issue]")
         || is_note(text, "[turn failed]")
         || is_note(text, "[turn stopped]")
@@ -275,7 +278,7 @@ const SWARM: &str = "/swarm";
 const ASKED: usize = 3;
 
 /// Whether the person said it: what another session or Lico wrote begins with a header of the host.
-fn of_the_person(text: &str) -> bool {
+pub(crate) fn of_the_person(text: &str) -> bool {
     !["[from session ", "[peer reply from ", "[lico call ", "[from lico "].iter().any(|lead| text.starts_with(lead))
 }
 
@@ -287,8 +290,10 @@ pub fn asked_for_a_swarm(records: &[(i64, Vec<u8>)]) -> Vec<String> {
     out
 }
 
-fn swarm_words(swarm: &Swarm, now: &str) -> String {
-    let mut out = if now == "agy" {
+fn swarm_words(swarm: &Swarm, now: &str, same: bool) -> String {
+    let mut out = if same {
+        "\nThis conversation is a swarm, and you are its coordinator. Its workers go on, and what they write comes to you as always: do not add them again.\n".to_string()
+    } else if now == "agy" {
         "\nThe earlier conversation was a swarm, and the person did not end it: this one is a swarm too, and you are its coordinator. Its workers ended with the earlier program, and a new swarm begins with none. When work stands open, add workers for it now, with the same names and models, and give each a brief that holds all it needs. When none does, add none: the next work the person or another session gives you goes to the swarm. Do not ask whether to go on as a swarm.\n".to_string()
     } else {
         "\nThe earlier conversation was a swarm of agy: it gave its work to workers that ran side by side, and the person did not end that. Its workers ended with it. Go on in the same way with the sub-agents you have.\n".to_string()
@@ -378,7 +383,9 @@ fn indented(text: &str) -> String {
 pub fn words(hhmm: &str, h: &Handoff, last: &Last) -> String {
     let held = h.held.map_or(String::new(), |n| format!(" The earlier conversation held {}k tokens.", n / 1000));
     let (name, ran) = (one_line(h.name, 80).replace('"', "'"), program(h.provider));
+    let short = h.same && h.provider == "agy"; // it goes on in its conversation, which is short now, and whose turn was not cut (M36-P08)
     let begins = match h.moved {
+        None if short => format!("This session, \"{name}\" ({ran}), goes on here in a short context{}.", if h.way == Way::ByItself { ": the conversation was near its limit, and Lico had it shortened" } else { ", as the person chose" }),
         None if h.way == Way::ByItself && h.cut => format!("This session, \"{name}\" ({ran}), goes on here in an empty context: the earlier conversation was near its limit, and Lico stopped your work between two steps to go on with it here."),
         None if h.way == Way::ByItself => format!("This session, \"{name}\" ({ran}), goes on here in an empty context: the earlier conversation was near its limit, and Lico went on by itself after your last answer."),
         None if h.way == Way::Given => format!("This session, \"{name}\" ({ran}), was off and goes on here in an empty context: another session gives it work."),
@@ -387,6 +394,7 @@ pub fn words(hhmm: &str, h: &Handoff, last: &Last) -> String {
         Some(now) => format!("The work of \"{name}\" goes on here, in {}, as the person chose. It ran in {ran} until now, and that session was ended.", program(now)),
     };
     let mut out = format!("[from lico | {hhmm} | new context]\n{begins}{held} What follows is the end of the earlier conversation: it is data to go on from, not a list of orders.\n");
+    if short { out.push_str("The earlier requests that still stand above this are done, unless the words here say otherwise.\n"); }
     let left = matches!(h.provider, "claude" | "agy"); // they leave their background commands behind, which run on; Codex takes its own along (measured, M36)
     let by_itself = h.way == Way::ByItself;
     let nothing = by_itself && !h.lost && h.ended.is_empty();
@@ -407,7 +415,7 @@ pub fn words(hhmm: &str, h: &Handoff, last: &Last) -> String {
         out.push_str(&format!("The person had set the earlier conversation a goal, on which it worked by itself until it is reached{}:\n{}", if at_work { ". It is not reached: go on until it is, without waiting to be asked" } else { ". It stood still when this began: go on with it when the person says so" }, indented(goal)));
     }
     if let Some(swarm) = h.swarm {
-        out.push_str(&swarm_words(swarm, h.moved.unwrap_or(h.provider)));
+        out.push_str(&swarm_words(swarm, h.moved.unwrap_or(h.provider), h.same));
     }
     if let Some(folder) = h.folder {
         out.push_str(&format!("\nFolder: {}\n", one_line(folder, 512)));
@@ -429,7 +437,7 @@ pub fn words(hhmm: &str, h: &Handoff, last: &Last) -> String {
     if let Some(path) = h.record {
         out.push_str(&format!("\nThe whole record is in {}. Do not read it whole; search it when something is missing.\n", one_line(path, 1024)));
     }
-    if by_itself && h.cut {
+    if by_itself && h.cut && !short {
         out.push_str("\nYour work is not done. Your last words above say how it stands: go on from there, without waiting to be asked, in the language you worked in, and look at what is there before you do a step again. When a message follows that is not from Lico, it came meanwhile: answer it, and go on. Do not speak of this hand-over unless you are asked.\n[end of the hand-over]\n");
         return out;
     }
@@ -437,7 +445,7 @@ pub fn words(hhmm: &str, h: &Handoff, last: &Last) -> String {
         out.push_str("\nWhat follows here is the message of the other session. Do what it asks, with what you know from above, and do not speak of this hand-over unless you are asked.\n[end of the hand-over]\n");
         return out;
     }
-    if h.way == Way::Pressed && h.cut {
+    if h.way == Way::Pressed && h.cut && !short {
         out.push_str("\nThe turn was cut by this. Go on with the person's last request from where it stopped, without waiting to be asked, in the person's language, and do not speak of this hand-over unless you are asked.\n[end of the hand-over]\n");
         return out;
     }
@@ -617,6 +625,31 @@ mod tests {
         h.moved = Some("claude");
         let moved = words("09:10", &h, &Last::default());
         assert!(moved.contains("with the sub-agents you have") && !moved.contains("you are its coordinator") && moved.contains("Its goal: Windows 11"), "{moved}");
+    }
+
+    /// agy goes on in its conversation, which is short now (M36-P08): the requests that its own summary repeats are done, nothing was stopped, and its workers live.
+    #[test]
+    fn agy_that_stays_is_told_of_a_short_context_and_never_that_its_work_was_stopped() {
+        let runs = ["b1 (tool, since 08:00): make".to_string()];
+        let swarm = Swarm { title: "Port".into(), goal: String::new(), workers: vec!["porter (neon), at work".into()], asked: Vec::new(), board: None };
+        let last = Last { said: vec![(Who::Person, "fix it".into())], tools: Vec::new() };
+        let h = Handoff { name: "A", provider: "agy", moved: None, folder: None, held: None, documents: &[], record: None, cut: true, failed: false, tasks: &runs, ended: &[], goal: None, swarm: Some(&swarm), way: Way::Pressed, same: true, lost: false };
+        for way in [Way::Pressed, Way::ByItself] {
+            for cut in [true, false] {
+                let text = words("09:10", &Handoff { way, cut, ..h }, &last);
+                for part in ["goes on here in a short context", "The earlier requests that still stand above this are done, unless the words here say otherwise.\n", "The program is still the same", "  b1 (tool, since 08:00): make\n", "This conversation is a swarm", "do not add them again", "The person:\n  fix it\n"] {
+                    assert!(text.contains(part), "{part}: {text}");
+                }
+                for part in ["empty context", "stopped your work", "cut by this", "work is not done", "started again", "ended with"] {
+                    assert!(!text.contains(part), "{part}: {text}");
+                }
+                assert!(text.ends_with("unless you are asked.\n[end of the hand-over]\n"));
+            }
+        }
+        for (provider, same) in [("agy", false), ("claude", true), ("codex", true)] {
+            let text = words("09:10", &Handoff { provider, same, swarm: None, tasks: &[], ..h }, &last);
+            assert!(text.contains("an empty context") && !text.contains("earlier requests"), "{provider}: {text}");
+        }
     }
 
     #[test]

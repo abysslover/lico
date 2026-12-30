@@ -132,7 +132,7 @@ pub fn classify(text: &str) -> LineKind {
                 "new context" => return LineKind::WentOn,
                 _ => {}
             }
-            if matches!(note, "error" | "tool error" | "input refused" | "account issue" | "turn interrupted" | "turn stopped")
+            if matches!(note, "error" | "tool error" | "not compacted" | "input refused" | "account issue" | "turn interrupted" | "turn stopped")
                 || note.starts_with("turn failed")
                 || note.starts_with("log recovered:")
                 || note.starts_with("exit ")

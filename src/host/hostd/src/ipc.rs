@@ -38,7 +38,7 @@ pub(crate) use decisions::{offered as offers_the_decision_tool, tool as decision
 pub(crate) use bots_ops::tool as bot_tool; // the tool `bot` of a program in the Bots place or a pinned Bot (M25-P37)
 pub(crate) mod smooth; // a conversation near its limit goes on by itself (M33-P17)
 mod renewed; // `session.renew`: a session goes on in an empty context
-pub(crate) use renewed::{after_a_new_build, in_place, under_way as change_under_way}; // what a new build of the host waits for, and what it does with a change that was not over (M36-P01)
+pub(crate) use renewed::{after_a_new_build, in_place, shorter, under_way as change_under_way}; // what a new build of the host waits for, and what it does with a change that was not over (M36-P01)
 pub(crate) mod reopened; // a session that is off is opened again because another one asked for it by its name (M33-P51)
 mod continued; // `session.continue` (`ipc/continued.rs`): a part of this module too
 mod choices; // `session.choices` and `session.choose` (`ipc/choices.rs`): a part of this module, so the cycle of the hubs does not grow

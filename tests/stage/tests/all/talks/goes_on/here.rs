@@ -104,7 +104,8 @@ fn a_turn_that_runs_is_cut_and_the_program_is_told_so_and_a_session_that_cannot_
     assert_eq!(conn.refused(renew(&fresh, generation)), "no_conversation_yet");
     assert_eq!(conn.session(&fresh)["state"], "running");
     assert_eq!(conn.refused(renew("s0000000000000000", 1)), "unknown_session");
-    let (session, generation) = session_with_a_turn(&mut conn, &run.log, &project, "agy", "writer");
+    // codex: an agy whose turn runs is not cut any more (M36-P08, `shorter.rs`)
+    let (session, generation) = session_with_a_turn(&mut conn, &run.log, &project, "codex", "writer");
     says(&mut conn, &session, generation, "stall");
     until_said(&run.log, &session, "stalling");
     assert!(run.cli(&["session", "renew", &session]).status.success());

@@ -37,7 +37,7 @@
           "model?": {"type": "string", "max_length": 60}, "mode?": {"type": "string", "enum": ["auto", "default"]}, "activity?": {"type": "string", "enum": ["working", "idle"]},
           "account_issue?": {"type": "string"}, "state_at?": {"type": "integer", "minimum": 0}, "busy_since?": {"type": "integer", "minimum": 0},
           "background?": {"type": "integer", "minimum": 1}, "background_tasks?": {"type": "array", "items": {"is": "background_task"}}, "waiting?": {"type": "boolean"},
-          "helpers?": {"type": "array", "items": {"is": "helper"}}, "compaction?": {"type": "string", "enum": ["waits", "runs"]}, "renewal?": {"type": "string", "enum": ["stays", "late"]}, "chosen_next?": {"is": "chosen_next"},
+          "helpers?": {"type": "array", "items": {"is": "helper"}}, "not_shortened?": {"type": "boolean"}, "compaction?": {"type": "string", "enum": ["waits", "runs"]}, "renewal?": {"type": "string", "enum": ["stays", "late", "answer"]}, "chosen_next?": {"is": "chosen_next"},
           "last_event_at?": {"type": "integer", "minimum": 0}, "stalled?": {"type": "boolean"}, "credential_generation?": {"type": "integer", "minimum": 1}, "scratch?": {"type": "boolean"},
           "cwd?": {"type": "string", "max_length": 1024}, "workspace?": {"type": "string", "max_length": 4226}, "name?": {"type": "string", "max_length": 60},
           "auto_title?": {"type": "string", "max_length": 60}, "last_active_at?": {"type": "integer", "minimum": 0}, "tab_closed?": {"type": "boolean"},

@@ -56,6 +56,7 @@ pub(super) fn elsewhere(shared: &Arc<Shared>, session: &str, generation: i64, ki
     if !ran && !ran_at_first && !s.keeps_waiting {
         s.drop_waiting(); // (as in every start of a session that was closed)
     }
+    without_what_waits(&s, &mut end);
     (s.cut, s.going_on) = (in_place::works(&s) || swarm_works && ran, true); // what is said to it from now on waits, and goes to the new one
     let cut = s.cut || goal.as_ref().is_some_and(|goal| goal.active());
     if ran {
