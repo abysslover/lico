@@ -25,6 +25,7 @@ pub fn open(path: &Path) -> Result<Connection, Error> {
     conn.pragma_update(None, "journal_mode", "WAL")?;
     conn.pragma_update(None, "synchronous", "FULL")?;
     conn.pragma_update(None, "foreign_keys", "ON")?;
+    conn.pragma_update(None, "cache_size", -512)?; // cap per-board page cache at 512 KiB (many boards can stay open at once)
     migrate(&conn)?;
     Ok(conn)
 }

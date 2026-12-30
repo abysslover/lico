@@ -12,32 +12,32 @@ changes = 29
 
 [[solid]]
 file = "components/board/src/db.rs"
-source = "90fcf79d4d1b21abda8b82527d2a73a5c2dfc31a43de0869ebe0c79b7a48b653"
-tests = "9e5ae20251e802bc001cd6451995076819431d20c8aa17454d7ada796cd56e78"
+source = "f8021070fe687eaff47665e0c85b1f37c282686c0b19b23dbdf878f20d09ec6f"
+tests = "e40b4ed296a473196aa6bd0a883f8ad3cdac9772a20c6f69049cb7cb76f22d23"
 changes = 4
 
 [[solid]]
 file = "components/board/src/revise.rs"
 source = "4726a256b8105b2123b67f1392788f01673c2eddc141f2da9338ad91682c019d"
-tests = "9e5ae20251e802bc001cd6451995076819431d20c8aa17454d7ada796cd56e78"
+tests = "e40b4ed296a473196aa6bd0a883f8ad3cdac9772a20c6f69049cb7cb76f22d23"
 changes = 6
 
 [[solid]]
 file = "components/board/src/search.rs"
 source = "a3e07fdf725b2a4eff189caee1cb9d0bf589bb457781f7bd877d96035c6c0ff1"
-tests = "9e5ae20251e802bc001cd6451995076819431d20c8aa17454d7ada796cd56e78"
+tests = "e40b4ed296a473196aa6bd0a883f8ad3cdac9772a20c6f69049cb7cb76f22d23"
 changes = 3
 
 [[solid]]
 file = "components/board/src/store.rs"
 source = "17d3cd548cadba33ebfd190c2cd605058865334fd5d4d2c72180e1aab45a174d"
-tests = "9e5ae20251e802bc001cd6451995076819431d20c8aa17454d7ada796cd56e78"
+tests = "e40b4ed296a473196aa6bd0a883f8ad3cdac9772a20c6f69049cb7cb76f22d23"
 changes = 22
 
 [[solid]]
 file = "components/board/src/tabs.rs"
 source = "1f3a2387818e45f9dffd8062ee567b9ea0ada541bfadfc175fdf83d8e758cf4a"
-tests = "9e5ae20251e802bc001cd6451995076819431d20c8aa17454d7ada796cd56e78"
+tests = "e40b4ed296a473196aa6bd0a883f8ad3cdac9772a20c6f69049cb7cb76f22d23"
 changes = 7
 
 [[solid]]
@@ -97,7 +97,7 @@ changes = 9
 [[solid]]
 file = "components/calls/src/transfer_words.rs"
 source = "af2c8184fdb1580de76ad74a6610753d5369e5acd0c5d33ba306e4c1823e0c07"
-tests = "6b563564b1fc87cce2e03f6fc914468341fe9c416e0f8109786cf1cd13d479d1"
+tests = "7bd1a47c8a3490a241689791a763d4698ae9836c7addecd1a1ddf12f02450cc8"
 changes = 13
 
 [[solid]]

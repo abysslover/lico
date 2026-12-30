@@ -290,6 +290,13 @@ fn open_at_last(folder: &Path, mended: &mut usize) -> Option<Live> {
     }
 }
 
+/// Releases cached SQLite pages on the live `lico-said` store without blocking active queries or writes.
+pub(crate) fn shrink_memory() {
+    if let Some(live) = live() {
+        live.store.shrink_memory();
+    }
+}
+
 /// Whether this host has a store, or is opening it. Without one the index of the records is made.
 pub(super) fn is_here() -> bool {
     is_opening() || live().is_some_and(|live| !live.store.is_damaged())
@@ -604,12 +611,20 @@ impl Live {
         loop {
             let source = {
                 let mut old = locked(&self.old);
+                let mut trimmed = false;
                 loop {
                     if self.store.is_damaged() {
                         return;
                     }
                     match old.pop_front() {
                         Some(source) => break source,
+                        None if !trimmed => {
+                            drop(old);
+                            self.store.shrink_memory();
+                            lico_util::heap::trim_heap();
+                            trimmed = true;
+                            old = locked(&self.old);
+                        }
                         None => old = self.more.wait(old).unwrap_or_else(|poisoned| poisoned.into_inner()),
                     }
                 }
@@ -690,6 +705,8 @@ impl Live {
                     }
                 }
             }
+            self.store.shrink_memory();
+            lico_util::heap::trim_heap();
         }
     }
 }

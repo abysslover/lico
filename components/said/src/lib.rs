@@ -371,4 +371,16 @@ impl Store {
         self.tail.store(bytes as u64, Ordering::Relaxed);
         Ok(())
     }
+
+    /// Ask SQLite to release cached pages on the writer and idle reader connections without blocking active queries or writes.
+    pub fn shrink_memory(&self) {
+        if let Ok(conn) = self.write.try_lock() {
+            let _ = conn.execute_batch("PRAGMA shrink_memory;");
+        }
+        if let Ok(readers) = self.readers.try_lock() {
+            for conn in readers.iter() {
+                let _ = conn.execute_batch("PRAGMA shrink_memory;");
+            }
+        }
+    }
 }

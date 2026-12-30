@@ -648,3 +648,20 @@ fn a_store_that_was_there_with_wider_modes_is_closed_to_others() {
     }
     drop((store, second));
 }
+
+#[test]
+fn cache_size_is_capped_at_one_mib_and_shrink_memory_is_non_blocking_and_preserves_data() {
+    let f = Folder::new("shrink-mem");
+    let store = f.open();
+    let writer_cache: i64 = locked(&store.write).pragma_query_value(None, "cache_size", |r| r.get(0)).unwrap();
+    assert_eq!(writer_cache, -1024);
+    say(&store, "lico:m", &[line(0, 0, true, "keep me safe")]);
+    let reader_cache: i64 = store.with_reader(|c| Ok(c.pragma_query_value(None, "cache_size", |r| r.get(0))?)).unwrap();
+    assert_eq!(reader_cache, -1024);
+    // Holding the writer lock must not deadlock shrink_memory().
+    let held = store.write.lock().unwrap();
+    store.shrink_memory();
+    drop(held);
+    store.shrink_memory();
+    assert_eq!(found(&store, "keep me safe")["lico:m"].text, "keep me safe");
+}

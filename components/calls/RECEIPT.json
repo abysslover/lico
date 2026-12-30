@@ -1,18 +1,18 @@
 {
   "component": "lico-calls",
   "cost": {
-    "batch_compile_s": 32.4,
-    "batch_size": 13,
+    "batch_compile_s": 27.3,
+    "batch_size": 3,
     "budget": {
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 2.5,
-    "peak_mib": 27.4,
-    "wall_s": 0.18
+    "compile_s": 9.1,
+    "peak_mib": 12.9,
+    "wall_s": 0.24
   },
   "date": "2026-12-30",
-  "hash": "44fb19bd1097cb26637af2848c190df3a1dcded87048f1d7ada42c7bccf0612f",
+  "hash": "deb7540b3c50318ba2e98c38c853f0912823f28f6962a57741016966b2ef844f",
   "inputs": {
     "dependencies": [
       {
@@ -132,7 +132,7 @@
       ],
       [
         "src/test_support.rs",
-        "afa390adeeeb455808ed86bfe9a04b18ca499e29f6807f5264df7d3b21dd9385"
+        "e27100729e3b246f0ca10eab5a4a43ae451f9631472c906ff3143028e3763f84"
       ],
       [
         "src/transfer/conversation_tests.rs",
@@ -164,7 +164,7 @@
     "ignored": 0,
     "passed": 170
   },
-  "surface_hash": "f572c817180e2502a298bb0667a8f60d1b2b3f446b611d692cdb50239ced440e",
+  "surface_hash": "48421272593523dbba1b0f81f34b7a0a20740325860513897ea12de51deaad9d",
   "tool": "lico-xtask 0.1.0",
   "version": "0.0.40"
 }

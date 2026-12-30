@@ -218,6 +218,16 @@ impl Boards {
         }
     }
 
+    /// Ask SQLite to release cached pages on every open board connection without blocking active writers.
+    pub fn shrink_memory(&self) {
+        let Ok(open) = self.open.try_lock() else { return };
+        for board in open.values() {
+            if let Ok(b) = board.try_lock() {
+                let _ = b.conn.execute_batch("PRAGMA shrink_memory;");
+            }
+        }
+    }
+
     pub fn state(&self) -> &Path {
         &self.state
     }
@@ -232,6 +242,14 @@ fn all() -> &'static Mutex<HashMap<PathBuf, Arc<Boards>>> {
 /// project, whoever asks. A host has one state folder; the tests have one each.
 pub fn boards_for(state: &Path) -> Arc<Boards> {
     all().lock().unwrap_or_else(|e| e.into_inner()).entry(state.to_path_buf()).or_insert_with(|| Arc::new(Boards::new(state))).clone()
+}
+
+/// Ask SQLite to release cached pages across all currently open `Boards` sets without blocking or opening anything new.
+pub fn shrink_all_memory() {
+    let Ok(map) = all().try_lock() else { return };
+    for boards in map.values() {
+        boards.shrink_memory();
+    }
 }
 
 /// Let go of every open connection (the host is stopping); what was written is on disk and the next `boards_for` opens again.

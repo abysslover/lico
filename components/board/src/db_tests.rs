@@ -194,3 +194,27 @@ fn a_database_of_the_second_migration_is_upgraded_a_stalled_delivery_is_told_and
     assert_eq!(b.card_get(1).unwrap().amended_by, "");
     assert_eq!(b.deliveries_live().unwrap().len(), 1, "only the never told one is left for the tick");
 }
+
+#[test]
+fn cache_size_is_capped_at_512_kib_and_shrink_memory_is_non_blocking_across_16_boards() {
+    let dir = scratch();
+    let boards = Boards::new(&dir);
+    let ids: Vec<String> = (0..16).map(|i| format!("{i:012x}")).collect();
+    for (i, id) in ids.iter().enumerate() {
+        boards.with(id, |b| {
+            let cache: i64 = b.conn.pragma_query_value(None, "cache_size", |r| r.get(0))?;
+            assert_eq!(cache, -512);
+            b.note_put("k", &format!("v{i}"), None).map(|_| ())
+        }).unwrap();
+    }
+    // Holding one board's mutex must not deadlock shrink_memory().
+    let busy = boards.open.lock().unwrap().get(&ids[0]).unwrap().clone();
+    let held = busy.lock().unwrap();
+    boards.shrink_memory();
+    drop(held);
+    boards.shrink_memory();
+    for (i, id) in ids.iter().enumerate() {
+        let got = boards.with(id, |b| Ok(b.note_get("k")?.text)).unwrap();
+        assert_eq!(got, format!("v{i}"));
+    }
+}

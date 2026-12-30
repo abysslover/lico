@@ -112,7 +112,14 @@ fn cargo_test_uses_short_job_tmp_for_long_build_root_and_cleans_up() {
     let at = TempGuard::create("solid-long-root");
     let root = at.path().join("tree");
     let bin = at.path().join("bin");
-    let job_base = std::env::temp_dir();
+    // When running inside `cargo xtask gate`, TMPDIR is already a per-job `lx-*` folder;
+    // step up one level so we don't double-nest `lx-*/lx-*/scratch/tmp` past `LONGEST`.
+    let raw_tmp = std::env::temp_dir();
+    let job_base = if raw_tmp.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("lx-")) {
+        raw_tmp.parent().map(Path::to_path_buf).unwrap_or(raw_tmp)
+    } else {
+        raw_tmp
+    };
     let long_place = at.path().join("long_build_root_".repeat(5)).join("place0");
     fs::create_dir_all(&root).unwrap();
     fs::create_dir_all(&bin).unwrap();

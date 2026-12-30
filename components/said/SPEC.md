@@ -1,4 +1,4 @@
-# lico-said 0.0.2: the specification
+# lico-said 0.0.3: the specification
 
 **Purpose.** Keep what was said in the conversations of this machine and find words in it at once: a line is found from the moment it is written, a part of a word is enough (one Korean letter too), and no record of a program is opened by a search (M33-P52). The answer is that of a plain scan of the sayings by the rule of the words (`lico_search::bot_find::Terms`); the index only names lines to look at. What was said stays when the record it was read from is gone or is written anew.
 
@@ -29,6 +29,7 @@ It owns no session, no socket, no thread and no record of a program. Whoever hol
 | `Store::forget(talk)` | For a deletion the person asks for, and for nothing else (the host does not call it now): no search shows the conversation from then on, nor what is aside of it; `tend` has to follow. |
 | `Store::tend() -> bool` | One piece of the work on the units, in this order: a unit that cannot be used or of which something was forgotten is made again; the tail becomes a unit when it has `TAIL` bytes; a unit of which `settle` took a third or more is made again, or goes when no line of it is left; small units are merged (into one of which the text that is left fills it). False: nothing is left to do; a unit of which less is gone stays as it is. |
 | `Store::is_damaged()` | Damage was met while the store was in use: nothing is to be trusted until it is put aside. |
+| `Store::shrink_memory()` | Non-blocking `PRAGMA shrink_memory` across the writer and cached readers (`try_lock`); connections cap SQLite page cache via `PRAGMA cache_size = -1024` (1 MiB) (0.0.3, M33-P77). |
 | `Error { Damaged, Newer, Failed(word) }`, `Result` | A failure. Nothing of what was said is ever in it. |
 | `TAIL` (256 KiB), `SEALED` (32 MiB) | The size of the tail that becomes a unit, and of the units of the first filling. |
 

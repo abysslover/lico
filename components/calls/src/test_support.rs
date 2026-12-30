@@ -33,7 +33,35 @@ impl Scratch {
 
 impl Drop for Scratch {
     fn drop(&mut self) {
+        if std::fs::remove_dir_all(&self.0).is_ok() {
+            return;
+        }
+        #[cfg(unix)]
+        make_tree_writable(&self.0);
         let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+#[cfg(unix)]
+fn make_tree_writable(path: &Path) {
+    use lico_os::unix::fs::PermissionsExt;
+    let Ok(meta) = std::fs::symlink_metadata(path) else { return };
+    if meta.file_type().is_symlink() {
+        return;
+    }
+    let mut perms = meta.permissions();
+    let extra = if meta.is_dir() { 0o700 } else { 0o600 };
+    let mode = perms.mode();
+    if mode & extra != extra {
+        perms.set_mode(mode | extra);
+        let _ = std::fs::set_permissions(path, perms);
+    }
+    if meta.is_dir() {
+        if let Ok(rd) = std::fs::read_dir(path) {
+            for entry in rd.flatten() {
+                make_tree_writable(&entry.path());
+            }
+        }
     }
 }
 

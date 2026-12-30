@@ -37,6 +37,7 @@ pub fn open(path: &Path) -> Result<Connection> {
     conn.pragma_update(None, "journal_mode", "WAL")?;
     conn.pragma_update(None, "synchronous", "NORMAL")?; // a power cut may lose the last lines; how far the record was read is lost with them, so they are read again
     conn.pragma_update(None, "secure_delete", "ON")?;
+    conn.pragma_update(None, "cache_size", -1024)?; // cap per-connection page cache at 1 MiB (writer + up to 3 readers)
     migrate(&conn)?;
     Ok(conn)
 }

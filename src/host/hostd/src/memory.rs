@@ -96,17 +96,23 @@ pub fn own() -> Figure {
     Figure { private_kb, rss_kb, max_rss_kb: rss_kb, main_rss_kb: rss_kb, processes: 1 }
 }
 
-/// Pin glibc's `M_MMAP_THRESHOLD` (`-3`) to `128 KiB` so large transient buffers (`>= 128 KiB`: pasted PNGs, INCR chunks, base64 payloads, file handoffs)
-/// are serviced by `mmap(2)` and returned to the kernel immediately via `munmap(2)` when dropped, even across short-lived worker threads (`MB-06`).
+/// Tune glibc's allocator for Lico's multi-threaded, I/O-bound footprint:
+/// - `M_TRIM_THRESHOLD` (`-1`) = `128 KiB`: trim the main heap top chunk promptly instead of letting it grow up to 32 MiB.
+/// - `M_MMAP_THRESHOLD` (`-3`) = `128 KiB`: service large transient buffers (`>= 128 KiB`) via `mmap(2)`/`munmap(2)` and disable dynamic threshold escalation (`MB-06`).
+/// - `M_ARENA_MAX` (`-8`) = `2`: cap malloc arenas at 2 instead of `8 * nproc` so per-session threads do not fragment 100+ 64 MiB arenas.
 pub fn init_allocator() {
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     {
+        const M_TRIM_THRESHOLD: i32 = -1;
         const M_MMAP_THRESHOLD: i32 = -3;
+        const M_ARENA_MAX: i32 = -8;
         extern "C" {
             fn mallopt(param: i32, value: i32) -> i32;
         }
         unsafe {
+            let _ = mallopt(M_TRIM_THRESHOLD, 128 * 1024);
             let _ = mallopt(M_MMAP_THRESHOLD, 128 * 1024);
+            let _ = mallopt(M_ARENA_MAX, 2);
         }
     }
 }
@@ -368,6 +374,78 @@ mod tests {
         lico_util::heap::trim_heap();
         let after = own().private_kb;
         assert!(peak.saturating_sub(after) >= 2000, "expected >= 2000 kB reclaimed across worker thread: baseline={baseline} kB, peak={peak} kB, after={after} kB");
+    }
+
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    #[test]
+    fn arena_cap_limits_glibc_arenas_across_16_threads() {
+        if std::env::var_os("LICO_TEST_ARENA_CAP_SUBPROC").is_none() {
+            let out = std::process::Command::new(std::env::current_exe().unwrap())
+                .env("LICO_TEST_ARENA_CAP_SUBPROC", "1")
+                .args([
+                    "--exact",
+                    "memory::tests::arena_cap_limits_glibc_arenas_across_16_threads",
+                    "--nocapture",
+                ])
+                .output()
+                .unwrap();
+            assert!(
+                out.status.success(),
+                "isolated arena_cap probe failed: {}\n{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            );
+            return;
+        }
+        init_allocator();
+        let start_barrier = std::sync::Arc::new(std::sync::Barrier::new(16));
+        let hold_barrier = std::sync::Arc::new(std::sync::Barrier::new(16));
+        let handles: Vec<_> = (0..16)
+            .map(|_| {
+                let b1 = start_barrier.clone();
+                let b2 = hold_barrier.clone();
+                std::thread::spawn(move || {
+                    b1.wait();
+                    let mut chunks: Vec<Vec<u8>> = (0..64).map(|_| vec![0x3cu8; 4096]).collect();
+                    for c in &mut chunks {
+                        c[0] = 0x5a;
+                        c[4095] = 0xa5;
+                    }
+                    std::hint::black_box(&chunks);
+                    b2.wait();
+                    drop(chunks);
+                })
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+        lico_util::heap::trim_heap();
+        let smaps = fs::read_to_string("/proc/self/smaps").unwrap();
+        let mut arenas = 0usize;
+        let mut cur_aligned_anon = false;
+        for line in smaps.lines() {
+            if let Some((range, rest)) = line.split_once(' ') {
+                if let Some((start_hex, _end_hex)) = range.split_once('-') {
+                    // Anonymous rw-p mappings aligned to 64 MiB are glibc secondary heap arenas.
+                    cur_aligned_anon = start_hex.len() >= 7
+                        && start_hex.ends_with("000000")
+                        && start_hex.chars().rev().nth(6).is_some_and(|c| matches!(c, '0' | '4' | '8' | 'c'))
+                        && rest.starts_with("rw-p ")
+                        && !rest.contains(" /")
+                        && !rest.contains("[heap]")
+                        && !rest.contains("[stack");
+                }
+            } else if cur_aligned_anon {
+                if let Some(kb) = line.strip_prefix("Anonymous:").and_then(|s| s.split_whitespace().next()).and_then(|s| s.parse::<u64>().ok()) {
+                    if kb > 0 {
+                        arenas += 1;
+                    }
+                    cur_aligned_anon = false;
+                }
+            }
+        }
+        assert!(arenas <= 4, "expected <= 4 64-MiB-aligned glibc arenas with M_ARENA_MAX=2 across 16 contending threads, got {arenas}");
     }
 
     #[test]

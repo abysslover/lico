@@ -205,18 +205,27 @@ fn serve(args: Vec<String>) {
         // durability policy: the logs are synced to disk about once a second while records arrive, and the registry is
         // rewritten within a second of a change; a power cut can lose the last second, never leave a torn record read as data
         let shared = shared.clone();
-        std::thread::spawn(move || loop {
-            std::thread::sleep(Duration::from_secs(1));
-            let Some(_pass) = DOORS.enter() else { lico_procs::rest() }; // after the sleep: a change of the build waits for the work alone
-            crate::vdisplay::sweep_idle();
-            crate::quota::keep();
-            crate::ipc::decision_tick(&shared);
-            let sessions: Vec<_> = shared.sessions.read().unwrap().clone();
-            for session in sessions {
-                session.lock().unwrap().sync_log();
-            }
-            if crate::flags::take_dirty() {
-                registry::save(&shared);
+        std::thread::spawn(move || {
+            let mut tick: u32 = 0;
+            loop {
+                std::thread::sleep(Duration::from_secs(1));
+                let Some(_pass) = DOORS.enter() else { lico_procs::rest() }; // after the sleep: a change of the build waits for the work alone
+                crate::vdisplay::sweep_idle();
+                crate::quota::keep();
+                crate::ipc::decision_tick(&shared);
+                let sessions: Vec<_> = shared.sessions.read().unwrap().clone();
+                for session in sessions {
+                    session.lock().unwrap().sync_log();
+                }
+                if crate::flags::take_dirty() {
+                    registry::save(&shared);
+                }
+                tick = tick.wrapping_add(1);
+                if tick % 60 == 0 {
+                    lico_board::shrink_all_memory();
+                    crate::ipc::said_live::shrink_memory();
+                    lico_util::heap::trim_heap();
+                }
             }
         });
     }
