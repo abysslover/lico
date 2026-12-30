@@ -84,7 +84,7 @@ fn is_retired(line: &str) -> bool {
 #[test]
 fn no_retired_name_is_left_in_the_source_the_tests_or_the_living_documents() {
     assert!(is_retired("let x = view.past;") && !is_retired("it read past the end") && !is_retired("self.pasted"));
-    let roots = ["src", "components", "tests", "README.md", "CONTRIBUTING.md", "doc/manual_end_to_end.md", "doc/design", "doc/README.md"];
+    let roots = ["src", "components", "tests", "README.md", "CONTRIBUTING.md", "doc/manual_end_to_end.md", "spec", "doc/README.md"];
     let listed = Command::new("git").args(["ls-files", "-z", "--"]).args(roots).current_dir(repo()).output().unwrap();
     let names = String::from_utf8(listed.stdout).unwrap();
     // this file names the words it looks for, and two tests say that the old operation is refused

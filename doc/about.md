@@ -122,10 +122,10 @@ independently.
 ## Project map
 
 - [Changelog and milestone history](../CHANGELOG.md)
-- [Product specification](product/202610/20261023/00001_product_spec/product_spec.md) and [roadmap](product/202610/20261025/00001_roadmap/roadmap.md)
+- [Product specification](../spec/product.md) and [protocol v1](../spec/protocol/protocol_v1.md)
+- [Specifications index](../spec/README.md) and [component specifications](../spec/components.md)
 - [Owner end-to-end guide](manual_end_to_end.md) and [host build reference](../src/host/README.md)
-- [Current status and approval gates](../PLAN.md)
+- [Current status and roadmap](../PLAN.md)
 - [Versions: the rules for the program, the components and the documents](../spec/versioning.md)
-- [Specification of the Bot index](../spec/bot-index.md) (what a Bot's search reads, what the rest of a conversation record holds, and how the index of the files and the index of the conversations work; kept true by a test)
 - [Documentation index](README.md), [source](../src/README.md), and [tests](../tests/README.md)
 - [Contributing](../CONTRIBUTING.md)
