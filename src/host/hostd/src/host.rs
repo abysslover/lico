@@ -234,6 +234,10 @@ fn serve(args: Vec<String>) {
             refuse("cannot start the first sessions");
         }
     }
+    let _chrome_watch = crate::account_chrome::owner_config_root().and_then(|cfg| {
+        let shared = shared.clone();
+        crate::account_chrome_watch::start(cfg, move || crate::account_keys::sync_agy_chrome_all(&shared))
+    });
     crate::account_keys::sync_agy_chrome_all(&shared);
     let ids: Vec<String> = shared.sessions.read().unwrap().iter().map(|s| s.lock().unwrap().id.clone()).collect();
     let ready_again = left_socket.is_some(); // its socket and its token are the ones the windows know, and nobody reads a second ready line

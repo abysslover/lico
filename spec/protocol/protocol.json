@@ -166,7 +166,7 @@
         "`fold_answers`: whether the transcript begins an agent answer and a peer text folded (M25-P09, default false since M29-P10): off by default, the host says it only when it is on",
         "`call_tab`: false: the person hid the Call tab (M33-P15); shown by default, the host says it only when it is not",
         "`claude_chrome`: true: sessions of Claude are connected to the Chrome of the person (M33-P16); off by default, the host says it only when it is on",
-        "`agy_chrome`: false: isolated agy account homes do not symlink `DevToolsActivePort` to the person's Chrome/Chromium config dirs (M33-P68); on by default, the host says it only when it is off",
+        "`agy_chrome`: false: isolated agy account homes do not mirror `DevToolsActivePort` from the person's Chrome/Chromium config dirs (M33-P68); on by default, the host says it only when it is off",
         "`goes_on`: false: a long conversation is left to the compaction of its program (M33-P17); on by default, the host says it only when it is not",
         "`global_rules`: false: the sessions of an account do not read the rules the person has for all projects (M33-P49); on by default, the host says it only when it is not",
         "`claude_ai`: true: sessions of Claude have the skills and connectors of the claude.ai account of the person (M33-P58); off by default, the host says it only when it is on",

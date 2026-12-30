@@ -59,8 +59,8 @@ fn sync_account_skills(shared: &Shared, account: &str) {
     }
 }
 
-/// Immediately synchronizes opt-in Chrome `DevToolsActivePort` symlinks for all local `agy` accounts
-/// so toggling `agy_chrome` takes effect live without restarting running `agy` sessions (`M33-P68`).
+/// Immediately synchronizes `DevToolsActivePort` regular-file mirrors for all local `agy` accounts
+/// so toggling `agy_chrome` or Chrome restarts take effect live without restarting running `agy` sessions (`M33-P68`).
 pub(crate) fn sync_agy_chrome_all(shared: &Shared) {
     let enabled = crate::host_settings::agy_chrome(&crate::host_settings::settings_path(&shared.cfg.handoff_dir));
     let homes: Vec<PathBuf> = {
