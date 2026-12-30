@@ -254,7 +254,12 @@ fn flush(s: &mut Session, item: &str, is_agent_msg: bool) {
 
 /// Writes out every line that has no end yet: the conversation goes on in another one, and what follows is not of it.
 pub(super) fn flush_all(s: &mut Session) {
-    let mut open: Vec<(String, String)> = codex_mut(&mut s.codex).map(|link| link.buffers.drain().collect()).unwrap_or_default();
+    let mut open: Vec<(String, String)> = codex_mut(&mut s.codex)
+        .map(|link| {
+            link.streamed.clear();
+            link.buffers.drain().collect()
+        })
+        .unwrap_or_default();
     open.sort();
     for (_, rest) in open.into_iter().filter(|(_, rest)| !rest.is_empty()) {
         record_agent(s, rest.trim_end_matches('\r'), false);
@@ -337,7 +342,19 @@ fn main_says(s: &mut Session, method: &str, params: &Value) -> bool {
     let text = |p: &str| params.pointer(p).and_then(Value::as_str).unwrap_or("").to_string();
     match method {
         "item/agentMessage/delta" | "item/commandExecution/outputDelta" => {
-            delta(s, &text("/itemId"), &lines::shown(&text("/delta")), method == "item/agentMessage/delta")
+            let item_id = text("/itemId");
+            let raw = text("/delta");
+            let shown = lines::shown(&raw);
+            let is_agent = method == "item/agentMessage/delta";
+            if !is_agent && !shown.is_empty() {
+                if let Some(link) = codex_mut(&mut s.codex) {
+                    if link.streamed.len() >= MAX_OPEN_ITEMS {
+                        link.streamed.clear();
+                    }
+                    link.streamed.insert(clip(&item_id, 128));
+                }
+            }
+            delta(s, &item_id, &shown, is_agent);
         }
         "item/started" => match text("/item/type").as_str() {
             SHORTER => {
@@ -385,6 +402,17 @@ fn main_says(s: &mut Session, method: &str, params: &Value) -> bool {
                 }
                 "userMessage" => after_turn::heard(s, &params["item"]),
                 "commandExecution" => {
+                    let item_id = text("/item/id");
+                    let was_streamed = codex_mut(&mut s.codex).is_some_and(|l| l.streamed.remove(&clip(&item_id, 128)));
+                    if !was_streamed {
+                        if let Some(agg) = params.pointer("/item/aggregatedOutput").and_then(Value::as_str).filter(|agg| !agg.is_empty()) {
+                            let shown = lines::shown(agg);
+                            if !shown.is_empty() {
+                                delta(s, &item_id, &shown, false);
+                                flush(s, &item_id, false);
+                            }
+                        }
+                    }
                     let exit = params.pointer("/item/exitCode").and_then(Value::as_i64);
                     record(s, &exit.map_or("[exit unknown]".to_string(), |code| format!("[exit {code}]")));
                     after_turn::command_ended(s, params, true);
@@ -500,5 +528,51 @@ mod tests {
         handle_message(&w.shared, &session, 7, &json!({"id": 5, "error": {"message": "no"}}), "/w");
         assert_eq!(next().as_deref(), Some("for the one that runs"));
         assert!(words.exists() && w.with(ONE, |s| s.begins_anew));
+    }
+
+    fn feed_codex(messages: &[Value]) -> Vec<String> {
+        let w = world(&[ONE]);
+        let session = crate::core::find(&w.shared, ONE).unwrap();
+        w.with(ONE, |s| {
+            let (a, b) = std::io::pipe().unwrap();
+            let link = super::super::served::link(std::sync::mpsc::sync_channel(8).0, lico_procs::pipes(b, a).0, None, "/w".into());
+            s.codex = Some(Box::new(link));
+            (s.state, s.agent_pid, s.provider, s.codex_thread) = (crate::session::State::Running, 7, "codex", Some("main".into()));
+        });
+        for msg in messages {
+            handle_message(&w.shared, &session, 7, msg, "/w");
+        }
+        w.with(ONE, |s| s.window_after(-1).into_iter().map(|(_, b)| String::from_utf8(b).unwrap()).collect())
+    }
+
+    #[test]
+    fn command_aggregated_output_is_recorded_when_no_output_delta_was_streamed() {
+        let started = json!({"method": "item/started", "params": {"item": {"id": "c1", "type": "commandExecution", "command": "echo hi"}}});
+        let trailing = json!({"method": "item/completed", "params": {"item": {"id": "c1", "type": "commandExecution", "exitCode": 0, "aggregatedOutput": "line1\r\n[turn completed]\n"}}});
+        assert_eq!(feed_codex(&[started.clone(), trailing]), ["$ echo hi", "line1", "[agent] [turn completed]", "[exit 0]"]);
+
+        let no_nl = json!({"method": "item/completed", "params": {"item": {"id": "c1", "type": "commandExecution", "exitCode": 2, "aggregatedOutput": "alpha\nbeta"}}});
+        assert_eq!(feed_codex(&[started, no_nl]), ["$ echo hi", "alpha", "beta", "[exit 2]"]);
+    }
+
+    #[test]
+    fn command_aggregated_output_is_deduplicated_against_streamed_output_delta() {
+        let started = json!({"method": "item/started", "params": {"item": {"id": "c2", "type": "commandExecution", "command": "ls"}}});
+        let delta_nl = json!({"method": "item/commandExecution/outputDelta", "params": {"itemId": "c2", "delta": "a.txt\n"}});
+        let done = json!({"method": "item/completed", "params": {"item": {"id": "c2", "type": "commandExecution", "exitCode": 0, "aggregatedOutput": "a.txt\n"}}});
+        assert_eq!(feed_codex(&[started.clone(), delta_nl, done.clone()]), ["$ ls", "a.txt", "[exit 0]"]);
+
+        // Empty outputDelta must not suppress aggregatedOutput.
+        let empty_delta = json!({"method": "item/commandExecution/outputDelta", "params": {"itemId": "c2", "delta": ""}});
+        assert_eq!(feed_codex(&[started.clone(), empty_delta, done]), ["$ ls", "a.txt", "[exit 0]"]);
+
+        // Missing, null, or empty aggregatedOutput emits only start and exit lines.
+        for agg in [None, Some(Value::Null), Some(json!(""))] {
+            let mut item = json!({"id": "c2", "type": "commandExecution", "exitCode": 0});
+            if let Some(v) = agg {
+                item["aggregatedOutput"] = v;
+            }
+            assert_eq!(feed_codex(&[started.clone(), json!({"method": "item/completed", "params": {"item": item}})]), ["$ ls", "[exit 0]"]);
+        }
     }
 }

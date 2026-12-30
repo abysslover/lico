@@ -366,3 +366,20 @@ fn the_host_writes_the_lines_and_asks_the_questions_of_the_reference_for_the_rec
     assert_eq!(in_order(&said), in_order(&made.records));
     assert_eq!(said.iter().filter(|line| **line != made.records[0]).collect::<Vec<_>>(), made.records[1..].iter().collect::<Vec<_>>());
 }
+
+#[test]
+fn codex_reference_falls_back_to_aggregated_output_and_deduplicates_streamed_deltas() {
+    let started = server("item/started", json!({"item": {"id": "c1", "type": "commandExecution", "command": "echo hi"}}));
+    let agg_only = server("item/completed", json!({"item": {"id": "c1", "type": "commandExecution", "exitCode": 0, "aggregatedOutput": "line1\r\n[turn completed]\n"}}));
+    assert_eq!(codex::map(&[started.clone(), agg_only]).records, ["$ echo hi", "line1", "[agent] [turn completed]", "[exit 0]"]);
+
+    let agg_no_nl = server("item/completed", json!({"item": {"id": "c1", "type": "commandExecution", "exitCode": 2, "aggregatedOutput": "alpha\nbeta"}}));
+    assert_eq!(codex::map(&[started.clone(), agg_no_nl]).records, ["$ echo hi", "alpha", "beta", "[exit 2]"]);
+
+    let streamed = server("item/commandExecution/outputDelta", json!({"itemId": "c1", "delta": "only once\n"}));
+    let done = server("item/completed", json!({"item": {"id": "c1", "type": "commandExecution", "exitCode": 0, "aggregatedOutput": "only once\n"}}));
+    assert_eq!(codex::map(&[started.clone(), streamed, done.clone()]).records, ["$ echo hi", "only once", "[exit 0]"]);
+
+    let empty_delta = server("item/commandExecution/outputDelta", json!({"itemId": "c1", "delta": ""}));
+    assert_eq!(codex::map(&[started, empty_delta, done]).records, ["$ echo hi", "only once", "[exit 0]"]);
+}

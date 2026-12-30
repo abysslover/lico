@@ -1,7 +1,7 @@
 //! The threads that serve a Codex program, and how the program goes on when the host becomes another build of itself (M31-P12): the link as words, and a link made of them. The process, its
 //! pipes, its thread and its key of the tool connection stay what they are.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::sync::{Arc, Mutex};
@@ -38,6 +38,7 @@ pub(super) fn link(tx: SyncSender<Out>, pipes: Pipes, key: Option<String>, cwd: 
         pending: HashMap::new(),
         approval_map: HashMap::new(),
         buffers: HashMap::new(),
+        streamed: HashSet::new(),
         commands: left_running::Commands::default(),
         threads: threads::Threads::default(),
         ready: false,
@@ -98,7 +99,7 @@ fn said(link: &Link) -> Value {
     json!({
         "key": link.key, "cwd": link.cwd, "turn": link.active_turn, "shorten": link.shorten, "compacting": link.compacting, "held": link.held, "held_pictures": link.held_pictures, "next": link.next_rpc,
         "pending": link.pending.iter().map(|(id, asked)| (id, words(asked))).collect::<Vec<_>>(),
-        "approvals": link.approval_map.iter().collect::<Vec<_>>(), "buffers": link.buffers, "commands": link.commands.said(), "goal_waits": link.goal_waits, "threads": link.threads.said(), "steered": link.steered,
+        "approvals": link.approval_map.iter().collect::<Vec<_>>(), "buffers": link.buffers, "streamed": link.streamed, "commands": link.commands.said(), "goal_waits": link.goal_waits, "threads": link.threads.said(), "steered": link.steered,
     })
 }
 
@@ -151,6 +152,7 @@ fn of(said: &Value, tx: SyncSender<Out>, pipes: Pipes) -> Option<Link> {
     let approvals: Vec<(i64, Value)> = serde_json::from_value(said["approvals"].clone()).ok()?;
     link.approval_map = approvals.into_iter().collect();
     link.buffers = serde_json::from_value(said["buffers"].clone()).ok()?;
+    link.streamed = serde_json::from_value(said["streamed"].clone()).unwrap_or_default(); // a build before M33-P80 does not say it
     link.commands = left_running::Commands::of(&said["commands"])?;
     link.threads = threads::Threads::of(&said["threads"]); // (nor a build before M36-P05 this)
     link.steered = serde_json::from_value(said["steered"].clone()).unwrap_or_default(); // (nor this)
@@ -191,6 +193,7 @@ mod tests {
         one.pending = [(1, Pending::RateLimits), (2, Pending::Turn("r3".into())), (3, Pending::Compact(vec!["r4".into(), "r5".into()])), (4, Pending::Steer("r6".into(), "more".into(), vec!["data:image/png;base64,QQ==".into()])), (5, Pending::Interrupt), (6, Pending::Goal(goal::Step::On)), (8, Pending::Goal(goal::Step::Asked("r7".into(), true))), (9, Pending::Goal(goal::Step::Settings(Some("r8".into()), "a line".into())))].into();
         one.approval_map.insert(7, json!({"id": 3}));
         one.buffers.insert("i".into(), "half a li".into());
+        one.streamed.insert("c1".into());
         one.commands.started("c", "sleep 100", 5);
         one.commands.answered();
         one.commands.turn_over(true);
@@ -204,10 +207,13 @@ mod tests {
             v
         };
         assert_eq!(sorted(said(&two)), sorted(words.clone()));
+        assert!(two.streamed.contains("c1"));
         assert_eq!((two.ready, two.commands.left().len(), two.goal_waits, two.threads.at_work().len()), (true, 1, true, 1));
         let mut before = words.clone();
         before.as_object_mut().unwrap().remove("threads");
-        assert!(of(&before, mpsc::sync_channel(1).0, pipes()).unwrap().threads.at_work().is_empty(), "a build that knew no agents is gone on with");
+        before.as_object_mut().unwrap().remove("streamed");
+        let old = of(&before, mpsc::sync_channel(1).0, pipes()).unwrap();
+        assert!(old.threads.at_work().is_empty() && old.streamed.is_empty(), "a build that knew no agents or streamed set is gone on with");
         let mut unknown = words;
         unknown["pending"] = json!([[1, ["other"]]]);
         assert!(of(&unknown, mpsc::sync_channel(1).0, pipes()).is_none(), "a request this build does not know is not taken for another");

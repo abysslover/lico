@@ -11,6 +11,8 @@ pub struct Mapper {
     pub out: Mapped,
     /// The begun line of each item, with the bytes a line of it may have.
     begun: Vec<(String, String, usize)>,
+    /// Command item ids that already received a non-empty `outputDelta`.
+    streamed: std::collections::HashSet<String>,
 }
 
 /// A recorded sequence: the messages of the server, and the answers of the person (`"dir": "user"`).
@@ -65,7 +67,14 @@ impl Mapper {
         let item = &params["item"];
         match method {
             "item/agentMessage/delta" => self.piece(params, MAX_SAID),
-            "item/commandExecution/outputDelta" => self.piece(params, MAX_RECORD),
+            "item/commandExecution/outputDelta" => {
+                if let (Some(id), Some(d)) = (params["itemId"].as_str(), params["delta"].as_str()) {
+                    if !d.is_empty() {
+                        self.streamed.insert(id.chars().take(128).collect());
+                    }
+                }
+                self.piece(params, MAX_RECORD);
+            }
             "item/started" => self.started(item),
             "item/completed" => {
                 if let Some(at) = self.begun.iter().position(|(id, ..)| item["id"] == **id) {
@@ -113,8 +122,26 @@ impl Mapper {
 
     fn completed(&mut self, item: &Value) {
         match item["type"].as_str() {
-            Some("commandExecution") if item["exitCode"].is_null() => self.out.emit("[exit unknown]"),
-            Some("commandExecution") => self.out.emit(&format!("[exit {}]", item["exitCode"])),
+            Some("commandExecution") => {
+                let id_key: String = item["id"].as_str().unwrap_or("").chars().take(128).collect();
+                let was_streamed = self.streamed.remove(&id_key);
+                if !was_streamed {
+                    if let Some(agg) = item["aggregatedOutput"].as_str().filter(|agg| !agg.is_empty()) {
+                        let mut parts = agg.split('\n').peekable();
+                        while let Some(part) = parts.next() {
+                            if parts.peek().is_none() && part.is_empty() {
+                                break;
+                            }
+                            self.out.emit_agent(part.trim_end_matches('\r'), MAX_RECORD);
+                        }
+                    }
+                }
+                if item["exitCode"].is_null() {
+                    self.out.emit("[exit unknown]");
+                } else {
+                    self.out.emit(&format!("[exit {}]", item["exitCode"]));
+                }
+            }
             Some("mcpToolCall") => {
                 let (error, result) = (&item["error"], &item["result"]);
                 if !error.is_null() || result["isError"] == true {

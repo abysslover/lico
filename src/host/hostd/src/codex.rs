@@ -7,7 +7,7 @@
 use serde_json::{json, Value};
 use lico_os::Bare as _;
 use std::any::Any;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, SyncSender};
 use std::sync::{Arc, Mutex};
@@ -71,6 +71,7 @@ pub struct Link {
     pending: HashMap<i64, Pending>,
     pub approval_map: HashMap<i64, Value>,
     buffers: HashMap<String, String>,
+    streamed: HashSet<String>, // clipped itemIds that already emitted non-empty commandExecution outputDelta
     commands: left_running::Commands,
     threads: threads::Threads,
     pub ready: bool,
