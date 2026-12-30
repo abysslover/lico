@@ -1,4 +1,4 @@
-# lico-host-fs 0.0.20: the specification
+# lico-host-fs 0.0.21: the specification
 
 **Purpose.** Encapsulate host-side filesystem primitives and persistence modules: safe descriptor-checked file I/O (`safe_open`), zero-decode PNG header parsing (`png_head`), the kind and size of a PNG, JPEG, GIF or WebP picture by its header (`picture_head`), protected host-state folder validation (`folder_check`), atomic owner-only `settings.json` management (`host_settings`), `sessions.json` settings serialization (`settings_record`), bounded capture temp directory/file lifecycle (`capture_files`), isolated git worktree session management (`worktree`), and on-demand bounded directory/file preview (`fsview`).
 
@@ -36,6 +36,8 @@ Unit tests across all 9 modules plus `tests/contract.rs` covering public contrac
 `0.0.7` (`Cargo.toml` and `RECEIPT.json`): the setting `agent_talk`: `Patch::agent_talk` and `agent_talk_allowed` added, allowed when no settings file or no word is there and asked when the file cannot be read or the word is no boolean (M31-P07j).
 
 ## Changes
+
+0.0.21: `host_settings::agy_chrome` defaults to `true` (emitted in `settings.json` / `status.settings` only when explicitly `false`, matching `global_rules` and `goes_on`).
 
 0.0.20: `agy_chrome` setting (`Patch::agy_chrome`, default `false`, emitted only when `true`) enabling opt-in `DevToolsActivePort` symlink access for isolated `agy` account homes (M33-P68).
 

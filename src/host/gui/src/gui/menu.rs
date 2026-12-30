@@ -346,7 +346,7 @@ impl App {
                     },
                     Entry { label: super::lang_host::label(self.ui.language), key: "", cmd: Cmd::CycleLanguage, reason: None },
                     Entry { label: format!("Claude may use my Chrome: {}", if self.ui.claude_chrome { "on" } else { "off" }), key: "", cmd: Cmd::ToggleClaudeChrome, reason: panel_reason },
-                    Entry { label: format!("agy may use my Chrome: {}", if self.ui.agy_chrome { "on" } else { "off" }), key: "", cmd: Cmd::ToggleAgyChrome, reason: panel_reason },
+                    Entry { label: format!("agy may use my Chrome: {}", if self.ui.agy_chrome_off { "off" } else { "on" }), key: "", cmd: Cmd::ToggleAgyChrome, reason: panel_reason },
                     Entry { label: format!("Claude has my claude.ai skills and connectors: {}", if self.ui.claude_ai { "on" } else { "off" }), key: "", cmd: Cmd::ToggleClaudeAi, reason: panel_reason },
                     Entry { label: format!("Long conversations go on by themselves: {}", if self.ui.compacts_instead { "off" } else { "on" }), key: "", cmd: Cmd::ToggleGoesOn, reason: panel_reason },
                     Entry { label: format!("Accounts read my global rules: {}", if self.ui.rules_stay_out { "off" } else { "on" }), key: "", cmd: Cmd::ToggleGlobalRules, reason: panel_reason },
@@ -639,14 +639,14 @@ impl App {
     }
 
     fn toggle_agy_chrome(&mut self) {
-        let reply = self.host_call(serde_json::json!({"op": "settings.set", "agy_chrome": !self.ui.agy_chrome}));
+        let reply = self.host_call(serde_json::json!({"op": "settings.set", "agy_chrome": self.ui.agy_chrome_off}));
         if reply["ok"] == serde_json::json!(1) {
-            self.ui.agy_chrome = reply["settings"]["agy_chrome"] == serde_json::json!(true);
+            self.ui.agy_chrome_off = reply["settings"]["agy_chrome"] == serde_json::json!(false);
             self.send("{\"op\":\"status\"}");
-            let said = if self.ui.agy_chrome {
-                "Isolated agy accounts can now use your Chrome remote debugging port."
-            } else {
+            let said = if self.ui.agy_chrome_off {
                 "Isolated agy accounts can no longer use your Chrome remote debugging port."
+            } else {
+                "Isolated agy accounts can now use your Chrome remote debugging port."
             };
             self.ui.flash = Some(said.into());
         } else {

@@ -1,6 +1,6 @@
 //! The setting `theme` (`M24-P11d`): the window's look, `dark` (the look it has always had, and the default), `light`, or `system` (the desktop's). The host only keeps the word; the window draws.
 
-use super::{claude_given, global_rules, settings_path, status_json, theme_value, update_settings, Patch};
+use super::{agy_chrome, claude_given, global_rules, settings_path, status_json, theme_value, update_settings, Patch};
 use serde_json::{json, Map, Value};
 use lico_os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
@@ -123,13 +123,13 @@ fn claude_reaches_the_chrome_of_the_person_only_when_they_said_so() {
 }
 
 #[test]
-fn agy_reaches_the_chrome_of_the_person_only_when_they_said_so() {
+fn agy_reaches_the_chrome_of_the_person_by_default_until_they_say_no() {
     let (root, handoff, file) = state();
-    assert!(!claude_given(&file, "agy_chrome") && status_json(&handoff).get("agy_chrome").is_none(), "off by default");
+    assert!(agy_chrome(&file) && status_json(&handoff).get("agy_chrome").is_none(), "on by default, nothing written");
+    let off = update_settings(&handoff, Patch { agy_chrome: Some(false), ..Default::default() }).unwrap();
+    assert!(!agy_chrome(&file) && !claude_given(&file, "claude_chrome") && off["settings"]["agy_chrome"] == json!(false));
     let on = update_settings(&handoff, Patch { agy_chrome: Some(true), ..Default::default() }).unwrap();
-    assert!(claude_given(&file, "agy_chrome") && !claude_given(&file, "claude_chrome") && on["settings"]["agy_chrome"] == json!(true));
-    update_settings(&handoff, Patch { agy_chrome: Some(false), ..Default::default() }).unwrap();
-    assert!(!claude_given(&file, "agy_chrome") && !std::fs::read_to_string(&file).unwrap_or_default().contains("agy_chrome"));
+    assert!(agy_chrome(&file) && on["settings"].get("agy_chrome").is_none() && !std::fs::read_to_string(&file).unwrap_or_default().contains("agy_chrome"));
     let _ = std::fs::remove_dir_all(&root);
 }
 

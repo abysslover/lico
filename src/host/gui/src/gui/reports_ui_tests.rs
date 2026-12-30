@@ -182,7 +182,14 @@ fn three_top_level_tabs_have_exact_order_and_unanswered_badge_on_decisions() {
 #[test]
 fn automatic_to_attended_resets_live_counter_immediately_to_zero() {
     let dir = Scratch::new("rep-auto-reset");
-    let (socket, host) = fake_host(&dir, vec![cards_reply(1, 2), json!({"ok": 1, "on": false})]);
+    let (socket, host) = fake_host(
+        &dir,
+        vec![
+            cards_reply(1, 2),
+            json!({"ok": 1, "on": false, "since": null, "decided_since": 0}),
+            json!({"ok": 1, "on": true, "since": 1_766_800_123_000_i64, "decided_since": 0}),
+        ],
+    );
     let mut a = open_window(&socket);
     a.auto_sync(&json!({"on": true, "since": 1_766_800_000_000_i64, "decided_since": 4, "left": [{"dir": "/work/repo", "cards": 4}]}));
     assert_eq!(a.live_auto_state(), (true, Some(1_766_800_000_000), 4));
@@ -202,8 +209,15 @@ fn automatic_to_attended_resets_live_counter_immediately_to_zero() {
     assert!(after.iter().any(|l| l.contains("Auto 0 (Attended)")), "{after:?}");
 
     // Even if a stale payload sends decided_since > 0 while on == false, it clamps to 0 / None.
-    a.auto_sync(&json!({"on": false, "since": 1_766_800_000_000_i64, "decided_since": 9, "left": []}));
+    a.auto_sync(&json!({"on": false, "since": 1_766_800_000_000_i64, "decided_since": 9, "left": [{"dir": "/work/repo", "cards": 4}]}));
     assert_eq!(a.live_auto_state(), (false, None, 0));
+
+    // Switching attended -> automatic applies authoritative since and starts both badges at 0 (not 4).
+    assert!(a.auto_click(&Action::AutoDecide(true)));
+    assert_eq!(a.live_auto_state(), (true, Some(1_766_800_123_000), 0));
+    assert_eq!(a.auto_json()["badge"], json!("0"));
+    let back_on: Vec<String> = a.dashboard_rows().into_iter().map(|r| r.0).collect();
+    assert!(back_on.iter().any(|l| l.contains("Auto 0 (since ")), "{back_on:?}");
     host.join().unwrap();
 }
 

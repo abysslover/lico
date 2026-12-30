@@ -1,4 +1,4 @@
-# lico-gui-primitives 0.0.47: the specification
+# lico-gui-primitives 0.0.48: the specification
 
 **Purpose.** Provide the Layer-0 rendering primitives for the Lico window: software pixel blitting and clipping, dark/light/system theme colour mapping, scroll-step shift planning, cached `cosmic-text` labels/buttons/hitboxes, and drawn pixel icons, with no dependency on the window state (`App`, `UiState`), host, or OS windowing crates.
 
@@ -37,6 +37,8 @@
 - 0.0.6 (M31-P07r): `Action::StopTurn`.
 
 ## Changes
+
+0.0.48: Updated Korean tooltip translations for the resettable toolbar Automatic decision run counter (`Action::AutoLeft`).
 
 0.0.47: Korean translations for the opt-in `agy may use my Chrome` setting and its toggle flash notices (M33-P68).
 

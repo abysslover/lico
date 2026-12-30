@@ -38,10 +38,10 @@ fn the_switch_stands_left_of_the_call_tab_and_each_part_has_its_click() {
     assert!(look[2] <= slide[0] && slide[2] < call[0] && call[0] - slide[2] < 10.0, "{look:?} {slide:?} {call:?}");
     let hit = |a: &App, r: Rect| a.ui.controls.hit_at(middle(r).0, middle(r).1);
     assert_eq!((hit(&a, look), hit(&a, slide)), (Some(Action::AutoLeft), Some(Action::AutoDecide(true))));
-    a.auto_sync(&json!({"on": true, "left": [{"dir": "/work/a", "cards": 2}, {"dir": "/work/b", "cards": 1}]}));
+    a.auto_sync(&json!({"on": true, "since": 1_766_800_000_000_i64, "decided_since": 3, "left": [{"dir": "/work/a", "cards": 2}, {"dir": "/work/b", "cards": 1}]}));
     let on = frame(&mut a);
     assert_eq!(hit(&a, a.ui.auto.slide.unwrap()), Some(Action::AutoDecide(false)), "a click on one that is on turns it off");
-    assert_eq!((a.auto_json()["left"].clone(), a.auto_json()["on"].clone()), (json!(3), json!(true)));
+    assert_eq!((a.auto_json()["left"].clone(), a.auto_json()["decided_since"].clone(), a.auto_json()["badge"].clone(), a.auto_json()["on"].clone()), (json!(3), json!(3), json!("3"), json!(true)));
     assert!(on != off && a.ui.auto.look.unwrap()[0] < look[0], "the number takes its own room");
     a.ui.calls.hidden = true;
     frame(&mut a);
@@ -65,18 +65,93 @@ fn the_list_of_the_host_draws_the_window_again_only_when_something_changed() {
 fn a_click_on_the_slide_asks_the_host_and_says_what_follows_and_a_refusal_changes_nothing() {
     let dir = Scratch::new("auto-turn");
     let mut a = window();
-    let (socket, host) = fake_host(&dir, vec![json!({"ok": 1, "on": true}), json!({"ok": 1, "on": false}), json!({"ok": 0, "error": "settings_failed"})]);
+    let (socket, host) = fake_host(
+        &dir,
+        vec![
+            json!({"ok": 1, "on": true, "since": 1_766_800_000_000_i64, "decided_since": 0}),
+            json!({"ok": 1, "on": false, "since": null, "decided_since": 0}),
+            json!({"ok": 0, "error": "settings_failed"}),
+        ],
+    );
     a.socket = socket;
-    a.auto_sync(&json!({"on": false, "left": [{"dir": "/work/a", "cards": 4}]}));
+    a.auto_sync(&json!({"on": false, "left": [{"dir": "/work/a", "cards": 44}]}));
     a.ui.questions.open = vec![super::super::question::Question { dir: "/work/a".into(), card: 1 }; 2];
     assert!(a.auto_click(&Action::AutoDecide(true)) && a.ui.auto.on);
+    assert_eq!((a.ui.auto.since, a.ui.auto.decided_since), (Some(1_766_800_000_000), 0));
     assert_eq!(a.ui.flash.as_deref(), Some("Automatic decisions are on: the 2 questions that wait are answered in 5 seconds."));
+    // Simulate 3 decisions made during this run (while 44 older unreviewed cards also sit in `left`).
+    a.auto_sync(&json!({"on": true, "since": 1_766_800_000_000_i64, "decided_since": 3, "left": [{"dir": "/work/a", "cards": 44}]}));
     assert!(a.auto_click(&Action::AutoDecide(false)) && !a.ui.auto.on);
-    assert_eq!(a.ui.flash.as_deref(), Some("Automatic decisions are off. 4 were made without you; the picture beside the switch shows them."));
+    assert_eq!((a.ui.auto.since, a.ui.auto.decided_since), (None, 0));
+    assert_eq!(a.ui.flash.as_deref(), Some("Automatic decisions are off. 3 were made without you; the picture beside the switch shows them."));
     assert!(a.auto_click(&Action::AutoDecide(true)) && !a.ui.auto.on, "what the host did not do is not shown as done");
     assert!(a.ui.flash.as_deref().is_some_and(|f| f.starts_with("Automatic decisions: ")));
     assert_eq!(host.join().unwrap(), [json!({"op": "decision.auto", "on": true}), json!({"op": "decision.auto", "on": false}), json!({"op": "decision.auto", "on": true})]);
     assert!(!a.auto_click(&Action::Allow));
+}
+
+#[test]
+fn toolbar_badge_tracks_decided_since_and_resets_across_off_on_even_with_44_unreviewed_left() {
+    let dir = Scratch::new("auto-badge-reset");
+    let (socket, host) = fake_host(
+        &dir,
+        vec![
+            json!({"ok": 1, "on": false, "since": null, "decided_since": 0}),
+            json!({"ok": 1, "on": true, "since": 1_766_800_500_000_i64, "decided_since": 0}),
+            json!({"ok": 1, "on": false, "since": null, "decided_since": 0}),
+        ],
+    );
+    let mut a = window();
+    a.socket = socket;
+
+    // Helper: slice out just the automatic switch + badge bounding box so flash-header text doesn't mask badge pixel equality.
+    let strip = |buf: &[u32], look: Rect, slide: Rect| -> Vec<u32> {
+        let (x0, y0, x1, y1) = (look[0].floor().max(0.0) as usize, look[1].floor().max(0.0) as usize, slide[2].ceil() as usize, slide[3].ceil() as usize);
+        (y0..y1.min(H)).flat_map(|y| buf[y * W + x0..y * W + x1.min(W)].iter().copied()).collect()
+    };
+
+    // Baseline frames: clean off (no left) and clean on with decided_since=0 (no left).
+    a.auto_sync(&json!({"on": false, "since": null, "decided_since": 0, "left": []}));
+    let clean_off_buf = frame(&mut a);
+    let (clean_off_look, clean_off_slide) = (a.ui.auto.look.unwrap(), a.ui.auto.slide.unwrap());
+    let clean_off_px = strip(&clean_off_buf, clean_off_look, clean_off_slide);
+    a.auto_sync(&json!({"on": true, "since": 1_766_800_500_000_i64, "decided_since": 0, "left": []}));
+    let clean_on_zero_buf = frame(&mut a);
+    let (clean_on_zero_look, clean_on_zero_slide) = (a.ui.auto.look.unwrap(), a.ui.auto.slide.unwrap());
+    let clean_on_zero_px = strip(&clean_on_zero_buf, clean_on_zero_look, clean_on_zero_slide);
+    assert!(clean_on_zero_look[0] < clean_off_look[0], "visible 0 badge widens the picture hit box when on");
+
+    // Now simulate 44 old unreviewed cards in `left` and 2 decisions made in the active run.
+    a.auto_sync(&json!({"on": true, "since": 1_766_800_000_000_i64, "decided_since": 2, "left": [{"dir": "/work/a", "cards": 44}]}));
+    let active_two_buf = frame(&mut a);
+    assert_eq!((a.auto_json()["badge"].clone(), a.auto_json()["decided_since"].clone(), a.auto_json()["left"].clone()), (json!("2"), json!(2), json!(44)));
+    assert!(strip(&active_two_buf, a.ui.auto.look.unwrap(), a.ui.auto.slide.unwrap()) != clean_on_zero_px, "badge shows 2, not 0");
+
+    // Turn Automatic OFF: badge clears immediately even though 44 unreviewed cards remain in `left`.
+    assert!(a.auto_click(&Action::AutoDecide(false)));
+    let after_off_buf = frame(&mut a);
+    assert_eq!((a.auto_json()["on"].clone(), a.auto_json()["badge"].clone(), a.auto_json()["decided_since"].clone(), a.auto_json()["left"].clone()), (json!(false), Value::Null, json!(0), json!(44)));
+    assert_eq!(a.ui.auto.look.unwrap(), clean_off_look, "off width hides badge even with 44 in left");
+    assert!(strip(&after_off_buf, a.ui.auto.look.unwrap(), a.ui.auto.slide.unwrap()) == clean_off_px, "off pixels match clean off with zero badge");
+    assert_eq!(a.ui.flash.as_deref(), Some("Automatic decisions are off. 2 were made without you; the picture beside the switch shows them."));
+
+    // Turn Automatic back ON: badge immediately starts visibly at "0", NOT "44".
+    assert!(a.auto_click(&Action::AutoDecide(true)));
+    let after_on_buf = frame(&mut a);
+    assert_eq!((a.auto_json()["on"].clone(), a.auto_json()["since"].clone(), a.auto_json()["badge"].clone(), a.auto_json()["decided_since"].clone(), a.auto_json()["left"].clone()), (json!(true), json!(1_766_800_500_000_i64), json!("0"), json!(0), json!(44)));
+    assert_eq!(a.ui.auto.look.unwrap(), clean_on_zero_look);
+    assert!(strip(&after_on_buf, a.ui.auto.look.unwrap(), a.ui.auto.slide.unwrap()) == clean_on_zero_px, "re-enabled pixels show 0, never 44");
+
+    // Turn OFF again with 0 made in the second run: off-toast reports 0 made (not 44).
+    assert!(a.auto_click(&Action::AutoDecide(false)));
+    assert_eq!(a.ui.flash.as_deref(), Some("Automatic decisions are off: questions wait for you."));
+
+    // Subsequent status push while ON increments from 0 -> 1 -> 100 ("99+").
+    a.auto_sync(&json!({"on": true, "since": 1_766_800_500_000_i64, "decided_since": 1, "left": [{"dir": "/work/a", "cards": 45}]}));
+    assert_eq!(a.auto_json()["badge"], json!("1"));
+    a.auto_sync(&json!({"on": true, "since": 1_766_800_500_000_i64, "decided_since": 100, "left": [{"dir": "/work/a", "cards": 45}]}));
+    assert_eq!(a.auto_json()["badge"], json!("99+"));
+    host.join().unwrap();
 }
 
 fn listed(cards: u64) -> Value {
@@ -93,12 +168,22 @@ fn whole() -> Value {
 fn the_picture_opens_the_decisions_nobody_looked_at_and_one_is_kept_without_telling_the_session() {
     let dir = Scratch::new("auto-look");
     let mut a = window();
+    // Without a project folder or unreviewed automatic decisions, clicking shows a notice.
+    a.ui.sidebar.cwd.clear();
     a.auto_sync(&json!({"on": false, "left": []}));
     a.auto_click(&Action::AutoLeft);
     assert!(a.ui.panel.is_none() && a.ui.flash.as_deref() == Some("No automatic decision waits for a look."));
-    a.auto_sync(&json!({"on": false, "left": [{"dir": "/work/other", "cards": 5}, {"dir": "/work/here", "cards": 1}]}));
-    let (socket, host) = fake_host(&dir, vec![listed(1), whole(), json!({"ok": 1}), listed(0)]);
+
+    // With a project folder open and empty `left`, clicking falls back to opening that project's Automatic tab.
+    a.ui.sidebar.cwd = "/work/here/src".into();
+    let (socket, host) = fake_host(&dir, vec![listed(0), listed(1), whole(), json!({"ok": 1}), listed(0)]);
     a.socket = socket;
+    a.auto_click(&Action::AutoLeft);
+    assert_eq!(a.dashboard_ref().map(|d| (d.dir.as_str(), d.tab)), Some(("/work/here/src", AUTOMATIC)));
+    a.panel_close();
+
+    // With unreviewed cards in `left`, the project in front wins over others and keeping works without telling the session.
+    a.auto_sync(&json!({"on": false, "left": [{"dir": "/work/other", "cards": 5}, {"dir": "/work/here", "cards": 1}]}));
     a.auto_click(&Action::AutoLeft);
     let rows = a.dashboard_rows();
     assert_eq!(rows[0].0, "[Decisions]   Usage   Search", "top-level 3 tabs: {rows:?}");
@@ -113,8 +198,9 @@ fn the_picture_opens_the_decisions_nobody_looked_at_and_one_is_kept_without_tell
     assert_eq!(a.dashboard_ref().map(|d| (d.tab, d.expanded, d.line.clone())), Some((AUTOMATIC, None, "Kept: A.".into())));
     assert!(a.dashboard_rows().iter().any(|r| r.0.contains("You have looked at every automatic decision.")));
     let asked = host.join().unwrap();
-    assert_eq!((asked[0]["dir"].clone(), asked[0]["tab"].clone()), (json!("/work/here"), json!("automatic")));
-    assert_eq!(asked[2], json!({"op": "decision.change", "dir": "/work/here", "card": 7, "option": "a", "tell": false, "via": "window"}));
+    assert_eq!((asked[0]["dir"].clone(), asked[0]["tab"].clone()), (json!("/work/here/src"), json!("automatic")));
+    assert_eq!((asked[1]["dir"].clone(), asked[1]["tab"].clone()), (json!("/work/here"), json!("automatic")));
+    assert_eq!(asked[3], json!({"op": "decision.change", "dir": "/work/here", "card": 7, "option": "a", "tell": false, "via": "window"}));
 }
 
 #[test]

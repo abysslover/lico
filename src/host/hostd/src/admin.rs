@@ -209,6 +209,9 @@ pub fn capabilities(shared: &Shared) -> Reply {
 
 pub fn account_create_with(shared: &Shared, provider: &str, label: &str, ssh_host: Option<&str>) -> Reply {
     let account = crate::accounts::of(shared).lock().unwrap().create_with(provider, label, ssh_host)?;
+    if account.provider == "agy" && account.ssh_host.is_none() {
+        crate::account_keys::sync_agy_chrome_all(shared);
+    }
     Ok(obj(json!({
         "account": account.id,
         "provider": account.provider,

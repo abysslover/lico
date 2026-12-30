@@ -55,14 +55,14 @@ fn sync_account_skills(shared: &Shared, account: &str) {
     crate::account_skills::sync_account(&target.0, &target.1, &target.2);
     crate::account_rules::sync(crate::host_settings::global_rules(&settings), &target.2, &target.0, &target.1);
     if target.2 == "agy" {
-        crate::account_chrome::sync(crate::host_settings::claude_given(&settings, "agy_chrome"), &target.0);
+        crate::account_chrome::sync(crate::host_settings::agy_chrome(&settings), &target.0);
     }
 }
 
 /// Immediately synchronizes opt-in Chrome `DevToolsActivePort` symlinks for all local `agy` accounts
 /// so toggling `agy_chrome` takes effect live without restarting running `agy` sessions (`M33-P68`).
 pub(crate) fn sync_agy_chrome_all(shared: &Shared) {
-    let enabled = crate::host_settings::claude_given(&crate::host_settings::settings_path(&shared.cfg.handoff_dir), "agy_chrome");
+    let enabled = crate::host_settings::agy_chrome(&crate::host_settings::settings_path(&shared.cfg.handoff_dir));
     let homes: Vec<PathBuf> = {
         let accounts = crate::accounts::of(shared).lock().unwrap_or_else(|p| p.into_inner());
         accounts

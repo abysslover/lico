@@ -171,8 +171,19 @@ pub fn run(boards: &Boards, op: &str, request: &Map<String, Value>) -> Reply {
         }
         "decision.auto" => {
             let on = request.get("on").and_then(Value::as_bool).unwrap_or(false);
+            let before = lico_board::auto::since(state);
             lico_board::auto::set(state, on, lico_board::now_ms()).map_err(|_| "settings_failed")?;
-            Ok(obj(json!({"on": on})))
+            let since = lico_board::auto::since(state);
+            let decided_since: u64 = match (on, before, since) {
+                (true, Some(_), Some(ms)) => lico_board::project::load(state)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter(|p| boards.path(&p.id).exists())
+                    .map(|p| boards.with(&p.id, |b| b.auto_count_since(ms)).unwrap_or(0))
+                    .sum(),
+                _ => 0,
+            };
+            Ok(obj(json!({"on": on, "since": since, "decided_since": decided_since})))
         }
         "board.purge" => {
             boards.purge(text("project")).map_err(code)?;

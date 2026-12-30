@@ -414,21 +414,27 @@ fn the_switch_beside_the_call_tab_lets_the_questions_be_decided_while_nobody_is_
     wait_until(|| desk.state().join(format!("tools/{sid}.mcp.json")).exists());
     w.click(w.tab_body(&sid));
     w.until(|u| u["selected"] == sid);
-    let off = wait_for(|| Some(auto()).filter(|a| a["shown"] == true && a["on"] == false && a["left"] == 0));
+    let off = wait_for(|| Some(auto()).filter(|a| a["shown"] == true && a["on"] == false && a["left"] == 0 && a["badge"].is_null()));
     shot(&w, "automatic_1_off.png");
     w.click(centre(&off["switch"]));
-    wait_until(|| auto()["on"] == true && w.ui()["header"].to_string().contains("Automatic decisions are on"));
+    wait_until(|| auto()["on"] == true && auto()["decided_since"] == 0 && auto()["badge"] == "0" && w.ui()["header"].to_string().contains("Automatic decisions are on"));
     shot(&w, "automatic_2_on.png");
     std::thread::sleep(Duration::from_millis(5_500)); // the time to turn it off again: a question asked in it comes up as always
 
     asked(&desk.state(), &sid, "Ship the build?", "tests are green", OPTIONS, "A. it is small", "r1");
     asked(&desk.state(), &sid, "Rename the module?", "", OPTIONS, "B. nobody asked for it", "r2");
-    wait_until(|| auto()["left"] == 2);
+    wait_until(|| auto()["left"] == 2 && auto()["decided_since"] == 2 && auto()["badge"] == "2");
     assert!(w.ui()["panel"].is_null() && w.ui()["toolbar"]["questions"].is_null(), "nothing comes up and nothing waits");
     shot(&w, "automatic_3_two_decided.png");
     w.click(centre(&auto()["switch"]));
-    wait_until(|| auto()["on"] == false && w.ui()["header"].to_string().contains("2 were made without you"));
+    wait_until(|| auto()["on"] == false && auto()["decided_since"] == 0 && auto()["badge"].is_null() && w.ui()["header"].to_string().contains("2 were made without you"));
     assert_eq!(auto()["left"], 2, "off, they still wait to be looked at");
+
+    // Re-enabling Automatic starts the toolbar badge fresh at "0" even while those 2 unreviewed cards stay in `left`.
+    w.click(centre(&auto()["switch"]));
+    wait_until(|| auto()["on"] == true && auto()["decided_since"] == 0 && auto()["badge"] == "0" && auto()["left"] == 2);
+    w.click(centre(&auto()["switch"]));
+    wait_until(|| auto()["on"] == false && auto()["decided_since"] == 0 && auto()["badge"].is_null() && w.ui()["header"].to_string().contains("Automatic decisions are off: questions wait for you."));
 }
 
 #[test]

@@ -271,11 +271,14 @@ fn the_switch_of_the_automatic_decisions_belongs_to_no_project_and_stays_since_i
     assert!(!ok(json!({"op": "decision.auto", "on": true, "dir": "/work/a"})) && !ok(json!({"op": "decision.auto", "on": true, "card": 1})));
     let (boards, _, _) = world();
     assert_eq!(lico_board::auto::since(boards.state()), None, "off until the person turns it on");
-    assert_eq!(call(&boards, json!({"op": "decision.auto", "on": true})).unwrap()["on"], true);
+    let first = call(&boards, json!({"op": "decision.auto", "on": true})).unwrap();
     let since = lico_board::auto::since(boards.state());
     assert!(since.is_some());
-    call(&boards, json!({"op": "decision.auto", "on": true})).unwrap();
+    assert_eq!((first["on"].clone(), first["since"].clone(), first["decided_since"].clone()), (json!(true), json!(since), json!(0)));
+    let again = call(&boards, json!({"op": "decision.auto", "on": true})).unwrap();
     assert_eq!(lico_board::auto::since(boards.state()), since, "turned on twice is on since the first time");
-    assert_eq!(call(&boards, json!({"op": "decision.auto", "on": false})).unwrap()["on"], false);
+    assert_eq!((again["on"].clone(), again["since"].clone(), again["decided_since"].clone()), (json!(true), json!(since), json!(0)));
+    let off = call(&boards, json!({"op": "decision.auto", "on": false})).unwrap();
+    assert_eq!((off["on"].clone(), off["since"].clone(), off["decided_since"].clone()), (json!(false), Value::Null, json!(0)));
     assert_eq!(lico_board::auto::since(boards.state()), None);
 }

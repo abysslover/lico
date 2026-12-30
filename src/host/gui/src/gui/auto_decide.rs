@@ -1,6 +1,6 @@
 //! `M33-P48`: the switch of the automatic decisions, left of the Call tab (the owner's words of 2026-12-29): while the person is away, asleep say, the host answers the cards with what their askers
-//! recommend, so that the work goes on. The host decides and writes (`lico_board::auto`); this file is the picture, the number of the decisions nobody has looked at yet, and the two clicks: the
-//! slide turns it on and off, the picture opens those decisions, which the person keeps or changes in the tab `Automatic` of the Dashboard.
+//! recommend, so that the work goes on. The host decides and writes (`lico_board::auto`); this file is the picture, the resettable count of decisions made since Automatic was turned on (`decided_since`),
+//! and the two clicks: the slide turns it on and off, the picture opens the `Automatic` tab of the Dashboard where unreviewed automatic decisions can be kept or changed.
 
 use cosmic_text::{Color, FontSystem, SwashCache};
 use serde_json::{json, Value};
@@ -72,6 +72,16 @@ impl State {
         self.left.iter().map(|l| l.1).sum()
     }
 
+    fn badge_text(&self) -> String {
+        if !self.on {
+            String::new()
+        } else if self.decided_since > 99 {
+            "99+".into()
+        } else {
+            self.decided_since.to_string()
+        }
+    }
+
     /// Draws the switch with its right edge at `x1` and says where it begins; `x1` when there is none.
     pub(crate) fn draw(&mut self, controls: &mut Controls, (fs, swash): (&mut FontSystem, &mut SwashCache), (buf, width, height): (&mut [u32], usize, usize), (x1, y0, y1): (f32, f32, f32), s: f32) -> f32 {
         (self.look, self.slide) = (None, None);
@@ -80,11 +90,7 @@ impl State {
         }
         let place = switch_place(x1 - 6.0 * s, y0, y1, s, self.on);
         let side = (y1 - y0 - 2.0 * s).max(8.0);
-        let number = match self.number() {
-            0 => String::new(),
-            n if n > 99 => "99+".into(),
-            n => n.to_string(),
-        };
+        let number = self.badge_text();
         let words = if number.is_empty() { 0.0 } else { controls.width(fs, &number) + 4.0 * s };
         let x0 = place.track[0] - 6.0 * s - words - side - 6.0 * s;
         let fill = if self.on { 0xFF19_3338 } else { 0xFF16_1F2A };
@@ -92,7 +98,8 @@ impl State {
         let at = [x0 + 6.0 * s, y0 + s, x0 + 6.0 * s + side, y0 + s + side];
         icons::draw(buf, width, height, Icon::Decides, at, if self.on { SWITCH_ON } else { QUIET }, fill);
         if !number.is_empty() {
-            controls.text(fs, swash, buf, width, height, at[2] + 4.0 * s, y0 + s, place.track[0] as i32, &number, WAITS);
+            let ink = if self.decided_since > 0 { WAITS } else { Color::rgb(0x9E, 0xAB, 0xBC) };
+            controls.text(fs, swash, buf, width, height, at[2] + 4.0 * s, y0 + s, place.track[0] as i32, &number, ink);
         }
         draw_switch(buf, width, height, &place, self.on);
         let (look, slide) = ([x0, y0, place.hit[0], y1], [place.hit[0], y0, x1, y1]);
@@ -151,35 +158,53 @@ impl App {
             self.ui.flash = Some(format!("Automatic decisions: {}", lico_gui_primitives::words::clause(reply["error"].as_str().unwrap_or("unknown"))));
             return;
         }
+        let made = self.ui.auto.decided_since;
         self.ui.auto.on = on;
         if on {
             self.ui.auto.since = reply["since"].as_i64().or_else(|| Some((self.clock_now() as i64) * 1000));
-            self.ui.auto.decided_since = 0;
+            self.ui.auto.decided_since = reply["decided_since"].as_u64().unwrap_or(0);
         } else {
             self.ui.auto.since = None;
             self.ui.auto.decided_since = 0;
         }
         let (since, decided_since) = (self.ui.auto.since, self.ui.auto.decided_since);
-        if let Some(d) = self.dashboard_mut() {
+        let refresh_reports = self.dashboard_mut().is_some_and(|d| {
             d.reports.sync_live_auto(on, since, decided_since);
+            !d.solo && d.tab < super::numbers_ui::NUMBERS
+        });
+        self.ui.flash = Some(words(on, self.ui.questions.open.len(), made));
+        self.send("{\"op\":\"status\"}");
+        if refresh_reports && self.ui.proxy.is_some() {
+            self.reports_ask(false);
         }
-        self.ui.flash = Some(words(on, self.ui.questions.open.len(), self.ui.auto.number()));
     }
 
-    /// The decisions nobody has looked at: those of the project in front, else of the first project that has some.
+    /// The decisions nobody has looked at: those of the project in front, else of the first project that has some;
+    /// when none are unreviewed, falls back to the current project's Automatic tab in the Dashboard.
     fn auto_look(&mut self) {
         let here = self.project_dir();
         let left = &self.ui.auto.left;
         let of_here = left.iter().find(|l| here.as_ref().is_some_and(|d| std::path::Path::new(d).starts_with(&l.0)));
-        match of_here.or(left.first()).map(|l| l.0.clone()) {
-            Some(dir) => self.dashboard_open(dir, super::dashboard_ui::AUTOMATIC),
-            None => self.ui.flash = Some("No automatic decision waits for a look.".into()),
+        if let Some(dir) = of_here.or(left.first()).map(|l| l.0.clone()).or(here) {
+            self.dashboard_open(dir, super::dashboard_ui::AUTOMATIC);
+        } else {
+            self.ui.flash = Some("No automatic decision waits for a look.".into());
         }
     }
 
     pub(crate) fn auto_json(&self) -> Value {
         let auto = &self.ui.auto;
-        json!({"shown": auto.slide.is_some(), "on": auto.on, "since": auto.since, "decided_since": auto.decided_since, "left": auto.number(), "picture": auto.look, "switch": auto.slide})
+        let badge = auto.badge_text();
+        json!({
+            "shown": auto.slide.is_some(),
+            "on": auto.on,
+            "since": auto.since,
+            "decided_since": auto.decided_since,
+            "badge": (!badge.is_empty()).then_some(badge),
+            "left": auto.number(),
+            "picture": auto.look,
+            "switch": auto.slide
+        })
     }
 }
 

@@ -277,13 +277,13 @@ changes = 29
 [[solid]]
 file = "components/host-fs/src/folder_check.rs"
 source = "60673ddbeda474c5fe2b5f81fc98eb5d7c03c5f3206a690fd69e87ab3691a81c"
-tests = "879b4354c0b18c943d03bb8d2cb9566a2b415920fc3eb16172ae2d98f143bcce"
+tests = "ef337150a5d44404f5c28bc9377ab8ead3172b04f5b0768178a98fc1e494558a"
 changes = 6
 
 [[solid]]
 file = "components/host-fs/src/png_head.rs"
 source = "70a06c079be8d7756faebebd292523ef9418c279e1675dfbbe369929fb237b52"
-tests = "879b4354c0b18c943d03bb8d2cb9566a2b415920fc3eb16172ae2d98f143bcce"
+tests = "ef337150a5d44404f5c28bc9377ab8ead3172b04f5b0768178a98fc1e494558a"
 changes = 8
 
 [[solid]]

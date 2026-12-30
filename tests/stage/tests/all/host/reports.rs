@@ -72,16 +72,20 @@ fn reports_read_is_socket_only_tracks_auto_reset_and_matches_protocol() {
     assert_eq!(rep["conversations"]["counts"]["day"], json!(1));
     assert_eq!(rep["conversations"]["items"][0]["title"], json!("Stage Indexed Talk"));
 
-    // 4. Turn automatic ON -> status["automatic"] has on=true, since!=null, decided_since=0.
-    conn.ok(json!({"op": "decision.auto", "on": true}));
+    // 4. Turn automatic ON -> decision.auto & status["automatic"] have on=true, matching since!=null, decided_since=0.
+    let on_rep = conn.ok(json!({"op": "decision.auto", "on": true}));
+    assert_eq!(on_rep["on"], json!(true));
+    assert!(on_rep["since"].is_i64());
+    assert_eq!(on_rep["decided_since"], json!(0));
     let st_on = conn.ok(json!({"op": "status"}));
     assert_eq!(protocol::reply("status", &st_on), [""; 0]);
     assert_eq!(st_on["automatic"]["on"], json!(true));
-    assert!(st_on["automatic"]["since"].as_i64().is_some());
+    assert_eq!(st_on["automatic"]["since"], on_rep["since"]);
     assert_eq!(st_on["automatic"]["decided_since"], json!(0));
 
     // Turn automatic OFF -> attended: since=null, decided_since=0.
-    conn.ok(json!({"op": "decision.auto", "on": false}));
+    let off_rep = conn.ok(json!({"op": "decision.auto", "on": false}));
+    assert_eq!((off_rep["on"].clone(), off_rep["since"].clone(), off_rep["decided_since"].clone()), (json!(false), Value::Null, json!(0)));
     let st_off = conn.ok(json!({"op": "status"}));
     assert_eq!(protocol::reply("status", &st_off), [""; 0]);
     assert_eq!(st_off["automatic"]["on"], json!(false));

@@ -284,6 +284,8 @@ pub fn claude_given(path: &Path, what: &str) -> bool {
 pub fn global_rules(path: &Path) -> bool {
     read_object(path).is_none_or(|map| map.get("global_rules") != Some(&Value::Bool(false)))
 }
+/// Whether isolated `agy` account homes symlink the person's Chrome `DevToolsActivePort` (`M33-P68`). Only `false` turns it off.
+pub fn agy_chrome(path: &Path) -> bool { read_object(path).is_none_or(|map| map.get("agy_chrome") != Some(&Value::Bool(false))) }
 
 /// Whether a conversation near its limit goes on by itself (`M33-P17`). Only a file that says `false` is no.
 pub fn goes_on_by_itself(path: &Path) -> bool {
@@ -425,10 +427,10 @@ pub fn status_json(handoff_dir: &Path) -> Value {
         out["chat_verbosity"] = Value::String(chat_verbosity.into());
     }
     let kept = read_object(&path).unwrap_or_default();
-    for key in ["call_tab", "goes_on", "global_rules"].into_iter().filter(|key| kept.get(*key) == Some(&json!(false))) {
+    for key in ["call_tab", "goes_on", "global_rules", "agy_chrome"].into_iter().filter(|key| kept.get(*key) == Some(&json!(false))) {
         out[key] = json!(false); // only when it is not the default, as the theme
     }
-    for key in ["claude_chrome", "claude_ai", "agy_chrome"].into_iter().filter(|key| kept.get(*key) == Some(&json!(true))) {
+    for key in ["claude_chrome", "claude_ai"].into_iter().filter(|key| kept.get(*key) == Some(&json!(true))) {
         out[key] = json!(true);
     }
     if let PanesState::Paused { secs_left } = agent_panes_state(&path) {
@@ -636,7 +638,7 @@ pub fn update_settings_at(handoff_dir: &Path, patch: Patch<'_>, now: u64) -> lic
         }
         None => {}
     }
-    for (key, value, usual) in [("call_tab", patch.call_tab, true), ("claude_chrome", patch.claude_chrome, false), ("agy_chrome", patch.agy_chrome, false), ("goes_on", patch.goes_on, true), ("global_rules", patch.global_rules, true), ("claude_ai", patch.claude_ai, false)] {
+    for (key, value, usual) in [("call_tab", patch.call_tab, true), ("claude_chrome", patch.claude_chrome, false), ("agy_chrome", patch.agy_chrome, true), ("goes_on", patch.goes_on, true), ("global_rules", patch.global_rules, true), ("claude_ai", patch.claude_ai, false)] {
         match value {
             Some(value) if value != usual => drop(map.insert(key.into(), json!(value))),
             Some(_) => drop(map.remove(key)), // (only what is not the default is kept)

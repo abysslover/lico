@@ -311,7 +311,8 @@ fn while_the_person_is_away_a_card_is_answered_as_its_asker_recommends_and_says_
     // one that waited already, and one with no recommendation, which nobody can follow
     let first = asks("Ship the build?", "the tests are green");
     put_for_nobody(&w, &work, "Which way?");
-    assert_eq!(w.ok(json!({"op": "decision.auto", "on": true}))["on"], true);
+    let on_reply = w.ok(json!({"op": "decision.auto", "on": true}));
+    assert!(on_reply["on"] == true && on_reply["since"].is_i64() && on_reply["decided_since"] == 0, "{on_reply}");
     std::thread::sleep(A_TICK);
     assert_eq!(now(first)["state"], "open", "there is time to turn it off again");
     let told = wait_upto(DECIDED, || w.told(&s, first).pop());
@@ -333,8 +334,15 @@ fn while_the_person_is_away_a_card_is_answered_as_its_asker_recommends_and_says_
         a["on"] == true && a["since"].is_i64() && a["decided_since"] == 2 && a["left"] == json!([{"dir": work, "cards": 2}])
     });
 
-    // the person is back: the next card waits, one decision is kept and the other is put right, though its card is closed and its session rests
-    w.ok(json!({"op": "decision.auto", "on": false}));
+    // the person is back: turning off resets `decided_since` to 0, and turning back on starts a fresh run at 0 even while earlier unreviewed cards remain in `left`
+    let off_reply = w.ok(json!({"op": "decision.auto", "on": false}));
+    assert_eq!((off_reply["on"].clone(), off_reply["since"].clone(), off_reply["decided_since"].clone()), (json!(false), Value::Null, json!(0)));
+    let again_on = w.ok(json!({"op": "decision.auto", "on": true}));
+    assert!(again_on["on"] == true && again_on["since"].is_i64() && again_on["decided_since"] == 0, "{again_on}");
+    let reset_status = automatic();
+    assert!(reset_status["on"] == true && reset_status["since"] == again_on["since"] && reset_status["decided_since"] == 0 && reset_status["left"] == json!([{"dir": work, "cards": 2}]), "{reset_status}");
+    let off_again = w.ok(json!({"op": "decision.auto", "on": false}));
+    assert_eq!((off_again["on"].clone(), off_again["since"].clone(), off_again["decided_since"].clone()), (json!(false), Value::Null, json!(0)));
     let third = asks("And this one?", "");
     let page = w.ok(json!({"op": "decision.list", "dir": work, "tab": "automatic"}));
     let rows: Vec<_> = page["rows"].as_array().unwrap().iter().map(|r| (r["card"].as_i64().unwrap(), r["by"].as_str().unwrap())).collect();

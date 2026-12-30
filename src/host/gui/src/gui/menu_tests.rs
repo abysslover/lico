@@ -122,6 +122,10 @@ fn each_group_of_more_holds_exactly_its_entries() {
     assert_eq!(held("Show"), ["Group sessions: account", "Chat view: chat only", "Call tab: shown", "Internal events: hidden"]);
     assert_eq!(held("Text size"), ["Text size: larger", "Text size: smaller", "Text size: 14 px (reset)"]);
     assert_eq!(held("Settings").len(), 13, "the clipboard write, the pane control, the talk between sessions, the notifications, the start of the answers, the language, the Chrome of the person (Claude and agy), what claude.ai gives Claude, the global rules in accounts and the two native logins: {:?}", held("Settings"));
+    assert!(held("Settings").iter().any(|l| l == "agy may use my Chrome: on"), "agy_chrome defaults to on: {:?}", held("Settings"));
+    let mut app_off = window(1.0, false);
+    app_off.sync_settings(&serde_json::json!({"agy_chrome": false}));
+    assert!(app_off.menu_entries(MORE).iter().any(|e| e.label == "agy may use my Chrome: off"));
     let on_the_dropdown: Vec<&str> = entries.iter().filter(|e| group_of(e.cmd).is_none()).map(|e| e.label.as_str()).collect();
     assert_eq!(on_the_dropdown, ["New local browser tab", "Start screen", "Capture screen to input", "About Lico"]);
 }
