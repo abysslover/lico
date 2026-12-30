@@ -2,46 +2,51 @@
 
 [English](../../README.md) | **简体中文** | [हिन्दी](README.hi.md) | [Español](README.es.md) | [العربية](README.ar.md) | [Français](README.fr.md) | [Português](README.pt.md) | [Bahasa Indonesia](README.id.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [日本語](README.ja.md) | [Tiếng Việt](README.vi.md) | [한국어](README.ko.md)
 
-**在一个小窗口里使用 Claude Code、Codex 和 agy。** 关掉窗口，它们继续工作。
+**在一个 100% 纯 Rust 小窗口里使用 Claude Code、Codex 和 agy。** 关掉窗口，它们继续工作 — 支持 Linux 与 Windows 11。
 
 ![Lico](../assets/lico-demo.gif)
 
 ## 开始
 
-从 [Releases](https://github.com/abysslover/lico/releases) 下载 Linux 程序，然后：
+从 [Releases](https://github.com/abysslover/lico/releases) 下载 Linux 程序，或在 Linux / Windows 11 上从源码构建（见 [关于 Lico](../about.md#build)），然后运行：
 
 ```sh
 tar -xzf lico-v*-linux-x86_64.tar.gz
 ./lico/lico
 ```
 
-点 **+**，选一个代理，输入文字。
+点 **+**，选一个代理，输入文字。缺少提供方 CLI 时可在用户目录内按需安装，并支持一键切换英文 / 韩文界面。
 
-## 让一个代理询问另一个
+## 让一个代理询问并协作另一个
 
-输入 `@` 和它的名字。**Call** 标签页会显示它们的对话。
+输入 `@` 和名字即可。专用 **Call** 标签页展示它们的对话，经您批准的 **Broadcast** / **Fleet** 控制可批量暂停、续期或继续多个会话。
 
-![让一个代理询问另一个](../assets/call.gif)
+![让一个代理询问并协作另一个](../assets/call.gif)
 
-## 选一个选项来做决定
+## 在仪表板上做决定 — 离开时可开启自动模式
 
-需要您决定的代理会在仪表板上放一张卡片。
+需要您决定的代理会在 **仪表板** 放一张带优缺点与建议的卡片。离开时开启 **Automatic** 模式，Lico 会按建议继续执行，以图表统计手动与自动趋势，并允许随时复核或修改决定。
 
-![选一个选项来做决定](../assets/card.png)
+![在仪表板上做决定 — 离开时可开启自动模式](../assets/card.gif)
 
-## 查找以前的对话
+## 即时查找任何历史对话
 
-点放大镜，输入一个词。
+打开专用 **Search** 标签页并输入关键词。本地实时索引可在主对话、代理通话和子代理记录中瞬时检索，即使原始日志已过期也能找到。
 
-![查找以前的对话](../assets/search.gif)
+![即时查找任何历史对话](../assets/search.gif)
 
 ## 查看用量
 
+在一个本地页面中按日、周、月统计 Claude、Codex 和 agy 的令牌与缓存消耗。
+
 ![查看用量](../assets/usage.png)
 
-## 使用本地模型
+## 为长任务而设计
 
-Lico 会在本机或通过 SSH 找到 Ollama 和 OpenAI 风格的服务器。选一个就能对话。
+- **无缝切换新上下文**：长对话无需压缩即可滚入全新上下文，后台任务、集群与排队消息不丢失。
+- **原图直传**：粘贴或拖入 PNG、JPEG、WebP、GIF，支持内联标记与悬停缩略图。
+- **本地模型**：自动发现本机或 SSH 远端的 Ollama 与 OpenAI 兼容服务器。
+- **仅限系统钥匙串**：零明文令牌存储，按账号精细共享指定钥匙串条目（如 `gh`）。
 
 ## 在脚本中使用
 
@@ -57,7 +62,7 @@ lico find payment
 |---|---|
 | 了解每个界面 | [使用指南](../manual_end_to_end.md) |
 | 了解 Lico 会用我的账号做什么、不做什么 | [关于 Lico](../about.md) |
-| 自己构建 | [关于 Lico](../about.md#build) |
+| 自己构建 (Linux / Windows 11) | [关于 Lico](../about.md#build) |
 | 查看变更 | [变更记录](../../CHANGELOG.md) |
 | 帮忙 | [贡献指南](../../CONTRIBUTING.md) / [赞助](https://github.com/sponsors/abysslover) |
 

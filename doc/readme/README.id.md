@@ -2,46 +2,51 @@
 
 [English](../../README.md) | [简体中文](README.zh-CN.md) | [हिन्दी](README.hi.md) | [Español](README.es.md) | [العربية](README.ar.md) | [Français](README.fr.md) | [Português](README.pt.md) | **Bahasa Indonesia** | [Русский](README.ru.md) | [Deutsch](README.de.md) | [日本語](README.ja.md) | [Tiếng Việt](README.vi.md) | [한국어](README.ko.md)
 
-**Claude Code, Codex, dan agy dalam satu jendela kecil.** Tutup jendelanya, mereka tetap bekerja.
+**Claude Code, Codex, dan agy dalam satu jendela kecil 100% Rust.** Tutup jendelanya, mereka tetap bekerja — di Linux dan Windows 11.
 
 ![Lico](../assets/lico-demo.gif)
 
 ## Mulai
 
-Unduh program Linux dari [Releases](https://github.com/abysslover/lico/releases), lalu:
+Unduh biner Linux dari [Releases](https://github.com/abysslover/lico/releases) (atau bangun dari sumber di Linux dan Windows 11 — lihat [Tentang Lico](../about.md#build)), lalu:
 
 ```sh
 tar -xzf lico-v*-linux-x86_64.tar.gz
 ./lico/lico
 ```
 
-Tekan **+**, pilih agen, lalu ketik.
+Tekan **+**, pilih agen, lalu ketik. CLI penyedia belum terpasang? Lico memasangnya sesuai permintaan di folder home Anda, dan UI Inggris / Korea dapat diganti sekali klik.
 
 ## Biarkan satu agen bertanya kepada agen lain
 
-Ketik `@` dan namanya. Tab **Call** menampilkan percakapan mereka.
+Ketik `@` dan namanya. Tab khusus **Call** menampilkan percakapan mereka, dan kontrol **Broadcast** / **Fleet** yang Anda setujui dapat menjeda, memperbarui, atau melanjutkan sesi bersama.
 
 ![Biarkan satu agen bertanya kepada agen lain](../assets/call.gif)
 
-## Putuskan dengan memilih opsi
+## Putuskan di Dasbor — atau lanjutkan dengan mode Otomatis
 
-Agen yang memerlukan keputusan Anda menaruh kartu di Dasbor.
+Agen yang memerlukan pilihan Anda menaruh kartu di **Dashboard** berisi pro, kontra, dan rekomendasi. Nyalakan mode **Automatic** saat Anda pergi: Lico memilih rekomendasi, melacak tren manual vs otomatis, dan Anda bisa meninjau atau mengubahnya nanti.
 
-![Putuskan dengan memilih opsi](../assets/card.png)
+![Putuskan di Dasbor — atau lanjutkan dengan mode Otomatis](../assets/card.gif)
 
-## Temukan percakapan lama
+## Temukan percakapan lama seketika
 
-Klik kaca pembesar dan ketik satu kata.
+Buka tab **Search** dan ketik satu kata. Indeks lokal langsung mencari di obrolan utama, panggilan antar-agen, dan sub-agen — bahkan setelah log penyedia kedaluwarsa.
 
-![Temukan percakapan lama](../assets/search.gif)
+![Temukan percakapan lama seketika](../assets/search.gif)
 
 ## Lihat pemakaian Anda
 
+Pantau token harian, mingguan, dan bulanan untuk Claude, Codex, dan agy di satu layar lokal.
+
 ![Lihat pemakaian Anda](../assets/usage.png)
 
-## Gunakan model lokal
+## Dirancang untuk pekerjaan panjang
 
-Lico menemukan server bergaya Ollama dan OpenAI, di komputer ini atau lewat SSH. Pilih satu dan mulailah berbicara.
+- **Konteks baru mulus**: percakapan panjang berpindah ke konteks segar tanpa kompresi dan tanpa kehilangan tugas latar belakang, swarm, atau antrean pesan.
+- **Gambar asli**: tempel atau seret PNG, JPEG, WebP, atau GIF dengan token inline dan pratinjau hover.
+- **Model lokal**: temukan server kompatibel Ollama dan OpenAI di komputer ini atau lewat SSH.
+- **Khusus keyring OS**: bagikan entri keyring pilihan (seperti `gh`) per akun tanpa token teks biasa.
 
 ## Gunakan dari skrip
 
@@ -57,7 +62,7 @@ lico find payment
 |---|---|
 | mengenal setiap layar | [Panduan](../manual_end_to_end.md) |
 | tahu apa yang dilakukan dan tidak pernah dilakukan Lico dengan akun saya | [Tentang Lico](../about.md) |
-| membangunnya sendiri | [Tentang Lico](../about.md#build) |
+| membangunnya sendiri (Linux / Windows 11) | [Tentang Lico](../about.md#build) |
 | melihat apa yang berubah | [Catatan perubahan](../../CHANGELOG.md) |
 | membantu | [Berkontribusi](../../CONTRIBUTING.md) / [Sponsor](https://github.com/sponsors/abysslover) |
 

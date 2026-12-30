@@ -2,46 +2,51 @@
 
 [English](../../README.md) | [简体中文](README.zh-CN.md) | [हिन्दी](README.hi.md) | [Español](README.es.md) | [العربية](README.ar.md) | [Français](README.fr.md) | [Português](README.pt.md) | [Bahasa Indonesia](README.id.md) | [Русский](README.ru.md) | **Deutsch** | [日本語](README.ja.md) | [Tiếng Việt](README.vi.md) | [한국어](README.ko.md)
 
-**Claude Code, Codex und agy in einem kleinen Fenster.** Schließen Sie es, und sie arbeiten weiter.
+**Claude Code, Codex und agy in einem kleinen 100%-Rust-Fenster.** Schließen Sie es, und sie arbeiten weiter — auf Linux und Windows 11.
 
 ![Lico](../assets/lico-demo.gif)
 
 ## Loslegen
 
-Laden Sie das Linux-Programm von [Releases](https://github.com/abysslover/lico/releases), dann:
+Laden Sie das Linux-Programm von [Releases](https://github.com/abysslover/lico/releases) herunter (oder bauen Sie es unter Linux und Windows 11 selbst — siehe [Über Lico](../about.md#build)), dann:
 
 ```sh
 tar -xzf lico-v*-linux-x86_64.tar.gz
 ./lico/lico
 ```
 
-**+** drücken, einen Agenten wählen, schreiben.
+**+** drücken, einen Agenten wählen, schreiben. Fehlt eine Anbieter-CLI, installiert Lico sie bei Bedarf im Benutzerverzeichnis; Englisch / Koreanisch lässt sich per Klick umschalten.
 
 ## Einen Agenten einen anderen fragen lassen
 
-Tippen Sie `@` und seinen Namen. Der Tab **Call** zeigt, was sie gesagt haben.
+Tippen Sie `@` und seinen Namen. Der eigene **Call**-Tab zeigt den Austausch, und freigegebene **Broadcast**- / **Fleet**-Befehle pausieren, erneuern oder setzen Sitzungen gemeinsam fort.
 
 ![Einen Agenten einen anderen fragen lassen](../assets/call.gif)
 
-## Entscheiden durch Auswahl
+## Im Dashboard entscheiden — oder im Automatikmodus weiterlaufen lassen
 
-Braucht ein Agent Ihre Entscheidung, legt er eine Karte auf das Dashboard.
+Braucht ein Agent Ihre Entscheidung, legt er eine Karte mit Vor-, Nachteilen und Empfehlung auf das **Dashboard**. Im **Automatic**-Modus wählt Lico unterwegs die Empfehlung, zeigt manuelle vs. automatische Verläufe und lässt Sie Entscheidungen später prüfen oder ändern.
 
-![Entscheiden durch Auswahl](../assets/card.png)
+![Im Dashboard entscheiden — oder im Automatikmodus weiterlaufen lassen](../assets/card.gif)
 
-## Jedes alte Gespräch finden
+## Jedes alte Gespräch sofort finden
 
-Auf die Lupe klicken und ein Wort eingeben.
+Öffnen Sie den **Search**-Tab und geben Sie ein Wort ein. Ein lokaler Live-Index findet Treffer in Hauptchats, Agenten-Calls und Sub-Agenten — selbst nachdem Anbieter-Logs abgelaufen sind.
 
-![Jedes alte Gespräch finden](../assets/search.gif)
+![Jedes alte Gespräch sofort finden](../assets/search.gif)
 
 ## Den Verbrauch sehen
 
+Tägliche, wöchentliche und monatliche Tokens für Claude, Codex und agy auf einer lokalen Ansicht.
+
 ![Den Verbrauch sehen](../assets/usage.png)
 
-## Ein lokales Modell nutzen
+## Für lange Aufgaben gebaut
 
-Lico findet Server im Stil von Ollama und OpenAI, auf diesem Rechner oder über SSH. Wählen Sie einen und legen Sie los.
+- **Nahtlose neue Kontexte**: Lange Gespräche wechseln ohne Komprimierung in einen frischen Kontext — Hintergrundaufgaben, Swarms und Warteschlangen bleiben erhalten.
+- **Unveränderte Bilder**: PNG, JPEG, WebP oder GIF einfügen oder ziehen, mit Inline-Tokens und Hover-Vorschau.
+- **Lokale Modelle**: Findet Ollama- und OpenAI-kompatible Server lokal oder über SSH.
+- **Nur OS-Schlüsselbund**: Ausgewählte Einträge (wie `gh`) pro Konto teilen, ohne Klartext-Tokens.
 
 ## Aus einem Skript nutzen
 
@@ -57,7 +62,7 @@ lico find payment
 |---|---|
 | jede Ansicht kennenlernen | [Anleitung](../manual_end_to_end.md) |
 | wissen, was Lico mit meinen Konten tut und niemals tut | [Über Lico](../about.md) |
-| selbst bauen | [Über Lico](../about.md#build) |
+| selbst bauen (Linux / Windows 11) | [Über Lico](../about.md#build) |
 | sehen, was sich geändert hat | [Änderungen](../../CHANGELOG.md) |
 | helfen | [Mitwirken](../../CONTRIBUTING.md) / [Sponsern](https://github.com/sponsors/abysslover) |
 

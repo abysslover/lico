@@ -2,46 +2,51 @@
 
 **English** | [简体中文](doc/readme/README.zh-CN.md) | [हिन्दी](doc/readme/README.hi.md) | [Español](doc/readme/README.es.md) | [العربية](doc/readme/README.ar.md) | [Français](doc/readme/README.fr.md) | [Português](doc/readme/README.pt.md) | [Bahasa Indonesia](doc/readme/README.id.md) | [Русский](doc/readme/README.ru.md) | [Deutsch](doc/readme/README.de.md) | [日本語](doc/readme/README.ja.md) | [Tiếng Việt](doc/readme/README.vi.md) | [한국어](doc/readme/README.ko.md)
 
-**Claude Code, Codex and agy in one small window.** Close it, and they keep working.
+**Claude Code, Codex and agy in one small 100% Rust window.** Close it, and they keep working — on Linux and Windows 11.
 
 ![Lico](doc/assets/lico-demo.gif)
 
 ## Start
 
-Get the Linux program from [Releases](https://github.com/abysslover/lico/releases), then:
+Get the Linux binary from [Releases](https://github.com/abysslover/lico/releases) (or build from source on Linux and Windows 11 — see [About Lico](doc/about.md#build)), then:
 
 ```sh
 tar -xzf lico-v*-linux-x86_64.tar.gz
 ./lico/lico
 ```
 
-Press **+**, pick an agent, type.
+Press **+**, pick an agent, type. Missing a provider CLI? Lico installs it on demand in your home folder, and you can switch the UI between English and Korean in one click.
 
 ## Let one agent ask another
 
-Type `@` and its name. The **Call** tab shows what they said.
+Type `@` and its name. The dedicated **Call** tab shows what they said, and user-approved **Broadcast** / **Fleet** controls let you pause, renew, or continue sessions together.
 
 ![Let one agent ask another](doc/assets/call.gif)
 
-## Decide by picking an option
+## Decide on the Dashboard — or let Automatic mode keep going
 
-An agent that needs your decision puts a card on the Dashboard.
+An agent that needs your choice puts a card on the **Dashboard** with pros, cons, and a recommendation. Turn on **Automatic** mode while you are away: Lico picks the recommended option, tracks manual vs automatic trends, and lets you review or change any decision later.
 
-![Decide by picking an option](doc/assets/card.png)
+![Decide on the Dashboard — or let Automatic mode keep going](doc/assets/card.gif)
 
-## Find any old conversation
+## Find any old conversation instantly
 
-Click the magnifying glass and type a word.
+Open the **Search** tab and type a word. A local live index finds matches across main chats, agent calls, and sub-agents — even after provider logs expire.
 
-![Find any old conversation](doc/assets/search.gif)
+![Find any old conversation instantly](doc/assets/search.gif)
 
 ## See what you used
 
+Track daily, weekly, and monthly tokens across Claude, Codex, and agy on one local screen.
+
 ![See what you used](doc/assets/usage.png)
 
-## Use a local model
+## Built for long-running work
 
-Lico finds Ollama and OpenAI-style servers, on this computer or over SSH. Pick one and talk.
+- **Seamless new contexts**: long conversations roll over into a fresh context without compacting or losing background work, swarms, or queued messages.
+- **Verbatim images**: paste or drag PNG, JPEG, WebP, or GIF with inline tokens and hover thumbnails.
+- **Local models**: discover Ollama and OpenAI-compatible servers on this machine or over SSH.
+- **OS keyring only**: share selected keyring entries (such as `gh`) per account with zero plaintext tokens.
 
 ## Use it from a script
 
@@ -57,7 +62,7 @@ lico find payment
 |---|---|
 | learn every screen | [Guide](doc/manual_end_to_end.md) |
 | know what Lico does and never does with my accounts | [About Lico](doc/about.md) |
-| build it myself | [About Lico](doc/about.md#build) |
+| build it myself (Linux / Windows 11) | [About Lico](doc/about.md#build) |
 | see what changed | [Changelog](CHANGELOG.md) |
 | help | [Contributing](CONTRIBUTING.md) / [Sponsor](https://github.com/sponsors/abysslover) |
 

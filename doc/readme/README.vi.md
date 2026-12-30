@@ -2,46 +2,51 @@
 
 [English](../../README.md) | [简体中文](README.zh-CN.md) | [हिन्दी](README.hi.md) | [Español](README.es.md) | [العربية](README.ar.md) | [Français](README.fr.md) | [Português](README.pt.md) | [Bahasa Indonesia](README.id.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [日本語](README.ja.md) | **Tiếng Việt** | [한국어](README.ko.md)
 
-**Claude Code, Codex và agy trong một cửa sổ nhỏ.** Đóng cửa sổ, chúng vẫn làm việc tiếp.
+**Claude Code, Codex và agy trong một cửa sổ nhỏ 100% Rust.** Đóng cửa sổ, chúng vẫn tiếp tục làm việc — trên Linux và Windows 11.
 
 ![Lico](../assets/lico-demo.gif)
 
 ## Bắt đầu
 
-Tải chương trình cho Linux từ [Releases](https://github.com/abysslover/lico/releases), rồi:
+Tải bản dựng Linux từ [Releases](https://github.com/abysslover/lico/releases) (hoặc tự biên dịch trên Linux và Windows 11 — xem [Giới thiệu Lico](../about.md#build)), rồi chạy:
 
 ```sh
 tar -xzf lico-v*-linux-x86_64.tar.gz
 ./lico/lico
 ```
 
-Nhấn **+**, chọn một agent, rồi gõ.
+Nhấn **+**, chọn agent, rồi gõ. Thiếu CLI của nhà cung cấp? Lico cài theo yêu cầu trong thư mục cá nhân, và bạn đổi giao diện Anh / Hàn chỉ với một cú nhấp.
 
-## Để agent này hỏi agent kia
+## Để agent này hỏi và phối hợp với agent kia
 
-Gõ `@` và tên của nó. Tab **Call** cho thấy chúng đã nói gì.
+Gõ `@` và tên của nó. Tab **Call** riêng hiển thị cuộc trao đổi, còn điều khiển **Broadcast** / **Fleet** có xác nhận giúp tạm dừng, làm mới hoặc tiếp tục nhiều phiên cùng lúc.
 
-![Để agent này hỏi agent kia](../assets/call.gif)
+![Để agent này hỏi và phối hợp với agent kia](../assets/call.gif)
 
-## Quyết định bằng cách chọn
+## Quyết định trên Dashboard — hoặc bật chế độ Tự động
 
-Agent nào cần bạn quyết định sẽ đặt một thẻ lên Dashboard.
+Agent cần bạn chọn sẽ đặt thẻ lên **Dashboard** kèm ưu, nhược điểm và đề xuất. Bật chế độ **Automatic** khi bạn vắng mặt: Lico chọn phương án đề xuất, theo dõi biểu đồ thủ công / tự động và cho phép xem lại hoặc đổi quyết định sau.
 
-![Quyết định bằng cách chọn](../assets/card.png)
+![Quyết định trên Dashboard — hoặc bật chế độ Tự động](../assets/card.gif)
 
-## Tìm mọi cuộc trò chuyện cũ
+## Tìm ngay mọi cuộc trò chuyện cũ
 
-Bấm vào kính lúp và gõ một từ.
+Mở tab **Search** và gõ từ khóa. Chỉ mục cục bộ trực tiếp tìm trong hội thoại chính, cuộc gọi giữa agent và sub-agent — kể cả khi nhật ký gốc đã hết hạn.
 
-![Tìm mọi cuộc trò chuyện cũ](../assets/search.gif)
+![Tìm ngay mọi cuộc trò chuyện cũ](../assets/search.gif)
 
 ## Xem bạn đã dùng bao nhiêu
 
+Theo dõi lượng token theo ngày, tuần, tháng của Claude, Codex và agy trên một màn hình cục bộ.
+
 ![Xem bạn đã dùng bao nhiêu](../assets/usage.png)
 
-## Dùng mô hình cục bộ
+## Xây dựng cho tác vụ dài hạn
 
-Lico tìm các máy chủ kiểu Ollama và OpenAI, trên máy này hoặc qua SSH. Chọn một máy chủ và trò chuyện.
+- **Ngữ cảnh mới liền mạch**: hội thoại dài chuyển sang ngữ cảnh mới không cần nén và không mất tác vụ nền, swarm hay tin nhắn đang chờ.
+- **Ảnh nguyên bản**: dán hoặc kéo PNG, JPEG, WebP, GIF với token nội tuyến và ảnh thu nhỏ khi rê chuột.
+- **Mô hình cục bộ**: tự tìm máy chủ tương thích Ollama và OpenAI trên máy này hoặc qua SSH.
+- **Chỉ dùng OS keyring**: chia sẻ các mục keyring đã chọn (như `gh`) theo từng tài khoản, không lưu token dạng văn bản thuần.
 
 ## Dùng từ script
 
@@ -57,7 +62,7 @@ lico find payment
 |---|---|
 | biết mọi màn hình | [Hướng dẫn](../manual_end_to_end.md) |
 | biết Lico làm gì và không bao giờ làm gì với tài khoản của tôi | [Giới thiệu Lico](../about.md) |
-| tự biên dịch | [Giới thiệu Lico](../about.md#build) |
+| tự biên dịch (Linux / Windows 11) | [Giới thiệu Lico](../about.md#build) |
 | xem có gì thay đổi | [Nhật ký thay đổi](../../CHANGELOG.md) |
 | giúp đỡ | [Đóng góp](../../CONTRIBUTING.md) / [Tài trợ](https://github.com/sponsors/abysslover) |
 
