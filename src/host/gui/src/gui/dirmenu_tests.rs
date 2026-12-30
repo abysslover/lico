@@ -45,10 +45,10 @@ fn the_target_of_a_row_knows_the_folder_the_list_shows_and_so_its_own_path() {
 }
 
 #[test]
-fn the_menu_holds_the_owners_six_lines_in_his_order() {
+fn the_menu_holds_the_owners_seven_lines_in_order() {
     let all = items(&on_a_row());
-    assert_eq!(labels(&all), ["Open terminal", "New folder", "Rename", "Delete", "Extract", "Compress"], "the owner's order: the terminal first, then the folder, the name, the delete, the extract, the compress");
-    assert_eq!(all.iter().map(|i| i.kind).collect::<Vec<_>>(), [Kind::OpenTerminal, Kind::NewFolder, Kind::Rename, Kind::Delete, Kind::Extract, Kind::Compress]);
+    assert_eq!(labels(&all), ["Open terminal", "New folder", "Rename", "Delete", "Extract", "Compress", "Migrate project..."]);
+    assert_eq!(all.iter().map(|i| i.kind).collect::<Vec<_>>(), [Kind::OpenTerminal, Kind::NewFolder, Kind::Rename, Kind::Delete, Kind::Extract, Kind::Compress, Kind::MigrateProject]);
     assert!(all.iter().all(|i| i.enabled() && i.reason.is_none()));
 }
 
@@ -67,7 +67,7 @@ fn the_empty_space_greys_rename_and_delete_and_a_protected_row_greys_them_with_a
 #[test]
 fn an_ssh_host_allows_open_terminal_when_listed_and_greys_file_ops_with_this_machine_only() {
     let remote = items(&Ctx { remote: true, ..on_a_row() });
-    assert_eq!(labels(&remote), ["Open terminal", "New folder", "Rename", "Delete", "Extract", "Compress"], "the lines stay in their place");
+    assert_eq!(labels(&remote), ["Open terminal", "New folder", "Rename", "Delete", "Extract", "Compress", "Migrate project..."], "the lines stay in their place");
     assert_eq!(remote[0].reason, None, "SSH directories allow opening a remote SSH terminal");
     assert!(remote[1..].iter().all(|i| i.reason == Some("this machine only")), "file ops stay this-machine-only");
     let none = items(&Ctx { listed: false, ..on_a_row() });
@@ -88,24 +88,25 @@ fn an_open_screen_greys_every_line_that_asks_a_question_but_not_the_terminal_and
         assert_eq!(line.reason, Some("close the open screen first"), "{}", line.label);
     }
     assert!(open[4].enabled() && open[5].enabled(), "Extract and Compress ask nothing: the screen is no reason");
+    assert_eq!(open[6].reason, Some("close the open screen first"), "Migrate project opens a screen");
     let over_space = items(&Ctx { panel_open: true, on_row: false, ..on_a_row() });
     assert_eq!(over_space[2].reason, Some("close the open screen first"), "the screen is said before the missing row");
 }
 
 #[test]
 fn the_selection_starts_at_the_first_usable_line_and_steps_over_the_greyed_ones_without_wrapping() {
-    let six = items(&on_a_row());
-    assert_eq!(first_enabled(&six), Some(0));
-    assert_eq!((step(&six, 0, true), step(&six, 5, true), step(&six, 3, false), step(&six, 0, false)), (1, 5, 2, 0), "it stops at the ends");
+    let seven = items(&on_a_row());
+    assert_eq!(first_enabled(&seven), Some(0));
+    assert_eq!((step(&seven, 0, true), step(&seven, 6, true), step(&seven, 3, false), step(&seven, 0, false)), (1, 6, 2, 0), "it stops at the ends");
     let over = items(&Ctx { panel_open: true, ..on_a_row() });
     assert_eq!((step(&over, 0, true), step(&over, 4, false), step(&over, 5, true)), (4, 0, 5), "the questions are greyed: Down goes from the terminal line to Extract, and Up from it back");
     let space = items(&Ctx { on_row: false, ..on_a_row() });
-    assert_eq!((step(&space, 1, true), step(&space, 1, false)), (1, 0), "the greyed lines at the end are stepped over, and then it stays");
+    assert_eq!((step(&space, 1, true), step(&space, 1, false)), (6, 0), "the greyed row lines are stepped over to Migrate project");
     let none = items(&Ctx { remote: true, listed: false, ..on_a_row() });
     assert_eq!((first_enabled(&none), step(&none, 0, true)), (None, 0), "nothing to select when remote folder is not listed");
     let remote_listed = items(&Ctx { remote: true, ..on_a_row() });
     assert_eq!((first_enabled(&remote_listed), step(&remote_listed, 0, true)), (Some(0), 0), "Open terminal alone is enabled on listed SSH folder");
-    let mut only_second = six.clone();
+    let mut only_second = seven.clone();
     only_second[0].reason = Some("x");
     assert_eq!((first_enabled(&only_second), step(&only_second, 1, false)), (Some(1), 1), "the greyed first line is not stepped to");
 }

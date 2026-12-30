@@ -52,7 +52,7 @@ pub(super) fn pin(shared: &Arc<Shared>, dir: &str, kind: &str, account: Option<&
 }
 
 /// A move of a session is made while the keep-alive waits: a session that is stopped for a move is not a Bot that was lost.
-static MOVING: Mutex<()> = Mutex::new(());
+pub(super) static MOVING: Mutex<()> = Mutex::new(());
 
 /// Whether the session runs on another machine (an account of `ssh`): its folder is not one of this machine's.
 pub(super) fn remote(shared: &Shared, s: &crate::session::Session) -> bool {
@@ -67,7 +67,7 @@ fn movable(provider: &str) -> bool {
 
 /// The program of a session that has been ended comes back in the folder the session has now, with the same conversation, and says nothing of it (the move says it). Claude and Codex resume their
 /// thread, agy loads its conversation; a program that did not come back running is an error, so that the move is undone.
-fn bring_back(shared: &Arc<Shared>, found: &Arc<Mutex<crate::session::Session>>) -> Result<(), &'static str> {
+pub(super) fn bring_back(shared: &Arc<Shared>, found: &Arc<Mutex<crate::session::Session>>) -> Result<(), &'static str> {
     let provider = {
         let s = found.lock().unwrap();
         if s.state != State::Disconnected {
@@ -79,7 +79,10 @@ fn bring_back(shared: &Arc<Shared>, found: &Arc<Mutex<crate::session::Session>>)
         Some(driver) => crate::core::start_driver(&driver, shared, found)?,
         None => crate::program::of_kind(provider).restart_after_change(&crate::program::handle(shared), found)?,
     }
-    if found.lock().unwrap().state == State::Running { Ok(()) } else { Err("busy") }
+    if found.lock().unwrap().state != State::Running {
+        return Err("busy");
+    }
+    Ok(())
 }
 
 /// Whether a session would move to `to` (none: the Bots place), and why not if it cannot: `Ok(false)` it is there already, `Err` a code of the protocol.

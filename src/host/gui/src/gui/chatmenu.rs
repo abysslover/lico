@@ -24,6 +24,8 @@ pub(crate) enum Kind {
     Archive,
     /// The third line of the chat's menu (`M27-P04`): the same field window as F2.
     Rename,
+    /// Move the session's working folder (`session.move`), shown under `Rename` for local non-Bot non-worktree sessions.
+    MoveFolder,
     /// The last line of the chat's menu (`M33-P09`): compact, exit, or exit and go on, in one dialog.
     Reset,
     /// The calls of the session with other sessions (`M33-P11`, `call_link.rs`), and one of them when there are several.
@@ -80,7 +82,13 @@ impl ChatMenu {
 }
 
 /// The lines for a session that runs `model` with `effort` (either may be unknown: the line is then only the name of the row).
+#[cfg(test)]
 pub(crate) fn items(model: &str, effort: &str) -> Vec<Item> {
+    items_with_move(model, effort, false)
+}
+
+/// The lines for a session that runs `model` with `effort`, inserting `Move to folder...` under `Rename` when `can_move` is true.
+pub(crate) fn items_with_move(model: &str, effort: &str, can_move: bool) -> Vec<Item> {
     let line = |name: &str, value: &str| {
         let value = value.trim();
         if value.is_empty() {
@@ -92,13 +100,18 @@ pub(crate) fn items(model: &str, effort: &str) -> Vec<Item> {
         }
     };
     let mut lines = vec![Item { kind: Kind::Model, label: line("Model", model) }, Item { kind: Kind::Effort, label: line("Effort", effort) }];
-    lines.extend(plain_items());
+    lines.extend(plain_items(can_move));
     lines
 }
 
-/// The lines every session with a conversation has, a local model's too.
-fn plain_items() -> [Item; 2] {
-    [Item { kind: Kind::Rename, label: "Rename".into() }, Item { kind: Kind::Reset, label: "Reset session...".into() }]
+/// The lines every session with a conversation has, a local model's too (`Move to folder...` under `Rename` when eligible).
+fn plain_items(can_move: bool) -> Vec<Item> {
+    let mut lines = vec![Item { kind: Kind::Rename, label: "Rename".into() }];
+    if can_move {
+        lines.push(Item { kind: Kind::MoveFolder, label: "Move to folder...".into() });
+    }
+    lines.push(Item { kind: Kind::Reset, label: "Reset session...".into() });
+    lines
 }
 
 /// The line after `from` going down or up; `from` at the ends (the selection stops there).
@@ -185,9 +198,10 @@ impl App {
             return true;
         }
         let Some(row) = self.selected_row().filter(|_| in_chat && !self.chatmenu_blocked()) else { return was };
+        let can_move = self.move_session_reason().is_none();
         let mut items = match self.choices_reason() {
-            None => items(if row.chosen_model.is_empty() { &row.model } else { &row.chosen_model }, &row.effort),
-            Some(_) if row.provider == "local" && row.state != "exited" => plain_items().into(),
+            None => items_with_move(if row.chosen_model.is_empty() { &row.model } else { &row.chosen_model }, &row.effort, can_move),
+            Some(_) if row.provider == "local" && row.state != "exited" => plain_items(can_move),
             Some(_) => Vec::new(),
         };
         if !self.calls_of(&row.session).is_empty() {
@@ -298,6 +312,7 @@ impl App {
                     }
                 }
                 Kind::Rename => self.ask_open(super::panel::confirm::Act::Rename),
+                Kind::MoveFolder => self.open_session_move(),
                 Kind::Reset => self.context_open(&self.session.clone()),
                 Kind::Calls => self.calls_choose(menu.at),
                 Kind::Call => self.open_call_tab(&menu.calls.get(i).cloned().unwrap_or_default()),

@@ -224,7 +224,7 @@ pub(super) fn pressed<'a>(shared: &Arc<Shared>, found: &'a Arc<Mutex<Session>>, 
     while { let s = found.lock().unwrap(); !s.busy && input::unseen(&s) > 0 } && Instant::now() < until { std::thread::sleep(Duration::from_millis(10)); }
     let mut left = TIMES;
     let (all, mut s, text, failed) = loop {
-        let (all, s) = told_now(shared, found, generation, true, None)?;
+        let (all, s) = told_now(shared, found, generation, true, None, None)?;
         let how = |s: &Session, all: &Told| (stays(s), works(s), failed_now(all, s), s.last_input());
         let seen = how(&s, &all);
         drop(s);

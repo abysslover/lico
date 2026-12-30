@@ -137,3 +137,25 @@ fn a_record_that_cannot_be_read_is_an_error_and_is_never_written_over() {
     std::fs::write(state.join("projects.json"), "{\"projects\":[{\"project\":\"zz\",\"dir\":\"x\"}]}").unwrap();
     assert!(matches!(project::load(&state).err(), Some(Error::Damaged(_))));
 }
+
+#[test]
+fn find_for_dir_does_not_create_projects_and_finds_gone_or_former_dirs() {
+    let state = scratch();
+    let (old, new, empty) = (scratch(), scratch(), scratch());
+    assert_eq!(project::find_for_dir(&state, empty.to_str().unwrap()).unwrap(), None);
+    assert!(project::load(&state).unwrap().is_empty(), "read-only lookup never writes projects.json");
+
+    let p = project::for_folder(&state, &old).unwrap();
+    assert_eq!(project::find_for_dir(&state, &p.dir).unwrap().as_ref().map(|x| &x.id), Some(&p.id));
+    assert_eq!(project::check_move_target(&state, Some(&p.id), new.to_str().unwrap()).unwrap(), true);
+    assert_eq!(project::check_move_target(&state, Some(&p.id), &p.dir).unwrap(), false);
+
+    // Works even after the old directory is removed from disk.
+    std::fs::remove_dir_all(&old).unwrap();
+    assert_eq!(project::find_for_dir(&state, &p.dir).unwrap().as_ref().map(|x| &x.id), Some(&p.id));
+
+    let other = project::for_folder(&state, &new).unwrap();
+    assert_eq!(project::check_move_target(&state, Some(&p.id), &other.dir), Err(Error::Refused("project_exists")));
+    assert_eq!(project::check_move_target(&state, None, &other.dir), Err(Error::Refused("project_exists")));
+    assert_eq!(project::check_move_target(&state, Some("000000000000"), empty.to_str().unwrap()), Err(Error::NotFound));
+}

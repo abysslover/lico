@@ -37,6 +37,7 @@ pub enum Step {
     Words,         // the word search of the whole machine, the words on the input line (words_ui.rs, `M25-P28e`)
     Dashboard,     // the decision cards of the work directory's project, the note on the input line (dashboard_ui.rs, `M27-P04`)
     ProviderInstall, // on-demand official provider auto-installer (provider_install_ui.rs, `M34-P09`)
+    Migrate,       // session folder move and project migration wizard (migrate_ui.rs)
 }
 
 pub(crate) use super::jobs::{AsyncDone, AsyncJob};
@@ -67,6 +68,7 @@ pub struct Panel {
     pub back: Option<super::signin_ui::Back>, // where Esc or a success of the sign-in leaves to, when a lost login opened it (`M25-P23b`)
     pub services: Option<super::services_ui::Services>, // what the screen of an account's keyring holds (`M33-P28`)
     pub dashboard: Option<super::dashboard_ui::Dashboard>, // what the window `Dashboard` holds (`M27-P04`)
+    pub migrate: Option<super::migrate_ui::MigratePanel>, // session folder move and project migration state
 }
 
 /// The window opens the sign-in address by itself unless this is set (read by the window only; the tests set it where no browser is wanted).
@@ -141,6 +143,7 @@ impl App {
             AsyncJob::KeyKept { account } => self.on_key_kept(&account, &done.reply),
             AsyncJob::Dashboard { req_id } => self.on_dashboard_async(req_id, done.reply),
             AsyncJob::ProviderInstallStart { .. } | AsyncJob::ProviderInstallStatus { .. } | AsyncJob::ProviderInstallCancel { .. } => self.on_provider_install_async(done.job, done.reply),
+            AsyncJob::SessionMove { .. } | AsyncJob::ProjectMigrate { .. } => self.on_migrate_async(done.job, done.reply),
             AsyncJob::CallGet { .. } | AsyncJob::CallSay { .. } | AsyncJob::CallAction | AsyncJob::CallStart { .. } => self.on_call_async(done.job, done.reply),
         }
     }
@@ -170,7 +173,7 @@ impl App {
         (self.ui.sel, self.ui.dragging, self.ui.drag_origin, self.ui.drag_moved) = (None, false, None, false);
         let stash = self.ed.take();
         self.preedit.clear();
-        self.ui.panel = Some(Panel { step, provider: String::new(), account: String::new(), notice: String::new(), accounts: Vec::new(), new_ssh_host: None, ssh_hosts: Vec::new(), pending_check_req: 0, login: Value::Null, confirm: None, last_error: String::new(), mode: "auto", opened: false, stash, form: None, ask: None, send: None, card: None, files: None, agy: false, choices: None, cont: None, back: None, services: None, dashboard: None });
+        self.ui.panel = Some(Panel { step, provider: String::new(), account: String::new(), notice: String::new(), accounts: Vec::new(), new_ssh_host: None, ssh_hosts: Vec::new(), pending_check_req: 0, login: Value::Null, confirm: None, last_error: String::new(), mode: "auto", opened: false, stash, form: None, ask: None, send: None, card: None, files: None, agy: false, choices: None, cont: None, back: None, services: None, dashboard: None, migrate: None });
         self.sync_quiet();
         if step == Step::Accounts {
             self.load_accounts();
@@ -200,7 +203,7 @@ impl App {
     }
 
     pub(crate) fn text_mode(&self) -> bool {
-        self.ui.panel.as_ref().map_or(false, |p| matches!(p.step, Step::Label | Step::Rename | Step::AccountRename | Step::Words) || p.services.as_ref().is_some_and(|s| p.step == Step::Services && s.types()) || p.dashboard.as_ref().is_some_and(super::dashboard_ui::Dashboard::takes_a_note) || p.text_field() || (p.step == Step::Login && p.login["needs_code"] == json!(true)))
+        self.ui.panel.as_ref().map_or(false, |p| matches!(p.step, Step::Label | Step::Rename | Step::AccountRename | Step::Words) || self.migrate_text_mode() || p.services.as_ref().is_some_and(|s| p.step == Step::Services && s.types()) || p.dashboard.as_ref().is_some_and(super::dashboard_ui::Dashboard::takes_a_note) || p.text_field() || (p.step == Step::Login && p.login["needs_code"] == json!(true)))
     }
 
     /// The sign-in code is being typed: it is drawn as stars and never put in the window's model.
@@ -299,6 +302,7 @@ impl App {
             Step::Words => { let (heading, lines) = self.words_view(p); body.extend(lines); heading }
             Step::Dashboard => { let (heading, lines) = self.dashboard_view(p); body.extend(lines); heading }
             Step::ProviderInstall => { let (heading, lines) = self.provider_install_view(); body.extend(lines); heading }
+            Step::Migrate => { let (heading, lines) = self.migrate_view(p); body.extend(lines); heading }
             Step::Keys => {
                 body.extend([
                     "Ctrl+N new session   Ctrl+A accounts   Ctrl+E working directory files (F5 refresh)   Ctrl+Q quit", "F10 or Alt+F, Alt+S, Alt+V, Alt+H  the menus (arrows, Enter, Esc)", "Ctrl+Tab, Ctrl+Shift+Tab  next, previous session   Alt+1 to Alt+9  session by number   Drag a tab with the mouse to move it",
@@ -344,7 +348,7 @@ impl App {
 
     pub(crate) fn panel_json(&self) -> Value {
         match (self.panel_view(), self.ui.panel.as_ref()) {
-            (Some((title, body)), Some(p)) => json!({"open": true, "back": self.back_json(), "acct": self.acct_json(), "title": title, "body": body, "text_entry": self.text_mode(), "step": p.step as u8, "input": self.shown_input(), "input_len": self.ed.text().chars().count(), "error": p.last_error, "form": self.form_json(), "files": self.files_json(), "choices": self.choices_json(), "words": self.words_json(), "dashboard": self.dashboard_json(), "over_chat": self.over_chat_json(), "provider_install": self.provider_install_json()}),
+            (Some((title, body)), Some(p)) => json!({"open": true, "back": self.back_json(), "acct": self.acct_json(), "title": title, "body": body, "text_entry": self.text_mode(), "step": p.step as u8, "input": self.shown_input(), "input_len": self.ed.text().chars().count(), "error": p.last_error, "form": self.form_json(), "files": self.files_json(), "choices": self.choices_json(), "words": self.words_json(), "dashboard": self.dashboard_json(), "over_chat": self.over_chat_json(), "provider_install": self.provider_install_json(), "migrate": self.migrate_json()}),
             _ => Value::Null,
         }
     }
@@ -503,7 +507,7 @@ impl App {
         if self.nav_key(event) {
             return true;
         }
-        if self.provider_install_key(event) || self.form_key(event) || self.files_key(event) || self.choices_key(event) || self.continue_key(event) || self.words_key(event) || self.services_key(event) || self.dashboard_key(event) {
+        if self.provider_install_key(event) || self.migrate_key(event) || self.form_key(event) || self.files_key(event) || self.choices_key(event) || self.continue_key(event) || self.words_key(event) || self.services_key(event) || self.dashboard_key(event) {
             return true;
         }
         let text_mode = self.text_mode();
@@ -569,7 +573,7 @@ impl App {
 
     /// A click on a line of a panel: the Y or N of a question, a choice of the send panel; false when the line is neither.
     pub(crate) fn panel_click(&mut self, line: usize) -> bool {
-        self.provider_install_click(line) || self.confirm_click(line) || self.send_click(line) || self.files_click(line) || self.words_click(line) || self.services_click(line) || self.dashboard_click(line) || self.accounts_or_label_click(line)
+        self.provider_install_click(line) || self.migrate_click(line) || self.confirm_click(line) || self.send_click(line) || self.files_click(line) || self.words_click(line) || self.services_click(line) || self.dashboard_click(line) || self.accounts_or_label_click(line)
     }
 
     pub(crate) fn submit_text(&mut self, step: Step, text: &str) {
@@ -578,6 +582,7 @@ impl App {
         }
         match step {
             Step::Rename => self.rename_submit(text),
+            Step::Migrate => self.migrate_submit(text),
             Step::AccountRename => self.account_rename_submit(text),
             Step::Words => self.words_ask(text),
             Step::Dashboard => self.dashboard_submit(text),
@@ -680,33 +685,6 @@ impl App {
             Step::Card => self.card_key(key),
             Step::Rebind => self.rebind_choice(key),
             _ => {}
-        }
-    }
-
-    /// The login address, on the person's request only: onto the clipboard, or to the browser.
-    pub(crate) fn login_address(&mut self, copy: bool) {
-        let Some(url) = self.ui.panel.as_ref().and_then(|p| p.login["url"].as_str().map(str::to_string)) else { return };
-        if copy {
-            self.copy_text(url);
-        } else {
-            #[cfg(windows)]
-            let started = lico_os::sys::open_url(&url).is_ok();
-            #[cfg(not(windows))]
-            let started = match std::process::Command::new("xdg-open").arg(&url).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn() {
-                Ok(mut child) => {
-                    std::thread::spawn(move || { let _ = child.wait(); });
-                    true
-                }
-                Err(_) => false,
-            };
-            if let (false, Some(p)) = (started, self.ui.panel.as_mut()) {
-                p.notice = if cfg!(windows) {
-                    "Could not open the browser: copy the address (Ctrl+C) and open it yourself."
-                } else {
-                    "xdg-open is not available: copy the address (Ctrl+C) and open it yourself."
-                }
-                .into();
-            }
         }
     }
 

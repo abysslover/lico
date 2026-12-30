@@ -51,7 +51,19 @@ fn a_card_that_is_put_away_or_gone_says_so_in_its_box() {
     let (a, _) = window();
     let line = |change: fn(&mut ChatEntry)| { let mut it = chat("p9", "T"); change(&mut it); a.talk_lines(&it).into_iter().map(|l| l.1).collect::<Vec<_>>() };
     assert_eq!(line(|_| {}), ["T"]);
-    assert_eq!(line(|it| it.archived = true), ["T", "Archived: a click opens it to be read"]);
+    assert_eq!(line(|it| { it.archived = true; it.updated_at = 0; }), ["T", "Archived: a click opens it to be read"]);
+    let exact = super::super::chatcard::exact_time_local(1_798_240_663).unwrap();
+    assert_eq!(
+        line(|it| { it.archived = true; it.updated_at = 1_798_240_663; }),
+        ["T", "Archived: a click opens it to be read", &format!("Last spoken: {exact}")]
+    );
+    {
+        let _korean = lico_gui_primitives::lang::scoped(lico_gui_primitives::lang::Lang::Korean);
+        assert_eq!(
+            line(|it| { it.archived = true; it.updated_at = 1_798_240_663; }),
+            ["T", "보관됨: 누르면 읽기용으로 엽니다", &format!("마지막 대화: {exact}")]
+        );
+    }
     assert_eq!(line(|it| it.deleted = true), ["T", "Deleted: the record of the conversation is gone"]);
     assert_eq!(line(|it| (it.provider, it.provider_session) = ("browser".into(), "https://a.test/page".into())), ["T", "https://a.test/page"], "a remembered page says its address");
 }

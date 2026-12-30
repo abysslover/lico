@@ -6,6 +6,7 @@ pub mod call_limits;
 pub mod client;
 pub mod guard;
 pub mod handoff;
+pub mod handoff_migrate;
 pub mod held;
 pub mod inbox_read;
 pub mod key_door;

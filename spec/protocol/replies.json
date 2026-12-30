@@ -515,5 +515,47 @@
   "call.start": {"call": {"is": "call_detail_body"}},
   "call.say": {"call": {"is": "call_detail_body"}, "dispatched": {"type": "array", "items": {"type": "string", "max_length": 64}}},
   "call.hangup": {"call": {"is": "call_summary_body"}},
-  "call.close": {"call_id": {"type": "string", "max_length": 64}, "closed": {"type": "boolean"}}
+  "call.close": {"call_id": {"type": "string", "max_length": 64}, "closed": {"type": "boolean"}},
+  "session.move": {
+    "session": {"type": "string"}, "generation": {"type": "integer", "minimum": 1},
+    "from": {"type": ["string", "null"], "max_length": 1024}, "dir": {"type": "string", "max_length": 1024},
+    "how": {"type": "string", "enum": ["in_place", "renewed", "retargeted", "already"]},
+    "path?": {"type": "string", "max_length": 1024}
+  },
+  "project.migrate": {
+    "dry_run": {"type": "boolean"}, "ready": {"type": "boolean"}, "already?": {"type": "boolean"},
+    "from": {"type": "string", "max_length": 1024}, "dir": {"type": "string", "max_length": 1024},
+    "project": {"type": ["string", "null"], "min_length": 12, "max_length": 12},
+    "project_dir": {"type": ["string", "null"], "max_length": 1024}, "board_moved": {"type": "boolean"},
+    "handoffs": {
+      "fields": {
+        "copied": {"type": "integer", "minimum": 0}, "skipped": {"type": "integer", "minimum": 0}, "renamed": {"type": "integer", "minimum": 0},
+        "inboxes_updated": {"type": "integer", "minimum": 0}, "entries_rewritten": {"type": "integer", "minimum": 0}
+      }
+    },
+    "bots": {
+      "type": "array",
+      "items": {
+        "fields": {
+          "bot": {"type": "string", "min_length": 12, "max_length": 12}, "session": {"type": "string"},
+          "from": {"type": "string", "max_length": 1024}, "dir": {"type": "string", "max_length": 1024},
+          "how": {"type": "string", "enum": ["in_place", "renewed", "retargeted", "already"]}
+        }
+      }
+    },
+    "sessions": {
+      "type": "array",
+      "items": {
+        "fields": {
+          "session": {"type": "string"}, "provider": {"type": "string", "enum": ["claude", "codex", "agy", "local"]},
+          "from": {"type": "string", "max_length": 1024}, "dir": {"type": "string", "max_length": 1024},
+          "how": {"type": "string", "enum": ["in_place", "renewed", "retargeted", "already"]}, "generation": {"type": "integer", "minimum": 1}
+        }
+      }
+    },
+    "skipped": {"type": "array", "items": {"fields": {"session": {"type": "string"}, "reason": {"type": "string", "max_length": 64}}}},
+    "blocking": {"type": "array", "items": {"fields": {"session": {"type": "string"}, "reason": {"type": "string", "max_length": 64}}}},
+    "settings_updated": {"type": "boolean"}, "workspace_tabs_updated": {"type": "integer", "minimum": 0},
+    "archive": {"type": "string", "enum": ["triggered", "completed", "already_running", "not_configured", "skipped", "failed"]}
+  }
 }

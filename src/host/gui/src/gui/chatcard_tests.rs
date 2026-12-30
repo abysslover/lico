@@ -265,12 +265,19 @@ fn the_hint_says_the_sub_agents_and_the_deleted_card_in_words_after_the_time() {
 
 #[test]
 fn an_archived_card_says_the_day_it_was_last_spoken_in_and_the_day_does_not_move() {
-    let mut it = chat("cl-1", NOW - 600);
+    let mut it = chat("cl-1", 1_798_240_663);
     it.archived = true;
     let day = |now: u64| day_label(now, 1_798_240_663, 9 * 3600);
     assert_eq!((day(1_798_240_670).as_str(), day(1_798_240_663 + 4 * 86_400).as_str()), ("12-26", "12-26"), "an age would have grown from now to 4d");
     assert_eq!(day(1_798_240_663 + 30 * 86_400), "2026-12", "in another year the year is said");
+    assert_eq!(exact_time(1_798_240_663, 9 * 3600), "2026-12-26 08:17:43");
+    assert_eq!(exact_time(1_798_240_663, 0), "2026-12-25 23:17:43");
+    assert_eq!(exact_time_local(0), None);
+    let exact = exact_time_local(it.updated_at).unwrap();
     let (now, later) = (hint_of(&it, State::None, None, NOW, 200), hint_of(&it, State::None, None, NOW + 3_600, 200));
-    assert!(now.contains("last spoken in on ") && !now.contains(" ago"), "{now}");
+    assert!(now.contains(&format!("last spoken in on {exact}")) && !now.contains(" ago"), "{now}");
     assert_eq!(now, later, "an hour later the card says the same");
+    let _korean = lico_gui_primitives::lang::scoped(lico_gui_primitives::lang::Lang::Korean);
+    let ko = hint_of(&it, State::None, None, NOW, 200);
+    assert!(ko.contains(&format!("마지막 대화 {exact}")), "{ko}");
 }

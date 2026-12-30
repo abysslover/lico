@@ -195,5 +195,19 @@
   },
   "call.hangup": {"call": {"type": "string", "min_length": 1, "max_length": 64, "charset": "id"}},
   "call.close": {"call": {"type": "string", "min_length": 1, "max_length": 64, "charset": "id"}},
+  "session.move": {
+    "session": {"type": "string", "max_length": 64}, "generation": {"type": "integer", "minimum": 1},
+    "dir": {"type": "string", "min_length": 1, "max_length": 1024, "no_control": true, "no_hidden": true},
+    "mode?": {"type": "string", "enum": ["auto", "in_place", "renew"]}
+  },
+  "project.migrate": {
+    "//": ["at least one of `from` or `project` is required"],
+    "from?": {"type": "string", "min_length": 1, "max_length": 1024, "no_control": true, "no_hidden": true},
+    "project?": {"type": "string", "min_length": 12, "max_length": 12},
+    "dir": {"type": "string", "min_length": 1, "max_length": 1024, "no_control": true, "no_hidden": true},
+    "mode?": {"type": "string", "enum": ["auto", "in_place", "renew"]},
+    "sessions?": {"type": "string", "enum": ["all", "open", "none"]},
+    "archive?": {"type": "boolean"}, "wait_archive?": {"type": "boolean"}, "dry_run?": {"type": "boolean"}
+  },
   "capabilities": {}
 }

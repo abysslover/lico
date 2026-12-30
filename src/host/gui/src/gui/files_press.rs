@@ -382,6 +382,7 @@ impl App {
             Kind::NewFolder => self.files_question(|app| app.new_folder_ask(target.folder.clone())),
             Kind::Rename => self.files_question(|app| app.entry_ask(Act::RenameEntry, target)),
             Kind::Delete => self.files_question(|app| app.entry_ask(Act::DeleteEntry, target)),
+            Kind::MigrateProject => self.files_question(|app| app.open_project_migrate(target.folder.clone())),
         }
     }
 

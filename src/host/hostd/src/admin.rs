@@ -42,6 +42,8 @@ pub const SOCKET_ONLY_OPS: &[&str] = &[
     // what a board holds is private to the person: the socket (owner-only) reads and writes it, `POST /v1` does not (M27-P01)
     "project.show",
     "project.move",
+    "project.migrate",
+    "session.move",
     "board.show",
     "board.cards",
     "board.card.get",

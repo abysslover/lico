@@ -151,3 +151,24 @@ fn busy_reply_from_put_away_opens_archive_confirmation_and_force_busy_does_not_l
     assert!(a.ui.panel.is_none());
     assert_eq!(a.ui.flash.as_deref(), Some("It is at work now. Archive it when the answer is done."));
 }
+
+#[test]
+fn archived_item_preserves_second_precision_from_host_json_to_hover_tooltip() {
+    let ts: u64 = 1_798_240_663;
+    let items = parse_chat_items(&json!({
+        "items": [{
+            "provider": "claude",
+            "provider_session": "c-arch-1",
+            "title": "Archived chat",
+            "updated_at": ts,
+            "archived": true
+        }]
+    }));
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].updated_at, ts);
+    assert!(items[0].archived);
+    let a = app(1.0, false);
+    let exact = super::chatcard::exact_time_local(ts).unwrap();
+    let lines: Vec<String> = a.talk_lines(&items[0]).into_iter().map(|(_, l)| l).collect();
+    assert_eq!(lines, ["Archived chat", "Archived: a click opens it to be read", &format!("Last spoken: {exact}")]);
+}

@@ -307,6 +307,32 @@ impl App {
         }
         self.dirty = true;
     }
+    /// The login address, on the person's request only: onto the clipboard, or to the browser.
+    pub(crate) fn login_address(&mut self, copy: bool) {
+        let Some(url) = self.ui.panel.as_ref().and_then(|p| p.login["url"].as_str().map(str::to_string)) else { return };
+        if copy {
+            self.copy_text(url);
+        } else {
+            #[cfg(windows)]
+            let started = lico_os::sys::open_url(&url).is_ok();
+            #[cfg(not(windows))]
+            let started = match std::process::Command::new("xdg-open").arg(&url).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn() {
+                Ok(mut child) => {
+                    std::thread::spawn(move || { let _ = child.wait(); });
+                    true
+                }
+                Err(_) => false,
+            };
+            if let (false, Some(p)) = (started, self.ui.panel.as_mut()) {
+                p.notice = if cfg!(windows) {
+                    "Could not open the browser: copy the address (Ctrl+C) and open it yourself."
+                } else {
+                    "xdg-open is not available: copy the address (Ctrl+C) and open it yourself."
+                }
+                .into();
+            }
+        }
+    }
 }
 
 #[cfg(test)]

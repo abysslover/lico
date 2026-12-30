@@ -723,10 +723,9 @@ pub fn update_settings_at(handoff_dir: &Path, patch: Patch<'_>, now: u64) -> lic
 pub fn set_settings(handoff_dir: &Path, clipboard_write: Option<bool>, notifications: Option<bool>) -> lico_core::core::Reply {
     update_settings(handoff_dir, Patch { clipboard_write, notifications, ..Default::default() })
 }
-
-pub fn set_clipboard_write(handoff_dir: &Path, enabled: bool) -> lico_core::core::Reply {
-    set_settings(handoff_dir, Some(enabled), None)
-}
+pub fn set_clipboard_write(handoff_dir: &Path, enabled: bool) -> lico_core::core::Reply { set_settings(handoff_dir, Some(enabled), None) }
+mod migrate;
+pub use migrate::{migrate_paths, remap_path};
 
 #[cfg(test)]
 mod agent_panes_tests;

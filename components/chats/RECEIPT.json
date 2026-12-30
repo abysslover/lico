@@ -5,12 +5,12 @@
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 2.9,
-    "peak_mib": 68.3,
-    "wall_s": 3.12
+    "compile_s": 70.6,
+    "peak_mib": 85.8,
+    "wall_s": 1.76
   },
   "date": "2026-12-30",
-  "hash": "63443020bda992d20895054e5a1af0fc0e2a5dddfcd03167cda12330677e94cc",
+  "hash": "0ed8a0c8372aeec909512a8131ffa4a8a722932b979234fd63dbbb4a7aface9b",
   "inputs": {
     "dependencies": [
       {
@@ -22,15 +22,15 @@
         "name": "lico-claude-record"
       },
       {
-        "hash": "3dcc7429eb4a104b474ce20d76ea6a6f336f0d17c9872a64d51917591840a38d",
+        "hash": "3693ef63cf5ce6ff7ade3c491520e924194cdbcd35378d088b201e504c4960fa",
         "name": "lico-core"
       },
       {
-        "hash": "a633d5c4e4788e85e464883f56ae708e2fa2c024bc7901e532da57c7d43b46cd",
+        "hash": "e2da0b1bee8daf90dff52d3daac4dba0c96c3a556ffbc6763c5b4f7b0a68a20c",
         "name": "lico-host-fs"
       },
       {
-        "hash": "bdd38cef7d2a4f32d7a725edccb8eec732cdf2df5531be1906671e4dd21d1e02",
+        "hash": "cabd52fd2a6249fa0ad8072dd4f83ed55c443a7f3c8e2b96bb968e32158c5407",
         "name": "lico-host-guard"
       },
       {
@@ -50,7 +50,7 @@
         "name": "lico-sayings"
       },
       {
-        "hash": "e1489ed3a48658e6e9c0428a5dd005e09f7d757acf27f53cada1ce4705f3ab18",
+        "hash": "88b099a3733134f45676a5090d053c5b5a8b0eb9ff691e02a1bd5cc7008bfed3",
         "name": "lico-ssh"
       },
       {
@@ -66,7 +66,7 @@
         "name": "lico-zstd"
       },
       {
-        "hash": "9a428b9ee1749bf2f266a16c42ef7f8a88ac984889e8af49fbda5ae7f7739ba8",
+        "hash": "037bd585c19fa9563917b72b43936e30ce0af9a214c86d55fcb0057a024d3acf",
         "name": "lico-archive (dev)"
       },
       {
@@ -230,7 +230,7 @@
     "ignored": 0,
     "passed": 102
   },
-  "surface_hash": "44d0d00533cd7787c24d7253ca037ad57698345be08cd985daed4b09b9e88445",
+  "surface_hash": "2944d3a077d376c43a18d91f0ea81f70d5f60403482a2154267cb69d046c12a5",
   "tool": "lico-xtask 0.1.0",
   "version": "0.0.29"
 }

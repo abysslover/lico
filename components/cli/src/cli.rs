@@ -56,7 +56,7 @@ pub const USAGE: &str = "usage: lico [--socket PATH] <command>\n\
                  drive an owner-configured sandbox profile from <state_dir>/sandboxes.json (socket-only)\n\
   provider install claude|codex|agy | status [claude|codex|agy] | cancel claude|codex|agy\n\
                  install a missing provider CLI from its official user-space HTTPS installer, check status, or cancel (socket-only)\n\
-  project show [DIR] | move PROJECT DIR      the project of a folder (its git root; an id the host keeps, so a moved folder is the same project)\n\
+  project show [DIR] | move PROJECT DIR | migrate OLD_DIR|PROJECT NEW_DIR [--mode auto|in-place|renew] [--sessions all|open|none] [--no-archive|--wait-archive] [--dry-run]   project id, board rebind, or full automated project migration (handoffs, board, Bots, sessions, settings)\n\
   board show|check|cards [--state S] [--after N] [--limit N] | card N | card put TITLE [--body T] [--options JSON] [--card N --ver V] | card withdraw N --ver V | note KEY | note put KEY TEXT [--ver V] | search WORDS [--limit N] [--project ID]\n\
                  the decision board of a project (a sqlite file in the state folder, never in the project): `board aside --project ID` keeps a damaged one beside a new one, `board purge --project ID` deletes it, each after you type the id; `board` never answers a card\n\
   decision list [--state S] [--limit N] | get N | answer|change N OPTION [--note TEXT] [--no-tell] [--project ID]\n\
@@ -65,6 +65,7 @@ pub const USAGE: &str = "usage: lico [--socket PATH] <command>\n\
   session rename ID [NAME]       give a session a name (no name = take it away)\n\
   session place ID [BEFORE]      put the tab of a session before the tab of BEFORE (no BEFORE = last)\n\
   session renew ID [claude|codex|agy]   goes on in an empty context that is told the last turns (Claude goes on with its background work; agy that has some goes on with it in a short context; that of Codex ends); with another program: in a new session of it\n\
+  session move ID NEW_DIR [--mode auto|in-place|renew]   move a session's working directory to NEW_DIR (in-place resume with optional cross-folder renew fallback)\n\
   session close ID [--keep-worktree|--remove-worktree] [--force-dirty]\n\
                                  end a session's process and keep it, disconnected (`session resume` brings it back)\n\
   session resume ID              bring a disconnected session back (a new generation)\n\
@@ -342,6 +343,7 @@ pub fn run_with(args: Vec<String>, browser: &dyn BrowserCliPort, display: &dyn D
             expect_ok(call(&mut conn, json!({"op": "session.rebind", "session": id, "generation": generation, "account": account})));
         }
         ["find", rest @ ..] => lico_bots::bot_cli::finish(call(&mut connect(&socket), crate::find_cli::request(rest).unwrap_or_else(|_| die(1, USAGE)))),
+        ["project", "migrate", rest @ ..] => crate::migrate_cli::run_project_migrate(&socket, rest, USAGE),
         ["project", rest @ ..] => crate::board_cli::finish(call(&mut connect(&socket), crate::board_cli::project_request(rest, &std::env::current_dir().unwrap_or_default()).unwrap_or_else(|_| die(1, USAGE)))),
         ["decision", verb @ ("answer" | "change"), rest @ ..] => {
             let card = crate::decision_cli::answer_target(rest).unwrap_or_else(|| die(1, USAGE));
@@ -520,6 +522,7 @@ pub fn run_with(args: Vec<String>, browser: &dyn BrowserCliPort, display: &dyn D
             }
             expect_ok(call(&mut conn, request));
         }
+        ["session", "move", rest @ ..] => crate::migrate_cli::run_session_move(&socket, rest, USAGE),
         ["session", op @ ("purge" | "delete" | "close"), id, rest @ ..] => {
             let host_op = if *op == "close" { "session.close" } else { "session.purge" };
             let mut wt_policy: Option<&str> = None;

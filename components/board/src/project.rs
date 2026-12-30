@@ -168,3 +168,45 @@ pub fn remove(state: &Path, id: &str) -> Result<Project, Error> {
         Ok((true, all.remove(at)))
     })
 }
+
+/// Read-only lookup of a project by folder path (never creates a project). Checks both the exact path (trimmed)
+/// and, when the path still exists on disk, its git root (`root_of`), matching `dir` first and then `former`.
+pub fn find_for_dir(state: &Path, dir: &str) -> Result<Option<Project>, Error> {
+    let projects = load(state)?;
+    let trimmed = dir.trim_end_matches('/');
+    let norm = if trimmed.is_empty() && dir.starts_with('/') { "/".to_string() } else { trimmed.to_string() };
+    let mut candidates = vec![norm];
+    if let Ok(root) = root_of(Path::new(dir)) {
+        let root_s = root.to_string_lossy().to_string();
+        if !candidates.contains(&root_s) {
+            candidates.insert(0, root_s);
+        }
+    }
+    for cand in &candidates {
+        if let Some(p) = projects.iter().find(|p| p.dir == *cand) {
+            return Ok(Some(p.clone()));
+        }
+    }
+    for cand in &candidates {
+        if let Some(p) = projects.iter().find(|p| p.former.contains(cand)) {
+            return Ok(Some(p.clone()));
+        }
+    }
+    Ok(None)
+}
+
+/// Pre-flight check before moving project `id` (or checking whether `new_root` is free of another project).
+/// Returns `Ok(true)` if `id` would move, `Ok(false)` if `id` is already at `new_root` or `id` is `None`.
+pub fn check_move_target(state: &Path, id: Option<&str>, new_root: &str) -> Result<bool, Error> {
+    let projects = load(state)?;
+    if projects.iter().any(|p| Some(p.id.as_str()) != id && (p.dir == new_root || p.former.contains(&new_root.to_string()))) {
+        return Err(Error::Refused("project_exists"));
+    }
+    match id {
+        Some(pid) => {
+            let me = projects.iter().find(|p| p.id == pid).ok_or(Error::NotFound)?;
+            Ok(me.dir != new_root)
+        }
+        None => Ok(false),
+    }
+}

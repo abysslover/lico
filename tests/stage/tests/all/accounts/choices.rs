@@ -270,7 +270,7 @@ fn a_right_click_in_the_conversation_opens_a_menu_and_a_click_or_a_key_on_a_line
     no_menu(&window);
     let shown = right_click(&window);
     let labels: Vec<_> = each(&shown["items"], "label").iter().map(|l| l.as_str().unwrap().split(':').next().unwrap().to_string()).collect();
-    assert_eq!(labels, ["Model", "Effort", "Rename", "Reset session..."]);
+    assert_eq!(labels, ["Model", "Effort", "Rename", "Move to folder...", "Reset session..."]);
     assert!(shown["selected"] == 0 && size(&shown["rect"]).0 > 0 && shown["items"].as_array().unwrap().iter().all(|i| size(&i["rect"]).0 > 0), "{shown}");
     window.click(centre(&shown["items"][1]["rect"]));
     on_the_row(&window, "effort");

@@ -5,6 +5,7 @@ use std::collections::HashMap;
 
 use serde_json::{json, Value};
 
+use super::chatcard;
 use super::hovertip::program;
 use super::jobs::AsyncJob;
 use super::marktip::Mark;
@@ -47,8 +48,14 @@ impl App {
     /// The lines of the box of the card `it`.
     pub(super) fn talk_lines(&self, it: &ChatEntry) -> Vec<(Mark, String)> {
         let mut out: Vec<(Mark, String)> = rows(&it.title, TITLE).into_iter().map(|row| (Mark::None, row)).collect();
-        for note in [(it.archived, "Archived: a click opens it to be read"), (it.deleted, "Deleted: the record of the conversation is gone")].iter().filter(|n| n.0) {
-            out.push((Mark::None, lang::say(note.1).into_owned()));
+        if it.archived {
+            out.push((Mark::None, lang::say("Archived: a click opens it to be read").into_owned()));
+            if let Some(exact) = chatcard::exact_time_local(it.updated_at) {
+                out.push((Mark::None, lang::say(&format!("Last spoken: {exact}")).into_owned()));
+            }
+        }
+        if it.deleted {
+            out.push((Mark::None, lang::say("Deleted: the record of the conversation is gone").into_owned()));
         }
         if it.provider == "browser" {
             out.extend(rows(&it.provider_session, TITLE).into_iter().map(|row| (Mark::None, row))); // a remembered page: its address

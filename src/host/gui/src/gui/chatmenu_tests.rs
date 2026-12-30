@@ -66,7 +66,7 @@ fn a_right_click_in_the_chat_of_an_agent_session_opens_the_menu_at_the_pointer_w
         let (x, y) = in_chat(&a);
         assert!(right_at(&mut a, x, y), "{provider}");
         let menu = a.ui.chatmenu.as_ref().expect("the menu");
-        assert_eq!((menu.at, labels(&menu.items), menu.sel), (((x as f32), (y as f32)), vec!["Model: Opus".to_string(), "Effort: high".to_string(), "Rename".to_string(), "Reset session...".to_string()], 0), "{provider}");
+        assert_eq!((menu.at, labels(&menu.items), menu.sel), (((x as f32), (y as f32)), vec!["Model: Opus".to_string(), "Effort: high".to_string(), "Rename".to_string(), "Move to folder...".to_string(), "Reset session...".to_string()], 0), "{provider}");
     }
     let mut a = chat("claude", "running");
     a.ui.rows[0].chosen_model = "sonnet".into();
@@ -80,10 +80,38 @@ fn a_local_model_has_the_lines_that_are_not_about_a_program_and_the_last_one_ope
     let mut a = chat("local", "running");
     let (x, y) = in_chat(&a);
     assert!(right_at(&mut a, x, y));
-    assert_eq!(labels(&a.ui.chatmenu.as_ref().unwrap().items), ["Rename", "Reset session..."]);
+    assert_eq!(labels(&a.ui.chatmenu.as_ref().unwrap().items), ["Rename", "Move to folder...", "Reset session..."]);
     a.session = "session-s0".into();
-    a.chatmenu_run(1);
+    a.chatmenu_run(2);
     assert!(a.context_asked().is_some() && a.ui.chatmenu.is_none(), "one line, one dialog");
+}
+
+#[test]
+fn move_to_folder_is_hidden_for_pinned_bots_remote_and_worktree_sessions_and_opens_migrate_when_eligible() {
+    let mut a = chat("claude", "running");
+    a.ui.rows[0].bot = "bot-1".into();
+    let (x, y) = in_chat(&a);
+    assert!(right_at(&mut a, x, y));
+    assert_eq!(labels(&a.ui.chatmenu.as_ref().unwrap().items), ["Model: Opus", "Effort: high", "Rename", "Reset session..."]);
+
+    let mut a = chat("claude", "running");
+    a.ui.rows[0].ssh_host = "srv".into();
+    let (x, y) = in_chat(&a);
+    assert!(right_at(&mut a, x, y));
+    assert_eq!(labels(&a.ui.chatmenu.as_ref().unwrap().items), ["Model: Opus", "Effort: high", "Rename", "Reset session..."]);
+
+    let mut a = chat("claude", "running");
+    a.ui.rows[0].worktree_repo = "/work/repo".into();
+    let (x, y) = in_chat(&a);
+    assert!(right_at(&mut a, x, y));
+    assert_eq!(labels(&a.ui.chatmenu.as_ref().unwrap().items), ["Model: Opus", "Effort: high", "Rename", "Reset session..."]);
+
+    let mut a = chat("claude", "running");
+    a.ui.rows[0].cwd = "/work/old".into();
+    let (x, y) = in_chat(&a);
+    assert!(right_at(&mut a, x, y));
+    a.chatmenu_run(3);
+    assert_eq!(a.ui.panel.as_ref().map(|p| p.step), Some(crate::gui::panel::Step::Migrate));
 }
 
 #[test]
@@ -162,7 +190,7 @@ fn the_hover_moves_the_selection_only_over_a_line_that_exists_and_says_so_only_w
     right_at(&mut a, x, y);
     assert!(a.chatmenu_hover(1) && a.ui.chatmenu.as_ref().unwrap().sel == 1);
     assert!(!a.chatmenu_hover(1), "no change");
-    assert!(!a.chatmenu_hover(4) && a.ui.chatmenu.as_ref().unwrap().sel == 1, "there is no fifth line");
+    assert!(!a.chatmenu_hover(5) && a.ui.chatmenu.as_ref().unwrap().sel == 1, "there is no sixth line");
 }
 
 #[test]
@@ -177,7 +205,7 @@ fn a_frame_draws_the_menu_inside_the_window_and_makes_each_line_a_target() {
     let mut buf = vec![0u32; W * H];
     a.compose(&mut buf, W, H, 0);
     let menu = a.ui.chatmenu.as_ref().unwrap();
-    assert_eq!(menu.rects.len(), 4);
+    assert_eq!(menu.rects.len(), 5);
     assert!(menu.rect[0] >= 0.0 && menu.rect[2] <= W as f32 && menu.rect[1] >= 0.0 && menu.rect[3] <= H as f32, "kept inside the window: {:?}", menu.rect);
     assert!(menu.rects[0][3] <= menu.rects[1][1] + 0.5, "the lines are one under the other");
     let at = |r: &Rect| buf[((r[1] + r[3]) / 2.0) as usize * W + (r[2] - 6.0) as usize];
@@ -186,7 +214,7 @@ fn a_frame_draws_the_menu_inside_the_window_and_makes_each_line_a_target() {
         assert_eq!(a.ui.controls.hit_at((r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0), Some(Action::ChatMenuItem(i)));
     }
     let dump = a.chatmenu_json();
-    assert_eq!((dump["open"].clone(), dump["items"].as_array().map(Vec::len)), (json!(true), Some(4)));
+    assert_eq!((dump["open"].clone(), dump["items"].as_array().map(Vec::len)), (json!(true), Some(5)));
     assert_eq!(dump["items"][0]["label"], "Model: Opus");
     a.chatmenu_close();
     assert_eq!(a.chatmenu_json(), json!({"open": false}));
@@ -278,7 +306,7 @@ fn the_calls_of_the_session_are_a_line_of_the_menu_that_asks_which_when_there_ar
         call_id: id.into(), title: String::new(), session_a: "session-s0".into(), session_b: other.into(), provider_a: "claude".into(), provider_b: "agy".into(), label_a: "Mine".into(), label_b: other.into(),
         status: "idle".into(), active: false, paused: false, owner_authorized: false, round: 0, entry_count: 0, updated_at, last_speaker: String::new(), last_preview: String::new(),
     };
-    for (state, before) in [("running", 4), ("exited", 0)] {
+    for (state, before) in [("running", 5), ("exited", 0)] {
         let mut a = chat("claude", state);
         a.ui.sidebar.calls.summaries = vec![call("c1", "Bee", 1), call("c2", "Cat", 2)];
         let (x, y) = in_chat(&a);
@@ -294,7 +322,7 @@ fn the_calls_of_the_session_are_a_line_of_the_menu_that_asks_which_when_there_ar
     a.ui.sidebar.calls.summaries = vec![call("c1", "Bee", 1)];
     let (x, y) = in_chat(&a);
     assert!(right_at(&mut a, x, y));
-    a.chatmenu_run(4);
+    a.chatmenu_run(5);
     assert!(a.ui.chatmenu.is_none() && a.ui.calls.active_call.as_deref() == Some("c1"), "the only one opens at once");
 }
 

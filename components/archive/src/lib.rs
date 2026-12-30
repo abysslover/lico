@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 
 use pass::{pass, Config, Report};
 /// Starts the thread of the host that runs one pass a minute after the host starts and one every half hour (`schedule.rs`).
-pub use schedule::start as start_schedule;
+pub use schedule::{run_once_sync, start as start_schedule, trigger_once_async};
 
 const DEFAULT_RATE_MIB: u64 = 48;
 const DEFAULT_MIN_FREE_GIB: u64 = 20;

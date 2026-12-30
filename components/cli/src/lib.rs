@@ -12,6 +12,7 @@ pub mod decision_cli;
 pub mod find_cli;
 pub mod login_cli;
 pub mod mcp_stdio;
+pub mod migrate_cli;
 pub mod provider_cli;
 pub mod real_screen_cli;
 pub mod sandbox_cli;

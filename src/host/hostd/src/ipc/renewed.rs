@@ -38,7 +38,7 @@ const DOCUMENTS: [(&str, bool); 7] = [("AGENTS.md", false), ("CLAUDE.md", false)
 const FILE_CAP: usize = 8 << 20;
 /// How long a new program may take to say that it is there (`opens_up`), and one that takes the earlier conversation up again. agy gives its own start up earlier; the window waits for the answer a little longer
 /// than both.
-const OPEN_WAIT: Duration = Duration::from_secs(25);
+pub(super) const OPEN_WAIT: Duration = Duration::from_secs(25);
 const BACK_WAIT: Duration = Duration::from_secs(10);
 /// How much of the last sayings a local model is told: the most, and what a server that does not say how much it holds is told.
 const LOCAL_CHARS: usize = 14_000;
@@ -139,8 +139,12 @@ fn swarm_now(shared: &Shared, session: &str, records: &[(i64, Vec<u8>)]) -> (Opt
 }
 
 fn told(shared: &Arc<Shared>, session: &str, short: bool) -> Result<Told, &'static str> {
+    told_in(shared, session, short, None)
+}
+
+fn told_in(shared: &Arc<Shared>, session: &str, short: bool, target_dir: Option<&str>) -> Result<Told, &'static str> {
     let running = core::find(shared, session).ok_or("unknown_session")?.lock().unwrap().tasks.running().to_vec();
-    let source = source_of(shared, session)?;
+    let mut source = source_of(shared, session)?;
     let (records, first) = read_records(&source)?;
     let end = if short { recent(&records, BY_ITSELF) } else { last(&records) };
     if end.said.is_empty() {
@@ -158,12 +162,16 @@ fn told(shared: &Arc<Shared>, session: &str, short: bool) -> Result<Told, &'stat
     let at = lico_util::time::civil(now, offset);
     let (date, time) = (format!("{:04}{:02}{:02}", at.year, at.month, at.day), format!("{:02}{:02}{:02}", at.hour, at.minute, at.second));
     let title = crate::project_file::title(&source.label, &source.label);
-    let origin = crate::handoff::Origin { project: source.project.as_deref(), title: &title };
+    let target_project = target_dir.and_then(|d| crate::project_file::project_of(Some(d), None));
+    let origin = crate::handoff::Origin { project: target_project.as_deref().or(source.project.as_deref()), title: &title };
     let path = crate::handoff::put(&shared.cfg.handoff_dir, &origin, &source.id, &date, &time, crate::transfer::id7(&source.id), "record", whole.text.as_bytes()).map_err(|error| {
         eprintln!("lico-host: renewed: the record was not stored ({:?})", error.kind());
         "busy"
     })?;
     crate::handoff::sweep(&shared.cfg.handoff_dir, now as u64);
+    if let Some(dir) = target_dir {
+        source.folder = Some(dir.to_string());
+    }
     let held = crate::tokens::fill(&source.id).map(|(used, _)| used);
     let documents = documents(source.folder.as_deref());
     Ok(Told { name: name_for(shared, &source), source, end, path, held, documents, tasks, swarm, swarm_works, unfinished })
@@ -246,14 +254,14 @@ fn still_wanted(s: &Session) -> Result<(), &'static str> {
 }
 
 /// What is handed over (`first`: read already, after the input it is given with), and the session, held at a moment when nothing was said that is not in it: what came while the record was read is read too.
-fn told_now<'a>(shared: &Arc<Shared>, found: &'a Arc<Mutex<Session>>, generation: i64, short: bool, mut first: Option<(Told, Option<u64>)>) -> Result<(Told, MutexGuard<'a, Session>), &'static str> {
+fn told_now<'a>(shared: &Arc<Shared>, found: &'a Arc<Mutex<Session>>, generation: i64, short: bool, target_dir: Option<&str>, mut first: Option<(Told, Option<u64>)>) -> Result<(Told, MutexGuard<'a, Session>), &'static str> {
     let mut left = TIMES;
     loop {
         let (all, seen) = match first.take() {
             Some(read) => read,
             None => {
                 let (id, seen) = { let s = found.lock().unwrap(); (s.id.clone(), s.last_input()) };
-                (told(shared, &id, short)?, seen)
+                (told_in(shared, &id, short, target_dir)?, seen)
             }
         };
         let s = found.lock().unwrap();
@@ -274,23 +282,55 @@ fn without_what_waits(s: &Session, end: &mut Last) {
     if !rest.said.is_empty() { *end = rest; }
 }
 
+/// Cross-folder renew for `session.move` (`mode: "renew"` or `"auto"` fallback): fresh conversation in `new_cwd` with full handoff.
+pub(super) fn move_renew(shared: &Arc<Shared>, session: &str, generation: i64, new_cwd: String) -> Reply {
+    crate::held::refuse_resume(shared, session)?;
+    crate::put_away::refuse_resume(shared, session)?;
+    let found = core::find(shared, session).ok_or("unknown_session")?;
+    let provider = {
+        let mut s = found.lock().unwrap();
+        may_change(&s, generation)?;
+        if s.state == State::Exited { return Err("session_exited"); }
+        if s.provider != "local" && s.codex_thread.is_none() { return Err("no_conversation_yet"); }
+        s.renewing = true;
+        s.provider
+    };
+    let _pressed = Pressed { found: found.clone(), _under_way: UnderWay::begins() };
+    if provider == "local" {
+        elsewhere::elsewhere_in(shared, session, generation, "local", Settings::default(), Some(new_cwd))
+    } else {
+        here_in(shared, &found, session, generation, Some(new_cwd))
+    }
+}
+
 /// The same session in an empty context: its program is started again with no conversation, or, for Claude that has something under way, goes on in an empty one (`in_place`), and agy that has in a short one
 /// (`shorter`). Claude answers nothing when no turn was cut: the words stand before the next message (card 59). The others read them in a turn of their own.
 fn here(shared: &Arc<Shared>, found: &Arc<Mutex<Session>>, session: &str, generation: i64) -> Reply {
-    let quietly = { let s = found.lock().unwrap(); s.provider == "claude" || s.emptying.is_some() || in_place::stays(&s) };
+    here_in(shared, found, session, generation, None)
+}
+
+fn here_in(shared: &Arc<Shared>, found: &Arc<Mutex<Session>>, session: &str, generation: i64, new_cwd: Option<String>) -> Reply {
+    let quietly = new_cwd.is_none() && { let s = found.lock().unwrap(); s.provider == "claude" || s.emptying.is_some() || in_place::stays(&s) };
     let (all, mut s, ran, failed) = if quietly {
         match in_place::pressed(shared, found, session, generation)? {
             in_place::Pressed::Done(said) => return Ok(said),
             in_place::Pressed::Anew(all, s, ran, failed) => (all, s, ran, failed),
         }
     } else {
-        let (mut all, s) = told_now(shared, found, generation, false, None)?;
+        let first = new_cwd.as_deref().map(|d| {
+            let (id, seen) = { let s = found.lock().unwrap(); (s.id.clone(), s.last_input()) };
+            told_in(shared, &id, false, Some(d)).map(|all| (all, seen))
+        }).transpose()?;
+        let (mut all, s) = told_now(shared, found, generation, false, new_cwd.as_deref(), first)?;
         without_what_waits(&s, &mut all.end);
         let failed = failed_now(&all, &s) || all.swarm_works && s.state != State::Running;
         (all, s, false, failed)
     };
     let (hidden, mut before) = (s.tab_closed, leave(&mut s, all.swarm_works));
     before.ran |= ran;
+    if let Some(ref dir) = new_cwd {
+        s.settings.cwd = Some(dir.clone());
+    }
     if quietly {
         s.begins_anew = true; // (as in `by_itself`)
     } else {
@@ -299,6 +339,10 @@ fn here(shared: &Arc<Shared>, found: &Arc<Mutex<Session>>, session: &str, genera
     }
     drop(s);
     let generation = follows(shared, found, before, Some(&all), failed)?;
+    if let Some(ref dir) = new_cwd {
+        let mut s = found.lock().unwrap();
+        crate::program::of_kind(s.provider).note(&mut s, &format!("[moved to {dir}]"));
+    }
     let Told { source, end, path, held, .. } = &all;
     let name = found.lock().unwrap().settings.name.clone();
     if hidden {
@@ -423,6 +467,7 @@ struct Before {
     chosen: Option<String>,
     on: (Option<String>, Option<String>),
     model: Option<String>,
+    cwd: Option<String>,
     /// (Codex; the program has it with the earlier conversation only)
     goal: Option<lico_offered::Goal>,
 }
@@ -439,11 +484,11 @@ fn leave(s: &mut Session, swarm_works: bool) -> Before {
     if ran {
         crate::lifecycle::end_program(s);
     }
-    let (chosen, model) = (s.settings.model.clone(), s.model.clone());
+    let (chosen, model, cwd) = (s.settings.model.clone(), s.model.clone(), s.settings.cwd.clone());
     keep_model(s);
     s.went_on_from = s.generation;
     s.generation += 1; // every target of the old execution is stale from now on; only what is written for it is not
-    Before { provider: s.provider, ran, cut, earlier: leaves(s), chosen, on, model, goal }
+    Before { provider: s.provider, ran, cut, earlier: leaves(s), chosen, on, model, cwd, goal }
 }
 
 /// The program starts with no conversation, on the model and the effort the session ran on. The session is given back as it was looked at last, with a program that is there: it is told its words before
@@ -474,7 +519,7 @@ fn is_there(s: &Session) -> Result<(), &'static str> {
 
 /// Waits until the program that was started has said that it is there: one that ends as soon as it began was started too, and nothing is given to it or ended for it. A start of Codex waits by itself, and
 /// a local model is in the host. Claude that says nothing for so long is taken for one that is there; agy has no conversation then. `wanted` says why it is not waited for any more.
-fn opens_up(found: &Arc<Mutex<Session>>, within: Duration, wanted: &dyn Fn() -> Result<(), &'static str>) -> Result<(), &'static str> {
+pub(super) fn opens_up(found: &Arc<Mutex<Session>>, within: Duration, wanted: &dyn Fn() -> Result<(), &'static str>) -> Result<(), &'static str> {
     let end = Instant::now() + within;
     loop {
         wanted()?;
@@ -501,7 +546,7 @@ fn back(shared: &Arc<Shared>, found: &Arc<Mutex<Session>>, before: Before) {
         end(&mut s); // (one that says nothing, or that came for a session that is closed)
         stays(&mut s, before.earlier);
         if s.told.take().is_none() { super::smooth::put_back(shared, &s); } // (words that were to be told stood in the session alone; the registry says that a session with such words is in the conversation before)
-        (s.model, s.offered.said.goal, s.begins_anew) = (before.model, before.goal, super::smooth::waiting(shared, &s.id)); // (it may have stood at the beginning of a new one)
+        (s.model, s.settings.cwd, s.offered.said.goal, s.begins_anew) = (before.model, before.cwd, before.goal, super::smooth::waiting(shared, &s.id)); // (it may have stood at the beginning of a new one)
         before.ran && !s.closes && !s.purged
     };
     let runs = goes_on && start_again(shared, found, before.provider).and_then(|()| opens_up(found, BACK_WAIT, &|| Ok(()))).is_ok();

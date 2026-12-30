@@ -19,8 +19,8 @@ const SESSION_SHOWN: [&str; 8] = [
     "Continue in...",
     "Send again",
 ];
-// Every hidden entry (M24-P04..M33-P06), by the start of its label.
-const MORE_ENTRIES: [&str; 28] = [
+// Every hidden entry (M24-P04..M33-P63), by the start of its label.
+const MORE_ENTRIES: [&str; 30] = [
     "New local browser tab",
     "Reopen closed tab",
     "Clear remembered pages",
@@ -28,9 +28,11 @@ const MORE_ENTRIES: [&str; 28] = [
     "Resume session",
     "Rebind account...",
     "Rename session",
+    "Move to folder...",
     "Delete session",
     "Find Local LLM servers...",
     "Sandbox Runner...",
+    "Migrate project...",
     "Virtual display:",
     "Group sessions:",
     "Chat view:",
@@ -142,9 +144,9 @@ fn the_four_menus_show_a_few_entries_and_more_opens_with_closed_groups_and_a_hea
     let opened_items = opened["items"].as_array().unwrap();
     let labels: Vec<_> = opened_items.iter().map(|i| i["label"].as_str().unwrap()).collect();
     let at = labels.iter().position(|l| *l == "This session").unwrap();
-    assert_eq!(&labels[at + 1..at + 5], ["Resume session", "Rebind account...", "Rename session", "Delete session"]);
-    let depths: Vec<_> = opened_items[at..at + 5].iter().map(|i| i["depth"].as_u64().unwrap()).collect();
-    assert!(depths == [0, 1, 1, 1, 1] && opened_items[at]["open"] == true, "{:?}", &opened_items[at..at + 5]);
+    assert_eq!(&labels[at + 1..at + 6], ["Resume session", "Rebind account...", "Rename session", "Move to folder...", "Delete session"]);
+    let depths: Vec<_> = opened_items[at..at + 6].iter().map(|i| i["depth"].as_u64().unwrap()).collect();
+    assert!(depths == [0, 1, 1, 1, 1, 1] && opened_items[at]["open"] == true, "{:?}", &opened_items[at..at + 6]);
     assert!(
         opened_items[at + 1]["group"] == "This session" && opened_items[at + 1]["rect"][0].as_f64().unwrap() >= opened_items[at]["rect"][0].as_f64().unwrap(),
         "{:?}",
@@ -166,7 +168,7 @@ fn the_four_menus_show_a_few_entries_and_more_opens_with_closed_groups_and_a_hea
     let shown = open_every_group(&window, MORE);
     let missing: Vec<_> = MORE_ENTRIES.iter().copied().filter(|p| !shown.iter().any(|label| label.starts_with(p))).collect();
     assert!(missing.is_empty(), "missing {missing:?} from {shown:?}");
-    assert_eq!(shown.len(), 32, "{shown:?}"); // M33-P58: with `Claude has my claude.ai skills and connectors`
+    assert_eq!(shown.len(), 34, "{shown:?}"); // M33-P63: with `Move to folder...` and `Migrate project...`
     window.close_menu();
 
     // The dropdown opens closed again.

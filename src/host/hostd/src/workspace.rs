@@ -9,7 +9,7 @@ use lico_driver::{Opaque, Ops};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 
 /// The longest word taken: a path of the longest length and the name of a machine before it.
 const MAX_WORD: usize = 4096 + 130;
@@ -144,10 +144,48 @@ pub(crate) struct Tagged {
     kept: Mutex<HashMap<String, String>>,
 }
 
+static TAGGED: Mutex<Vec<Weak<Tagged>>> = Mutex::new(Vec::new());
+
 impl Tagged {
     pub(crate) fn around(inner: Arc<dyn Ops>) -> Arc<Tagged> {
-        Arc::new(Tagged { inner, kept: Mutex::new(HashMap::new()) })
+        let tagged = Arc::new(Tagged { inner, kept: Mutex::new(HashMap::new()) });
+        let mut reg = TAGGED.lock().unwrap_or_else(|e| e.into_inner());
+        reg.retain(|w| w.strong_count() > 0);
+        reg.push(Arc::downgrade(&tagged));
+        tagged
     }
+}
+
+/// Rebind all live terminal/browser tab workspace tags from `old_ws` to `new_ws` and invalidate cached roots for both.
+pub(crate) fn rebind_workspace(old_ws: &str, new_ws: &str) -> usize {
+    let old_t = trimmed(old_ws);
+    let new_t = trimmed(new_ws);
+    if old_t.is_empty() || new_t.is_empty() || old_t == new_t {
+        return 0;
+    }
+    if let Some(roots) = ROOTS.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+        roots.retain(|k, v| {
+            crate::host_settings::remap_path(k, old_t, new_t).is_none()
+                && crate::host_settings::remap_path(v, old_t, new_t).is_none()
+                && k != new_t
+        });
+    }
+    let live: Vec<Arc<Tagged>> = {
+        let mut reg = TAGGED.lock().unwrap_or_else(|e| e.into_inner());
+        reg.retain(|w| w.strong_count() > 0);
+        reg.iter().filter_map(Weak::upgrade).collect()
+    };
+    let mut updated = 0usize;
+    for tagged in live {
+        let mut kept = tagged.kept.lock().unwrap_or_else(|e| e.into_inner());
+        for ws in kept.values_mut() {
+            if let Some(mapped) = crate::host_settings::remap_path(ws, old_t, new_t) {
+                *ws = mapped;
+                updated += 1;
+            }
+        }
+    }
+    updated
 }
 
 fn tag(row: &mut Value, kept: &HashMap<String, String>) {

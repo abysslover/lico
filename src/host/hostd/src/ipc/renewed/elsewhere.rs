@@ -19,6 +19,10 @@ fn lines_above(shared: &Shared, source: &Source) -> (Vec<(Vec<u8>, Option<u64>)>
 /// takes what is written, and a close or a deletion of it ends the change. Whatever fails before that leaves it as it was. What waits for it, what it owes, what it was promised and what it asked the person
 /// is the new one's from the step on in which the one stands where the other stood (M36-P01).
 pub(super) fn elsewhere(shared: &Arc<Shared>, session: &str, generation: i64, kind: &str, target: Settings) -> Reply {
+    elsewhere_in(shared, session, generation, kind, target, None)
+}
+
+pub(super) fn elsewhere_in(shared: &Arc<Shared>, session: &str, generation: i64, kind: &str, target: Settings, new_cwd: Option<String>) -> Reply {
     if shared.cfg.registry_dir.parent().is_some_and(|state| lico_bots::bots::of_session(state, session).is_some()) {
         return Err("bot_pinned"); // a pinned Bot is its session
     }
@@ -32,13 +36,13 @@ pub(super) fn elsewhere(shared: &Arc<Shared>, session: &str, generation: i64, ki
         (chosen.target, chosen.model, chosen.effort) = (s.settings.target.clone(), s.settings.model.clone(), s.settings.effort.clone());
     }
     let (seen, line, ran_at_first) = { let s = found.lock().unwrap(); (s.last_input(), s.next_seq, s.state == State::Running) };
-    let first = told(shared, session, false)?;
+    let first = told_in(shared, session, false, new_cwd.as_deref())?;
     if let Some(target) = chosen.target.as_mut().filter(|_| first.source.provider != "local") {
         target.pane_host = lico_driver::PaneHost::Local; // the folder is of this computer, wherever the model runs
     }
     let chosen_target = chosen.target.clone();
     chosen.for_another = true;
-    (chosen.cwd, chosen.name) = (first.source.folder.clone(), first.name.clone());
+    (chosen.cwd, chosen.name) = (new_cwd.clone().or_else(|| first.source.folder.clone()), first.name.clone());
     let made = crate::new_session::session_create(shared, kind, 0, 0, shared.cfg.payload, None, first.source.mode, chosen)?;
     let new = made.get("session").and_then(|v| v.as_str()).ok_or("busy")?.to_string();
     let begun = core::find(shared, &new).ok_or("unknown_session")?;
@@ -50,7 +54,7 @@ pub(super) fn elsewhere(shared: &Arc<Shared>, session: &str, generation: i64, ki
     let name = begun.lock().unwrap().settings.name.clone();
     opens_up(&begun, OPEN_WAIT, &|| still_wanted(&found.lock().unwrap())).map_err(undo)?;
     let first = (found.lock().unwrap().next_seq == line).then_some((first, seen)); // (a turn that runs went on while the program came)
-    let (Told { source, name: _, mut end, path, held, mut documents, tasks, swarm, swarm_works, unfinished }, mut s) = told_now(shared, &found, generation, false, first).map_err(undo)?;
+    let (Told { source, name: _, mut end, path, held, mut documents, tasks, swarm, swarm_works, unfinished }, mut s) = told_now(shared, &found, generation, false, new_cwd.as_deref(), first).map_err(undo)?;
     let (goal, ran) = (s.offered.said.goal.clone(), s.state == State::Running);
     let failed = unfinished_since(unfinished, &s.window_after(source.last)).any() || swarm_works && !ran;
     if !ran && !ran_at_first && !s.keeps_waiting {

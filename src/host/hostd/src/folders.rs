@@ -302,6 +302,35 @@ pub fn remember_cwd(shared: &Shared, cwd: &str) -> Result<String, &'static str> 
     Ok(canon)
 }
 
+/// Rewrite `from` (and its subpaths) to `to` across `recent_folders.json` (`folders` and `last.cwd`), deduplicating while keeping order.
+pub fn migrate_recent(shared: &Shared, from: &str, to: &str) -> bool {
+    let _one = RECENT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (list, mut last) = stored(shared);
+    let mut changed = false;
+    let mut next: Vec<String> = Vec::with_capacity(list.len());
+    for entry in list {
+        let mapped = match crate::host_settings::remap_path(&entry, from, to) {
+            Some(m) => {
+                changed = true;
+                m
+            }
+            None => entry,
+        };
+        if !next.contains(&mapped) {
+            next.push(mapped);
+        }
+    }
+    next.truncate(RECENT);
+    if let Some(mapped) = last.get("cwd").and_then(Value::as_str).and_then(|c| crate::host_settings::remap_path(c, from, to)) {
+        last.insert("cwd".to_string(), json!(mapped));
+        changed = true;
+    }
+    if changed {
+        write_recent(shared, &next, &last);
+    }
+    changed
+}
+
 // ----------------------------------------------------------------- what the program offers
 
 #[derive(Clone, Default, Debug, PartialEq)]

@@ -1,4 +1,4 @@
-# lico-archive 0.0.6: the specification
+# lico-archive 0.0.7: the specification
 
 **Purpose.** Keep Lico's own byte-exact copy of every conversation the programs (Claude Code, Codex, agy) keep, in a folder the person names, so that what a program removes by its own policy, without asking, is not lost. The copy is made by one steady pass that is paced and bounded, never writes to a source and never deletes what it has kept; and the pass says, in counts and sizes only, what it did. It owns the command `lico archive` and the schedule that runs it from the host; it reads no conversation, only copies the files.
 
@@ -45,6 +45,8 @@ A change of the manifest format, of what a pass may touch, of the exit codes or 
 `0.0.5` (M33-P56): the schedule runs the program that is in its place now, after an install too, and says a pass that was not made. Before, an install ended the passes until the host was renewed.
 
 `0.0.6` (M33-P52): `copies`. The search of what was said reads the copy of a conversation whose own record a program deleted. A pass sets the log of an agy store aside that is no longer the log of the copy beside it, in archives that are there already too, by the order of the lines of the manifest; the manifest has the event `moved`, `seen` is also said of a log that did not change beside a store that did, and its format is as before otherwise: the manifests of all earlier versions are read. The new file `.making` names the copies that are being made, those that could not be removed yet, and a store and its log whose new copies are whole, so that the next pass can finish what was begun (I3). After two reviews: a copy that is longer than its source, that of an emptied source, and the log of a store that is kept, a log that did not change too, are kept (I2); a source whose own name ends in `.part` keeps its copy (I3); a time far ahead is not a moment ago, and a log whose `gone` came in a later pass than its new store is set aside, and a log without its store is kept under a name of its own and not put beside an older one (I4); a pass that stops for space does not count what it did not do (I5).
+
+`0.0.7` (M33-P63): `trigger_once_async` and `run_once_sync` for host-initiated on-demand archive passes during `project.migrate`.
 
 ## Tests
 

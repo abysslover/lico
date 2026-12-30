@@ -9,5 +9,6 @@ mod common;
 mod goes_on;
 mod held;
 mod life;
+mod migrate;
 mod programs;
 mod shown;

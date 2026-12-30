@@ -1,4 +1,4 @@
-# lico-gui-primitives 0.0.42: the specification
+# lico-gui-primitives 0.0.43: the specification
 
 **Purpose.** Provide the Layer-0 rendering primitives for the Lico window: software pixel blitting and clipping, dark/light/system theme colour mapping, scroll-step shift planning, cached `cosmic-text` labels/buttons/hitboxes, and drawn pixel icons, with no dependency on the window state (`App`, `UiState`), host, or OS windowing crates.
 
@@ -37,6 +37,8 @@
 - 0.0.6 (M31-P07r): `Action::StopTurn`.
 
 ## Changes
+
+0.0.43: Words for `project_exists` and Korean translations for `session.move` (`Move to folder...`), `project.migrate` (`Migrate project...`, dry-run preview, blockers, and summaries), and exact local `Last spoken:` timestamps on archived chat hover cards (M33-P63).
 
 0.0.42: The Korean of agy that goes on in a short context, of what goes on and what is lost, of a change that waits for an answer, of a conversation that is being shortened, and of one that could not be; the words for the code `not_shortened` (M36-P08).
 

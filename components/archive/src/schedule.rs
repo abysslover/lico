@@ -81,16 +81,49 @@ pub fn in_its_place(exe: PathBuf) -> PathBuf {
     }
 }
 
-/// Runs a pass to its end. The error is a word for the log, without a path.
-fn run_one_pass() -> Result<(), String> {
+/// Runs a pass to its end. Returns `Ok(already_running)` or an error word without a path.
+fn run_one_pass_status() -> Result<bool, String> {
     let exe = in_its_place(std::env::current_exe().map_err(|why| format!("this program has no name ({:?})", why.kind()))?);
     if !exe.is_file() {
         return Err("the program is not where the host was started from".into());
     }
     let status = pass_command(&exe, scope_works()).status().map_err(|why| format!("it could not be started ({:?})", why.kind()))?;
     match status.code() {
-        Some(0 | 3) => Ok(()), // (3: another pass goes on)
+        Some(0) => Ok(false),
+        Some(3) => Ok(true), // another pass goes on
         Some(code) => Err(format!("it ended with {code}")),
         None => Err("it was stopped".into()),
+    }
+}
+
+fn run_one_pass() -> Result<(), String> {
+    run_one_pass_status().map(|_| ())
+}
+
+/// Starts a single background archive pass immediately when an archive folder is configured.
+pub fn trigger_once_async() -> &'static str {
+    if !folder_is_set() {
+        return "not_configured";
+    }
+    let spawned = std::thread::Builder::new().name("conv-archive-once".into()).spawn(|| {
+        if let Err(why) = run_one_pass() {
+            eprintln!("lico-host: on-demand archive pass did not finish: {why}");
+        }
+    });
+    if spawned.is_ok() { "triggered" } else { "failed" }
+}
+
+/// Runs a single archive pass synchronously when an archive folder is configured.
+pub fn run_once_sync() -> &'static str {
+    if !folder_is_set() {
+        return "not_configured";
+    }
+    match run_one_pass_status() {
+        Ok(false) => "completed",
+        Ok(true) => "already_running",
+        Err(why) => {
+            eprintln!("lico-host: synchronous archive pass did not finish: {why}");
+            "failed"
+        }
     }
 }

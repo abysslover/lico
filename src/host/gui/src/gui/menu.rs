@@ -40,6 +40,7 @@ pub enum Cmd {
     /// The window of the model and the effort of the open session (`M25-P14b`; `/model` in the chat opens the same).
     ModelEffort,
     Rename,
+    MoveSession,
     Close,
     Delete,
     SendTo,
@@ -86,6 +87,7 @@ pub enum Cmd {
     ToggleFoldAnswers,
     FindLlm,
     SandboxRunner,
+    MigrateProject,
     ToggleNativeClaude,
     /// The conversations of Claude may work in the person's own Chrome (`M33-P16`).
     ToggleClaudeChrome,
@@ -134,8 +136,8 @@ pub enum RowKind {
 pub(crate) fn group_of(cmd: Cmd) -> Option<&'static str> {
     Some(match cmd {
         Cmd::ReopenTab | Cmd::ForgetPages => "Browser pages",
-        Cmd::Resume | Cmd::Rebind | Cmd::Rename | Cmd::Delete => "This session",
-        Cmd::FindLlm | Cmd::SandboxRunner | Cmd::ToggleVirtualDisplay => "Tools",
+        Cmd::Resume | Cmd::Rebind | Cmd::Rename | Cmd::MoveSession | Cmd::Delete => "This session",
+        Cmd::FindLlm | Cmd::SandboxRunner | Cmd::MigrateProject | Cmd::ToggleVirtualDisplay => "Tools",
         Cmd::FontLarger | Cmd::FontSmaller | Cmd::FontReset => "Text size",
         Cmd::ToggleGroupBy | Cmd::ToggleChatVerbosity | Cmd::ToggleCallTab | Cmd::ToggleEvents => "Show",
         Cmd::ToggleClipWrite | Cmd::TogglePanes | Cmd::ToggleTalk | Cmd::ToggleNotifications | Cmd::ToggleFoldAnswers | Cmd::CycleLanguage | Cmd::ToggleClaudeChrome | Cmd::ToggleClaudeAi | Cmd::ToggleGoesOn | Cmd::ToggleGlobalRules | Cmd::ToggleNativeClaude | Cmd::ToggleNativeCodex => "Settings",
@@ -229,6 +231,7 @@ impl App {
                 v.push(Self::entry(mode_label, "Ctrl+Shift+M", Cmd::ToggleMode, panel_reason.or(self.mode_reason())));
                 v.push(Self::entry("Model and effort...", "/model", Cmd::ModelEffort, panel_reason.or(self.choices_reason())));
                 v.push(Self::entry("Rename session", "F2", Cmd::Rename, panel_reason.or(self.ask_reason(Act::Rename))));
+                v.push(Self::entry("Move to folder...", "", Cmd::MoveSession, panel_reason.or(self.move_session_reason())));
                 v.push(Self::entry("Close session", "Ctrl+Shift+W", Cmd::Close, panel_reason.or(self.ask_reason(Act::Close))));
                 v.push(Self::entry("Delete session", "Ctrl+Delete", Cmd::Delete, panel_reason.or(self.ask_reason(Act::Delete))));
                 v.push(Self::entry("Send to session...", "Ctrl+Shift+S", Cmd::SendTo, panel_reason.or(self.send_reason())));
@@ -237,6 +240,7 @@ impl App {
                 v.push(Self::entry("Send again", "", Cmd::SendAgain, panel_reason.or(self.again_reason())));
                 v.push(Self::entry("Find Local LLM servers...", "", Cmd::FindLlm, panel_reason));
                 v.push(Self::entry("Sandbox Runner...", "", Cmd::SandboxRunner, panel_reason.or(win_only)));
+                v.push(Self::entry("Migrate project...", "", Cmd::MigrateProject, panel_reason.or(self.migrate_project_reason())));
                 v.push(Self::entry("Allow approval", "Y", Cmd::Allow, pending));
                 v.push(Self::entry("Deny approval", "N", Cmd::Deny, pending));
                 let copy_label = if self.ui.sel.is_none() && self.ui.panel.is_none() && self.ed.has_selection() { "Copy selected text" } else { "Copy selected lines" };
@@ -455,6 +459,7 @@ impl App {
             Cmd::ToggleMode => self.toggle_session_mode(),
             Cmd::ModelEffort => self.choices_open(super::panel::choices_ui::Group::Model, None),
             Cmd::Rename => self.ask_open(Act::Rename),
+            Cmd::MoveSession => self.open_session_move(),
             Cmd::Close => self.ask_open(Act::Close),
             Cmd::Delete => self.ask_open(Act::Delete),
             Cmd::SendTo => self.send_ask(),
@@ -497,6 +502,7 @@ impl App {
             Cmd::ToggleFoldAnswers => self.toggle_fold_answers(),
             Cmd::FindLlm => self.llm_find_open(),
             Cmd::SandboxRunner => self.sandbox_open(),
+            Cmd::MigrateProject => self.open_project_migrate_here(),
             Cmd::ToggleClaudeChrome => self.toggle_claude_chrome(),
             Cmd::ToggleClaudeAi => self.toggle_claude_ai(),
             Cmd::ToggleGoesOn => self.toggle_goes_on(),

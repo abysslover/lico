@@ -14,12 +14,12 @@ use std::sync::Mutex;
 pub const PLACE: [&str; 3] = [".lico", "doc", "handoffs"];
 /// How many names a kept file has below its project: `PLACE`, the month, the day, the folder of the number, the file.
 pub const DEPTH: usize = PLACE.len() + 4;
-const GIVEN: &str = "given";
-const MOST_GIVEN: usize = 1000; // the newest: a session that was given more reads the older ones as any file
+pub(crate) const GIVEN: &str = "given";
+pub(crate) const MOST_GIVEN: usize = 1000; // the newest: a session that was given more reads the older ones as any file
 const TITLE_CHARS: usize = 36; // of each of the two names in a title: 36 letters of three bytes twice are within the 255 bytes of a name
-const IGNORE: &str = "# Lico keeps here what sessions hand to each other. It stays on this computer: Git leaves out this folder.\n*\n";
+pub(crate) const IGNORE: &str = "# Lico keeps here what sessions hand to each other. It stays on this computer: Git leaves out this folder.\n*\n";
 
-static NUMBERS: Mutex<()> = Mutex::new(()); // two files at once do not take one number
+pub(crate) static NUMBERS: Mutex<()> = Mutex::new(()); // two files at once do not take one number
 
 /// The project a session belongs to: the repository of a worktree (which outlives the worktree), else the folder it works in. None for a session without a folder, or in the home of the
 /// person, which is no project.
@@ -35,7 +35,7 @@ fn invalid(what: &str) -> std::io::Error {
 }
 
 /// A folder that is there, or is made now with `mode`; a link in its place is refused.
-fn folder(path: &Path, mode: u32) -> std::io::Result<()> {
+pub(crate) fn folder(path: &Path, mode: u32) -> std::io::Result<()> {
     match std::fs::DirBuilder::new().mode(mode).create(path) {
         Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => return Err(e),
         _ => {}
@@ -106,7 +106,7 @@ pub fn keep(project: &Path, date: &str, title: &str, kind: &str, content: &[u8])
 }
 
 /// The number a folder of a day begins with.
-fn number(name: &str) -> Option<u32> {
+pub(crate) fn number(name: &str) -> Option<u32> {
     let (digits, _) = name.split_once('_')?;
     (digits.len() == 5 && digits.bytes().all(|b| b.is_ascii_digit())).then(|| digits.parse().ok()).flatten()
 }

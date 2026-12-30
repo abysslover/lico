@@ -127,4 +127,5 @@ fn busy_archive_menu_and_confirmation_texts_translate_in_korean() {
         say("The conversation is archived (read only). Right-click its card in Chats to take it out."),
         "대화는 읽기 전용으로 보관됩니다. 대화 목록에서 카드를 오른쪽 버튼으로 눌러 꺼낼 수 있습니다."
     );
+    assert_eq!(say("Last spoken: 2026-12-26 08:17:43"), "마지막 대화: 2026-12-26 08:17:43");
 }

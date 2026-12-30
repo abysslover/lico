@@ -19,6 +19,8 @@ pub(crate) enum Kind {
     Delete,
     Extract,
     Compress,
+    /// Migrate a local project folder (`project.migrate`).
+    MigrateProject,
     /// The lines that only the menu of the files window has (`M32`, `files_press.rs`).
     Run,
     Open,
@@ -119,6 +121,7 @@ pub(crate) fn items(ctx: &Ctx) -> Vec<Item> {
         Item { kind: Kind::Delete, label: "Delete", reason: on_row },
         Item { kind: Kind::Extract, label: "Extract", reason: row.or((!ctx.archive).then_some("not an archive")).or(ctx.unpack_missing) },
         Item { kind: Kind::Compress, label: "Compress", reason: row.or(ctx.zip_missing.then_some("zip is not installed")) },
+        Item { kind: Kind::MigrateProject, label: "Migrate project...", reason: asks },
     ]
 }
 
@@ -282,6 +285,7 @@ impl App {
             Kind::Rename => self.entry_ask(Act::RenameEntry, &menu.target),
             Kind::Delete => self.entry_ask(Act::DeleteEntry, &menu.target),
             Kind::Extract | Kind::Compress => self.archive_start(item.kind == Kind::Extract, &menu.target),
+            Kind::MigrateProject => self.open_project_migrate(menu.target.folder),
         }
     }
 

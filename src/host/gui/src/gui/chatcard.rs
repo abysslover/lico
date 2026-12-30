@@ -70,6 +70,17 @@ pub(super) fn day_label(now: u64, at: u64, offset: i64) -> String {
     if day.year == today.year { format!("{:02}-{:02}", day.month, day.day) } else { format!("{}-{:02}", day.year, day.month) }
 }
 
+/// The exact local date and time of a unix timestamp (`YYYY-MM-DD HH:MM:SS`), for hover details on archived cards.
+pub(super) fn exact_time(at: u64, offset: i64) -> String {
+    let c = lico_util::time::civil(at as i64, offset);
+    format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", c.year, c.month, c.day, c.hour, c.minute, c.second)
+}
+
+/// The exact local date and time of `at` in the system's timezone at that moment; none when unknown (`at == 0`).
+pub(super) fn exact_time_local(at: u64) -> Option<String> {
+    (at > 0).then(|| exact_time(at, lico_util::time::utc_offset(at as i64)))
+}
+
 /// The time of a card: the age, and the day for one that is archived.
 fn time_label(now: u64, it: &ChatEntry) -> String {
     if it.archived && it.updated_at > 0 { day_label(now, it.updated_at, lico_util::time::utc_offset(it.updated_at as i64)) } else { age_label(now, it.updated_at) }
@@ -184,7 +195,14 @@ pub(super) fn hint_of(it: &ChatEntry, state: State, row: Option<&Row>, now: u64,
 
 /// The hint row of a session after its title: the time, the state in words with its memory figure, the folder, who, the id.
 fn session_rest(it: &ChatEntry, state: State, row: Option<&Row>, now: u64) -> String {
-    let mut rest = vec![if it.archived { format!("last spoken in on {}", time_label(now, it)) } else { age_words(now, it.updated_at) }];
+    let mut rest = vec![if it.archived {
+        match exact_time_local(it.updated_at) {
+            Some(exact) => format!("last spoken in on {exact}"),
+            None => format!("last spoken in on {}", time_label(now, it)),
+        }
+    } else {
+        age_words(now, it.updated_at)
+    }];
     if it.deleted {
         rest.push("deleted: the record of the conversation is gone".into());
     }

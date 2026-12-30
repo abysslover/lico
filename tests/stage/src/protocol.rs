@@ -118,6 +118,9 @@ fn of_several_fields(op: &str, message: &Value) -> Vec<&'static str> {
         "session.chats" => {
             fault(has("cwd") && message["global"] == true, "$.session.chats: cwd and global=true are mutually exclusive");
         }
+        "project.migrate" => {
+            fault(!has("from") && !has("project"), "$.project.migrate: from or project required");
+        }
         _ => {}
     }
     faults

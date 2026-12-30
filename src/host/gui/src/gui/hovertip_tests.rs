@@ -265,3 +265,21 @@ fn a_tab_a_card_and_the_marks_say_which_context_of_the_session_goes_on_and_who_a
     let (x, y) = middle(layout.title);
     assert_eq!(at(&mut a, &mut buf, x, y).0, ["A question", &now, &before], "a session that does not run has them too");
 }
+
+#[test]
+fn hovering_an_archived_card_or_its_date_shows_exact_local_timestamp_in_english_and_korean() {
+    let (mut a, mut buf) = window(1.0);
+    let ts: u64 = 1_798_240_663;
+    a.ui.sidebar.chats.items[2].archived = true;
+    a.ui.sidebar.chats.items[2].updated_at = ts;
+    assert!(a.compose(&mut buf, W, H, 1).is_some());
+    let layout = a.ui.sidebar.chats.entries_geom[2].card.layout;
+    let exact = super::chatcard::exact_time_local(ts).unwrap();
+    for part in [layout.title, layout.time] {
+        let (x, y) = middle(part);
+        assert_eq!(at(&mut a, &mut buf, x, y).0, ["A question", "Archived: a click opens it to be read", &format!("Last spoken: {exact}")]);
+    }
+    a.ui.language = Lang::Korean;
+    let (x, y) = middle(layout.time);
+    assert_eq!(at(&mut a, &mut buf, x, y).0, ["A question", "보관됨: 누르면 읽기용으로 엽니다", &format!("마지막 대화: {exact}")]);
+}

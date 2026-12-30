@@ -37,7 +37,7 @@ fn what_was_not_dropped_or_given_a_key_only_is_on_more_and_a_dropdown_opens_with
     let heads: Vec<&str> = rows.iter().filter_map(|r| if let RowKind::Group(g, false) = r.kind { Some(g) } else { None }).collect();
     assert_eq!(heads, ["Browser pages", "This session", "Tools", "Show", "Text size", "Settings"], "{:?}", labels(&rows));
     assert!(rows.iter().all(|r| r.depth == 0), "nothing is indented while every group is closed");
-    assert_eq!(app.menu_entries(MORE).len(), 32, "the owner's twenty-one hidden commands, the switch of the agents' control of the panes (M24-P05b), the start of the answers (M25-P09), Sandbox Runner (M29-P04), Chat view (M29-P08), the talk between sessions (M31-P07j), the language (M33-P06), the Call tab (M33-P15), the Chrome of the person (M33-P16), the skills and connectors of claude.ai (M33-P58) and the global rules in accounts (M33-P49)");
+    assert_eq!(app.menu_entries(MORE).len(), 34, "the owner's twenty-one hidden commands, the switch of the agents' control of the panes (M24-P05b), the start of the answers (M25-P09), Sandbox Runner (M29-P04), Chat view (M29-P08), the talk between sessions (M31-P07j), the language (M33-P06), the Call tab (M33-P15), the Chrome of the person (M33-P16), the skills and connectors of claude.ai (M33-P58), the global rules in accounts (M33-P49), and Move to folder... / Migrate project...");
     let at = |l: &str| labels(&rows).iter().position(|x| x == l);
     assert!(at("New local browser tab") < at("Browser pages") && at("Browser pages") < at("Start screen") && at("Start screen") < at("This session"), "a group stands where its first entry was: {:?}", labels(&rows));
     assert!(rows.len() <= app.menu_entries(MORE).len() / 2 + 1, "the long list is short: {} of {}", rows.len(), app.menu_entries(MORE).len());
@@ -51,7 +51,7 @@ fn the_keys_only_and_the_dropped_commands_have_no_line_in_any_menu() {
         assert!(!all.iter().any(|l| l == gone), "{gone} has no line");
     }
     assert!(!all.iter().any(|l| l.starts_with("Session ") || l.starts_with("Hidden files") || l.starts_with("Left sidebar")), "{all:?}");
-    assert_eq!(all.len(), 2 + 8 + 1 + 1 + 32, "twelve on show (the model and the effort of M25-P14b is the sixth of the Session menu, `Continue in...` and `Send again` of M25-P19b the last two) and thirty-two on More");
+    assert_eq!(all.len(), 2 + 8 + 1 + 1 + 34, "twelve on show (the model and the effort of M25-P14b is the sixth of the Session menu, `Continue in...` and `Send again` of M25-P19b the last two) and thirty-four on More");
 }
 
 #[test]
@@ -77,9 +77,9 @@ fn a_heading_opens_and_closes_in_place_and_the_group_opens_after_its_heading_onl
     app.menu_row_run(MORE, session);
     let rows = app.menu_rows(MORE);
     assert_eq!(rows[session].kind, RowKind::Group("This session", true));
-    assert_eq!(labels(&rows[session + 1..session + 5]), ["Resume session", "Rebind account...", "Rename session", "Delete session"]);
-    assert!(rows[session + 1..session + 5].iter().all(|r| r.depth == 1), "{:?}", labels(&rows));
-    assert_eq!(rows[session + 5].kind, RowKind::Group("Tools", false), "the next group's heading follows, still closed");
+    assert_eq!(labels(&rows[session + 1..session + 6]), ["Resume session", "Rebind account...", "Rename session", "Move to folder...", "Delete session"]);
+    assert!(rows[session + 1..session + 6].iter().all(|r| r.depth == 1), "{:?}", labels(&rows));
+    assert_eq!(rows[session + 6].kind, RowKind::Group("Tools", false), "the next group's heading follows, still closed");
     assert_eq!(app.ui.menu_sel, session, "the selection stays on the heading");
     assert_eq!(app.ui.menu_open, Some(MORE), "a heading does not close the menu");
     app.menu_row_run(MORE, session);
@@ -117,8 +117,8 @@ fn each_group_of_more_holds_exactly_its_entries() {
     let entries = app.menu_entries(MORE);
     let held = |group: &str| entries.iter().filter(|e| group_of(e.cmd) == Some(group)).map(|e| e.label.clone()).collect::<Vec<_>>();
     assert_eq!(held("Browser pages"), ["Reopen closed tab", "Clear remembered pages"]);
-    assert_eq!(held("This session"), ["Resume session", "Rebind account...", "Rename session", "Delete session"]);
-    assert_eq!(held("Tools"), ["Find Local LLM servers...", "Sandbox Runner...", "Virtual display: start"]);
+    assert_eq!(held("This session"), ["Resume session", "Rebind account...", "Rename session", "Move to folder...", "Delete session"]);
+    assert_eq!(held("Tools"), ["Find Local LLM servers...", "Sandbox Runner...", "Migrate project...", "Virtual display: start"]);
     assert_eq!(held("Show"), ["Group sessions: account", "Chat view: chat only", "Call tab: shown", "Internal events: hidden"]);
     assert_eq!(held("Text size"), ["Text size: larger", "Text size: smaller", "Text size: 14 px (reset)"]);
     assert_eq!(held("Settings").len(), 12, "the clipboard write, the pane control, the talk between sessions, the notifications, the start of the answers, the language, the Chrome of the person, what claude.ai gives Claude, the global rules in accounts and the two native logins: {:?}", held("Settings"));

@@ -41,6 +41,8 @@ mod renewed; // `session.renew`: a session goes on in an empty context
 pub(crate) use renewed::{after_a_new_build, in_place, shorter, under_way as change_under_way}; // what a new build of the host waits for, and what it does with a change that was not over (M36-P01)
 pub(crate) mod reopened; // a session that is off is opened again because another one asked for it by its name (M33-P51)
 mod continued; // `session.continue` (`ipc/continued.rs`): a part of this module too
+mod session_move; // `session.move`: move a session's working directory (`cwd`)
+mod project_migrate; // `project.migrate`: automated end-to-end project migration
 mod choices; // `session.choices` and `session.choose` (`ipc/choices.rs`): a part of this module, so the cycle of the hubs does not grow
 pub(crate) mod roles; // the planner and the executor of agy's Orchestrator: the settings file of a home (`ipc/roles.rs`, `M31-P07`); the start of the host says the person's home
 
@@ -76,6 +78,12 @@ fn in_range(value: &Value, min: i64, max: i64) -> bool {
 
 /// Strict validation mirroring the v1 request schemas: unknown fields are refused.
 pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
+    if op == "session.move" {
+        return session_move::valid(request);
+    }
+    if op == "project.migrate" {
+        return project_migrate::valid(request);
+    }
     if let Some(served) = lico_driver::ops_valid(op, request) {
         return served; // an operation of an adapter (the browser): its own check, for both doors
     }
@@ -443,6 +451,8 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
             }
             r
         }
+        "session.move" => session_move::run(shared, session, generation.unwrap_or(0), text(request, "dir"), request.get("mode").and_then(Value::as_str)),
+        "project.migrate" => project_migrate::run(shared, request),
         "session.purge" => {
             let r = core::session_purge_with(shared, session, generation.unwrap_or(0), request.get("worktree").and_then(Value::as_str), request.get("force_dirty").and_then(Value::as_bool).unwrap_or(false));
             if r.is_ok() {

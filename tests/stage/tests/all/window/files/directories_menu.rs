@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
-const LINES: [&str; 6] = ["Open terminal", "New folder", "Rename", "Delete", "Extract", "Compress"];
+const LINES: [&str; 7] = ["Open terminal", "New folder", "Rename", "Delete", "Extract", "Compress", "Migrate project..."];
 
 fn start(window: &Window, project: &Path) -> Value {
     let want = project.to_str().unwrap();
@@ -176,6 +176,7 @@ fn right_click_opens_on_folder_file_empty_space_edge_and_ignores_header() {
             (LINES[3], true, None),
             (LINES[4], false, Some("not an archive")),
             (LINES[5], true, None),
+            (LINES[6], true, None),
         ]
     );
     assert!(m["folder"] == project.join("inner").to_str().unwrap() && m["row"] == json!(["inner", "dir"]) && m["selected"] == 0, "{m}");
@@ -236,8 +237,10 @@ fn keys_pointer_escape_and_click_away_control_the_menu() {
     window.key("Down");
     assert_eq!(menu(&window)["selected"], 5, "steps over greyed Extract to Compress");
     window.key("Down");
-    assert_eq!(menu(&window)["selected"], 5, "stops at the last line");
-    window.keys(&["Up", "Up", "Up", "Up"]);
+    assert_eq!(menu(&window)["selected"], 6, "steps to Migrate project...");
+    window.key("Down");
+    assert_eq!(menu(&window)["selected"], 6, "stops at the last line");
+    window.keys(&["Up", "Up", "Up", "Up", "Up"]);
     assert_eq!(menu(&window)["selected"], 0);
     window.key("Escape");
     assert!(menu(&window)["open"] == false && window.ui()["panel"].is_null() && window.ui()["terminal"]["tabs"].as_array().unwrap().is_empty());
@@ -276,7 +279,7 @@ fn new_folder_creates_in_target_and_greyed_lines_on_open_screen_or_empty_space_d
     // On empty space, Rename/Delete/Extract/Compress are greyed and do nothing.
     let m = open_menu_on(&window, empty_space(&side));
     let pt = Some("point at a file or folder");
-    assert_eq!(items_summary(&m), [(LINES[0], true, None), (LINES[1], true, None), (LINES[2], false, pt), (LINES[3], false, pt), (LINES[4], false, pt), (LINES[5], false, pt)]);
+    assert_eq!(items_summary(&m), [(LINES[0], true, None), (LINES[1], true, None), (LINES[2], false, pt), (LINES[3], false, pt), (LINES[4], false, pt), (LINES[5], false, pt), (LINES[6], true, None)]);
     assert_eq!(m["selected"], 0);
     window.click(centre(&m["items"][2]["rect"]));
     assert!(menu(&window)["open"] == false && window.ui()["panel"].is_null() && sorted_names(&project) == ["inner", "note.txt"]);
@@ -290,7 +293,7 @@ fn new_folder_creates_in_target_and_greyed_lines_on_open_screen_or_empty_space_d
     window.type_text("abc");
     let m_open = open_menu_on(&window, empty_space(&window.ui()["sidebar"]));
     let shut = Some("close the open screen first");
-    assert_eq!(items_summary(&m_open), [(LINES[0], true, None), (LINES[1], false, shut), (LINES[2], false, shut), (LINES[3], false, shut), (LINES[4], false, pt), (LINES[5], false, pt)]);
+    assert_eq!(items_summary(&m_open), [(LINES[0], true, None), (LINES[1], false, shut), (LINES[2], false, shut), (LINES[3], false, shut), (LINES[4], false, pt), (LINES[5], false, pt), (LINES[6], false, shut)]);
     assert_eq!(m_open["selected"], 0);
     window.click(centre(&m_open["items"][1]["rect"]));
     assert!(menu(&window)["open"] == false && window.ui()["panel"]["text_entry"] == true && window.ui()["panel"]["input_len"] == 3);
@@ -466,6 +469,7 @@ fn the_home_folder_is_protected_with_its_reason() {
             (LINES[3], false, Some("protected")),
             (LINES[4], false, Some("not an archive")),
             (LINES[5], true, None),
+            (LINES[6], true, None),
         ]
     );
     window.click(centre(&m["items"][3]["rect"]));
@@ -639,7 +643,7 @@ fn a_second_archive_waits_for_the_first_and_the_other_lines_do_not() {
 
     let m = open_menu_on(&window, centre(&row(&side, "note.txt")["rect"]));
     let busy = Some("an archive is being made");
-    assert_eq!(&items_summary(&m)[4..], [(LINES[4], false, busy), (LINES[5], false, busy)]);
+    assert_eq!(&items_summary(&m)[4..], [(LINES[4], false, busy), (LINES[5], false, busy), (LINES[6], true, None)]);
     assert!(m["items"].as_array().unwrap()[..4].iter().all(|i| i["enabled"] == true));
     window.click(centre(&m["items"][5]["rect"]));
     assert_eq!(menu(&window)["flash"], "Compress: an archive is being made.");
