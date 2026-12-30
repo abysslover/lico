@@ -111,7 +111,7 @@ fn a_message_streams_the_answer_into_the_real_log_and_the_model_is_offered_the_h
     assert!(has(&lines, "Hello there") && has(&lines, "second line") && has(&lines, "[turn completed]"), "{lines:?}");
     let body: Value = serde_json::from_slice(&chat_reqs(&fake)[0].body).unwrap();
     let names: Vec<&str> = body["tools"].as_array().unwrap().iter().map(|t| t["function"]["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["sessions", "send", "create", "history", "read_handoff", "rename", "clipboard_read", "pane", "llm_endpoints"], "the host's text-only tools, in order, excluding capture/computer and clipboard writing");
+    assert_eq!(names, ["sessions", "send", "broadcast", "create", "history", "read_handoff", "rename", "clipboard_read", "pane", "llm_endpoints"], "the host's text-only tools, in order, excluding capture/computer and clipboard writing");
 }
 
 #[test]

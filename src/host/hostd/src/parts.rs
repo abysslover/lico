@@ -273,6 +273,14 @@ impl Part for LlmEndpoints {
     }
 }
 
+/// Approved `broadcast` tool requests (`M33-P74`).
+struct Broadcast;
+impl Part for Broadcast {
+    fn perform(&self, shared: &Arc<Shared>, req: &PerformRequest<'_>) -> Option<Result<String, String>> {
+        (req.tool == "broadcast").then(|| crate::broadcast::perform(shared, req.caller, req.target, req.text))
+    }
+}
+
 /// Approved `send` tool requests and peer-delivery hooks for `transfer`.
 struct Calls;
 impl Part for Calls {
@@ -329,6 +337,7 @@ pub fn all() -> Vec<Arc<dyn Part>> {
         Arc::new(History),
         Arc::new(Screentools),
         Arc::new(LlmEndpoints),
+        Arc::new(Broadcast),
         Arc::new(Calls),
         Arc::new(Input),
         Arc::new(MentionRoute),

@@ -102,6 +102,12 @@
     "kind": {"type": "string", "enum": ["text", "lines", "conversation"]}, "from?": {"type": "string", "max_length": 64}, "full?": {"type": "boolean"},
     "text?": {"type": "string", "min_length": 1, "max_bytes": 65536, "no_control": true, "allow": "\n\t"}
   },
+  "transfer.broadcast": {
+    "//": ["Broadcast a message to all active unarchived provider sessions; agent callers always require per-request human approval (M33-P74)"],
+    "text": {"type": "string", "min_length": 1, "max_bytes": 65536, "no_control": true, "allow": "\n\t"},
+    "folder_prefix?": {"type": "string", "min_length": 1, "max_length": 1024, "no_control": true, "no_hidden": true},
+    "include_disconnected?": {"type": "boolean"}
+  },
   "input": {
     "session": {"type": "string", "max_length": 64}, "generation": {"type": "integer", "minimum": 1}, "request_id": {"type": "string", "min_length": 1, "max_length": 64, "charset": "id"},
     "text": {"type": "string", "min_length": 1, "max_bytes": 65536, "no_control": true, "allow": "\n\t"}

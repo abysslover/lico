@@ -56,7 +56,7 @@
             "items": {
               "fields": {
                 "approval_id": {"type": "integer", "minimum": 1}, "prompt": {"type": "string", "max_length": 200},
-                "tool?": {"type": "string", "enum": ["send", "create", "history", "llm_endpoints", "capture", "clipboard_read", "clipboard_write", "computer"]}
+                "tool?": {"type": "string", "enum": ["send", "broadcast", "create", "history", "llm_endpoints", "capture", "clipboard_read", "clipboard_write", "computer"]}
               }
             }
           },
@@ -340,6 +340,35 @@
     "to": {"type": "string"}, "request_id": {"type": "string"}, "kind": {"type": "string", "enum": ["text", "lines", "conversation"]},
     "delivery": {"type": "string", "enum": ["inline", "file"]}, "size": {"type": "integer", "minimum": 1}, "receiver": {"type": "string", "enum": ["idle", "busy", "waiting_for_approval"]},
     "hops": {"type": "integer", "minimum": 0}
+  },
+  "transfer.broadcast": {
+    "status": {"type": "string", "enum": ["sent", "pending"]},
+    "approval_id?": {"type": "integer", "minimum": 1},
+    "already_pending?": {"type": "boolean"},
+    "message?": {"type": "string"},
+    "target_count?": {"type": "integer", "minimum": 0},
+    "targets_preview?": {"type": "array", "items": {"type": "string"}},
+    "total?": {"type": "integer", "minimum": 0},
+    "sent?": {"type": "integer", "minimum": 0},
+    "held?": {"type": "integer", "minimum": 0},
+    "skipped?": {"type": "integer", "minimum": 0},
+    "failed?": {"type": "integer", "minimum": 0},
+    "targets?": {
+      "type": "array",
+      "items": {
+        "fields": {
+          "id": {"type": "string"},
+          "name": {"type": "string"},
+          "state": {"type": "string", "enum": ["running", "disconnected", "exited"]},
+          "busy": {"type": "boolean"},
+          "delivery?": {"type": "string", "enum": ["inline", "file"]},
+          "held?": {"type": "boolean"},
+          "skipped?": {"type": "boolean"},
+          "reason?": {"type": "string"},
+          "error?": {"type": "string"}
+        }
+      }
+    }
   },
   "account.create": {
     "account": {"type": "string"}, "provider": {"type": "string", "enum": ["codex", "claude", "agy"]}, "label": {"type": "string", "max_length": 40},

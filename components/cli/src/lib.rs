@@ -5,6 +5,7 @@
 pub mod archive_cli;
 pub mod bare;
 pub mod board_cli;
+pub mod broadcast_cli;
 pub mod choices_cli;
 pub mod cli;
 pub mod continue_cli;

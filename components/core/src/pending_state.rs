@@ -63,7 +63,7 @@ impl Record {
 
 /// The word of a tool that is put to the person, as the program holds it; none for any other word (M31-P12: a request that was handed over names its tool in text).
 pub fn known_tool(tool: &str) -> Option<&'static str> {
-    ["send", "history", "create", "llm_endpoints", "capture", "clipboard_read", "clipboard_write", "computer"].into_iter().find(|t| *t == tool)
+    ["send", "broadcast", "history", "create", "llm_endpoints", "capture", "clipboard_read", "clipboard_write", "computer"].into_iter().find(|t| *t == tool)
 }
 
 /// Whether `tool` is one whose yes allows a later call instead of doing the thing (the words of the notice differ).
@@ -110,8 +110,9 @@ mod tests {
         for tool in ["capture", "clipboard_read", "clipboard_write", "computer"] {
             assert!(starts_later(tool), "{tool}");
         }
-        for tool in ["send", "create", "history", "llm_endpoints", "bot", ""] {
+        for tool in ["send", "broadcast", "create", "history", "llm_endpoints", "bot", ""] {
             assert!(!starts_later(tool), "{tool}");
         }
+        assert_eq!(known_tool("broadcast"), Some("broadcast"));
     }
 }

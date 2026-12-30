@@ -71,9 +71,9 @@ fn receiver_of(shared: &Shared, to: &str) -> Result<(&'static str, String, &'sta
     Ok((receiver_state(&s), session_label(&s), s.provider))
 }
 
-/// Send `text` from `from` (none: a person) to session `to`. `kind` is `text` or `lines`. Nothing is queued, stored or logged for a transfer that is refused.
+/// Send `text` from `from` (none: a person) to session `to`. `kind` is `text`, `lines`, or `broadcast`. Nothing is queued, stored or logged for a transfer that is refused.
 pub fn send(shared: &Shared, from: Option<&str>, to: &str, kind: &str, text: &str, by: By) -> Reply {
-    if !matches!(kind, "text" | "lines") {
+    if !matches!(kind, "text" | "lines" | "broadcast") {
         return Err("bad_request"); // a conversation is not something a text can be called: only `hand_over` makes one
     }
     deliver(shared, from, to, kind, text, by, false)
@@ -118,10 +118,15 @@ fn deliver(shared: &Shared, from: Option<&str>, to: &str, kind: &str, text: &str
         Some((notice(&head, &path, text, &plain, provider, lico_core::hooks::tool_works(to)), path))
     };
     let sender_id = sender.as_ref().map(|s| s.id.as_str());
-    let reply_meta = lico_core::hooks::before_peer_deliver(
-        shared,
-        &lico_core::hooks::PeerDeliver { from: sender_id, to, by_session: by == By::Session },
-    );
+    let is_broadcast = kind == "broadcast";
+    let reply_meta = if is_broadcast {
+        None
+    } else {
+        lico_core::hooks::before_peer_deliver(
+            shared,
+            &lico_core::hooks::PeerDeliver { from: sender_id, to, by_session: by == By::Session },
+        )
+    };
     let is_reply = reply_meta.is_some();
     let (delivered, explicit_recorded) = match (&stored, &reply_meta, who) {
         (Some((notice, _)), _, _) => (notice.clone(), false),
@@ -143,20 +148,30 @@ fn deliver(shared: &Shared, from: Option<&str>, to: &str, kind: &str, text: &str
         (None, _, _) => (format!("{}\n{body}", header(who, &hhmm, kind, &plain)), false),
     };
     let request_id = format!("x-{}", lico_util::random::random_hex(8));
-    let origin = if is_reply { Origin::PeerReplySession(hops) } else if sender.is_some() { Origin::Session(hops) } else { Origin::Person };
+    let origin = if is_reply || (is_broadcast && sender.is_some()) {
+        Origin::PeerReplySession(hops)
+    } else if is_broadcast {
+        Origin::PeerReply
+    } else if sender.is_some() {
+        Origin::Session(hops)
+    } else {
+        Origin::Person
+    };
     let res = crate::input::send(shared, to, None, &request_id, &delivered, origin, None);
-    lico_core::hooks::after_peer_deliver(
-        shared,
-        &lico_core::hooks::AfterPeerDeliver {
-            from: sender_id,
-            to,
-            text,
-            by_session: by == By::Session,
-            ok: res.is_ok() || is_reply,
-            explicit_recorded,
-            input_ok: res.is_ok(),
-        },
-    );
+    if !is_broadcast {
+        lico_core::hooks::after_peer_deliver(
+            shared,
+            &lico_core::hooks::AfterPeerDeliver {
+                from: sender_id,
+                to,
+                text,
+                by_session: by == By::Session,
+                ok: res.is_ok() || is_reply,
+                explicit_recorded,
+                input_ok: res.is_ok(),
+            },
+        );
+    }
     let file_path = stored.map(|(_, path)| path);
     drop(delivered);
     drop(body);

@@ -136,4 +136,9 @@ fn session_archive_takes_optional_boolean_force_and_other_ops_reject_it() {
     assert!(!crate::ipc::valid_request("session.focus", &map(json!({"op": "session.focus", "session": "s1", "extra": 1}))));
     assert!(crate::ipc::valid_request("transfer.send", &map(json!({"op": "transfer.send", "to": "s1", "kind": "conversation", "from": "s2", "full": true}))));
     assert!(!crate::ipc::valid_request("transfer.send", &map(json!({"op": "transfer.send", "to": "s1", "kind": "text", "text": "hi", "full": true}))));
+    assert!(crate::ipc::valid_request("transfer.broadcast", &map(json!({"op": "transfer.broadcast", "text": "hi all"}))));
+    assert!(crate::ipc::valid_request("transfer.broadcast", &map(json!({"op": "transfer.broadcast", "text": "hi", "folder_prefix": "/work", "include_disconnected": true}))));
+    assert!(!crate::ipc::valid_request("transfer.broadcast", &map(json!({"op": "transfer.broadcast"}))));
+    assert!(!crate::ipc::valid_request("transfer.broadcast", &map(json!({"op": "transfer.broadcast", "text": "hi", "from": "s1"}))));
+    assert!(!crate::ipc::valid_request("transfer.broadcast", &map(json!({"op": "transfer.broadcast", "text": "hi", "include_disconnected": "yes"}))));
 }

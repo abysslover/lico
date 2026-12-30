@@ -60,6 +60,7 @@ pub fn kind_word(kind: &str) -> &'static str {
     match kind {
         "lines" => "selection",
         "conversation" => "conversation",
+        "broadcast" => "broadcast",
         _ => "message",
     }
 }

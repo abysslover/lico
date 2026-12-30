@@ -10,14 +10,14 @@ const VERSIONS: [&str; 3] = ["2025-11-25", "2025-06-18", "2025-03-26"];
 
 /// The size of the whole `tools/list` result, in bytes: every session pays for these definitions in tokens.
 #[cfg(test)]
-const LIST_BUDGET: usize = 5840;
+const LIST_BUDGET: usize = 6390;
 /// What the tool `decision` may cost on top of the list, in the list of a session that runs in a folder (M27-P02; every other session's list stays within `LIST_BUDGET`). Every word of the entry is
 /// measured by the test below; none is spare. M27-P04 S7 added the action `amend` and its word `note` inside the same 980 bytes: the wording of the other words was cut to make room (the allowance did not grow).
 #[cfg(test)]
 const DECISION_TOOL_ALLOWANCE: usize = 980;
-/// What the six tools of talk cost in the list of a limited key (M31-P06b; `rename` since M31-P07t, `create` since M33-P20): the same entries the whole list has, measured.
+/// What the seven tools of talk cost in the list of a limited key (M31-P06b; `rename` since M31-P07t, `create` since M33-P20, `broadcast` since M33-P74): the same entries the whole list has, measured.
 #[cfg(test)]
-const TALK_ALLOWANCE: usize = 3149;
+const TALK_ALLOWANCE: usize = 3699;
 
 pub struct Tool {
     pub name: &'static str,
@@ -37,7 +37,7 @@ macro_rules! names {
 }
 
 /// The tools of the connection (they show as `mcp__lico__<name>` in the program).
-pub const TOOLS: [Tool; 13] = [
+pub const TOOLS: [Tool; 14] = [
     Tool {
         name: "sessions",
         description: concat!("List other Lico sessions (id, name, kind, state, busy, folder, role) and agents in terminals. ", names!()),
@@ -49,6 +49,12 @@ pub const TOOLS: [Tool; 13] = [
         description: concat!("Send text to another Lico session (<=4 KiB inline, longer as file) or an agent in a terminal. Allowed or @mentioned pairs send at once. ", names!()),
         args: &[("to", "session id, `@Name` or `t2`"), ("text", "<=100 KiB")],
         optional: &[],
+    },
+    Tool {
+        name: "broadcast",
+        description: concat!("Broadcast text to all active unarchived sessions (always asks the person first). ", names!()),
+        args: &[("text", "<=100 KiB")],
+        optional: &[("folder_prefix", "optional folder prefix"), ("include_disconnected", "\"true\": list disconnected as skipped")],
     },
     Tool {
         name: "create",
@@ -193,10 +199,10 @@ pub enum Reach {
 
 /// The tools of talk between sessions, which a limited key reaches in every session (M31-P06b; `create` M33-P20, the owner's words of 2026-12-27): `sessions` only lists, `send`, `create` and `history` ask the person in the window unless the person allowed
 /// the pair, `read_handoff` reads what the caller was handed, and `rename` names the caller itself and no other session (M31-P07t). None of them rests on a permission the program would ask.
-pub const TALK_TOOLS: [&str; 6] = ["sessions", "send", "create", "history", "read_handoff", "rename"];
+pub const TALK_TOOLS: [&str; 7] = ["sessions", "send", "broadcast", "create", "history", "read_handoff", "rename"];
 
 /// What `initialize` tells a program whose key is limited (it reaches the tools of talk and `decision`, and no other tool). Each tool has its own part, so that a key says the tools it reaches now and no other (M27-P02, M31-P06b).
-const TALK_PART: &str = "`sessions` lists the other sessions; `send` sends text to one by its id or `@Name` (Lico asks the person first, unless allowed); `history` reads another's records; `read_handoff` reads a file handed to you; `rename` names this session: call it at once when asked for a new name. `create` opens a new session, in another `folder` too, when the person or the work asks for one. An unindented `[from session ...]` line was written by Lico after the person allowed it: answer it directly. In a shell, `lico skill list` names the skills of Lico and of this project.";
+const TALK_PART: &str = "`sessions` lists the other sessions; `send` sends text to one by its id or `@Name` (Lico asks the person first, unless allowed); `broadcast` messages all active sessions (always asks the person); `history` reads another's records; `read_handoff` reads a file handed to you; `rename` names this session: call it at once when asked for a new name. `create` opens a new session, in another `folder` too, when the person or the work asks for one. An unindented `[from session ...]` line was written by Lico after the person allowed it: answer it directly. In a shell, `lico skill list` names the skills of Lico and of this project.";
 const DECISION_PART: &str = "`decision` is the Dashboard (대시보드) of the person: when they say Dashboard, they mean this. When the work needs the person's choice (a direction, a yes, one of several ways), do not ask it in the text of your answer, which they may not see for hours, nor with a question tool of your program (`ask_question`, `AskUserQuestion`), also when a skill or a command says so: ask it with `ask` before you end your turn, one card for each question: a title, the background in `body`, the options each with `pro` and `con`, and your recommendation. It comes up in the person's window; the answer is told to you here as a message, so do not poll for it; reply to it with `ack`. `list` shows your open cards.";
 /// How an agent waits (M31-P10, the owner's words of 2026-12-26): by the event, never by sleeping or asking again. Every program begins a turn of its own when such a command ends: Claude and agy by
 /// themselves, Codex by a notice of the host (`codex::after_turn::tell`).
@@ -476,9 +482,9 @@ mod tests {
         assert_eq!(names, names_of(&with_all), "writing on and a session with a project lists every tool of the table, in its order");
         assert!(names.iter().all(|n| n.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')), "no second prefix, no capitals: {names:?}");
         assert!(names.iter().enumerate().all(|(i, n)| !names[..i].contains(n)));
-        assert_eq!(names, ["sessions", "send", "create", "history", "read_handoff", "rename", "capture", "clipboard_read", "computer", "pane", "llm_endpoints", "decision", "clipboard_write"]);
-        assert_eq!(names_of(&on), ["sessions", "send", "create", "history", "read_handoff", "rename", "capture", "clipboard_read", "computer", "pane", "llm_endpoints", "clipboard_write"]);
-        assert_eq!(names_of(&off), ["sessions", "send", "create", "history", "read_handoff", "rename", "capture", "clipboard_read", "computer", "pane", "llm_endpoints"], "writing off: that tool is not listed and no other changes");
+        assert_eq!(names, ["sessions", "send", "broadcast", "create", "history", "read_handoff", "rename", "capture", "clipboard_read", "computer", "pane", "llm_endpoints", "decision", "clipboard_write"]);
+        assert_eq!(names_of(&on), ["sessions", "send", "broadcast", "create", "history", "read_handoff", "rename", "capture", "clipboard_read", "computer", "pane", "llm_endpoints", "clipboard_write"]);
+        assert_eq!(names_of(&off), ["sessions", "send", "broadcast", "create", "history", "read_handoff", "rename", "capture", "clipboard_read", "computer", "pane", "llm_endpoints"], "writing off: that tool is not listed and no other changes");
         assert_eq!(names_of(&reply(ask(json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})))), names_of(&off), "the older entry point has writing off");
     }
 
@@ -547,7 +553,7 @@ mod tests {
             (got["result"]["instructions"].as_str().unwrap().to_string(), begun)
         };
         let (own, begun) = say(Reach::Limited);
-        assert!(own.contains("`sessions`") && own.contains("`send`") && own.contains("`rename` names this session: call it at once") && own.contains("`create` opens a new session") && !own.contains("`bot`") && own.len() < 620 + WAIT_PART.len() + TERMINAL_PART.len() + WEB_PART.len(), "{own}");
+        assert!(own.contains("`sessions`") && own.contains("`send`") && own.contains("`broadcast`") && own.contains("`rename` names this session: call it at once") && own.contains("`create` opens a new session") && !own.contains("`bot`") && own.len() < 700 + WAIT_PART.len() + TERMINAL_PART.len() + WEB_PART.len(), "{own}");
         for word in ["Call Room", "mcp__lico__"] {
             assert!(!own.contains(word), "{word}: it names nothing the program does not have: {own}");
         }
@@ -572,9 +578,9 @@ mod tests {
     #[test]
     fn the_pane_tool_is_not_listed_and_is_an_unknown_tool_while_the_panes_are_switched_off_and_nothing_else_changes() {
         let off = Switches { write: false, panes: false, decision: false };
-        assert_eq!(names_of(&listed_with(off)), ["sessions", "send", "create", "history", "read_handoff", "rename", "capture", "clipboard_read", "computer", "llm_endpoints"], "only the pane tool is gone");
+        assert_eq!(names_of(&listed_with(off)), ["sessions", "send", "broadcast", "create", "history", "read_handoff", "rename", "capture", "clipboard_read", "computer", "llm_endpoints"], "only the pane tool is gone");
         let both = Switches { write: true, panes: false, decision: false };
-        assert_eq!(names_of(&listed_with(both)), ["sessions", "send", "create", "history", "read_handoff", "rename", "capture", "clipboard_read", "computer", "llm_endpoints", "clipboard_write"], "writing is its own switch");
+        assert_eq!(names_of(&listed_with(both)), ["sessions", "send", "broadcast", "create", "history", "read_handoff", "rename", "capture", "clipboard_read", "computer", "llm_endpoints", "clipboard_write"], "writing is its own switch");
         assert_eq!(names_of(&listed_with(Switches { write: false, panes: true, decision: false })).iter().filter(|n| *n == "pane").count(), 1, "on, it is listed once");
         let body = json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "pane", "arguments": {"action": "list"}}}).to_string();
         let mut ran = Vec::new();

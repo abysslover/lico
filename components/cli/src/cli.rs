@@ -114,7 +114,10 @@ pub const USAGE: &str = "usage: lico [--socket PATH] <command>\n\
                                  with --from ID2 it is that session's text to ID: the host adds the header\n\
                                  [from session 'NAME' (ID7) | HH:MM | message | SIZE] and saves a long text as a file;\n\
                                  with --from and --wait the answer of the turn that text starts is printed, as for a plain input,\n\
-                                 so a command in a session asks another and reads its answer: --from \"$LICO_SESSION\"
+                                 so a command in a session asks another and reads its answer: --from \"$LICO_SESSION\"\n\
+  session broadcast TEXT|- [--folder-prefix PATH] [--include-disconnected]\n\
+                                 broadcast a message to all active unarchived provider sessions (- reads from stdin);\n\
+                                 agent callers always require explicit per-request human approval\n\
   input status ID RID            state of an earlier request id\n\
   session watch ID [--after N] [--seconds S]\n\
   approval answer SESSION N allow|deny [--keep]   (--keep: with allow, a send of this agent to the same session needs no more questions while the session lives; a request to make a session is asked each time)\n\
@@ -568,6 +571,9 @@ pub fn run_with(args: Vec<String>, browser: &dyn BrowserCliPort, display: &dyn D
         }
         ["session", "send", rest @ ..] => {
             crate::session_cli::run_send(&socket, rest, USAGE, text_from_stdin, random_token);
+        }
+        ["session", "broadcast", rest @ ..] => {
+            crate::broadcast_cli::run_broadcast(&socket, rest, USAGE, text_from_stdin);
         }
         ["session", "watch", id, ..] => {
             let mut conn = connect(&socket);

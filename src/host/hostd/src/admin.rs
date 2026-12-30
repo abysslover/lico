@@ -32,6 +32,7 @@ pub const SOCKET_ONLY_OPS: &[&str] = &[
     "account.keys.entries",
     "address.open", // it brings a page up on the person's screen (M33-P27)
     "session.focus", // it switches the active session tab in a running window (socket-only)
+    "transfer.broadcast", // requires Unix-socket SO_PEERCRED caller identity so agent sessions cannot bypass human approval (M33-P74)
     // a terminal is a shell that runs as the person: the socket (owner-only) opens one, `POST /v1` does not (M23-P02)
     "terminal.open",
     "terminal.list",

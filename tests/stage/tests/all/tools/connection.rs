@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 const VERSIONS: [&str; 3] = ["2025-11-25", "2025-06-18", "2025-03-26"];
 const NO_PROXY: &str = "127.0.0.1,localhost";
 /// The tools of a session in a folder.
-pub const TOOLS: [&str; 12] = ["sessions", "send", "create", "history", "read_handoff", "rename", "capture", "clipboard_read", "computer", "pane", "llm_endpoints", "decision"];
+pub const TOOLS: [&str; 13] = ["sessions", "send", "broadcast", "create", "history", "read_handoff", "rename", "capture", "clipboard_read", "computer", "pane", "llm_endpoints", "decision"];
 
 /// A request with the key of the session.
 fn sent(door: &ToolDoor, body: &[u8]) -> Answer {
@@ -228,7 +228,7 @@ fn the_list_of_tools_is_small_and_an_unknown_tool_or_a_wrong_call_is_an_error() 
     let tools = body["result"]["tools"].as_array().unwrap();
     assert!(status == 200 && tools.iter().map(|t| t["name"].as_str().unwrap()).eq(TOOLS), "{body}");
     let size = body["result"].to_string().chars().count();
-    assert!(size <= 5840 + 980, "every session pays for the {size} letters of it");
+    assert!(size <= 6390 + 980, "every session pays for the {size} letters of it");
     for tool in tools {
         let said = tool["description"].as_str().unwrap();
         assert!(tool["inputSchema"]["type"] == "object" && !said.is_empty(), "{tool}");

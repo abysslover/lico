@@ -32,6 +32,7 @@ mod admin;
 mod agent_answers; // what the agents of Codex answered, until the conversation has it (M36-P05)
 mod agy;
 pub mod board_ops; // the operations of the board on the socket (M27-P01, moved out of `board` by M27-P02 so that `board` names nothing of the host)
+pub mod broadcast; // user-approved broadcast to all active unarchived provider sessions (M33-P74)
 mod claude;
 // The kernel is the component `lico-core` (M28-P07f); the modules keep their paths in the host (`crate::core::...`) through these names.
 pub use lico_core::{approvals, core, echo, flags, grants, hooks, kept, peer_turn, pending_state, program, session, slot, stamps, wire};

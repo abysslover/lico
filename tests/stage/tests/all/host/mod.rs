@@ -3,6 +3,7 @@
 
 mod alone;
 mod archive;
+mod broadcast;
 mod capture;
 mod control_parity;
 mod demo_teardown;

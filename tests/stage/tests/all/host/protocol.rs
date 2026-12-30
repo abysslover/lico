@@ -166,6 +166,9 @@ fn a_message_that_does_not_keep_to_the_protocol_is_seen() {
     assert!(faults(json!({"op": "session.create"})).contains("$.kind: missing"));
     assert!(faults(json!({"op": "settings.set"})).contains("at least one"));
     assert!(faults(json!({"op": "transfer.send", "kind": "conversation"})).contains("$.from: missing"));
+    assert_eq!(protocol::request(&json!({"op": "transfer.broadcast", "text": "hello", "folder_prefix": "/work", "include_disconnected": true})), [""; 0]);
+    assert!(faults(json!({"op": "transfer.broadcast"})).contains("$.text: missing"));
+    assert!(faults(json!({"op": "transfer.broadcast", "text": "hello", "from": "s1"})).contains("$.from: unknown field"));
     assert!(faults(json!({"op": "session.chats", "cwd": "/tmp", "global": true})).contains("mutually exclusive"));
     assert!(protocol::refusal(&json!({"v": 1, "ok": 0, "error": "no_such_word"}))[0].starts_with("$.error"));
     assert!(protocol::event(&json!({"v": 1, "ev": "other"}))[0].contains("unknown event"));

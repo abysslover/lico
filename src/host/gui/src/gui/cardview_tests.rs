@@ -715,3 +715,73 @@ fn the_tick_draws_dimmed_buttons_again_once_the_dwell_is_over_and_an_idle_tick_d
     program.ui_tick();
     assert!(program.dirty, "buttons that cannot be dimmed any more (the card is gone or is the program's) are drawn as they are");
 }
+
+#[test]
+fn broadcast_request_parses_enforces_no_keep_and_translates_cleanly() {
+    use lico_gui_primitives::lang::{self, Lang};
+    const BCAST: &str = "Broadcast to 3 active sessions: api, docs, web | 18 B, 1 line | \"Stage 2 starts\"";
+    let entry = json!({
+        "session": "session-s0", "provider": "claude", "state": "running", "activity": "idle",
+        "approvals": [{"approval_id": 7, "prompt": BCAST, "tool": "broadcast"}]
+    });
+    let row = Row::of_status(&entry).unwrap();
+    assert_eq!((&row.asks, &row.broadcasts, row.state_text().as_str(), row.holds_a_turn()), (&vec![7], &vec![7], "waiting for approval", true));
+
+    let mk_app = |r: &Row| {
+        let mut a = app(1.0, false);
+        a.ui.rows = vec![r.clone()];
+        a.ui.numbered = vec!["session-s0".into()];
+        drawn_ms_ago(&mut a, DWELL.as_millis() as u64);
+        a
+    };
+
+    // Hint, Shift+S refusal in list and in V full-text view, and no_keep invariant.
+    let mut a = mk_app(&row);
+    assert_eq!(a.card_asks(7), Asks::Broadcast);
+    assert!(a.card_asks(7).no_keep());
+    assert_eq!(a.approval_hint(), "Y allow  N deny  V read it all");
+    a.ui.mods = ModifiersState::SHIFT;
+    assert!(!a.answer_key("S") && a.ui.flash.is_none() && a.ui.panel.is_none());
+    let dir = Scratch::new("cardview-bcast");
+    let (path, host) = fake_host(&dir, vec![page("Stage 2 starts now", 0, None, 18)]);
+    a.socket = path;
+    assert!(a.answer_key("v"));
+    let lines = body(&a);
+    assert!(lines.contains(&"Y allow  N deny   Up Down PgUp PgDn Home End  move".to_string()), "{lines:?}");
+    a.card_key('S');
+    assert_eq!(host.join().unwrap(), [read(0)], "Shift+S in card view sends nothing for broadcast");
+
+    // Y / N / not_done (with & without reason) / expired + forced keep=false even if caller passes keep=true.
+    let cases = [
+        ("y", "allow", answered("done"), "Allowed: broadcast delivered."),
+        ("n", "deny", answered("declined"), "Declined: nothing was broadcast."),
+        ("y", "allow", json!({"ok": 1, "session": "session-s0", "approval_id": 7, "state": "answered", "outcome": "not_done"}), "Not done: broadcast could not be sent."),
+        ("y", "allow", json!({"ok": 1, "session": "session-s0", "approval_id": 7, "state": "answered", "outcome": "not_done", "reason": "send_limit"}), "Not done: broadcast could not be sent: too many sessions that agents made are running; one has to be closed first."),
+        ("y", "allow", json!({"ok": 0, "error": "expired"}), "Request 7 ran out of time: nothing was broadcast."),
+    ];
+    for (key, what, reply, expected) in cases {
+        let (path, host) = fake_host(&dir, vec![reply]);
+        let mut a = mk_app(&row);
+        a.socket = path;
+        assert!(a.answer_key(key));
+        assert_eq!(host.join().unwrap(), [answer(what, false)], "{key}");
+        assert!(a.ui.rows[0].approvals.is_empty() && a.ui.rows[0].broadcasts.is_empty() && a.ui.flash.as_deref() == Some(expected), "{key}: {:?}", a.ui.flash);
+    }
+    let (path, host) = fake_host(&dir, vec![answered("done")]);
+    let mut a = mk_app(&row);
+    a.socket = path;
+    a.answer_id(7, true, true);
+    assert_eq!(host.join().unwrap(), [answer("allow", false)], "keep: true is always stripped for broadcast");
+
+    // Korean translations cover every broadcast approval flash string.
+    let _ko = lang::scoped(Lang::Korean);
+    for msg in [
+        "Allowed: broadcast delivered.",
+        "Declined: nothing was broadcast.",
+        "Not done: broadcast could not be sent.",
+        "Not done: broadcast could not be sent: busy.",
+        "Request 7 ran out of time: nothing was broadcast.",
+    ] {
+        assert!(lang::say(msg).chars().any(|c| ('가'..='힣').contains(&c)), "missing Korean for {msg}");
+    }
+}

@@ -18,6 +18,7 @@ Do the one thing, then say in one sentence that it is done. Do not search for a 
 | change the name of this conversation, session, window or tab | `rename` with `name` | `lico session rename "$LICO_SESSION" "NEW NAME"` |
 | which sessions there are | `sessions` | `lico status` |
 | tell or ask another session something | `send` with `to` and `text` | `lico session send NAME --from "$LICO_SESSION" --wait TEXT` |
+| broadcast a message to all active unarchived sessions | `broadcast` with `text` (always asks the person) | `lico session broadcast TEXT` |
 | read what another session said | `history` with `session` | `lico history ID BEFORE LIMIT` |
 | tell something to an agent in a terminal tab | `send` with `to` = the tab (`t2`) and `text` | `lico terminal send t2 TEXT --enter` |
 | see what an agent in a terminal tab shows | `history` with `session` = the tab (`t2`) | `lico terminal show t2 --text` |

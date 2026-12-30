@@ -80,10 +80,11 @@ fn wrapped(text: &str) -> Vec<String> {
     out
 }
 
-/// What a request of the host's own asks for: a text sent, a session made, or the history of a session read.
+/// What a request of the host's own asks for: a text sent, a broadcast, a session made, history read, or screen access.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) enum Asks {
     Send,
+    Broadcast,
     Make,
     Read,
     RealScreen,
@@ -95,19 +96,24 @@ impl Asks {
     fn undone(self) -> &'static str {
         match self {
             Asks::Send => "sent",
+            Asks::Broadcast => "broadcast",
             Asks::Make => "made",
             Asks::Read => "read",
             Asks::RealScreen | Asks::ScreenTool => "granted",
         }
     }
     pub(crate) fn no_keep(self) -> bool {
-        matches!(self, Asks::Make | Asks::RealScreen | Asks::ScreenTool)
+        matches!(self, Asks::Broadcast | Asks::Make | Asks::RealScreen | Asks::ScreenTool)
     }
 }
 
 /// What the person is told of an answer that the host took.
 fn answered_words(reply: &Value, keep: bool, asks: Asks) -> String {
     match (reply["outcome"].as_str(), reply["reason"].as_str()) {
+        (Some("done"), _) if asks == Asks::Broadcast => "Allowed: broadcast delivered.".into(),
+        (Some("declined"), _) if asks == Asks::Broadcast => "Declined: nothing was broadcast.".into(),
+        (Some("not_done"), Some(reason)) if asks == Asks::Broadcast && !reason.is_empty() => format!("Not done: broadcast could not be sent: {}.", failure(reason)),
+        (Some("not_done"), _) if asks == Asks::Broadcast => "Not done: broadcast could not be sent.".into(),
         (Some("done"), _) if asks == Asks::RealScreen => "Allowed: real-screen control is active for 15 minutes (Ctrl+Alt+Esc stops).".into(),
         (Some("declined"), _) if asks == Asks::RealScreen => "Declined: real-screen control stays off.".into(),
         (Some("not_done"), reason) if asks == Asks::RealScreen => format!("Allowed, but real-screen control did not start: {}.", failure(reason.unwrap_or("bad_request"))),
@@ -244,6 +250,7 @@ impl App {
     /// What request `id` asks for.
     pub(crate) fn card_asks(&self, id: i64) -> Asks {
         match self.approval_row_any_panel().or_else(|| self.selected_row()) {
+            Some(r) if r.broadcasts.contains(&id) => Asks::Broadcast,
             Some(r) if r.makes.contains(&id) => Asks::Make,
             Some(r) if r.reads.contains(&id) => Asks::Read,
             Some(r) if r.real_screens.contains(&id) => Asks::RealScreen,
@@ -367,6 +374,7 @@ impl App {
             row.reads.retain(|a| *a != id);
             row.real_screens.retain(|a| *a != id);
             row.screen_tools.retain(|a| *a != id);
+            row.broadcasts.retain(|a| *a != id);
         }
         if self.ui.panel.as_ref().is_some_and(|p| p.step == Step::Card) {
             self.panel_close();

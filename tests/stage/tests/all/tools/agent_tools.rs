@@ -155,20 +155,20 @@ fn the_list_holds_capture_and_clipboard_read_and_clipboard_write_only_while_the_
     let work = w.folder.folder("work");
     let sid = w.session(json!({"cwd": &work}));
     let scratch = w.session(json!({}));
-    let ordinary = ["sessions", "send", "create", "history", "read_handoff", "rename", "capture", "clipboard_read", "computer", "pane", "llm_endpoints"];
+    let ordinary = ["sessions", "send", "broadcast", "create", "history", "read_handoff", "rename", "capture", "clipboard_read", "computer", "pane", "llm_endpoints"];
     let mut exp_work: Vec<&str> = ordinary.to_vec();
     exp_work.push("decision");
 
     let (names, size) = tools_list(&w.door(&sid));
-    assert!(names == exp_work && size <= 5840 + 980, "{names:?} {size}");
+    assert!(names == exp_work && size <= 6390 + 980, "{names:?} {size}");
     let (names, size) = tools_list(&w.door(&scratch));
-    assert!(names == ordinary && size <= 5840, "{names:?} {size}");
+    assert!(names == ordinary && size <= 6390, "{names:?} {size}");
 
     write_settings(w.folder.path(), json!({"clipboard_write": true}));
     let (names, size) = tools_list(&w.door(&sid));
-    assert!(names[names.len() - 2..] == ["decision", "clipboard_write"] && !names.iter().any(|n| n == "bot") && size <= 5840 + 980, "{names:?} {size}");
+    assert!(names[names.len() - 2..] == ["decision", "clipboard_write"] && !names.iter().any(|n| n == "bot") && size <= 6390 + 980, "{names:?} {size}");
     let (names, size) = tools_list(&w.door(&scratch));
-    assert!(names.last().map(String::as_str) == Some("clipboard_write") && !names.iter().any(|n| n == "bot") && size <= 5840, "{names:?} {size}");
+    assert!(names.last().map(String::as_str) == Some("clipboard_write") && !names.iter().any(|n| n == "bot") && size <= 6390, "{names:?} {size}");
 
     write_settings(w.folder.path(), json!({"clipboard_write": false}));
     assert!(!tools_list(&w.door(&sid)).0.iter().any(|n| n == "clipboard_write"));

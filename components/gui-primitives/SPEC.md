@@ -1,4 +1,4 @@
-# lico-gui-primitives 0.0.50: the specification
+# lico-gui-primitives 0.0.51: the specification
 
 **Purpose.** Provide the Layer-0 rendering primitives for the Lico window: software pixel blitting and clipping, dark/light/system theme colour mapping, scroll-step shift planning, cached `cosmic-text` labels/buttons/hitboxes, and drawn pixel icons, with no dependency on the window state (`App`, `UiState`), host, or OS windowing crates.
 
@@ -37,6 +37,8 @@
 - 0.0.6 (M31-P07r): `Action::StopTurn`.
 
 ## Changes
+
+0.0.51: Korean translations for one-shot active-session broadcast approval outcomes (`Allowed: broadcast delivered.`, `Declined: nothing was broadcast.`, `Not done: broadcast could not be sent.`, M33-P74).
 
 0.0.50: Korean translations for chat directory/file path action menus (`Open in file manager`, `Open externally`, M33-P73).
 

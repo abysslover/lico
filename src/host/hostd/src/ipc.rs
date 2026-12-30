@@ -116,6 +116,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
         "session.create" => &["kind"],
         "input" => &["session", "generation", "request_id", "text"],
         "transfer.send" => &["to", "kind"], // and `text`, or for a conversation `from` instead: see `transfer_shape`
+        "transfer.broadcast" => &["text"],
         "input.status" => &["session", "request_id"],
         "approval.answer" => &["session", "generation", "approval_id", "answer"],
         "approval.text" => &["session", "generation", "approval_id"],
@@ -198,7 +199,9 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("input" | "input.status", "request_id") => valid_request_id(value),
             ("input", "attachment") => matches!(value, Value::String(s) if crate::pasted::valid_name(s)), // the NAME of a file in the pasted folder; the host builds the path
             ("input", "attachments") => matches!(value, Value::Array(arr) if !arr.is_empty() && arr.len() <= 4 && arr.iter().all(|v| matches!(v, Value::String(s) if crate::pasted::valid_name(s)))),
-            ("input" | "transfer.send", "text") => valid_text(value),
+            ("input" | "transfer.send" | "transfer.broadcast", "text") => valid_text(value),
+            ("transfer.broadcast", "folder_prefix") => matches!(value, Value::String(s) if !s.is_empty() && lico_util::shape::valid_path_shape(s)),
+            ("transfer.broadcast", "include_disconnected") => value.is_boolean(),
             ("transfer.send", "from" | "to") => valid_str(value, 64),
             ("transfer.send", "kind") => matches!(value.as_str(), Some("text" | "lines" | "conversation")),
             ("approval.answer" | "approval.text", "approval_id") => in_range(value, 1, i64::MAX),
@@ -616,6 +619,7 @@ fn handle(shared: &Arc<Shared>, sub: &Arc<Sub>, raw: &[u8], pass: &mut Option<Pa
             },
             "clipboard.write" => crate::clipwrite::write(shared, &request),
             "clipboard.done" => crate::clipwrite::done(shared, sub, &request),
+            "transfer.broadcast" => crate::broadcast::ipc_broadcast(shared, &request, peer_guard::agent_session_id(shared, peer).as_deref()),
             _ => return stream_op(shared, sub, &request, &op, &rid),
         }
     };
