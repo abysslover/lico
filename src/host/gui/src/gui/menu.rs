@@ -88,6 +88,8 @@ pub enum Cmd {
     ToggleNativeClaude,
     /// The conversations of Claude may work in the person's own Chrome (`M33-P16`).
     ToggleClaudeChrome,
+    /// Isolated agy account homes may read the person's Chrome `DevToolsActivePort` (`M33-P68`).
+    ToggleAgyChrome,
     /// The conversations of Claude have the skills and connectors of the claude.ai account (`M33-P58`).
     ToggleClaudeAi,
     ToggleGoesOn,
@@ -137,7 +139,7 @@ pub(crate) fn group_of(cmd: Cmd) -> Option<&'static str> {
         Cmd::FindLlm | Cmd::SandboxRunner | Cmd::MigrateProject | Cmd::ToggleVirtualDisplay => "Tools",
         Cmd::FontLarger | Cmd::FontSmaller | Cmd::FontReset => "Text size",
         Cmd::ToggleGroupBy | Cmd::ToggleChatVerbosity | Cmd::ToggleCallTab | Cmd::ToggleEvents => "Show",
-        Cmd::ToggleClipWrite | Cmd::TogglePanes | Cmd::ToggleTalk | Cmd::ToggleNotifications | Cmd::ToggleFoldAnswers | Cmd::CycleLanguage | Cmd::ToggleClaudeChrome | Cmd::ToggleClaudeAi | Cmd::ToggleGoesOn | Cmd::ToggleGlobalRules | Cmd::ToggleNativeClaude | Cmd::ToggleNativeCodex => "Settings",
+        Cmd::ToggleClipWrite | Cmd::TogglePanes | Cmd::ToggleTalk | Cmd::ToggleNotifications | Cmd::ToggleFoldAnswers | Cmd::CycleLanguage | Cmd::ToggleClaudeChrome | Cmd::ToggleAgyChrome | Cmd::ToggleClaudeAi | Cmd::ToggleGoesOn | Cmd::ToggleGlobalRules | Cmd::ToggleNativeClaude | Cmd::ToggleNativeCodex => "Settings",
         _ => return None,
     })
 }
@@ -344,6 +346,7 @@ impl App {
                     },
                     Entry { label: super::lang_host::label(self.ui.language), key: "", cmd: Cmd::CycleLanguage, reason: None },
                     Entry { label: format!("Claude may use my Chrome: {}", if self.ui.claude_chrome { "on" } else { "off" }), key: "", cmd: Cmd::ToggleClaudeChrome, reason: panel_reason },
+                    Entry { label: format!("agy may use my Chrome: {}", if self.ui.agy_chrome { "on" } else { "off" }), key: "", cmd: Cmd::ToggleAgyChrome, reason: panel_reason },
                     Entry { label: format!("Claude has my claude.ai skills and connectors: {}", if self.ui.claude_ai { "on" } else { "off" }), key: "", cmd: Cmd::ToggleClaudeAi, reason: panel_reason },
                     Entry { label: format!("Long conversations go on by themselves: {}", if self.ui.compacts_instead { "off" } else { "on" }), key: "", cmd: Cmd::ToggleGoesOn, reason: panel_reason },
                     Entry { label: format!("Accounts read my global rules: {}", if self.ui.rules_stay_out { "off" } else { "on" }), key: "", cmd: Cmd::ToggleGlobalRules, reason: panel_reason },
@@ -497,6 +500,7 @@ impl App {
             Cmd::SandboxRunner => self.sandbox_open(),
             Cmd::MigrateProject => self.open_project_migrate_here(),
             Cmd::ToggleClaudeChrome => self.toggle_claude_chrome(),
+            Cmd::ToggleAgyChrome => self.toggle_agy_chrome(),
             Cmd::ToggleClaudeAi => self.toggle_claude_ai(),
             Cmd::ToggleGoesOn => self.toggle_goes_on(),
             Cmd::ToggleGlobalRules => self.toggle_global_rules(),
@@ -628,6 +632,22 @@ impl App {
             self.ui.claude_chrome = reply["settings"]["claude_chrome"] == serde_json::json!(true);
             self.send("{\"op\":\"status\"}");
             let said = if self.ui.claude_chrome { "Conversations of Claude that start from now on can work in your Chrome, signed in as you." } else { "Conversations of Claude that start from now on cannot use your Chrome." };
+            self.ui.flash = Some(said.into());
+        } else {
+            self.ui.flash = Some("Could not change the Chrome setting.".into());
+        }
+    }
+
+    fn toggle_agy_chrome(&mut self) {
+        let reply = self.host_call(serde_json::json!({"op": "settings.set", "agy_chrome": !self.ui.agy_chrome}));
+        if reply["ok"] == serde_json::json!(1) {
+            self.ui.agy_chrome = reply["settings"]["agy_chrome"] == serde_json::json!(true);
+            self.send("{\"op\":\"status\"}");
+            let said = if self.ui.agy_chrome {
+                "Isolated agy accounts can now use your Chrome remote debugging port."
+            } else {
+                "Isolated agy accounts can no longer use your Chrome remote debugging port."
+            };
             self.ui.flash = Some(said.into());
         } else {
             self.ui.flash = Some("Could not change the Chrome setting.".into());

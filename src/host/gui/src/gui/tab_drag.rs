@@ -138,17 +138,24 @@ impl App {
         self.refresh_list();
     }
 
-    /// The left button was let go.
+    /// The left button was let go: asks the host asynchronously so the window never blocks.
     pub(crate) fn tab_drag_drop(&mut self) {
         self.dirty |= self.ui.tab_drag.as_ref().is_some_and(|d| d.moving);
         let Some(request) = self.tab_drag_request() else { return };
-        let reply = self.host_call_within(request.clone(), CALL_SECONDS);
+        let session = request["session"].as_str().unwrap_or("").to_string();
+        let before = request["before"].as_str().map(str::to_string);
+        let _ = self.spawn_host_call(request, CALL_SECONDS, move |_| super::super::jobs::AsyncJob::TabPlace { session, before });
+    }
+
+    pub(crate) fn on_tab_place_done(&mut self, session: String, before: Option<String>, reply: Value) {
         if reply["ok"] != json!(1) {
             self.ui.flash = Some(words(reply["error"].as_str().unwrap_or("unknown")));
+            self.dirty = true;
             return;
         }
-        self.tab_drag_apply(request["session"].as_str().unwrap_or(""), request["before"].as_str());
+        self.tab_drag_apply(&session, before.as_deref());
         self.send("{\"op\":\"status\"}");
+        self.dirty = true;
     }
 
     /// Esc while a tab is dragged: every tab stays where it was.

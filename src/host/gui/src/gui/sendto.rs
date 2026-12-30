@@ -36,6 +36,7 @@ pub struct Outgoing {
     pub lines: String,
     pub source: Source,
     pub to: Option<String>,
+    pub pending_req: u64,
 }
 
 /// What a line of the panel does when it is clicked.
@@ -208,7 +209,7 @@ impl App {
         };
         self.panel_open(Step::Send); // the box is the panel's now; the draft is given back when it closes
         if let Some(p) = self.ui.panel.as_mut() {
-            p.send = Some(Outgoing { from, draft, lines, source, to });
+            p.send = Some(Outgoing { from, draft, lines, source, to, pending_req: 0 });
         }
     }
 
@@ -346,39 +347,83 @@ impl App {
         true
     }
 
-    /// Enter: the host is asked. The draft goes only when it is delivered; otherwise the panel stays with the choices, the text and the reason.
+    /// Enter: asks the host asynchronously so the window never blocks. The draft goes only when delivered; otherwise the panel stays with the choices, text and reason.
     pub(crate) fn send_go(&mut self) {
         let Some(s) = self.ui.panel.as_ref().and_then(|p| p.send.as_ref()) else { return };
+        if s.pending_req != 0 {
+            return;
+        }
         let Some(to) = s.to.clone() else { return self.send_notice("Pick the session to send to: its number, or a click on its line.".into()) };
         let (source, from) = (s.source, s.from.clone());
+        if !self.ui.inflight.send.insert(from.clone()) {
+            return self.send_notice("A transfer from this session is already in progress.".into());
+        }
         let whole = source == Source::Conversation;
         let (kind, text) = match source {
             Source::Draft => ("text", s.draft.clone()),
             Source::Lines => ("lines", s.lines.clone()),
             Source::Conversation => ("conversation", String::new()),
         };
-        let reply = if whole {
-            self.host_call_within(json!({"op": "transfer.send", "from": from, "to": to, "kind": kind}), RECORD_WAIT)
+        let text_len = text.len();
+        let (request, timeout) = if whole {
+            (json!({"op": "transfer.send", "from": from, "to": to, "kind": kind}), RECORD_WAIT)
         } else {
-            self.host_call(json!({"op": "transfer.send", "from": from, "to": to, "kind": kind, "text": text}))
+            (json!({"op": "transfer.send", "from": from, "to": to, "kind": kind, "text": text}), 8)
         };
+        self.send_notice(if whole { "Handing over conversation...".into() } else { "Sending...".into() });
+        let has_proxy = self.ui.proxy.is_some();
+        let req_id = self.spawn_host_call(request, timeout, move |req_id| super::AsyncJob::TransferSend { req_id, from, to, source, text_len });
+        if has_proxy {
+            if let Some(s) = self.ui.panel.as_mut().and_then(|p| p.send.as_mut()) {
+                s.pending_req = req_id;
+            }
+        }
+    }
+
+    pub(crate) fn on_transfer_send_done(&mut self, req_id: u64, from: String, to: String, source: Source, text_len: usize, reply: serde_json::Value) {
+        self.ui.inflight.send.remove(&from);
+        let whole = source == Source::Conversation;
+        let has_proxy = self.ui.proxy.is_some();
+        let panel_waiting = self
+            .ui
+            .panel
+            .as_ref()
+            .filter(|p| p.step == Step::Send)
+            .and_then(|p| p.send.as_ref())
+            .is_some_and(|s| !has_proxy || s.pending_req == req_id);
+        if panel_waiting {
+            if let Some(s) = self.ui.panel.as_mut().and_then(|p| p.send.as_mut()) {
+                s.pending_req = 0;
+            }
+        }
         if reply["ok"] != json!(1) {
             let why = reply["error"].as_str().unwrap_or("unknown");
-            if whole && may_have_gone(why) {
-                return self.send_notice("The host has not said yet whether it handed the conversation over; look at the other session before you hand it over again.".into());
+            let msg = if whole && may_have_gone(why) {
+                "The host has not said yet whether it handed the conversation over; look at the other session before you hand it over again.".into()
+            } else {
+                let kept = if whole { "Nothing was sent." } else { "The text is kept." };
+                format!("Not {}: {}. {kept}", if whole { "handed over" } else { "sent" }, if whole { failure_whole(why) } else { failure(why) })
+            };
+            if panel_waiting {
+                self.send_notice(msg);
+            } else {
+                self.ui.flash = Some(msg);
+                self.dirty = true;
             }
-            let kept = if whole { "Nothing was sent." } else { "The text is kept." };
-            return self.send_notice(format!("Not {}: {}. {kept}", if whole { "handed over" } else { "sent" }, if whole { failure_whole(why) } else { failure(why) }));
+            return;
         }
         let how = if reply["delivery"] == json!("file") { "as a file" } else { "inline" };
         let state = reply["receiver"].as_str().unwrap_or("idle").replace('_', " ");
-        let size = size_text(reply["size"].as_u64().unwrap_or(text.len() as u64) as usize);
+        let size = size_text(reply["size"].as_u64().unwrap_or(text_len as u64) as usize);
         let said = format!("{} '{}' ({how}, {size}); it was {state}.", if whole && self.gives_number_only(&from) { "Handed over the number of the conversation to" } else if whole { "Handed over the conversation to" } else { "Sent to" }, self.send_name(&to));
-        self.panel_close(); // gives the draft back to the box ...
-        if source == Source::Draft {
-            self.ed.clear(); // ... and a draft that was delivered is not a draft any more
+        if panel_waiting {
+            self.panel_close(); // gives the draft back to the box ...
+            if source == Source::Draft {
+                self.ed.clear(); // ... and a draft that was delivered is not a draft any more
+            }
         }
         self.ui.flash = Some(said);
+        self.dirty = true;
     }
 }
 

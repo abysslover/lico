@@ -22,7 +22,7 @@ pub fn request(args: &[String], flag: fn(&[String], &str) -> Option<String>) -> 
     let flag = |name: &str| flag(args, name);
     let mut request = json!({"op": "settings.set"});
     let mut any = false;
-    for (name, key) in [("--clipboard-write", "clipboard_write"), ("--agent-panes", "agent_panes"), ("--agent-talk", "agent_talk"), ("--notifications", "notifications"), ("--claude-chrome", "claude_chrome"), ("--go-on", "goes_on"), ("--global-rules", "global_rules"), ("--claude-ai", "claude_ai")] {
+    for (name, key) in [("--clipboard-write", "clipboard_write"), ("--agent-panes", "agent_panes"), ("--agent-talk", "agent_talk"), ("--notifications", "notifications"), ("--claude-chrome", "claude_chrome"), ("--agy-chrome", "agy_chrome"), ("--go-on", "goes_on"), ("--global-rules", "global_rules"), ("--claude-ai", "claude_ai")] {
         if let Some(v) = flag(name) {
             request[key] = json!(on_off(v)?);
             any = true;
@@ -66,4 +66,22 @@ pub fn request(args: &[String], flag: fn(&[String], &str) -> Option<String>) -> 
         any = true;
     }
     if any { Ok(request) } else { Err("usage") }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn flag(args: &[String], name: &str) -> Option<String> {
+        args.windows(2).find(|w| w[0] == name).map(|w| w[1].clone())
+    }
+
+    #[test]
+    fn agy_chrome_flag_maps_on_and_off_and_rejects_other_values() {
+        let on = request(&["settings".into(), "--agy-chrome".into(), "on".into()], flag).unwrap();
+        assert_eq!(on, json!({"op": "settings.set", "agy_chrome": true}));
+        let off = request(&["settings".into(), "--agy-chrome".into(), "off".into()], flag).unwrap();
+        assert_eq!(off, json!({"op": "settings.set", "agy_chrome": false}));
+        assert_eq!(request(&["settings".into(), "--agy-chrome".into(), "maybe".into()], flag), Err("usage"));
+    }
 }

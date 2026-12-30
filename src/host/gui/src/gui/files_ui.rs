@@ -275,25 +275,54 @@ impl App {
         true
     }
 
-    pub(crate) fn initial_files_cwd(&self) -> String {
+    /// Best locally known initial folder without making any blocking RPC.
+    pub(crate) fn known_initial_files_cwd(&self) -> Option<String> {
         if let Some(row) = self.selected_row().filter(|r| r.ssh_host.is_empty()) {
             if !row.worktree_repo.is_empty() {
-                return row.worktree_repo.clone();
+                return Some(row.worktree_repo.clone());
             }
             if !row.cwd.is_empty() {
-                return row.cwd.clone();
+                return Some(row.cwd.clone());
             }
         }
         if !self.ui.saved_cwd.is_empty() {
-            return self.ui.saved_cwd.clone();
+            return Some(self.ui.saved_cwd.clone());
         }
-        let opts = self.host_call_within(json!({"op": "session.options"}), 3);
-        if let Some(cwd) = opts["last"]["cwd"]
+        if let Some(row) = self.ui.rows.iter().find(|r| !r.tab_closed && r.ssh_host.is_empty() && (!r.worktree_repo.is_empty() || !r.cwd.is_empty())) {
+            return Some(if !row.worktree_repo.is_empty() { row.worktree_repo.clone() } else { row.cwd.clone() });
+        }
+        if self.ui.sidebar.ssh_host.is_none() && !self.ui.sidebar.global_scope && !self.ui.sidebar.cwd.is_empty() {
+            return Some(self.ui.sidebar.cwd.clone());
+        }
+        None
+    }
+
+    pub(crate) fn sidebar_start_initial(&mut self) {
+        if let Some(start) = self.known_initial_files_cwd() {
+            self.sidebar_start_dir(None, &start, false, false, true);
+        } else {
+            self.ui.sidebar.loading = Some("Loading...".into());
+            self.dirty = true;
+            let _ = self.spawn_host_call(json!({"op": "session.options"}), 5, |_| super::AsyncJob::InitialDir);
+        }
+    }
+
+    pub(crate) fn on_initial_dir_done(&mut self, opts: Value) {
+        if !self.ui.sidebar.cwd.is_empty() || self.ui.sidebar.ssh_host.is_some() {
+            return;
+        }
+        let start = opts["last"]["cwd"]
             .as_str()
             .filter(|s| !s.is_empty())
             .or_else(|| opts["recent"].as_array().and_then(|a| a.first()).and_then(Value::as_str))
-        {
-            return cwd.to_string();
+            .map(str::to_string)
+            .unwrap_or_else(|| self.initial_files_cwd());
+        self.sidebar_start_dir(None, &start, false, false, true);
+    }
+
+    pub(crate) fn initial_files_cwd(&self) -> String {
+        if let Some(dir) = self.known_initial_files_cwd() {
+            return dir;
         }
         std::env::current_dir()
             .ok()
@@ -389,7 +418,7 @@ impl App {
         if self.ui.show_hidden {
             req["show_hidden"] = json!(true);
         }
-        let reply = self.host_call_within(req, 4);
+        let reply = self.host_call_within(req, 2);
         let Some(p) = self.ui.panel.as_mut() else { return false };
         if reply["ok"] != json!(1) {
             let err = reply["error"].as_str().unwrap_or("unknown").to_string();
@@ -416,7 +445,7 @@ impl App {
             return true;
         }
         let req = json!({"op": "folder.read", "path": path});
-        let reply = self.host_call_within(req, 4);
+        let reply = self.host_call_within(req, 2);
         let max_cols = self.files_row_cols();
         let ps = calc_page_size(self.ui.panel_rows);
         if reply["ok"] == json!(1) && reply["binary"] == json!(true) && delegate_binary {

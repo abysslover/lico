@@ -337,9 +337,61 @@ impl App {
         self.dirty = true;
     }
 
+    /// Starts an asynchronous `session.purge` call (12 s timeout so remote SSH and worktree purges never freeze the UI or time out at 2 s).
+    fn start_delete(&mut self, ask: Ask, worktree: Option<&'static str>, force_dirty: bool) {
+        if !self.ui.inflight.purge.insert(ask.session.clone()) {
+            return;
+        }
+        let mut request = json!({"op": "session.purge", "session": ask.session, "generation": ask.generation});
+        if let Some(policy) = worktree {
+            request["worktree"] = json!(policy);
+            if force_dirty {
+                request["force_dirty"] = json!(true);
+            }
+        }
+        if self.ui.proxy.is_some() {
+            self.notice("Deleting session...".into());
+            self.dirty = true;
+        }
+        let _ = self.spawn_host_call(request, 12, move |_| super::super::jobs::AsyncJob::SessionPurge { ask, worktree });
+    }
+
+    /// Completion handler for asynchronous `session.purge` initiated from the Delete confirmation panel.
+    pub(crate) fn on_session_purge_done(&mut self, ask: Ask, worktree: Option<&'static str>, reply: serde_json::Value) {
+        self.ui.inflight.purge.remove(&ask.session);
+        if reply["ok"] != json!(1) {
+            let code = reply["error"].as_str().unwrap_or("unknown");
+            if code == "worktree_dirty" {
+                if let Some(p) = self.ui.panel.as_mut() {
+                    if let Some(a) = p.ask.as_mut() {
+                        a.dirty_confirm = true;
+                    }
+                    p.notice.clear();
+                }
+            } else {
+                self.notice(format!("Not done: {}.", why(code)));
+            }
+            self.dirty = true;
+            return;
+        }
+        self.session_gone(&ask.session);
+        self.chats_forget(&ask.session, !ask.detail.is_empty() && reply.get("kept_there").is_none());
+        self.send("{\"op\":\"status\"}");
+        self.files_ask_end(None);
+        self.ui.flash = Some(match worktree {
+            Some("remove") => "Session deleted and worktree removed (branch kept).".into(),
+            Some("keep") => "Session deleted (worktree kept).".into(),
+            _ => deleted(&reply),
+        });
+        self.dirty = true;
+    }
+
     /// Y in the confirmation: do what was asked.
     fn confirm_yes(&mut self) {
         let Some(ask) = self.ui.panel.as_ref().and_then(|p| p.ask.clone()) else { return };
+        if ask.act == Act::Delete {
+            return self.start_delete(ask, None, false);
+        }
         match self.ask_do(&ask, "", None, false) {
             Ok(done) => {
                 self.files_ask_end(None);
@@ -349,8 +401,11 @@ impl App {
         }
     }
 
-    fn confirm_worktree(&mut self, policy: &str, force_dirty: bool) {
+    fn confirm_worktree(&mut self, policy: &'static str, force_dirty: bool) {
         let Some(ask) = self.ui.panel.as_ref().and_then(|p| p.ask.clone()) else { return };
+        if ask.act == Act::Delete {
+            return self.start_delete(ask, Some(policy), force_dirty);
+        }
         match self.ask_do(&ask, "", Some(policy), force_dirty) {
             Ok(done) => {
                 self.panel_close();

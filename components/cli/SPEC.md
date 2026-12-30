@@ -1,4 +1,4 @@
-# lico-cli 0.0.38: the specification
+# lico-cli 0.0.39: the specification
 
 **Purpose.** Implement the `lico` CLI command dispatch and socket request builders (`cli`, `session_cli`, `board_cli`, `choices_cli`, `continue_cli`, `decision_cli`, `find_cli`, `login_cli`, `real_screen_cli`, `sandbox_cli`, `settings_cli`, `terminal_cli`, `archive_cli`, `wait_cli`) plus the `mcp-stdio` JSON-RPC relay (`mcp_stdio`), with `browser_cli` injected via `BrowserCliPort` and zero dependency on `lico-host`.
 
@@ -58,6 +58,8 @@ Request builders return `Result<Value, &'static str>` (`Err("usage")` or `Err("n
 Unit tests across `src/*.rs` and `src/mcp_stdio/tests.rs`, plus public contract tests (`tests/contract.rs`).
 
 ## Changes
+
+0.0.39: `settings --agy-chrome on|off` in `settings_cli` and `cli::USAGE`, plus `agy` `/browser` guidance in `skill/lico/SKILL.md` (M33-P68).
 
 0.0.38: retired `lico bot ...` subcommands and `lico-bots` dependency, handled `lico find` text/JSON reply output inline in `cli.rs`, and made `session_ops_cli` refuse `lico session focus` when `LICO_SESSION` is set (`focus_allowed`) so agent sessions cannot steal the user's active GUI tab (M33-P67).
 

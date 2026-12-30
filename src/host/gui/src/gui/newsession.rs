@@ -81,7 +81,8 @@ pub struct Form {
     pub efforts: Vec<String>,
     pub codex: [Vec<String>; 2], // the models and the efforts of Codex (`M31-P07y`)
     pub recent: Vec<String>,
-    pub pending_start_req: u64, // non-zero while starting an SSH remote session asynchronously
+    pub pending_start_req: u64, // non-zero while starting a session asynchronously
+    pub(super) pending_options_req: u64, pub(super) folder_preset: bool, pub(super) user_touched: bool,
     /// The Local provider (M16-P07, M29-P02): host choice, discovered servers, and look state. Kept in the window only.
     pub(crate) local: bool,
     pub(super) local_hosts: Vec<Option<String>>,
@@ -193,13 +194,18 @@ fn name_problem(name: &str) -> Option<String> {
 }
 
 impl App {
-    /// File > New session, Ctrl+N: the form, filled in from the host's last-used values and its recent folders.
+    /// File > New session, Ctrl+N: opens immediately and loads `session.options` asynchronously so the window never blocks.
     pub(crate) fn form_open(&mut self) {
         self.panel_open(Step::NewSession);
         self.load_accounts();
         self.load_ssh_hosts();
-        let options = self.host_call_within(json!({"op": "session.options"}), 5);
-        self.form_open_from(options);
+        if self.ui.proxy.is_some() {
+            self.form_open_from(json!({"ok": 1}));
+            let req_id = self.spawn_host_call(json!({"op": "session.options"}), 5, |req_id| super::AsyncJob::SessionOptions { req_id });
+            self.with_form(|_, f| f.pending_options_req = req_id);
+        } else {
+            let _ = self.spawn_host_call(json!({"op": "session.options"}), 5, |req_id| super::AsyncJob::SessionOptions { req_id });
+        }
     }
 
     /// The form from the host's answer to `session.options`. Nothing is looked for here: the servers are the one used last, until the person asks for a look.
@@ -250,7 +256,7 @@ impl App {
             focus: if kind == "local" { Field::Server } else { Field::Folder },
             folder: default_folder, is_git: false, git_repo: String::new(), project: String::new(), keep: keep::Keep::default(), checked_folder: "\x00".to_string(),
             worktree: false, branch: String::new(), name: String::new(), model, effort, models, efforts, codex,
-            recent: list("recent"), pending_start_req: 0, local: kind == "local", local_hosts, local_host_idx,
+            recent: list("recent"), pending_start_req: 0, pending_options_req: 0, folder_preset: false, user_touched: false, local: kind == "local", local_hosts, local_host_idx,
             host_popup_open: false, host_popup_sel: local_host_idx, host_popup_top: 0, scan_host: None, sidebar_host, sidebar_cwd,
             local_model: if kept_matches { kept.as_ref().map_or_else(String::new, |s| s.models[0].clone()) } else { String::new() },
             servers: if kept_matches { kept.iter().cloned().collect() } else { Vec::new() },
@@ -267,6 +273,7 @@ impl App {
         self.form_leave_local();
         self.with_form(|_, f| {
             f.folder.clear();
+            f.folder_preset = true;
             f.checked_folder = "\x00".to_string();
             f.focus = Field::Model;
         });
@@ -305,6 +312,7 @@ impl App {
                 local::select_local_host_name(f, Some(host));
             }
             f.folder = folder;
+            f.folder_preset = true;
             f.checked_folder = "\x00".to_string();
         });
         self.form_check_git();
@@ -504,7 +512,9 @@ impl App {
     /// Left and Right (and Space and a click): the next or previous value of a choice.
     fn form_cycle(&mut self, by: isize) {
         let mut look = false;
-        self.with_form(|p, f| match f.focus {
+        self.with_form(|p, f| {
+            f.user_touched = true;
+            match f.focus {
             Field::Provider => look = wizard::set_provider(p, f, &next(&PROVIDERS.map(String::from), &p.provider, by)),
             Field::Host if f.local => look = local::cycle_local_host(f, by),
             Field::Pick(i) => f.focus = Field::Pick((i as isize + by).rem_euclid(wizard::PICKS.len() as isize) as usize),
@@ -528,6 +538,7 @@ impl App {
             Field::Effort => f.effort = next(&p.model_choices(f, true), &f.effort, by),
             Field::Permission => p.mode = if p.mode == "auto" { "default" } else { "auto" },
             _ => {}
+            }
         });
         if look {
             self.form_scan();
@@ -658,7 +669,11 @@ impl App {
         self.form_resume();
     }
 
-    fn form_start(&mut self) {
+    pub(super) fn form_start(&mut self) {
+        self.form_start_inner(false);
+    }
+
+    pub(super) fn form_start_inner(&mut self, one_touch: bool) {
         if self.ui.panel.as_ref().and_then(|p| p.form.as_ref()).is_some_and(|f| f.pending_start_req != 0) {
             return;
         }
@@ -670,53 +685,52 @@ impl App {
             return;
         };
         if let Some(why) = problem {
-            if let Some(p) = self.ui.panel.as_mut() {
-                p.notice = format!("Not started yet: {why}.");
-            }
+            if let Some(p) = self.ui.panel.as_mut() { p.notice = format!("Not started yet: {why}."); }
             return;
         }
         let ssh_host = request.get("ssh_host").and_then(Value::as_str).map(str::to_string)
             .or_else(|| self.ui.panel.as_ref().and_then(|p| self.ui.ssh_hosts.get(&p.account).cloned()));
-        if let Some(host) = ssh_host {
-            if let Some(p) = self.ui.panel.as_mut() {
-                p.notice = format!("Connecting to ssh:{host} to start session...");
+        if ssh_host.is_none() && self.provider_install_guard_session(&request) { return; }
+        let renew_session = (request["op"] == json!("session.renew")).then(|| request["session"].as_str().unwrap_or("").to_string()).filter(|s| !s.is_empty());
+        if let Some(ref sid) = renew_session {
+            if !self.ui.inflight.renew.insert(sid.clone()) {
+                if let Some(p) = self.ui.panel.as_mut() { p.notice = "Already renewing this session...".into(); }
+                self.dirty = true;
+                return;
             }
-            self.dirty = true;
-            let has_proxy = self.ui.proxy.is_some();
-            let timeout = local::start_seconds(&request, if request.get("kind") == Some(&json!("local")) { 14 } else { 8 });
-            let req_id = self.spawn_host_call(request, timeout, |req_id| super::AsyncJob::SessionStart { req_id, created_cwd: None });
-            if has_proxy {
-                self.with_form(|_, f| {
-                    if f.pending_start_req == 0 {
-                        f.pending_start_req = req_id;
-                    }
-                });
-            }
-            return;
         }
-        if self.provider_install_guard_session(&request) { return; }
-        let created_cwd = request.get("cwd").and_then(Value::as_str).map(str::to_string);
-        let reply = self.host_call_within(request.clone(), local::start_seconds(&request, 8));
-        self.finish_form_start(created_cwd, reply);
+        let created_cwd = if ssh_host.is_some() { None } else { request.get("cwd").and_then(Value::as_str).map(str::to_string) };
+        let notice = match &ssh_host {
+            Some(host) => format!("Connecting to ssh:{host} to start session..."),
+            None if renew_session.is_some() => "Renewing session...".into(),
+            None => "Starting session...".into(),
+        };
+        if let Some(p) = self.ui.panel.as_mut() { p.notice = notice; }
+        self.dirty = true;
+        let has_proxy = self.ui.proxy.is_some();
+        let base_s = if ssh_host.is_some() && request.get("kind") == Some(&json!("local")) { 14 } else { 8 };
+        let timeout = local::start_seconds(&request, base_s);
+        let req_id = self.spawn_host_call(request, timeout, move |req_id| super::AsyncJob::SessionStart { req_id, created_cwd, one_touch, renew_session });
+        if has_proxy {
+            self.with_form(|_, f| if f.pending_start_req == 0 { f.pending_start_req = req_id; });
+        }
     }
 
-    pub(super) fn on_form_start_done(&mut self, req_id: u64, created_cwd: Option<String>, reply: Value) {
-        let matched = self
-            .ui
-            .panel
-            .as_ref()
-            .filter(|p| p.step == Step::NewSession)
-            .and_then(|p| p.form.as_ref())
-            .is_some_and(|f| f.pending_start_req == req_id || self.ui.proxy.is_none());
-        if !matched {
-            return;
+    pub(super) fn on_form_start_done(&mut self, req_id: u64, created_cwd: Option<String>, one_touch: bool, renew_session: Option<String>, reply: Value) {
+        if let Some(sid) = renew_session { self.ui.inflight.renew.remove(&sid); }
+        let matched = self.ui.panel.as_ref().filter(|p| p.step == Step::NewSession).and_then(|p| p.form.as_ref()).is_some_and(|f| f.pending_start_req == req_id || self.ui.proxy.is_none());
+        if matched {
+            self.with_form(|_, f| f.pending_start_req = 0);
+            self.finish_form_start(created_cwd, one_touch, reply);
+        } else if reply["ok"] == json!(1) {
+            self.finish_form_start(created_cwd, false, reply);
+        } else {
+            self.ui.flash = Some(format!("The session was not started. {}", refusal(reply["error"].as_str().unwrap_or("unknown"))));
         }
-        self.with_form(|_, f| f.pending_start_req = 0);
-        self.finish_form_start(created_cwd, reply);
         self.dirty = true;
     }
 
-    fn finish_form_start(&mut self, created_cwd: Option<String>, reply: Value) {
+    fn finish_form_start(&mut self, created_cwd: Option<String>, one_touch: bool, reply: Value) {
         if reply["ok"] == json!(1) {
             let id = reply["session"].as_str().unwrap_or("").to_string();
             self.panel_close();
@@ -724,14 +738,12 @@ impl App {
             (self.ui.scroll, self.ui.scroll_cut) = (0, 0);
             self.show(&id, None);
             self.persist_workspace(created_cwd.as_deref(), Some("session"), Some(&id));
-            if let Some(warning) = crate::gui::ui::memrow::new_session_warning(&self.ui.mem) {
-                self.ui.flash = Some(warning);
-            }
-            if let Some(said) = keep::not_kept(&reply) {
-                self.ui.flash = Some(said);
-            }
-        } else if let Some(p) = self.ui.panel.as_mut() {
-            p.notice = format!("The session was not started. {}", refusal(reply["error"].as_str().unwrap_or("unknown")));
+            if let Some(warning) = crate::gui::ui::memrow::new_session_warning(&self.ui.mem) { self.ui.flash = Some(warning); }
+            if let Some(said) = keep::not_kept(&reply) { self.ui.flash = Some(said); }
+        } else {
+            let why = format!("The session was not started. {}", refusal(reply["error"].as_str().unwrap_or("unknown")));
+            if one_touch && self.wizard_page() == Some(0) { self.wizard_go(1); }
+            if let Some(p) = self.ui.panel.as_mut() { p.notice = why; }
         }
     }
 

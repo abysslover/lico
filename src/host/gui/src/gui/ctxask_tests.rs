@@ -165,3 +165,41 @@ fn a_local_model_is_chosen_in_the_steps_of_a_local_session_and_back_leads_to_the
     a.wizard_back_for_tests();
     assert!(form(&a).is_none() && a.context_asked().is_some());
 }
+
+#[test]
+fn exit_and_continue_dispatches_session_renew_and_handles_both_success_and_error_replies() {
+    use crate::gui::panel::sendto::tests::fake_host;
+    use lico_host::handoff::Scratch;
+    let dir = Scratch::new("ctxask-async-renew");
+    let (sock, host) = fake_host(
+        &dir,
+        vec![
+            json!({"ok": 1, "generation": 5}),
+            json!({"ok": 0, "error": "no_conversation_yet"}),
+        ],
+    );
+    let mut a = crate::gui::scroll_oracle::app(1.0, false);
+    a.socket = sock;
+    a.ui.rows = vec![Row { generation: 4, ..row("session-s0", "claude", 310_000, "idle", 0) }];
+    a.session = "session-s0".into();
+
+    a.ask_open(Act::Context);
+    a.context_pick("E");
+    assert!(a.ui.panel.is_none());
+    assert!(!a.ui.inflight.renew.contains("session-s0"));
+    assert_eq!(a.ui.flash.as_deref(), Some("The session goes on in an empty context."));
+
+    a.ask_open(Act::Context);
+    a.context_pick("1");
+    assert!(a.ui.panel.is_none());
+    assert!(!a.ui.inflight.renew.contains("session-s0"));
+    assert_eq!(a.ui.flash.as_deref(), Some("Not done: nothing was said in this session yet."));
+
+    assert_eq!(
+        host.join().unwrap(),
+        vec![
+            json!({"op": "session.renew", "session": "session-s0", "generation": 4}),
+            json!({"op": "session.renew", "session": "session-s0", "generation": 4, "kind": "codex"}),
+        ]
+    );
+}

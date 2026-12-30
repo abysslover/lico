@@ -198,7 +198,7 @@ impl LlmFind {
 
 impl App {
     pub(crate) fn llm_find_open(&mut self) {
-        let listed = self.host_call_within(json!({"op": "ssh.hosts"}), 3);
+        let listed = self.host_call_within(json!({"op": "ssh.hosts"}), 2);
         let mut hosts: Vec<Option<String>> = vec![None];
         hosts.extend(listed["hosts"].as_array().into_iter().flatten().filter_map(|h| h["host"].as_str()).map(|h| Some(super::clean(h))));
         let preferred = self.ui.sidebar.ssh_host.as_deref().filter(|h| !h.is_empty()).map(super::clean);

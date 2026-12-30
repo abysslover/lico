@@ -29,6 +29,8 @@ pub struct SearchBar {
     pub index: usize,
     pub total: usize,
     pub pending_jump: Option<(String, i64)>,
+    pub pending_req: u64,
+    pub pending_jump_req: u64,
 }
 
 impl SearchBar {
@@ -98,11 +100,24 @@ impl App {
             self.dirty = true;
             return;
         }
+        let scope_all = self.ui.search.scope_all;
         let mut req = json!({"op": "session.search", "query": q, "limit": GUI_SEARCH_LIMIT});
-        if !self.ui.search.scope_all && !self.session.is_empty() {
+        if !scope_all && !self.session.is_empty() {
             req["session"] = json!(self.session);
         }
-        let reply = self.host_call_within(req, 3);
+        let has_proxy = self.ui.proxy.is_some();
+        let req_id = self.spawn_host_call(req, 5, move |req_id| super::super::jobs::AsyncJob::Search { req_id, scope_all });
+        if has_proxy {
+            self.ui.search.pending_req = req_id;
+        }
+        self.dirty = true;
+    }
+
+    pub(crate) fn on_search_done(&mut self, req_id: u64, scope_all: bool, reply: Value) {
+        if !self.ui.search.open || (self.ui.proxy.is_some() && self.ui.search.pending_req != req_id) {
+            return;
+        }
+        self.ui.search.pending_req = 0;
         if reply["ok"] == json!(1) {
             let hits: Vec<Hit> = reply["matches"]
                 .as_array()
@@ -119,7 +134,7 @@ impl App {
                 .collect();
             self.ui.search.total = reply["total"].as_u64().unwrap_or(hits.len() as u64) as usize;
             // Start on the newest match in a conversation search, or the first match in all-sessions search.
-            self.ui.search.index = if !self.ui.search.scope_all && !hits.is_empty() { hits.len() - 1 } else { 0 };
+            self.ui.search.index = if !scope_all && !hits.is_empty() { hits.len() - 1 } else { 0 };
             self.ui.search.matches = hits;
             if !self.ui.search.matches.is_empty() {
                 self.jump_to_current_hit();
@@ -164,24 +179,44 @@ impl App {
     pub(crate) fn jump_to_seq_in_open_session(&mut self, seq: i64) {
         let already = self.view.as_ref().is_some_and(|v| v.lines.iter().any(|(s, _)| *s == seq));
         if !already && !self.socket.is_empty() && !self.session.is_empty() {
-            let reply = self.host_call_within(json!({"op": "history", "session": self.session, "before": seq.saturating_add(25), "limit": 80}), 3);
-            if reply["ok"] == json!(1) {
-                let entries: Vec<(i64, String)> = reply["lines"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|e| Some((e[0].as_i64()?, clean(e[1].as_str()?))))
-                    .collect();
-                if !entries.is_empty() {
-                    self.ui.oldest_known = reply["oldest"].as_i64().unwrap_or(0);
-                    self.ui.history_pending = false;
-                    if entries.last().is_some_and(|(last_seq, _)| *last_seq < self.cursor) { self.newest_aside(); } else { self.ui.behind = false; }
-                    if let Some(view) = self.view.as_mut() {
-                        view.lines = entries.into_iter().collect();
-                    }
+            let session = self.session.clone();
+            let req = json!({"op": "history", "session": session, "before": seq.saturating_add(25), "limit": 80});
+            let has_proxy = self.ui.proxy.is_some();
+            let req_id = self.spawn_host_call(req, 5, move |req_id| super::super::jobs::AsyncJob::SearchJump { req_id, session, seq });
+            if has_proxy {
+                self.ui.search.pending_jump_req = req_id;
+            }
+            self.dirty = true;
+            return;
+        }
+        self.scroll_to_seq(seq);
+    }
+
+    pub(crate) fn on_search_jump_done(&mut self, req_id: u64, session: String, seq: i64, reply: Value) {
+        if self.session != session || (self.ui.proxy.is_some() && self.ui.search.pending_jump_req != req_id) {
+            return;
+        }
+        self.ui.search.pending_jump_req = 0;
+        if reply["ok"] == json!(1) {
+            let entries: Vec<(i64, String)> = reply["lines"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|e| Some((e[0].as_i64()?, clean(e[1].as_str()?))))
+                .collect();
+            if !entries.is_empty() {
+                self.ui.oldest_known = reply["oldest"].as_i64().unwrap_or(0);
+                self.ui.history_pending = false;
+                if entries.last().is_some_and(|(last_seq, _)| *last_seq < self.cursor) { self.newest_aside(); } else { self.ui.behind = false; }
+                if let Some(view) = self.view.as_mut() {
+                    view.lines = entries.into_iter().collect();
                 }
             }
         }
+        self.scroll_to_seq(seq);
+    }
+
+    fn scroll_to_seq(&mut self, seq: i64) {
         if let Some(view) = self.view.as_ref() {
             let len = view.lines.len();
             if let Some(pos) = view.lines.iter().position(|(s, _)| *s == seq) {

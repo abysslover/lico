@@ -296,8 +296,7 @@ impl App {
                 return;
             }
         }
-        let start = self.initial_files_cwd();
-        self.sidebar_start_dir(None, &start, false, false, true);
+        self.sidebar_start_initial();
     }
 
     pub(crate) fn sidebar_sync_to_active_session(&mut self) {

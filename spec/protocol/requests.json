@@ -129,7 +129,7 @@
     "native_claude?": {"type": "string", "enum": ["on", "off", "ask"]}, "native_codex?": {"type": "string", "enum": ["on", "off", "ask"]},
     "font_px?": {"type": "integer", "minimum": 12, "maximum": 20}, "last_cwd?": {"type": "string", "max_length": 1024, "no_control": true, "no_hidden": true},
     "last_view?": {"type": "string", "enum": ["start", "files", "session"]}, "last_session?": {"type": "string", "max_length": 64, "charset": "id"}, "show_hidden?": {"type": "boolean"},
-    "fold_answers?": {"type": "boolean"}, "call_tab?": {"type": "boolean"}, "claude_chrome?": {"type": "boolean"}, "goes_on?": {"type": "boolean"}, "global_rules?": {"type": "boolean"}, "claude_ai?": {"type": "boolean"},
+    "fold_answers?": {"type": "boolean"}, "call_tab?": {"type": "boolean"}, "claude_chrome?": {"type": "boolean"}, "agy_chrome?": {"type": "boolean"}, "goes_on?": {"type": "boolean"}, "global_rules?": {"type": "boolean"}, "claude_ai?": {"type": "boolean"},
     "dir_history?": {"type": "array", "max_items": 48, "items": {"is": "dir_history_item"}}, "dir_history_idx?": {"type": "integer", "minimum": 0, "maximum": 47},
     "dir_bookmarks?": {"type": "array", "max_items": 48, "items": {"is": "dir_bookmark_item"}}
   },

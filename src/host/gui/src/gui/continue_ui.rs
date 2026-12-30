@@ -260,8 +260,14 @@ impl App {
         }
     }
 
-    /// Asks the host, and shows the new session (a refusal is said on the bottom line; nothing was made then).
+    /// Asks the host asynchronously, closing the panel immediately and guarding against duplicate submissions.
     fn continue_go(&mut self, from: &str, kind: &'static str, again: Option<&str>, outside: Option<&Outside>) {
+        self.panel_close();
+        if !self.ui.inflight.cont.insert(from.to_string()) {
+            self.ui.flash = Some("Continue in: already in progress.".into());
+            self.dirty = true;
+            return;
+        }
         let mut request = json!({"op": "session.continue", "session": from, "kind": kind});
         if let Some(o) = outside {
             request = json!({"op": "session.continue", "conversation": {"program": o.program, "id": o.id}, "kind": kind});
@@ -272,8 +278,15 @@ impl App {
         if let Some(new) = again {
             request["again"] = json!(new);
         }
-        let reply = self.host_call_within(request, CALL_SECONDS);
-        self.continue_done(from, kind, reply, outside.is_some());
+        self.ui.flash = Some("Continuing conversation...".into());
+        self.dirty = true;
+        let (from_owned, is_outside) = (from.to_string(), outside.is_some());
+        let _ = self.spawn_host_call(request, CALL_SECONDS, move |_| super::jobs::AsyncJob::SessionContinue { from: from_owned, kind, outside: is_outside });
+    }
+
+    pub(crate) fn on_continue_done(&mut self, from: String, kind: &'static str, outside: bool, reply: Value) {
+        self.ui.inflight.cont.remove(&from);
+        self.continue_done(&from, kind, reply, outside);
     }
 
     fn continue_done(&mut self, from: &str, kind: &'static str, reply: Value, outside: bool) {
@@ -282,6 +295,9 @@ impl App {
         if reply["ok"] != json!(1) {
             self.ui.flash = Some(format!("Continue in: {}", refusal(reply["error"].as_str().unwrap_or("unknown"))));
             return;
+        }
+        if self.ui.flash.as_deref() == Some("Continuing conversation...") {
+            self.ui.flash = None;
         }
         let new = reply["session"].as_str().unwrap_or("").to_string();
         let made = Made { new: new.clone(), from: from.to_string(), kind, at: self.clock_now(), verdict: None, outside };

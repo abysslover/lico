@@ -278,7 +278,10 @@ fn exit_and_continue_goes_on_in_an_empty_context_and_exit_ends_the_session_and_k
         wait_upto(Duration::from_secs(30), || w.ui()["panel"].is_null().then_some(()));
         let after = wait_upto(Duration::from_secs(30), || {
             let s = conn.session(sid);
-            (s["state"] == "running" && s["generation"].as_i64() > before["generation"].as_i64()).then_some(s)
+            (s["state"] == "running"
+                && s["generation"].as_i64() > before["generation"].as_i64()
+                && s["contexts"]["number"].as_i64() > before["contexts"]["number"].as_i64())
+            .then_some(s)
         });
         assert!(after["name"] == before["name"] && after["context"]["used"].as_u64().unwrap_or(0) != 301_000, "{after}");
         wait_upto(Duration::from_secs(30), || screen_rows(w).iter().any(|r| r.starts_with("[new context]")).then_some(()));

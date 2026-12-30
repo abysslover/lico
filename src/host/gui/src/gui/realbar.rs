@@ -132,14 +132,19 @@ impl App {
     pub(crate) fn toggle_virtual_display(&mut self) {
         let Some(row) = self.selected_row().cloned() else { return };
         let op = if row.virtual_display.is_empty() { "display.ensure" } else { "display.stop" };
-        let reply = self.host_call(json!({"op": op, "session": row.session}));
+        let name = row.name().to_string();
+        let _ = self.spawn_host_call(json!({"op": op, "session": row.session}), 8, move |_| super::jobs::AsyncJob::Display { op, name });
+        self.dirty = true;
+    }
+
+    pub(crate) fn on_display_done(&mut self, op: &'static str, name: String, reply: Value) {
         self.send("{\"op\":\"status\"}");
         if reply["ok"] == json!(1) {
             if op == "display.ensure" {
                 let d = reply["display"].as_str().unwrap_or("");
-                self.ui.flash = Some(format!("Virtual display {d} started for '{}'.", row.name()));
+                self.ui.flash = Some(format!("Virtual display {d} started for '{name}'."));
             } else {
-                self.ui.flash = Some(format!("Virtual display stopped for '{}'.", row.name()));
+                self.ui.flash = Some(format!("Virtual display stopped for '{name}'."));
             }
         } else {
             let err = reply["error"].as_str().unwrap_or("failed");

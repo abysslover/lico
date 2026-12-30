@@ -218,7 +218,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("clipboard.done", "error") => valid_str(value, 32),
             ("clipboard.done", "bytes") => in_range(value, 0, i64::MAX),
             ("clipboard.done", "width" | "height") => in_range(value, 1, 8000),
-            ("settings.set", "clipboard_write" | "agent_panes" | "agent_panes_pause" | "agent_talk" | "notifications" | "fold_answers" | "show_hidden" | "call_tab" | "claude_chrome" | "goes_on" | "global_rules" | "claude_ai") => value.is_boolean(),
+            ("settings.set", "clipboard_write" | "agent_panes" | "agent_panes_pause" | "agent_talk" | "notifications" | "fold_answers" | "show_hidden" | "call_tab" | "claude_chrome" | "agy_chrome" | "goes_on" | "global_rules" | "claude_ai") => value.is_boolean(),
             ("settings.set", "native_claude" | "native_codex") => matches!(value.as_str(), Some("on" | "off" | "ask")),
             ("settings.set", "group_by") => matches!(value.as_str(), Some("account" | "workspace")),
             ("settings.set", "theme") => matches!(value.as_str(), Some("dark" | "light" | "system")),
@@ -282,6 +282,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
                 "chat_verbosity",
                 "call_tab",
                 "claude_chrome",
+                "agy_chrome",
                 "goes_on",
                 "global_rules", "claude_ai",
                 "font_px",
@@ -541,6 +542,9 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
             let reply = crate::admin::apply_settings(shared, crate::host_settings::Patch::of_map(request));
             if reply.is_ok() && (request.contains_key("native_claude") || request.contains_key("native_codex")) {
                 crate::chats::prewarm(shared, std::sync::Arc::new(crate::chats_port::HostAccountsPort)); // a provider's own home was turned on: its index is built now, not by the first list that asks
+            }
+            if reply.is_ok() && request.contains_key("agy_chrome") {
+                crate::account_keys::sync_agy_chrome_all(shared);
             }
             reply
         }

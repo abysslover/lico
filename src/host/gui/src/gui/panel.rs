@@ -76,8 +76,8 @@ pub(crate) fn auto_open_off() -> bool {
     std::env::var_os("LICO_NO_AUTO_OPEN").is_some()
 }
 
-/// How long the window waits for an ordinary reply of the host.
-const CALL_SECONDS: u64 = 8;
+/// How long the window waits for an ordinary fast reply of the host (kept under 3 s so no synchronous call can trigger WM freeze dialogs).
+const CALL_SECONDS: u64 = 2;
 
 impl App {
     pub(crate) fn host_call(&self, request: Value) -> Value {
@@ -122,7 +122,17 @@ impl App {
                     self.dirty = true;
                 }
             }
-            AsyncJob::SessionStart { req_id, created_cwd } => self.on_form_start_done(req_id, created_cwd, done.reply),
+            AsyncJob::SessionOptions { req_id } => self.on_session_options_done(req_id, done.reply),
+            AsyncJob::InitialDir => self.on_initial_dir_done(done.reply),
+            AsyncJob::SessionStart { req_id, created_cwd, one_touch, renew_session } => self.on_form_start_done(req_id, created_cwd, one_touch, renew_session, done.reply),
+            AsyncJob::SessionRenew { session, generation, agy, switch_new } => self.on_session_renew_done(session, generation, agy, switch_new, done.reply),
+            AsyncJob::SessionContinue { from, kind, outside } => self.on_continue_done(from, kind, outside, done.reply),
+            AsyncJob::SessionPurge { ask, worktree } => self.on_session_purge_done(ask, worktree, done.reply),
+            AsyncJob::TransferSend { req_id, from, to, source, text_len } => self.on_transfer_send_done(req_id, from, to, source, text_len, done.reply),
+            AsyncJob::TabPlace { session, before } => self.on_tab_place_done(session, before, done.reply),
+            AsyncJob::Display { op, name } => self.on_display_done(op, name, done.reply),
+            AsyncJob::Search { req_id, scope_all } => self.on_search_done(req_id, scope_all, done.reply),
+            AsyncJob::SearchJump { req_id, session, seq } => self.on_search_jump_done(req_id, session, seq, done.reply),
             AsyncJob::SidebarDir { .. } => self.on_sidebar_async(done.job, done.reply),
             AsyncJob::SidebarNavSave => self.on_sidebar_nav_saved(done.reply),
             AsyncJob::Talk { of } => self.talk_told(&of, &done.reply),
@@ -649,33 +659,21 @@ impl App {
                 }
                 let Some(p) = self.ui.panel.as_ref() else { return };
                 if let Some(a) = key.to_digit(10).and_then(|d| p.accounts.get((d as usize).wrapping_sub(1))).cloned() {
-                    if self.ui.ssh_hosts.contains_key(&a.0) && a.1 == "codex" {
-                        let acct_id = a.0.clone();
+                    let acct_id = a.0.clone();
+                    if let Some(p) = self.ui.panel.as_mut() {
+                        p.account = a.0;
+                        p.provider = a.1;
+                        p.login = json!({"checking": true});
+                        p.step = Step::Actions;
+                        p.confirm = None;
+                        p.notice.clear();
+                    }
+                    let req = json!({"op": "account.login.status", "account": acct_id.clone(), "check": true});
+                    let has_proxy = self.ui.proxy.is_some();
+                    let req_id = self.spawn_host_call(req, 6, move |req_id| AsyncJob::AccountCheck { req_id, account: acct_id });
+                    if has_proxy {
                         if let Some(p) = self.ui.panel.as_mut() {
-                            p.account = a.0;
-                            p.provider = a.1;
-                            p.login = json!({"checking": true});
-                            p.step = Step::Actions;
-                            p.confirm = None;
-                            p.notice.clear();
-                        }
-                        let req = json!({"op": "account.login.status", "account": acct_id.clone(), "check": true});
-                        let has_proxy = self.ui.proxy.is_some();
-                        let req_id = self.spawn_host_call(req, 6, move |req_id| AsyncJob::AccountCheck { req_id, account: acct_id });
-                        if has_proxy {
-                            if let Some(p) = self.ui.panel.as_mut() {
-                                p.pending_check_req = req_id;
-                            }
-                        }
-                    } else {
-                        let status = self.host_call(json!({"op": "account.login.status", "account": a.0, "check": true}));
-                        if let Some(p) = self.ui.panel.as_mut() {
-                            p.account = a.0;
-                            p.provider = a.1;
-                            p.login = json!({"signed_in": status["signed_in"]});
-                            p.step = Step::Actions;
-                            p.confirm = None;
-                            p.notice.clear();
+                            p.pending_check_req = req_id;
                         }
                     }
                 }

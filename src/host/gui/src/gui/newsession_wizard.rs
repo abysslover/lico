@@ -115,7 +115,7 @@ fn page_of(field: Field) -> usize {
 
 impl App {
     /// An icon is enabled when Local LLM (needs no install/account), `agy` when installed, or `claude`/`codex` when an account exists (locally installed or SSH remote).
-    fn wizard_tile_enabled(&self, p: &Panel, kind: &str) -> bool {
+    pub(super) fn wizard_tile_enabled(&self, p: &Panel, kind: &str) -> bool {
         match kind {
             "local" => true,
             "agy" => self.provider_is_installed_with_panel(p, "agy"),
@@ -236,13 +236,7 @@ impl App {
         if !self.one_touch_ready() {
             return false;
         }
-        self.form_start();
-        if self.wizard_page() == Some(0) {
-            // a start that worked has closed the panel: this one did not, so the rows are shown with the reason the start left (the step clears the notice, so it is put back)
-            let why = self.ui.panel.as_ref().map(|p| p.notice.clone()).unwrap_or_default();
-            self.wizard_go(1);
-            self.with_form(|p, _| p.notice = why);
-        }
+        self.form_start_inner(true);
         true
     }
     pub(super) fn wizard_page(&self) -> Option<usize> {
@@ -333,13 +327,21 @@ impl App {
     /// when the left lists none the host gives it a workspace of its own), in `auto` as every program starts (`M25-P09`: the host answers each request of the program with the one-shot yes and says so;
     /// the program's own skip flag is never passed; the Session menu switches to asking). It has no account and no other step. A start the host refuses leaves the person on the pictures with the reason in the notice.
     pub(crate) fn agy_session_start(&mut self) {
+        if self.ui.panel.as_ref().and_then(|p| p.form.as_ref()).is_some_and(|f| f.pending_start_req != 0) {
+            return;
+        }
         let cwd = self.terminal_start_dir();
         let mut request = json!({"op": "session.create", "kind": "agy", "mode": "auto"});
         if let Some(dir) = &cwd {
             request["cwd"] = json!(dir);
         }
-        let reply = self.host_call(request);
-        self.finish_form_start(cwd, reply);
+        if let Some(p) = self.ui.panel.as_mut() { p.notice = "Starting session...".into(); }
+        self.dirty = true;
+        let has_proxy = self.ui.proxy.is_some();
+        let req_id = self.spawn_host_call(request, 8, move |req_id| super::super::AsyncJob::SessionStart { req_id, created_cwd: cwd, one_touch: false, renew_session: None });
+        if has_proxy {
+            self.with_form(|_, f| if f.pending_start_req == 0 { f.pending_start_req = req_id; });
+        }
     }
 
     /// Goes to a step: the input line gives its text back to its row first, and takes the text of the row that has the focus on the new step.
@@ -347,6 +349,7 @@ impl App {
         self.form_store();
         self.with_form(|p, f| {
             p.notice.clear();
+            f.user_touched = true;
             f.host_popup_open = false;
             if let Some(w) = f.wiz.as_mut() {
                 w.page = page;

@@ -196,20 +196,52 @@ impl App {
         self.context_pick(&key.to_ascii_uppercase().to_string());
     }
 
-    /// The conversation goes on in a new session of `kind`, which comes to the front; when that cannot be, this session is as it was.
-    fn go_on_in(&mut self, ask: &Ask, kind: &str) {
-        let reply = self.host_call_within(json!({"op": "session.renew", "session": ask.session, "generation": ask.generation, "kind": kind}), RENEW_SECONDS);
+    /// Dispatches `session.renew` asynchronously on a worker thread, closing the panel immediately and guarding against duplicate submissions.
+    fn start_renew(&mut self, ask: &Ask, kind: Option<&str>, agy: bool) {
         self.panel_close();
-        self.send("{\"op\":\"status\"}");
-        if let Some(new) = reply["session"].as_str().filter(|_| reply["ok"] == json!(1)) {
-            self.show(new, None);
+        if !self.ui.inflight.renew.insert(ask.session.clone()) {
+            self.ui.flash = Some("Already renewing this session...".into());
+            self.dirty = true;
+            return;
         }
-        self.ui.flash = Some(match reply["error"].as_str() {
-            None if reply["ok"] == json!(1) => "The conversation goes on here, in a new session.".into(),
-            Some("no_conversation_yet") => "Not done: nothing was said in this session yet.".into(),
-            Some("read_only") => "Not done: another program drives this conversation.".into(),
-            code => format!("Not done: {}. This session is as it was.", lico_gui_primitives::words::clause(code.unwrap_or("host_unreachable"))),
-        });
+        self.ui.flash = Some("Renewing session...".into());
+        self.dirty = true;
+        let mut req = json!({"op": "session.renew", "session": ask.session, "generation": ask.generation});
+        if let Some(k) = kind {
+            req["kind"] = json!(k);
+        }
+        let (session, generation, switch_new) = (ask.session.clone(), ask.generation, kind.is_some());
+        let _ = self.spawn_host_call(req, RENEW_SECONDS, move |_| super::AsyncJob::SessionRenew { session, generation, agy, switch_new });
+    }
+
+    /// Handles the asynchronous `session.renew` reply from the host.
+    pub(crate) fn on_session_renew_done(&mut self, session: String, generation: i64, agy: bool, switch_new: bool, reply: serde_json::Value) {
+        self.ui.inflight.renew.remove(&session);
+        self.send("{\"op\":\"status\"}");
+        if switch_new {
+            if let Some(new) = reply["session"].as_str().filter(|_| reply["ok"] == json!(1)) {
+                self.show(new, None);
+            }
+            self.ui.flash = Some(match reply["error"].as_str() {
+                None if reply["ok"] == json!(1) => "The conversation goes on here, in a new session.".into(),
+                Some("no_conversation_yet") => "Not done: nothing was said in this session yet.".into(),
+                Some("read_only") => "Not done: another program drives this conversation.".into(),
+                code => format!("Not done: {}. This session is as it was.", lico_gui_primitives::words::clause(code.unwrap_or("host_unreachable"))),
+            });
+        } else {
+            let shorter = agy && reply["generation"] == json!(generation); // (the program is the same)
+            self.ui.flash = Some(match reply["error"].as_str() {
+                None if reply["late"] == json!(true) && shorter => "The conversation is not short yet. The session goes on, and the hand-over is kept for it.".into(),
+                None if reply["late"] == json!(true) => "The program has not said yet that its conversation is empty. The session goes on, and the hand-over is kept for it.".into(),
+                None if reply["ok"] == json!(1) && shorter => "The session goes on in a short context.".into(),
+                Some("not_shortened") => "Not done: the context could not be shortened. The session goes on as it was.".into(),
+                None if reply["ok"] == json!(1) => "The session goes on in an empty context.".into(),
+                Some("no_conversation_yet") => "Not done: nothing was said in this session yet.".into(),
+                Some("read_only") => "Not done: another program drives this conversation.".into(),
+                code => format!("Not done: {}. If the session is closed, Ctrl+R brings it back.", lico_gui_primitives::words::clause(code.unwrap_or("host_unreachable"))),
+            });
+        }
+        self.dirty = true;
     }
 
     pub(crate) fn context_pick(&mut self, key: &str) {
@@ -227,28 +259,13 @@ impl App {
                 self.send_input(&ask.session, ask.generation, "/compact".into(), false);
                 self.ui.flash = Some(if working { "It is compacted when this turn ends, and goes on by itself.".into() } else { "Compacting: the session goes on when it is done.".into() });
             }
-            RENEW if offered => {
-                let reply = self.host_call_within(json!({"op": "session.renew", "session": ask.session, "generation": ask.generation}), RENEW_SECONDS);
-                self.panel_close();
-                let shorter = agy && reply["generation"] == json!(ask.generation); // (the program is the same)
-                self.ui.flash = Some(match reply["error"].as_str() {
-                    None if reply["late"] == json!(true) && shorter => "The conversation is not short yet. The session goes on, and the hand-over is kept for it.".into(),
-                    None if reply["late"] == json!(true) => "The program has not said yet that its conversation is empty. The session goes on, and the hand-over is kept for it.".into(),
-                    None if reply["ok"] == json!(1) && shorter => "The session goes on in a short context.".into(),
-                    Some("not_shortened") => "Not done: the context could not be shortened. The session goes on as it was.".into(),
-                    None if reply["ok"] == json!(1) => "The session goes on in an empty context.".into(),
-                    Some("no_conversation_yet") => "Not done: nothing was said in this session yet.".into(),
-                    Some("read_only") => "Not done: another program drives this conversation.".into(),
-                    code => format!("Not done: {}. If the session is closed, Ctrl+R brings it back.", lico_gui_primitives::words::clause(code.unwrap_or("host_unreachable"))),
-                });
-                self.send("{\"op\":\"status\"}");
-            }
+            RENEW if offered => self.start_renew(&ask, None, agy),
             _ if offered && NUMBERS.contains(&key) => {
                 let provider = row.map(|r| r.provider.clone()).unwrap_or_default();
                 let chosen = others(&provider).find(|o| o.0 == key);
                 match chosen {
                     Some((_, "local", _)) => self.form_go_on_local((ask.session, ask.generation)), // which server and which model: the steps of a new session ask it
-                    Some((_, kind, _)) => self.go_on_in(&ask, kind),
+                    Some((_, kind, _)) => self.start_renew(&ask, Some(kind), false),
                     None => {}
                 }
             }

@@ -4,6 +4,7 @@ mod accounts;
 mod approvals;
 mod borrowed;
 mod chats;
+mod chrome;
 mod contract;
 mod first_input;
 mod helpers;

@@ -2,11 +2,21 @@
 //! (`App::spawn_host_call`) and handles the answer when the event loop gets it. Moved out of `panel.rs`, which has a size limit, without any change; the one request on a connection of its own
 //! (`call_socket_within`) is here too, since `M25-P28e` needed the room.
 
+use std::collections::HashSet;
 use std::io::{BufRead, BufReader, Write};
 use lico_os::unix::net::UnixStream;
 use std::time::Duration;
 
 use serde_json::{json, Value};
+
+/// Per-session in-flight guards for asynchronous long-running RPCs so double-clicks never queue duplicate host calls.
+#[derive(Default)]
+pub(crate) struct InFlight {
+    pub renew: HashSet<String>,
+    pub cont: HashSet<String>,
+    pub send: HashSet<String>,
+    pub purge: HashSet<String>,
+}
 
 pub(crate) enum AsyncJob {
     FilesDir { req_id: u64, ssh_host: String, dir: String, keep_cursor: bool, fallback_tilde: bool, refreshed: bool },
@@ -16,7 +26,17 @@ pub(crate) enum AsyncJob {
     Services { account: String },
     /// The entries of one service (`account.keys.entries`), and the end of a key that was given to the keyring (`M33-P29`).
     ServiceUsers { account: String, service: String }, KeyKept { account: String },
-    SessionStart { req_id: u64, created_cwd: Option<String> },
+    SessionOptions { req_id: u64 },
+    InitialDir,
+    SessionStart { req_id: u64, created_cwd: Option<String>, one_touch: bool, renew_session: Option<String> },
+    SessionRenew { session: String, generation: i64, agy: bool, switch_new: bool },
+    SessionContinue { from: String, kind: &'static str, outside: bool },
+    SessionPurge { ask: super::panel::confirm::Ask, worktree: Option<&'static str> },
+    TransferSend { req_id: u64, from: String, to: String, source: super::panel::sendto::Source, text_len: usize },
+    TabPlace { session: String, before: Option<String> },
+    Display { op: &'static str, name: String },
+    Search { req_id: u64, scope_all: bool },
+    SearchJump { req_id: u64, session: String, seq: i64 },
     SidebarDir { req_id: u64, ssh_host: Option<String>, dir: String, keep_page: bool, fallback_root: bool },
     SidebarNavSave,
     SidebarChats { req_id: u64, scope_key: String, page: usize },
@@ -88,3 +108,7 @@ pub(crate) fn call_socket_within(socket: &str, request: Value, seconds: u64) -> 
         }
     }
 }
+
+#[cfg(test)]
+#[path = "async_rpc_tests.rs"]
+mod async_rpc_tests;

@@ -425,6 +425,90 @@ pub(super) fn footer_lines(f: &Form) -> Vec<String> {
 }
 
 impl App {
+    /// Applies asynchronous `session.options` results without blocking the event loop or clobbering edits the user already made.
+    pub(crate) fn on_session_options_done(&mut self, req_id: u64, options: Value) {
+        if self.ui.proxy.is_none() {
+            self.form_open_from(options);
+            return;
+        }
+        let matched = self.ui.panel.as_ref().filter(|p| p.step == Step::NewSession).and_then(|p| p.form.as_ref()).is_some_and(|f| f.pending_options_req == req_id);
+        if !matched { return; }
+        let words = |list: &Value| -> Vec<String> { list.as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect() };
+        let last = &options["last"];
+        let saved_cwd = self.ui.saved_cwd.clone();
+        let mut need_recheck = false;
+        let mut update_wiz_focus = false;
+        self.with_form(|p, f| {
+            f.pending_options_req = 0;
+            let (mut models, mut efforts, mut codex) = (words(&options["models"]), words(&options["efforts"]), ["models", "efforts"].map(|k| words(&options["codex"][k])));
+            f.recent = words(&options["recent"]);
+            let kept = local_rows::remembered(last);
+            if p.notice.is_empty() {
+                p.notice = match (options["ok"] == json!(1), options["issue"].as_str()) {
+                    (false, _) => format!("Could not ask the host for the choices: {}.", lico_gui_primitives::words::clause(options["error"].as_str().unwrap_or("unknown"))),
+                    (true, Some("help_unreadable")) => "The claude program's own help could not be read: only the default model and effort are offered.".into(),
+                    (true, Some(_)) => "The claude program's help was not recognised: only the default model and effort are offered.".into(),
+                    _ => String::new(),
+                };
+            }
+            if !f.user_touched && f.going_on.is_none() && f.wiz.is_none_or(|w| w.page == 0) {
+                if !f.folder_preset && saved_cwd.is_empty() {
+                    if let Some(c) = last["cwd"].as_str().filter(|c| !c.is_empty()) {
+                        f.folder = c.to_string();
+                        f.checked_folder = "\x00".to_string();
+                        need_recheck = true;
+                    }
+                }
+                if let Some(k) = last["kind"].as_str().filter(|k| PROVIDERS.contains(k)) {
+                    p.provider = k.to_string();
+                    p.account = last["account"].as_str().filter(|id| p.accounts.iter().any(|a| a.0 == *id && a.1 == p.provider)).map_or_else(|| p.first_account(), str::to_string);
+                    f.local = k == "local";
+                    if f.wiz.is_none() { f.focus = if f.local { Field::Server } else { Field::Folder }; }
+                    update_wiz_focus = f.wiz.is_some();
+                }
+                p.mode = if last["mode"] == json!("default") { "default" } else { "auto" };
+                let again = matches!(p.provider.as_str(), "claude" | "codex") && last["kind"] == json!(p.provider);
+                let chosen = |key: &str, offered: &mut Vec<String>| match last[key].as_str() {
+                    Some(v) if again => {
+                        if !offered.iter().any(|o| o == v) { offered.push(v.to_string()); }
+                        v.to_string()
+                    }
+                    _ => DEFAULT.to_string(),
+                };
+                let [codex_models, codex_efforts] = &mut codex;
+                let (of_model, of_effort) = if p.provider == "codex" { (codex_models, codex_efforts) } else { (&mut models, &mut efforts) };
+                (f.model, f.effort) = (chosen("model", of_model), chosen("effort", of_effort));
+            }
+            (f.models, f.efforts, f.codex) = (models, efforts, codex);
+            if kept.is_some() && !f.scanned && f.servers.is_empty() {
+                let (local_hosts, local_host_idx) = host_choices(&p.ssh_hosts, kept.as_ref(), f.sidebar_host.as_deref());
+                let initial_host = local_hosts.get(local_host_idx).and_then(|h| h.as_deref());
+                if kept.as_ref().is_some_and(|k| k.ssh_host.as_deref() == initial_host) {
+                    f.local_hosts = local_hosts;
+                    f.local_host_idx = local_host_idx;
+                    f.host_popup_sel = local_host_idx;
+                    f.local_model = kept.as_ref().map_or_else(String::new, |s| s.models[0].clone());
+                    f.servers = kept.iter().cloned().collect();
+                    f.server = 0;
+                }
+            }
+            f.kept = kept;
+        });
+        if update_wiz_focus {
+            let pick = self.ui.panel.as_ref().map(|p| {
+                let kind = if PROVIDERS.contains(&p.provider.as_str()) && self.wizard_tile_enabled(p, &p.provider) {
+                    p.provider.as_str()
+                } else {
+                    PROVIDERS.iter().copied().find(|k| self.wizard_tile_enabled(p, k)).unwrap_or("local")
+                };
+                wizard::PICKS.iter().position(|k| *k == kind).unwrap_or(0)
+            }).unwrap_or(0);
+            self.with_form(|_, f| f.focus = Field::Pick(pick));
+        }
+        if need_recheck { self.form_check_git(); self.form_resume(); }
+        self.dirty = true;
+    }
+
     /// A click on a line of the candidates (under the rows and the line of keys, after a blank line and the heading) chooses that server (and advances to step 3 in the wizard); false when the line is none of them.
     pub(super) fn candidate_click(&mut self, line: usize) -> bool {
         let pick = self.with_form(|_, f| {

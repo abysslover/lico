@@ -66,7 +66,7 @@ pub struct Patch<'a> {
     /// Whether a session of Claude is connected to the Chrome of the person (`M33-P16`): only when they said so, for that browser is signed in as them.
     pub claude_chrome: Option<bool>,
     /// Whether a conversation near its limit goes on by itself in an empty context (`M33-P17`): it does by default.
-    pub goes_on: Option<bool>, pub global_rules: Option<bool>, pub claude_ai: Option<bool>,
+    pub goes_on: Option<bool>, pub global_rules: Option<bool>, pub claude_ai: Option<bool>, pub agy_chrome: Option<bool>,
 }
 
 impl<'a> Patch<'a> {
@@ -95,7 +95,7 @@ impl<'a> Patch<'a> {
             call_tab: map.get("call_tab").and_then(Value::as_bool),
             claude_chrome: map.get("claude_chrome").and_then(Value::as_bool),
             goes_on: map.get("goes_on").and_then(Value::as_bool),
-            global_rules: map.get("global_rules").and_then(Value::as_bool), claude_ai: map.get("claude_ai").and_then(Value::as_bool),
+            global_rules: map.get("global_rules").and_then(Value::as_bool), claude_ai: map.get("claude_ai").and_then(Value::as_bool), agy_chrome: map.get("agy_chrome").and_then(Value::as_bool),
         }
     }
 }
@@ -428,7 +428,7 @@ pub fn status_json(handoff_dir: &Path) -> Value {
     for key in ["call_tab", "goes_on", "global_rules"].into_iter().filter(|key| kept.get(*key) == Some(&json!(false))) {
         out[key] = json!(false); // only when it is not the default, as the theme
     }
-    for key in ["claude_chrome", "claude_ai"].into_iter().filter(|key| kept.get(*key) == Some(&json!(true))) {
+    for key in ["claude_chrome", "claude_ai", "agy_chrome"].into_iter().filter(|key| kept.get(*key) == Some(&json!(true))) {
         out[key] = json!(true);
     }
     if let PanesState::Paused { secs_left } = agent_panes_state(&path) {
@@ -501,7 +501,7 @@ pub fn update_settings_at(handoff_dir: &Path, patch: Patch<'_>, now: u64) -> lic
         && patch.chat_verbosity.is_none()
         && patch.call_tab.is_none()
         && patch.claude_chrome.is_none()
-        && (patch.goes_on, patch.global_rules, patch.claude_ai) == (None, None, None)
+        && (patch.goes_on, patch.global_rules, patch.claude_ai, patch.agy_chrome) == (None, None, None, None)
     {
         return Err("bad_request");
     }
@@ -636,7 +636,7 @@ pub fn update_settings_at(handoff_dir: &Path, patch: Patch<'_>, now: u64) -> lic
         }
         None => {}
     }
-    for (key, value, usual) in [("call_tab", patch.call_tab, true), ("claude_chrome", patch.claude_chrome, false), ("goes_on", patch.goes_on, true), ("global_rules", patch.global_rules, true), ("claude_ai", patch.claude_ai, false)] {
+    for (key, value, usual) in [("call_tab", patch.call_tab, true), ("claude_chrome", patch.claude_chrome, false), ("agy_chrome", patch.agy_chrome, false), ("goes_on", patch.goes_on, true), ("global_rules", patch.global_rules, true), ("claude_ai", patch.claude_ai, false)] {
         match value {
             Some(value) if value != usual => drop(map.insert(key.into(), json!(value))),
             Some(_) => drop(map.remove(key)), // (only what is not the default is kept)

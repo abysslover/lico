@@ -144,14 +144,14 @@ pub struct UiState {
     pub clicked: Option<(std::time::Instant, String)>, // the last click on a row of the list, or the one on the speech bubble that ended the internal events: a second one soon after is a double click
     pub mem: memrow::Look, // the host's and the window's own memory, and the row under the mouse
     pub clipboard_write: bool, pub agent_talk_asks: bool, pub opened_at: u64, pub focus_seq: u64, pub agent_panes_off: bool, pub agent_panes_paused: Option<u64>, pub pane_cues: Vec<super::pane_cue::PaneCue>, // the host's setting `clipboard_write` (whether the agent tool is offered); `agent_panes` false: the person switched the agents' control of the panes off (on is the default), or paused it for `agent_panes_paused` more seconds (`M24-P07`); what agents did lately in which pane tab, as the last `status` said (`M24-P05b`)
-    pub notifications_off: bool, pub claude_chrome: bool, pub compacts_instead: bool, pub rules_stay_out: bool, pub claude_ai: bool, pub group_by_workspace: bool, pub font_px: u8, pub show_events: bool, pub chat_detail: bool, pub show_hidden: bool, // view settings
+    pub notifications_off: bool, pub claude_chrome: bool, pub agy_chrome: bool, pub compacts_instead: bool, pub rules_stay_out: bool, pub claude_ai: bool, pub group_by_workspace: bool, pub font_px: u8, pub show_events: bool, pub chat_detail: bool, pub show_hidden: bool, // view settings
     pub line_styles: Vec<u8>, // per-buffer-line style tag (`0` non-transcript, `1 + (role & STYLE_MASK)` transcript, `filetitle::TAG` more with titles of files, and `transcript::whose`)
     pub seen_finished: HashMap<String, i64>, // last seen `finished_seq` per viewed session
     pub window_title: String, // last X11 title set by `sync_window_title`
     pub search: search::SearchBar, // on-demand find bar (`Ctrl+F` / `Ctrl+Shift+F`)
     pub words: super::words_ui::WordsStore, // persisted machine-wide word search state across session switches (`M33-P32`)
     pub real_screen: Vec<super::realbar::RealEntry>, // active time-bounded real-screen grants
-    pub saved_cwd: String, pub saved_view: String, pub saved_session: String, pub restored_once: bool, pub panel_rows: usize, pub panel_cols: usize, pub async_seq: u64, // M05/M06 workspace & async state
+    pub saved_cwd: String, pub saved_view: String, pub saved_session: String, pub restored_once: bool, pub panel_rows: usize, pub panel_cols: usize, pub async_seq: u64, pub(crate) inflight: super::jobs::InFlight, // M05/M06 workspace & async state
 }
 
 pub(super) fn display_cols(text: &str) -> usize {

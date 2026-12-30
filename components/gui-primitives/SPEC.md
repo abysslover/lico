@@ -1,4 +1,4 @@
-# lico-gui-primitives 0.0.46: the specification
+# lico-gui-primitives 0.0.47: the specification
 
 **Purpose.** Provide the Layer-0 rendering primitives for the Lico window: software pixel blitting and clipping, dark/light/system theme colour mapping, scroll-step shift planning, cached `cosmic-text` labels/buttons/hitboxes, and drawn pixel icons, with no dependency on the window state (`App`, `UiState`), host, or OS windowing crates.
 
@@ -37,6 +37,8 @@
 - 0.0.6 (M31-P07r): `Action::StopTurn`.
 
 ## Changes
+
+0.0.47: Korean translations for the opt-in `agy may use my Chrome` setting and its toggle flash notices (M33-P68).
 
 0.0.46: Retired Bot UI primitives (`Action::BotSwitch`, `Action::SidebarBotEntry`, the four retired Bot error codes `unknown_bot`/`bot_exists`/`bot_pinned`/`not_in_folder`, and unused Bot entries in `lang/ko.txt`); `Icon::Bot` now serves `New session` (M33-P67).
 
