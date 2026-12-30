@@ -14,6 +14,7 @@ pub use copies::{copies, Copy};
 pub use lico_util::sha256;
 mod sources;
 #[cfg(test)]
+#[path = "../../../tests/components/archive/unit/tests.rs"]
 mod tests;
 
 use lico_os::unix::fs::{DirBuilderExt, OpenOptionsExt};

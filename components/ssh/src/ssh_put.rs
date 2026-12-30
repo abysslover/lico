@@ -79,5 +79,5 @@ pub fn put_files_within(shared: &Shared, host: &str, files: Vec<Outgoing>, timeo
 }
 
 #[cfg(test)]
-#[path = "ssh_put_tests.rs"]
+#[path = "../../../tests/components/ssh/unit/ssh_put_tests.rs"]
 mod tests;

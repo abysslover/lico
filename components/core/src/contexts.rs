@@ -151,5 +151,5 @@ pub fn status(all: &[Context]) -> Option<Value> {
 }
 
 #[cfg(test)]
-#[path = "contexts_tests.rs"]
+#[path = "../../../tests/components/core/unit/contexts_tests.rs"]
 mod tests;

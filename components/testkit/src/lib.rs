@@ -30,4 +30,5 @@ pub fn copied(from: &Path, to: &Path) {
 }
 
 #[cfg(test)]
+#[path = "../../../tests/components/testkit/unit/tests.rs"]
 mod tests;

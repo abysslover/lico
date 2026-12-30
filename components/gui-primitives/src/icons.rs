@@ -624,5 +624,5 @@ pub fn draw(buf: &mut [u32], width: usize, height: usize, icon: Icon, r: Rect, i
 }
 
 #[cfg(test)]
-#[path = "icons_tests.rs"]
+#[path = "../../../tests/components/gui-primitives/unit/icons_tests.rs"]
 mod tests;

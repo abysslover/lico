@@ -1,23 +1,25 @@
 {
   "component": "lico-vt",
   "cost": {
+    "batch_compile_s": 38.9,
+    "batch_size": 59,
     "budget": {
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 6.7,
-    "peak_mib": 20.4,
-    "wall_s": 2.84
+    "compile_s": 0.7,
+    "peak_mib": 20.0,
+    "wall_s": 2.99
   },
-  "date": "2026-12-26",
-  "hash": "29b87b2604f237170f441c2eb9e389a43b5c560517abe6e0717c7482f0d43239",
+  "date": "2026-12-30",
+  "hash": "e8368f61f3427876c73cadf27d40c794fb61fead7ba8766cf9cae5d2d1c90b98",
   "inputs": {
     "dependencies": [],
     "externals": [],
     "files": [
       [
         "Cargo.toml",
-        "36d6a56b9537a3ef8b44d891da5348a65e554b864a1ad01b0c2d5ec11f990ad9"
+        "544056a3d78e72656d5816b94b5847fb4f1fdb3ccd142b40f55e518cebe41343"
       ],
       [
         "SPEC.md",
@@ -60,27 +62,27 @@
         "2aac08b22b5d8b49dba1a120d9043b657e78d9dfa47bb3d0ec30deef3c5ec94e"
       ],
       [
-        "tests/common/mod.rs",
+        "tests/components/vt/common/mod.rs",
         "2e0a67ad95f3ac937ed9c75aeaf1fc622f2f00cba665fdefcf215da191a43572"
       ],
       [
-        "tests/contract.rs",
+        "tests/components/vt/contract.rs",
         "9e481d72361a1d97ebd10235d2ca8c086982a073650488d2d35f237eb10a3881"
       ],
       [
-        "tests/invariants.rs",
+        "tests/components/vt/invariants.rs",
         "44707730ddc73c66685e23ff358fa6b2f5d3bcf68afd3e40dd9ffad2ca132c58"
       ],
       [
-        "tests/kept.rs",
+        "tests/components/vt/kept.rs",
         "85b6cd748c2a95ed07961ffd9238c4804f0bef7891ef441cf88e5052b55f3a9d"
       ],
       [
-        "tests/keys.rs",
+        "tests/components/vt/keys.rs",
         "223e7bab01d7f0f005dcd87083de77719d6b14fb44dc744c6fee6c48ca26cdc7"
       ],
       [
-        "tests/screen.rs",
+        "tests/components/vt/screen.rs",
         "1e240834e000a22ff02da06ae5fbd874e4b58ed5fb88076d33c4977a8bbd3e14"
       ]
     ],
@@ -93,7 +95,7 @@
     "ignored": 0,
     "passed": 109
   },
-  "surface_hash": "da486f2d9ac471f90f8bb69dc1dace8b942e0a57de0616c9743925539f881b96",
+  "surface_hash": "80181f9e9de86f2d10fe74a26af287e0b473712f52b6211453bff8d02ae30f37",
   "tool": "lico-xtask 0.1.0",
   "version": "0.1.3"
 }

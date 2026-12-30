@@ -166,5 +166,5 @@ impl App {
 }
 
 #[cfg(test)]
-#[path = "scrollbar_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/scrollbar_tests.rs"]
 mod tests;

@@ -314,5 +314,5 @@ fn deliver(shared: &Arc<Shared>, head: &Head, project: Option<&std::path::Path>,
 }
 
 #[cfg(test)]
-#[path = "continued_tests.rs"]
+#[path = "../../../../../tests/host/hostd/unit/ipc/continued_tests.rs"]
 mod tests;

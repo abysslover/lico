@@ -184,5 +184,5 @@ impl App {
 }
 
 #[cfg(test)]
-#[path = "limits_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/limits_tests.rs"]
 mod tests;

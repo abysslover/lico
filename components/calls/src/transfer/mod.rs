@@ -399,6 +399,8 @@ pub(crate) fn hand_over_full_gated(shared: &Shared, from: &str, to: &str, gate: 
 }
 
 #[cfg(test)]
+#[path = "../../../../tests/components/calls/unit/transfer/tests.rs"]
 mod tests;
 #[cfg(test)]
+#[path = "../../../../tests/components/calls/unit/transfer/conversation_tests.rs"]
 mod conversation_tests;

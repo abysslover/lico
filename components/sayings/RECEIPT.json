@@ -1,20 +1,22 @@
 {
   "component": "lico-sayings",
   "cost": {
+    "batch_compile_s": 38.9,
+    "batch_size": 59,
     "budget": {
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 118.1,
+    "compile_s": 0.7,
     "peak_mib": 0.0,
-    "wall_s": 0.01
+    "wall_s": 0.0
   },
-  "date": "2026-12-28",
-  "hash": "3f643ba0b0a94eee6fa025fa7ba31b766a49663554f2c87a9cdf7b872deaae31",
+  "date": "2026-12-30",
+  "hash": "14211a3f90c943f865df698eb5ef9689681752bc633e8531017454da3b107a1b",
   "inputs": {
     "dependencies": [
       {
-        "hash": "1c3eba4aa61c8710d8ab07472b95a2fc9b626038ba57ff6b9b46b53e8024b66e",
+        "hash": "826a0c7807bb64458c0696c40bb33ef9bc31365b2a212375f496bc0ba2bce332",
         "name": "lico-util"
       }
     ],
@@ -22,7 +24,7 @@
     "files": [
       [
         "Cargo.toml",
-        "160c5320e92f3c8f2588464c2256e0c127fc5833c54869c7b5a882bbe105141b"
+        "cbb566c53807c5117e6ca82255b4826e9470164af1142e445aed0c2eb23f96c6"
       ],
       [
         "SPEC.md",
@@ -30,7 +32,7 @@
       ],
       [
         "src/injected.rs",
-        "acc846c6dda4c009c1ec2b02f22c1dac25534853d633ae60e32f84c0a067df48"
+        "7e822a901874ef50913be0cf709846403ded407c9bfc65f8560f44f1297ae6be"
       ],
       [
         "src/lib.rs",
@@ -38,15 +40,27 @@
       ],
       [
         "src/messages.rs",
-        "c2370c752d1390f4f99ad6155d22b0b59fbd4607be5cef570a396400c140d61a"
+        "69fd2c7fe671b08099fe921a89349b1cadaf1cf54bb64cb324c4197196698c28"
       ],
       [
         "src/said.rs",
-        "21a20d2a14e269bf2e3e0b4cb8a8f0996b7ed402b68dbf7ac69844bcc00638af"
+        "b44fa710dd70051b4cb72fc35704d5a5faf8b90f0187b167a32ecca97423c646"
       ],
       [
-        "tests/contract.rs",
+        "tests/components/sayings/contract.rs",
         "551ca53cd65404a77fdb0f6cfbee5477ff46c8d72382ac5c93ad45013f268930"
+      ],
+      [
+        "tests/components/sayings/unit/injected__tests.rs",
+        "5b5d2fe521418fa40c9fb0fe21c4ee25e943c43cc8213225507e744d8c90e7c9"
+      ],
+      [
+        "tests/components/sayings/unit/messages__tests.rs",
+        "bc97fd1bfb9eb826c4ea489444732cb3c94808bca56c08e90ee0dc98032717ca"
+      ],
+      [
+        "tests/components/sayings/unit/said__tests.rs",
+        "08b1a9cd3b152ff21ed69aa0e628e01edbf0f7df8e5d2e9bc8257ac34d02418f"
       ]
     ],
     "lock": "c8829ba71ebbc5068b3fe78bf7b3916ab51a975dbda68ea6f508d94e587241b0",
@@ -58,7 +72,7 @@
     "ignored": 0,
     "passed": 17
   },
-  "surface_hash": "b77f1798765136deff42a7d2d8229f2b9c40aa0a61a378d0a7d75aff7b29db34",
+  "surface_hash": "1275ee5c7e635b3f474208cd287202c6ba584bc54a02002b44ab45828a819f96",
   "tool": "lico-xtask 0.1.0",
   "version": "0.0.3"
 }

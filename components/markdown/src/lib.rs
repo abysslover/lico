@@ -14,4 +14,5 @@ pub fn page(text: &str, cols: usize, cells: fn(char) -> usize) -> Page {
 }
 
 #[cfg(test)]
+#[path = "../../../tests/components/markdown/unit/tests.rs"]
 mod tests;

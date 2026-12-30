@@ -196,5 +196,5 @@ impl App {
 }
 
 #[cfg(test)]
-#[path = "reconnect_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/reconnect_tests.rs"]
 mod tests;

@@ -113,5 +113,5 @@ pub(crate) fn test_lock() -> MutexGuard<'static, ()> {
 }
 
 #[cfg(test)]
-#[path = "capture_files_tests.rs"]
+#[path = "../../../tests/components/host-fs/unit/capture_files_tests.rs"]
 mod tests;

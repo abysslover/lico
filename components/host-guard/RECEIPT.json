@@ -1,46 +1,46 @@
 {
   "component": "lico-host-guard",
   "cost": {
-    "batch_compile_s": 12.7,
-    "batch_size": 12,
+    "batch_compile_s": 38.9,
+    "batch_size": 59,
     "budget": {
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 1.1,
-    "peak_mib": 14.2,
-    "wall_s": 1.33
+    "compile_s": 0.7,
+    "peak_mib": 14.8,
+    "wall_s": 1.31
   },
   "date": "2026-12-30",
-  "hash": "191b8ec948aaa86aabde8c62bdfe27cd4351e7fd000e0ddc3393ad7e233ae293",
+  "hash": "40d2943f9a6467c282cb863f751a5fb34ccd1b8b73ea1436d2c13653add81cd8",
   "inputs": {
     "dependencies": [
       {
-        "hash": "e8f3d586a35e8539f68aa906ebaf318493631cf641adfd39e5f35729b8728748",
+        "hash": "25f255c4b56d6b0deb8f1a6b3601eecbe9c3b735a4fb5beddf55779518ce2ab4",
         "name": "lico-core"
       },
       {
-        "hash": "ebfe10cf0049414c20a5f7b14d05f16e3766a0e63ff8fb687b20b5b150288d90",
+        "hash": "e87a348cb38ca712f484762f23cb6bef91a954b8eccd0c05a6982c79585cc7df",
         "name": "lico-memguard"
       },
       {
-        "hash": "dd7ae425e38f8c89c5b34f658594402e02f0710c9ccfc9647563ffc0a1d57cc0",
+        "hash": "eab0850c642310a1a942ab18c1d41a101c0c57872bc517a0217cdd8535be1d0e",
         "name": "lico-offered"
       },
       {
-        "hash": "60c6b106affcf25a10997fdd24b385d6c6e019fec8cdef9c0e38c1646f0d69e9",
+        "hash": "6be403b8a553f789205431dae53a05c56010f52706cfa8a68e35c8a1dc1320e3",
         "name": "lico-os"
       },
       {
-        "hash": "32baccd4e952b0b191f38f79a914bae45eb029adcb4de8ae97af4afccce80e14",
+        "hash": "6adf99fdfdcbb3bc5b89f196fa6ce689b04df94ee039a25949b7910b792db37d",
         "name": "lico-reach"
       },
       {
-        "hash": "eda44794750ed6bf87894cd984565b481e2e5ad8039d96dfdfec5d400821cf62",
+        "hash": "036b80c2500dbca23faf3871d4e02de46efc17707b8a10ce1c006ed37b786621",
         "name": "lico-text"
       },
       {
-        "hash": "1c3eba4aa61c8710d8ab07472b95a2fc9b626038ba57ff6b9b46b53e8024b66e",
+        "hash": "826a0c7807bb64458c0696c40bb33ef9bc31365b2a212375f496bc0ba2bce332",
         "name": "lico-util"
       }
     ],
@@ -51,7 +51,7 @@
     "files": [
       [
         "Cargo.toml",
-        "0eb5204a66a2ed05cc54e18828c6eaabb2543b13ace273994a7ea503b7af0023"
+        "976498e0835582e20206c6d60152cccd6c71e26afd3e6368dc8ee499eca9bceb"
       ],
       [
         "SPEC.md",
@@ -59,11 +59,7 @@
       ],
       [
         "src/account_issue.rs",
-        "3a978ff323d56b0d4f391a98e2566ef2e9e23f6561523bf2aba8ac8be6c5eba5"
-      ],
-      [
-        "src/account_issue/tests.rs",
-        "334de8f1508bb945dafb21ca18838237a030122f1aa7097f195b31529d685900"
+        "8e7b0b07d86f73e954b704848e301e5ed0c45480138c2d3428f050a5ad4e24c6"
       ],
       [
         "src/broker.rs",
@@ -71,55 +67,35 @@
       ],
       [
         "src/call_limits.rs",
-        "2d1c923549d4c3aff9c7c93b1231e370f34de1eed7fe68808e8abe3c74f6bbe1"
-      ],
-      [
-        "src/call_limits_tests.rs",
-        "484519678a6421c0409858eedcc24150ac94763d43c1d92a4c50bb100fa97fde"
+        "977fe8dc86d6b1d0e8d4d4934c2d5cc60a92bac06f00c27ffb7f9bc7dc83490b"
       ],
       [
         "src/client.rs",
-        "fb1818f770d57eed94fa97023ee5cc0c858fcfce49f684c1262d3b2fc0feb02e"
-      ],
-      [
-        "src/client_tests.rs",
-        "51747ff1bfc93ddefc56ee4c6fb434641f9debc6e6e45cbc643089732bf3d3ac"
+        "709905dd725bf33725001beae6501459d650b0a1c194e4d96414c664e1245398"
       ],
       [
         "src/guard.rs",
-        "ab4fa3866f700e9ccf07be3224724c4da7b50442d152732b3e4f05ccf61ec6c5"
+        "912b9b624dd11b4e954b635f06f0ddb4d6405b6a72296a7c682d41fc3493a426"
       ],
       [
         "src/handoff.rs",
-        "062fbe8099c25bc40a7cf3d5ab778c254761f9ff11fab2ab287bd78e42e14eaa"
+        "6fb6228477d4e3b116e13c680560b9af24468e35834efd824243607982497906"
       ],
       [
         "src/handoff_migrate.rs",
-        "23aab8bf37c84bfe1ddd010c681002665894e433059d387296a2640b0c2f0eeb"
-      ],
-      [
-        "src/handoff_migrate_tests.rs",
-        "15bc47524b4d39db7e9ed35534263e04e6eb36136328478d5215aee77be7b91b"
+        "9c3c29f1f0f5aa3b7e7531f7e4d83b245840384bf360377dfd46bb9f3a91d085"
       ],
       [
         "src/held.rs",
-        "ddd0de9c6ff600c1bc66dd2625023da8fab1c1342869a02a3a8710cb2d366c38"
-      ],
-      [
-        "src/held/tests.rs",
-        "6d92f076dd03b40c38e282a9b71cd7ad56f86b11dacdd4cc26f0de2969d54c2d"
+        "7b50501483129f6b1d4a16dff0cb5cc2cebc7740711c2f4fd83afe89f298f7a1"
       ],
       [
         "src/inbox_read/mod.rs",
-        "95d9bc8ad5ce53f7920b069a38dc746891ffe35a4a006156d1abf4a9077e795c"
-      ],
-      [
-        "src/inbox_read/tests.rs",
-        "ac62a176a68997f4d2bdbc6aab63ba20e46ac51b8a1c9a78137e110431f1f8bb"
+        "1f341d26901e12b804ba15d942fada7f246f748a230e7b66593052702e71124c"
       ],
       [
         "src/key_door.rs",
-        "7388046a0f1c86f41d4bf95e18d538cb5561a8d895781f2b2353ba28bb903857"
+        "b0e3f0607a0a84649c3a1447a563ba37ef4d914aa30d79e3fa00e4bdd4a546aa"
       ],
       [
         "src/lib.rs",
@@ -127,39 +103,83 @@
       ],
       [
         "src/offered_probe.rs",
-        "fb88761b77f069b31ebba4b6ca55a3c72bb99499381dad9dec75a1ed2b9ed655"
-      ],
-      [
-        "src/offered_probe/tests.rs",
-        "19762e0ae60b3ca1ee86696dccf27942571dd5fb3e9f0807290263b916dcb034"
+        "edda574cc3d2bb731c725cf500bff02579e20146efb9c92b636789fa647e718b"
       ],
       [
         "src/project_file.rs",
-        "c3da3c963aa2fbad69ee42fd13b4f9b8863ddce3868da71e138c1458a64ec35a"
-      ],
-      [
-        "src/project_file_tests.rs",
-        "3a25d4e982fc1e17c77b75e8d61f706573fc794a8dfa9271c38b5c5f4ed7b13f"
+        "9bbc2514c55fc26fc032f18fdb35430fccc60ee2b20119119e4215edba662d76"
       ],
       [
         "src/project_images.rs",
-        "514b0a3f3c61ed3e7dd8babbceeadc84bbd843b861f6dad28294ee8940738988"
-      ],
-      [
-        "src/project_images_tests.rs",
-        "b98c90d75042eecb82bd06ea716bddbd585f1d4fa1c851ebf8b859f28a14ed60"
+        "bce8042934962c855a2e0355c6f950c84ef825c7e46eae6fe853153ff6907773"
       ],
       [
         "src/quota.rs",
-        "6ee7c1f4df67f226c88b71c1bab823038ab56aa6e2fabb37e5338917272159be"
+        "31f0714905e9abc1aa66494b05ee2fe69e1f74ee41bad420654fb17666a2e816"
       ],
       [
         "src/tokens.rs",
-        "2f0c89227636799844b48b8c304a04b5a5019909fe22823fb321f5776cbee3c8"
+        "46bfc828d4fb6da90e8b7741d268e68a31919906071c9c1a6b8e2d0b9c5d338b"
       ],
       [
-        "tests/contract.rs",
+        "tests/components/host-guard/contract.rs",
         "9dfecd4e462d973f0474429e6199947cca6ff774fda43e1bc2d1d4986009fda2"
+      ],
+      [
+        "tests/components/host-guard/unit/account_issue/tests.rs",
+        "334de8f1508bb945dafb21ca18838237a030122f1aa7097f195b31529d685900"
+      ],
+      [
+        "tests/components/host-guard/unit/call_limits_tests.rs",
+        "484519678a6421c0409858eedcc24150ac94763d43c1d92a4c50bb100fa97fde"
+      ],
+      [
+        "tests/components/host-guard/unit/client_tests.rs",
+        "51747ff1bfc93ddefc56ee4c6fb434641f9debc6e6e45cbc643089732bf3d3ac"
+      ],
+      [
+        "tests/components/host-guard/unit/guard__tests.rs",
+        "7d39edf51d94cb18378842a20aee74bf1ac3e3ecddca562dec556661fb860a3f"
+      ],
+      [
+        "tests/components/host-guard/unit/handoff__tests.rs",
+        "1b350714d4650bb1bdd97efba43d37589ca1411005eb92832098d18d94645197"
+      ],
+      [
+        "tests/components/host-guard/unit/handoff_migrate_tests.rs",
+        "15bc47524b4d39db7e9ed35534263e04e6eb36136328478d5215aee77be7b91b"
+      ],
+      [
+        "tests/components/host-guard/unit/held/tests.rs",
+        "6d92f076dd03b40c38e282a9b71cd7ad56f86b11dacdd4cc26f0de2969d54c2d"
+      ],
+      [
+        "tests/components/host-guard/unit/inbox_read/tests.rs",
+        "ac62a176a68997f4d2bdbc6aab63ba20e46ac51b8a1c9a78137e110431f1f8bb"
+      ],
+      [
+        "tests/components/host-guard/unit/key_door__tests.rs",
+        "d044e9e5c9e568434168c76fcd40e85636c56cbdaab2b10d99ad0418dc0e3c65"
+      ],
+      [
+        "tests/components/host-guard/unit/offered_probe/tests.rs",
+        "19762e0ae60b3ca1ee86696dccf27942571dd5fb3e9f0807290263b916dcb034"
+      ],
+      [
+        "tests/components/host-guard/unit/project_file_tests.rs",
+        "3a25d4e982fc1e17c77b75e8d61f706573fc794a8dfa9271c38b5c5f4ed7b13f"
+      ],
+      [
+        "tests/components/host-guard/unit/project_images_tests.rs",
+        "b98c90d75042eecb82bd06ea716bddbd585f1d4fa1c851ebf8b859f28a14ed60"
+      ],
+      [
+        "tests/components/host-guard/unit/quota__tests.rs",
+        "51d4c7ab79fbb9a59ecdbdff6ab4fa3c42b7984db9493b886662347467482d63"
+      ],
+      [
+        "tests/components/host-guard/unit/tokens__tests.rs",
+        "9aea1a7543c8c73e5c8d19bd98aab665e8df093f0a48c97e9f984c17a1b338cb"
       ]
     ],
     "lock": "c8829ba71ebbc5068b3fe78bf7b3916ab51a975dbda68ea6f508d94e587241b0",
@@ -171,7 +191,7 @@
     "ignored": 1,
     "passed": 108
   },
-  "surface_hash": "e5659b30e58bea4cb5ffee2a574e9ae32d5cceab806be5e0bfbe8512b0b6fbf1",
+  "surface_hash": "186c249a97eae48b36f5be230a000c768afcf03214af5ac5a91bc20dbe6482ef",
   "tool": "lico-xtask 0.1.0",
   "version": "0.0.21"
 }

@@ -43,5 +43,5 @@ pub(super) fn tag(of: Option<&Of>) -> String {
 }
 
 #[cfg(test)]
-#[path = "find_contexts_tests.rs"]
+#[path = "../../../../../tests/host/hostd/unit/ipc/find_contexts_tests.rs"]
 mod tests;

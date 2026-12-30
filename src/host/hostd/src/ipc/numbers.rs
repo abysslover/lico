@@ -215,5 +215,5 @@ fn conversations(shared: &Shared, state: &Path, chats: &[ChatItem]) -> (Value, V
 }
 
 #[cfg(test)]
-#[path = "numbers_tests.rs"]
+#[path = "../../../../../tests/host/hostd/unit/ipc/numbers_tests.rs"]
 mod tests;

@@ -138,5 +138,5 @@ pub(crate) fn format_fleet_reply(op: &str, reply: &Value) -> String {
 }
 
 #[cfg(test)]
-#[path = "fleet_ui_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/fleet_ui_tests.rs"]
 mod tests;

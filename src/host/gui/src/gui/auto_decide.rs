@@ -209,5 +209,5 @@ impl App {
 }
 
 #[cfg(test)]
-#[path = "auto_decide_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/auto_decide_tests.rs"]
 mod tests;

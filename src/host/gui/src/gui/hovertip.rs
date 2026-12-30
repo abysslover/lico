@@ -306,5 +306,5 @@ impl App {
 }
 
 #[cfg(test)]
-#[path = "hovertip_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/hovertip_tests.rs"]
 mod tests;

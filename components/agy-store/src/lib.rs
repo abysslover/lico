@@ -13,9 +13,11 @@ mod summaries;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 #[cfg(test)]
+#[path = "../../../tests/components/agy-store/unit/tests.rs"]
 mod tests;
 mod wal;
 #[cfg(test)]
+#[path = "../../../tests/components/agy-store/unit/wal_tests.rs"]
 mod wal_tests;
 
 use lico_os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};

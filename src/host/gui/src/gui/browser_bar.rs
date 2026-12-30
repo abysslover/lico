@@ -233,5 +233,5 @@ impl App {
 }
 
 #[cfg(test)]
-#[path = "browser_bar_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/browser_bar_tests.rs"]
 mod tests;

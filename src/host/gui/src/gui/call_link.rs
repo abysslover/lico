@@ -198,5 +198,5 @@ pub(crate) fn names_a_call(text: &str, marks: &[String]) -> bool {
 }
 
 #[cfg(test)]
-#[path = "call_link_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/call_link_tests.rs"]
 mod tests;

@@ -477,5 +477,5 @@ pub fn after_peer_deliver(shared: &Shared, outcome: &AfterPeerDeliver<'_>) {
 
 
 #[cfg(test)]
-#[path = "hooks_tests.rs"]
+#[path = "../../../tests/components/core/unit/hooks_tests.rs"]
 mod tests;

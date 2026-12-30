@@ -196,4 +196,5 @@ pub fn forget(dir: &Path) -> usize {
 }
 
 #[cfg(test)]
+#[path = "../../../tests/components/pages/unit/tests.rs"]
 mod tests;

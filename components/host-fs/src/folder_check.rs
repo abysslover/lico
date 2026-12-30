@@ -42,5 +42,5 @@ pub fn is_own_state(shared: &Shared, canonical: &Path) -> bool {
 }
 
 #[cfg(test)]
-#[path = "folder_check_tests.rs"]
+#[path = "../../../tests/components/host-fs/unit/folder_check_tests.rs"]
 mod tests;

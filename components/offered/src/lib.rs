@@ -295,4 +295,5 @@ pub fn wait_for(token: &str, rx: &Receiver<Result<Value, String>>, limit: Durati
 }
 
 #[cfg(test)]
+#[path = "../../../tests/components/offered/unit/tests.rs"]
 mod tests;

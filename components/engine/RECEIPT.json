@@ -1,23 +1,25 @@
 {
   "component": "lico-engine",
   "cost": {
+    "batch_compile_s": 38.9,
+    "batch_size": 59,
     "budget": {
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 10.1,
+    "compile_s": 0.7,
     "peak_mib": 0.0,
-    "wall_s": 0.01
+    "wall_s": 0.0
   },
-  "date": "2026-12-25",
-  "hash": "359a94309a3c94857b95dd9756353e00522e192bc741fb28401089783dc145a7",
+  "date": "2026-12-30",
+  "hash": "5d0d0ed765914209e87567b8dc92cdeced71f060f171533d4b01e9bdfc893ac4",
   "inputs": {
     "dependencies": [],
     "externals": [],
     "files": [
       [
         "Cargo.toml",
-        "fed1aa4eb635b9961033cb5c67da7ac8ddeccc1ef8b8c556b119aa493e3d730a"
+        "7a7edede973f01b21ea44aa9688a89ef3b1dd9d8fa9e3aeb91295c294bfcdbfa"
       ],
       [
         "SPEC.md",
@@ -28,11 +30,11 @@
         "92d62f3e3e9c3c5df4c1cf2f62f7464ead6e8918d675ff522f4c19cb0a364921"
       ],
       [
-        "tests/contract.rs",
+        "tests/components/engine/contract.rs",
         "4aff1b885f200cc3a08a101bd69e098f04028eff13b11d82199aa8ca383dc3fa"
       ],
       [
-        "tests/fixtures/moli_v1_1_25_listing.txt",
+        "tests/components/engine/fixtures/moli_v1_1_25_listing.txt",
         "139c89f468a292165223679b5bdedce4ad1766ea5d885d1d4077b98bc67da69b"
       ]
     ],
@@ -45,7 +47,7 @@
     "ignored": 0,
     "passed": 9
   },
-  "surface_hash": "359a94309a3c94857b95dd9756353e00522e192bc741fb28401089783dc145a7",
+  "surface_hash": "5d0d0ed765914209e87567b8dc92cdeced71f060f171533d4b01e9bdfc893ac4",
   "tool": "lico-xtask 0.1.0",
   "version": "0.1.0"
 }

@@ -221,4 +221,5 @@ pub fn refuse_if_held(program: &str, id: Option<&str>) -> Result<(), &'static st
 }
 
 #[cfg(test)]
+#[path = "../../../tests/components/host-guard/unit/held/tests.rs"]
 mod tests;

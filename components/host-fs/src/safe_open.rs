@@ -147,5 +147,5 @@ impl Fault {
 }
 
 #[cfg(test)]
-#[path = "safe_open_tests.rs"]
+#[path = "../../../tests/components/host-fs/unit/safe_open_tests.rs"]
 mod tests;

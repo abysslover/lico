@@ -114,5 +114,5 @@ pub(crate) fn call_socket_within(socket: &str, request: Value, seconds: u64) -> 
 }
 
 #[cfg(test)]
-#[path = "async_rpc_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/async_rpc_tests.rs"]
 mod async_rpc_tests;

@@ -21,6 +21,7 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 #[cfg(test)]
+#[path = "../../../../tests/components/screen-tools/unit/helper/tests.rs"]
 mod tests;
 
 /// The most of a job's standard error that is kept, for the detail of an error.

@@ -469,5 +469,5 @@ pub fn tint(list: AttrsList, text: &str) -> AttrsList {
 }
 
 #[cfg(test)]
-#[path = "sendto_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/sendto_tests.rs"]
 pub(in crate::gui) mod tests;

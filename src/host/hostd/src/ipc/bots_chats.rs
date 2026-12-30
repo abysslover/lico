@@ -638,5 +638,5 @@ pub(super) fn candidates(items: &[ChatItem], stamps: &[Option<Stamp>]) -> Vec<Ca
 }
 
 #[cfg(test)]
-#[path = "bots_chats_tests.rs"]
+#[path = "../../../../../tests/host/hostd/unit/ipc/bots_chats_tests.rs"]
 mod tests;

@@ -347,4 +347,5 @@ pub fn take_over_all(said: &Map<String, Value>) {
 }
 
 #[cfg(test)]
+#[path = "../../../tests/components/driver/unit/tests.rs"]
 mod tests;

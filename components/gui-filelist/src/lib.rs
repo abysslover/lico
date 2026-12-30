@@ -247,5 +247,5 @@ impl Press {
 }
 
 #[cfg(test)]
-#[path = "tests.rs"]
+#[path = "../../../tests/components/gui-filelist/unit/tests.rs"]
 mod tests;

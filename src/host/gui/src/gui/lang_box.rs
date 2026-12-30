@@ -247,5 +247,5 @@ impl App {
 }
 
 #[cfg(test)]
-#[path = "lang_box_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/lang_box_tests.rs"]
 mod tests;

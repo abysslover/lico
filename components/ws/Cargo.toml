@@ -4,6 +4,7 @@ version = "0.3.0"
 edition = "2021"
 description = "A WebSocket (RFC 6455) connection between two ends on this machine: the client role, and behind a feature the server role for tests; loopback only, no TLS, no extensions."
 publish = false
+autotests = false
 
 [lib]
 path = "src/lib.rs"
@@ -17,6 +18,10 @@ server = []
 [dev-dependencies]
 # The tests of the client talk to the server role of this same crate.
 lico-ws = { path = ".", features = ["server"] }
+
+[[test]]
+name = "contract"
+path = "../../tests/components/ws/contract.rs"
 
 [package.metadata.lico]
 purpose = "A WebSocket connection between two ends on this machine: loopback addresses only, the client role (and the server role behind a feature, for tests), message framing with caps, deadlines and cancellation, with no TLS, no proxy, no extensions and no thread."

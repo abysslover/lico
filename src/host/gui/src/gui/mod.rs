@@ -5,9 +5,11 @@ mod approval_modal;
 mod browser_cues;
 mod browser_strip;
 #[cfg(test)]
+#[path = "../../../../../tests/host/gui/unit/gui/browser_strip_tests.rs"]
 mod browser_strip_tests;
 mod browser_view;
 #[cfg(test)]
+#[path = "../../../../../tests/host/gui/unit/gui/browser_view_tests.rs"]
 mod browser_view_tests;
 mod call_column;
 mod call_link;
@@ -19,12 +21,14 @@ mod fonts;
 mod mention_popup;
 mod slash;
 mod newest; mod helpers; mod tasks; mod limits; mod look; mod drafts; mod goal; mod parted; mod pace;
-mod menu; mod pane_cue; mod scroll_rows; mod long_line; mod turn_stop; mod back_button; #[cfg(test)] mod pane_cue_tests; // the menus; the agents' control of the panes (the cue, the switch, the stop key's words)
+mod menu; mod pane_cue; mod scroll_rows; mod long_line; mod turn_stop; mod back_button; #[cfg(test)] #[path = "../../../../../tests/host/gui/unit/gui/pane_cue_tests.rs"]
+mod pane_cue_tests; // the menus; the agents' control of the panes (the cue, the switch, the stop key's words)
 mod panel; mod provider_install_ui; mod migrate_ui; mod fleet_ui;
 mod signin_ui; // a lost login: the key on the cards, the sign-in screen it opens and the way back (`M25-P23b`)
 mod picture; mod drop_ui; // a pasted picture; what is dragged onto the window (`M29-P14`)
 mod realbar;
 #[cfg(test)]
+#[path = "../../../../../tests/host/gui/unit/gui/scroll_oracle.rs"]
 mod scroll_oracle;
 mod sidebar;
 mod sidebar_calls;

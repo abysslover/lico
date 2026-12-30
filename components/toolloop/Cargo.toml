@@ -4,6 +4,7 @@ version = "0.1.2"
 edition = "2021"
 description = "One turn of a local session as pure logic over four ports: ask the model, hand its tool calls to the host, feed the results back, within limits."
 publish = false
+autotests = false
 
 [lib]
 path = "src/lib.rs"
@@ -17,6 +18,14 @@ serde_json = { version = "=1.0.154", default-features = false, features = ["std"
 lico-llm-http = { path = "../llm-http" }
 lico-llm-fake = { path = "../llm-fake" }
 lico-convo = { path = "../convo" }
+
+[[test]]
+name = "contract"
+path = "../../tests/components/toolloop/contract.rs"
+
+[[test]]
+name = "end_to_end"
+path = "../../tests/components/toolloop/end_to_end.rs"
 
 [package.metadata.lico]
 purpose = "One turn of a local session as pure logic over four ports (model, tools, record, environment): the person's message goes in, the model is asked, its tool calls are handed to the host one by one within limits, their results go back, until the model is done, a tool waits for the person, or a limit is reached."

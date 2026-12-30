@@ -11,8 +11,10 @@
 
 mod decisions;
 #[cfg(test)]
+#[path = "../../../../../tests/host/hostd/unit/board_ops/list_tests.rs"]
 mod list_tests;
 #[cfg(test)]
+#[path = "../../../../../tests/host/hostd/unit/board_ops/tests.rs"]
 mod tests;
 
 use lico_board::store::{Card, NewCard, MAX_BODY, MAX_NOTE, MAX_OPTIONS, MAX_TITLE};

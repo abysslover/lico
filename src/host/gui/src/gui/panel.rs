@@ -779,5 +779,5 @@ mod newsession;
 pub(super) mod sendto;
 
 #[cfg(test)]
-#[path = "panel_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/panel_tests.rs"]
 mod tests;

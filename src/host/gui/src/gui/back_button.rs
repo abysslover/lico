@@ -99,5 +99,5 @@ impl App {
 }
 
 #[cfg(test)]
-#[path = "back_button_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/back_button_tests.rs"]
 mod tests;

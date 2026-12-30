@@ -323,5 +323,5 @@ pub(super) fn run(shared: &Arc<Shared>, request: &Map<String, Value>) -> Reply {
 }
 
 #[cfg(test)]
-#[path = "project_migrate_tests.rs"]
+#[path = "../../../../../tests/host/hostd/unit/ipc/project_migrate_tests.rs"]
 mod tests;

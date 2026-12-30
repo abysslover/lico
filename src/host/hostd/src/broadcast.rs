@@ -328,5 +328,5 @@ pub fn ipc_broadcast(shared: &Shared, request: &Map<String, Value>, agent_caller
 }
 
 #[cfg(test)]
-#[path = "broadcast_tests.rs"]
+#[path = "../../../../tests/host/hostd/unit/broadcast_tests.rs"]
 mod tests;

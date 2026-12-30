@@ -81,5 +81,5 @@ pub fn found(shared: &Shared, host: &str, kept: Vec<Kept>) -> Vec<ChatItem> {
 }
 
 #[cfg(test)]
-#[path = "kept_tests.rs"]
+#[path = "../../../../tests/components/chats/unit/chats/kept_tests.rs"]
 mod tests;

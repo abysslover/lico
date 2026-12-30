@@ -4,6 +4,7 @@ version = "0.0.29"
 edition = "2021"
 description = "Chat indexing, live external-process detection, transcript seeding/following, readback, native home entries, and provider record checking, without host state ownership."
 publish = false
+autotests = false
 
 [lib]
 path = "src/lib.rs"
@@ -32,6 +33,10 @@ lico-host-guard = { path = "../host-guard", features = ["testing"] }
 lico-records = { path = "../records", features = ["testing"] }
 lico-ssh = { path = "../ssh", features = ["testing"] }
 lico-zstd = { path = "../zstd", features = ["testing"] }
+
+[[test]]
+name = "contract"
+path = "../../tests/components/chats/contract.rs"
 
 [package.metadata.lico]
 purpose = "Discover and index Claude, Codex, and agy chats across local and SSH accounts or native provider homes, seed and follow resumed transcripts, serve history/stamps readback, expose native account entries, and run provider record checks via an injected AccountsPort trait."

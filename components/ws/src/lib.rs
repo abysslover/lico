@@ -5,6 +5,7 @@
 mod frame;
 mod sha1;
 #[cfg(test)]
+#[path = "../../../tests/components/ws/unit/tests.rs"]
 mod tests;
 
 pub use frame::{encode_frame, Decoder, Incoming, Op, Role};

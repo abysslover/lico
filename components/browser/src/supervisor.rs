@@ -627,5 +627,5 @@ fn run_effects(setup: &Setup, caller: &Caller, id: &str, fx: Vec<Effect>) {
 }
 
 #[cfg(test)]
-#[path = "supervisor_tests.rs"]
+#[path = "../../../tests/components/browser/unit/supervisor_tests.rs"]
 mod tests;

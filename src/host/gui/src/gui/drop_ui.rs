@@ -295,5 +295,5 @@ impl App {
 }
 
 #[cfg(test)]
-#[path = "drop_ui_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/drop_ui_tests.rs"]
 mod tests;

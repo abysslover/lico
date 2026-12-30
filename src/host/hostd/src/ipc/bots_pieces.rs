@@ -111,5 +111,5 @@ pub(super) fn texts_in(program: &str, home: &Path, id: &str, size: u64) -> Resul
 }
 
 #[cfg(test)]
-#[path = "bots_pieces_tests.rs"]
+#[path = "../../../../../tests/host/hostd/unit/ipc/bots_pieces_tests.rs"]
 mod tests;

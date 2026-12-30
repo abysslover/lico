@@ -11,6 +11,7 @@ mod pty;
 mod tab;
 mod typed;
 #[cfg(test)]
+#[path = "../../../tests/components/terminal/unit/tests.rs"]
 mod tests;
 
 pub use ops::{child_env, choose_shell, valid, valid_tab_id, Host, SshOpen, Terminals, DEFAULT_SIZE, MAX_INPUT, MAX_TERMINALS, NAMES};

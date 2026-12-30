@@ -124,5 +124,5 @@ pub fn refusal(code: &str) -> String {
 }
 
 #[cfg(test)]
-#[path = "call_limits_tests.rs"]
+#[path = "../../../tests/components/host-guard/unit/call_limits_tests.rs"]
 mod tests;

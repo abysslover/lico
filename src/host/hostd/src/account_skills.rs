@@ -507,5 +507,5 @@ fn remove_managed_dir(path: &Path) {
 }
 
 #[cfg(test)]
-#[path = "account_skills_tests.rs"]
+#[path = "../../../../tests/host/hostd/unit/account_skills_tests.rs"]
 mod tests;

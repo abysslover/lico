@@ -49,17 +49,5 @@ pub fn day_from(text: &str) -> Option<i64> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_day_is_written_and_read_back_and_a_sum_never_goes_round() {
-        assert_eq!((day_text(20_814), day_from("2026-12-27")), ("2026-12-27".to_string(), Some(20_814)));
-        assert_eq!((day_from("2026-12-2"), day_from("2026-13-27"), day_from("yesterday!")), (None, None, None));
-        let mut used = Used { fresh: u64::MAX, again: 1, out: 2 };
-        used.add(Used { fresh: 1, again: 1, out: 1 });
-        assert_eq!((used, used.work()), (Used { fresh: u64::MAX, again: 2, out: 3 }, u64::MAX));
-        let noon = 20_814 * 86_400 + 43_200;
-        assert!((day_of(noon) - 20_814).abs() <= 1, "within the day beside it, whatever the machine's zone is");
-    }
-}
+#[path = "../../../tests/components/usage/unit/lib__tests.rs"]
+mod tests;

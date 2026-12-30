@@ -4,6 +4,7 @@
 
 pub mod check;
 #[cfg(test)]
+#[path = "../../../../tests/components/chats/unit/records/tests.rs"]
 mod tests;
 
 use lico_records::Found;

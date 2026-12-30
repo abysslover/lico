@@ -4,6 +4,7 @@ version = "0.0.3"
 edition = "2021"
 description = "What a saying is in a record of Claude Code or Codex: whose it is, what it says and when, with what a program wrote for the person (command markup, task notices, Orca's wake-up sentence, Codex's own prompts) left out, collected line by line with a byte bound that counts what it dropped."
 publish = false
+autotests = false
 
 [lib]
 path = "src/lib.rs"
@@ -11,6 +12,10 @@ path = "src/lib.rs"
 [dependencies]
 lico-util = { path = "../util" }
 serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
+
+[[test]]
+name = "contract"
+path = "../../tests/components/sayings/contract.rs"
 
 [package.metadata.lico]
 purpose = "Decide, for a record of Claude Code or Codex, what a saying is (whose, what, when), leave out what a program wrote for the person, and collect the sayings of a stream of lines with a byte bound that counts what it dropped. It reads no file and owns no session, account or policy."

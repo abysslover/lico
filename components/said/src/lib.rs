@@ -14,16 +14,22 @@ mod torn;
 mod units;
 
 #[cfg(test)]
+#[path = "../../../tests/components/said/unit/anew_tests.rs"]
 mod anew_tests;
 #[cfg(test)]
+#[path = "../../../tests/components/said/unit/recover_tests.rs"]
 mod recover_tests;
 #[cfg(test)]
+#[path = "../../../tests/components/said/unit/report_tests.rs"]
 mod report_tests;
 #[cfg(test)]
+#[path = "../../../tests/components/said/unit/tests.rs"]
 mod tests;
 #[cfg(test)]
+#[path = "../../../tests/components/said/unit/torn_history_tests.rs"]
 mod torn_history_tests;
 #[cfg(test)]
+#[path = "../../../tests/components/said/unit/torn_tests.rs"]
 mod torn_tests;
 
 pub use find::{Found, Hit};

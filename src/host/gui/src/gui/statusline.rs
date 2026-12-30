@@ -171,5 +171,5 @@ impl App {
 }
 
 #[cfg(test)]
-#[path = "statusline_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/statusline_tests.rs"]
 mod statusline_tests;

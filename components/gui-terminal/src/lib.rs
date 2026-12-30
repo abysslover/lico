@@ -13,14 +13,14 @@ pub use view::{
 };
 
 #[cfg(test)]
-#[path = "agy_tests.rs"]
+#[path = "../../../tests/components/gui-terminal/unit/agy_tests.rs"]
 mod agy_tests;
 #[cfg(test)]
-#[path = "keys_tests.rs"]
+#[path = "../../../tests/components/gui-terminal/unit/keys_tests.rs"]
 mod keys_tests;
 #[cfg(test)]
-#[path = "screen_tests.rs"]
+#[path = "../../../tests/components/gui-terminal/unit/screen_tests.rs"]
 mod screen_tests;
 #[cfg(test)]
-#[path = "view_tests.rs"]
+#[path = "../../../tests/components/gui-terminal/unit/view_tests.rs"]
 mod view_tests;

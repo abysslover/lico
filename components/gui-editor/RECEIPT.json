@@ -1,22 +1,22 @@
 {
   "component": "lico-gui-editor",
   "cost": {
-    "batch_compile_s": 12.7,
-    "batch_size": 12,
+    "batch_compile_s": 38.9,
+    "batch_size": 59,
     "budget": {
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 1.1,
-    "peak_mib": 0.0,
-    "wall_s": 0.05
+    "compile_s": 0.7,
+    "peak_mib": 6.2,
+    "wall_s": 0.06
   },
   "date": "2026-12-30",
-  "hash": "bee7be43279f6a835793a2d3ac1a218dce6b450469365ee28b0c893a7fe76c13",
+  "hash": "3853bb6585b632d901b2712130c1d5d2e43de3c6cb251859444481407393d61c",
   "inputs": {
     "dependencies": [
       {
-        "hash": "e8f3d586a35e8539f68aa906ebaf318493631cf641adfd39e5f35729b8728748",
+        "hash": "25f255c4b56d6b0deb8f1a6b3601eecbe9c3b735a4fb5beddf55779518ce2ab4",
         "name": "lico-core"
       }
     ],
@@ -24,7 +24,7 @@
     "files": [
       [
         "Cargo.toml",
-        "05e89bc1258196ab1cefcb449e872c5f60e70ba6509cb192deb61e525cc20a0e"
+        "108b27429933725c3937ca0d2ab6893e11002e895c6c7ff87154eda8249011fd"
       ],
       [
         "SPEC.md",
@@ -32,27 +32,27 @@
       ],
       [
         "src/lib.rs",
-        "b98da991b800ea690365c7f50d26684be5bbb3bb172a4646a91594e39c96e371"
+        "a22448a75cb9a353566be41a7c488109cfdabb2f0121ed3e55ab8fd51f4ca04d"
       ],
       [
         "src/selection.rs",
         "cc0a73105e79c6cd3e77561044e352e9f8bc4c71c7ef1443cfc7fda74c4ea1ca"
       ],
       [
-        "src/tests.rs",
+        "src/tokens.rs",
+        "5f810225708f3f855e5aef99312f23a6b48e22f74f85dbc45943a784f3db5944"
+      ],
+      [
+        "tests/components/gui-editor/contract.rs",
+        "a0823185ede7f86ae52a42f6f8e24a405f853884dcaa7959b60c84951acdf5e2"
+      ],
+      [
+        "tests/components/gui-editor/unit/tests.rs",
         "881c457f93f03406debe5bbecd34785fcbbd54dc9003a38f0366040440d471fa"
       ],
       [
-        "src/tokens.rs",
-        "8a559246b1523408939e6d97705a0398d18c122fd03c76e9fe31042c9162f45d"
-      ],
-      [
-        "src/tokens_tests.rs",
+        "tests/components/gui-editor/unit/tokens_tests.rs",
         "05fde006b3887af4420f7aae7dd553f779168ad3e95c4a77da69df0d315f881c"
-      ],
-      [
-        "tests/contract.rs",
-        "a0823185ede7f86ae52a42f6f8e24a405f853884dcaa7959b60c84951acdf5e2"
       ]
     ],
     "lock": "cae776ea79a772c98320b07986d4f1e935205e758e924f3fd7ed64c98d31b90f",
@@ -64,7 +64,7 @@
     "ignored": 0,
     "passed": 32
   },
-  "surface_hash": "bee7be43279f6a835793a2d3ac1a218dce6b450469365ee28b0c893a7fe76c13",
+  "surface_hash": "3853bb6585b632d901b2712130c1d5d2e43de3c6cb251859444481407393d61c",
   "tool": "lico-xtask 0.1.0",
   "version": "0.0.3"
 }

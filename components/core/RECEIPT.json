@@ -1,54 +1,54 @@
 {
   "component": "lico-core",
   "cost": {
-    "batch_compile_s": 12.7,
-    "batch_size": 12,
+    "batch_compile_s": 38.9,
+    "batch_size": 59,
     "budget": {
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 1.1,
-    "peak_mib": 118.6,
-    "wall_s": 0.5
+    "compile_s": 0.7,
+    "peak_mib": 110.5,
+    "wall_s": 0.52
   },
   "date": "2026-12-30",
-  "hash": "8ec3393ad960e3ab62c7d3f35553f453d31c069ec4b0e6b2c711073ef1a69d07",
+  "hash": "afc1ef1b4496f19e9fe42d45a3a139b9dc659679aa2cf1213de8b7a810fd4d7b",
   "inputs": {
     "dependencies": [
       {
-        "hash": "dbf9b5a6c494f4bdd3f38d7ef9ef0da0a6cf8c6eeb6930f7925dd2d8d89966e5",
+        "hash": "ac96ac73333186f75d744f6af08b5b45d6186b98fdf605c51e07af1f1804f9b0",
         "name": "lico-agy-store"
       },
       {
-        "hash": "94e2deabba069af60054ae4d293141ce2940d48be8d34e3f0e4bd3bb6cab0a4c",
+        "hash": "4b7d3e237ccecee8545d8e2a4953932f0684d0014c10189a4ae148aff6aca242",
         "name": "lico-driver"
       },
       {
-        "hash": "dd7ae425e38f8c89c5b34f658594402e02f0710c9ccfc9647563ffc0a1d57cc0",
+        "hash": "eab0850c642310a1a942ab18c1d41a101c0c57872bc517a0217cdd8535be1d0e",
         "name": "lico-offered"
       },
       {
-        "hash": "60c6b106affcf25a10997fdd24b385d6c6e019fec8cdef9c0e38c1646f0d69e9",
+        "hash": "6be403b8a553f789205431dae53a05c56010f52706cfa8a68e35c8a1dc1320e3",
         "name": "lico-os"
       },
       {
-        "hash": "f5fa40d1dbbfb8faeddeb946ab3e9ff01d23c0ce50f8fa73f4cf2abbbb087268",
+        "hash": "797bd8186a70e1fa204c9e146d841312c51028d22046658dc5db3f2118f2b7fa",
         "name": "lico-procs"
       },
       {
-        "hash": "b77f1798765136deff42a7d2d8229f2b9c40aa0a61a378d0a7d75aff7b29db34",
+        "hash": "1275ee5c7e635b3f474208cd287202c6ba584bc54a02002b44ab45828a819f96",
         "name": "lico-sayings"
       },
       {
-        "hash": "eda44794750ed6bf87894cd984565b481e2e5ad8039d96dfdfec5d400821cf62",
+        "hash": "036b80c2500dbca23faf3871d4e02de46efc17707b8a10ce1c006ed37b786621",
         "name": "lico-text"
       },
       {
-        "hash": "1c3eba4aa61c8710d8ab07472b95a2fc9b626038ba57ff6b9b46b53e8024b66e",
+        "hash": "826a0c7807bb64458c0696c40bb33ef9bc31365b2a212375f496bc0ba2bce332",
         "name": "lico-util"
       },
       {
-        "hash": "c8b3bfe52a24ebe0df31ec9891ced8108048d253c35460e96145bc030a31a520",
+        "hash": "e00975602b30ea101f6b72f51716effc8f49cb6546f8d0694bda26625e32afdf",
         "name": "lico-testkit (dev)"
       }
     ],
@@ -56,7 +56,7 @@
     "files": [
       [
         "Cargo.toml",
-        "5c0fbbccd037543072e2356c733ce8cd23c18341bc6ea08528cfa64707043a89"
+        "b007abb376d28b36b32546b54ebc88c415d36aeee6b1add7091d48740e055a5a"
       ],
       [
         "SPEC.md",
@@ -64,71 +64,31 @@
       ],
       [
         "src/approvals.rs",
-        "2ed46f58acf3fdd3af7183530fb1d49a4de84a3c88f644e4e42730606178bd03"
+        "f30b55c31c9ddadc639b920232f76b8df9f3796b64c26b4016c045e5d65b2feb"
       ],
       [
         "src/contexts.rs",
-        "f4d653007b66d6f673ab204bdf0cebd20677d56932d7aaf081fcd34022a45727"
-      ],
-      [
-        "src/contexts_tests.rs",
-        "afd58c0a348558b9e70fceb0a36a0781f934d2d40737412761c6e550b2999e79"
+        "35fbe2b7677667fe7828f626464648020d6e0f16be39bc1c99bd191f88a87fd1"
       ],
       [
         "src/core.rs",
-        "4b93f4d6b5f8782da1b2c4c06a4900e645acc194454470642688e012e11be746"
-      ],
-      [
-        "src/core/agent_tests.rs",
-        "ee73c397a63ff5347d1c4389f915a9ac0eaa32c2888fff9cd349c7e0aef84837"
-      ],
-      [
-        "src/core/life_tests.rs",
-        "2857a24f89a1c74d59210462f248d70cd6b58aca94d244e5c81485653f7e23ac"
-      ],
-      [
-        "src/core/status_tests.rs",
-        "90608c18d0a8e077759fa8f10134b5e6c94da883098c62d2af931c24ba6c59ca"
-      ],
-      [
-        "src/core/stop_tests.rs",
-        "3225aef07d7e2625b370160716e63e513b3e28e88ec4e8e43b5f75db93a855e7"
-      ],
-      [
-        "src/core/test_support.rs",
-        "25643f943cdb3b1babd10d3eeecb0516d06d72d29fbe55bbad3816f4c7a76aac"
-      ],
-      [
-        "src/core/tests.rs",
-        "f0da11b8fa6d4aea58ab9e92f73ff618f2d143b61d3da57159812ded31169c98"
-      ],
-      [
-        "src/core/views_tests.rs",
-        "65524c2070124936600858e1e5220f877d9c1cee6d9d9807dac0b11fcc27f336"
+        "569ea59bf0508e51636d40e6f74615a63701d6a0e5cc34687a219fd87353d2ca"
       ],
       [
         "src/echo.rs",
-        "d9296830428b40863272e2375af18c5e879c7002cf6fbc1680991ceb561852d1"
+        "a15ce2f5e599ea2cdefd668ab9037a4b1c8f566d6f7450672e27958ef491cebb"
       ],
       [
         "src/flags.rs",
-        "cc7499ec0dbd0a4287df6cbe45a5dfd3f4f9b4158b56d0f8ffd69a77288fe022"
-      ],
-      [
-        "src/flags_tests.rs",
-        "406d2671ddfeeffd5242245b72fce81c2301803f9e7dc5a9473cfaf14e7af6f0"
+        "9f0f860c8270a4c143a35201299c6b6d7d5dc1b5783c0220c8395ac7d2771f11"
       ],
       [
         "src/grants.rs",
-        "8bdb21923e9a9b961454467e29da016f027faaf150b0c7865f079ae5a7a6d8f4"
+        "5f9d38f12be48203603f7d5993a57185620e746508bc502ebef02cc7a929d164"
       ],
       [
         "src/hooks.rs",
-        "e1eb008068496703d569ca37755d2362c9d4633039a6a6f7809193db92f77ee2"
-      ],
-      [
-        "src/hooks_tests.rs",
-        "f0cae84c927eb3b4ddd113e380ec4d21374a3600ccc435cc2051dbb1e7d20a27"
+        "3cabaec3bbecc869ca271cdcc19f3ac47c6f89993b187f76b9d3804eb4d11197"
       ],
       [
         "src/kept.rs",
@@ -140,43 +100,27 @@
       ],
       [
         "src/log.rs",
-        "bbbd2516e7290c874a514ac573d01961ab25464a30a645207a31272aff2d6501"
-      ],
-      [
-        "src/log_recover_tests.rs",
-        "e0f9a7a3b0565174900672f5435d12141c2b67f7af04847b4246713497f78820"
-      ],
-      [
-        "src/log_tests.rs",
-        "abd2f52eea8b046560c6deb0e03305941d10aa87723324d5010e7608ee61eb3c"
+        "ca6fc1b5ad99cebec2f70d09a904ca2033405d4df52193cf5cad9754daf6cc41"
       ],
       [
         "src/peer_turn.rs",
-        "49b23ba697a1f5499dea3b642d40fe9cd3a0f46e045931eab9864e5feab360ec"
-      ],
-      [
-        "src/peer_turn_tests.rs",
-        "1524155ad3a58a2a97db2272609e87cd50848a46c55294d1b77545badadb7dfc"
+        "0f4fe663fca71a3cdcd94bdd519467df54e138505396f25d88c4d845097a3089"
       ],
       [
         "src/pending_state.rs",
-        "0db91333ae11c2c7bb2654467257a9f8ba0ec3bf146a51dbf2d45ad0eafc4b16"
+        "bb3fed9e502e6f9a97570393cbc690bf7f858bc84a19df2aad8b8079280c786f"
       ],
       [
         "src/program.rs",
-        "a565ebc1548b30bc54aa3aab53df9040db2eb43fa6141edf821e8a5ac5345b3a"
-      ],
-      [
-        "src/program_tests.rs",
-        "28eca8d88d19ce5b199950c7faf642ee24aea3d8c3c0260f3327d946286deb9e"
+        "93425ccbdebc1d9490d8ba31a14299c295c49f488c4efaf272ff49e6639fa69e"
       ],
       [
         "src/session.rs",
-        "12d30c70755b3ca464ea1be8f0a93a761032b888c4a044631ce37c8578fcf9d4"
+        "8ab5386ec1f44d9ea767326cdc9274e0c4620d6fdc14a25d2bfd76db8dccc8e3"
       ],
       [
         "src/session/changing.rs",
-        "3dd62774aadb827f806689cf69e83feb060e28a8fe8d50f06d3414c2943720f5"
+        "55faa08835f0ab17e3e327da9e18b3e6e53bf66f9b31d1b2b9cf720cd76b1fff"
       ],
       [
         "src/session/choice.rs",
@@ -188,23 +132,11 @@
       ],
       [
         "src/session/handed.rs",
-        "4c47b7e46920699fa380383975acc375446381912eee27b6f7fbaa639b7a8d78"
+        "c370d79097e6ac7cc7e21542ed14912a2fd411e53ee3983751c51a6346197eae"
       ],
       [
         "src/session/tasks.rs",
-        "7e14444ae915bbe0946e2cf3b36a23a98fb6beb054b73c90dc1f685804c1c620"
-      ],
-      [
-        "src/session_log_tests.rs",
-        "45cf2d96756c5092147a1329a00d29880e3e453b060e96996e0fc9338bfaa886"
-      ],
-      [
-        "src/session_queue_tests.rs",
-        "14abf6678324f274c9915a706c98f104875ddad88915dc698b162caa30fbf499"
-      ],
-      [
-        "src/session_rules_tests.rs",
-        "c8c15b364150e86d8146d0d0306f94ba86075299a307c35868d3fa94b5de8852"
+        "611c6a5c81b42d7a5564f360a41a90d6024ed385ccd57ce7361d4e6f55f31521"
       ],
       [
         "src/slot.rs",
@@ -212,31 +144,127 @@
       ],
       [
         "src/stamps/approx.rs",
-        "15ec90abac85a235511099f40531e144fc54b45d285177d85bc1bce722a2e7f8"
-      ],
-      [
-        "src/stamps/approx_tests.rs",
-        "d0680f535f7fa130b188266c0950da7eb92e185691b8ec4cdcdf184880d0ef0b"
+        "3c935f79b7920003b0f57430151563b90578cd7da029c04a592d81b73436267e"
       ],
       [
         "src/stamps/mod.rs",
-        "b2bd0417d80d32d26dd4d714738e68a001b8683efc45e3eb15d96613c7b2de9b"
-      ],
-      [
-        "src/stamps/tests.rs",
-        "9d955f0932dc90f9a7e504d37f312f5e8cd02686bbb11010f81053b9dbbe33b0"
+        "cb102bcf4e22d6e5a9543830dc715bf28e6e27d714fc0f8cfc6959af726e4e86"
       ],
       [
         "src/wire.rs",
-        "9ad8f7bc14534e9def14ceb9a852cd7dd397f6b64ff59f62aeb8ae4e96f63ffa"
+        "1626bfb80a200ab960c87373634a58cde3248aa279c16465c6feb93ca59f7105"
       ],
       [
-        "src/wire_tests.rs",
-        "e79efd46c7edd4ca5ec2171efe04b16dedd3e00e0e8af9a5eac43d3f755a9144"
-      ],
-      [
-        "tests/contract.rs",
+        "tests/components/core/contract.rs",
         "4d60aaf2edd67b949af34a6ef0419931892c19682f7dfafdb3ce81b586fc8a60"
+      ],
+      [
+        "tests/components/core/unit/approvals__tests.rs",
+        "c33dbf05caf7589e0a6837eb4f0caee9bea529029b865ba6a92ffbefd2d3145a"
+      ],
+      [
+        "tests/components/core/unit/contexts_tests.rs",
+        "afd58c0a348558b9e70fceb0a36a0781f934d2d40737412761c6e550b2999e79"
+      ],
+      [
+        "tests/components/core/unit/core/agent_tests.rs",
+        "ee73c397a63ff5347d1c4389f915a9ac0eaa32c2888fff9cd349c7e0aef84837"
+      ],
+      [
+        "tests/components/core/unit/core/life_tests.rs",
+        "2857a24f89a1c74d59210462f248d70cd6b58aca94d244e5c81485653f7e23ac"
+      ],
+      [
+        "tests/components/core/unit/core/status_tests.rs",
+        "90608c18d0a8e077759fa8f10134b5e6c94da883098c62d2af931c24ba6c59ca"
+      ],
+      [
+        "tests/components/core/unit/core/stop_tests.rs",
+        "3225aef07d7e2625b370160716e63e513b3e28e88ec4e8e43b5f75db93a855e7"
+      ],
+      [
+        "tests/components/core/unit/core/test_support.rs",
+        "25643f943cdb3b1babd10d3eeecb0516d06d72d29fbe55bbad3816f4c7a76aac"
+      ],
+      [
+        "tests/components/core/unit/core/tests.rs",
+        "f0da11b8fa6d4aea58ab9e92f73ff618f2d143b61d3da57159812ded31169c98"
+      ],
+      [
+        "tests/components/core/unit/core/views_tests.rs",
+        "65524c2070124936600858e1e5220f877d9c1cee6d9d9807dac0b11fcc27f336"
+      ],
+      [
+        "tests/components/core/unit/echo__tests.rs",
+        "8176cde2114425244db486ae1498ebd7820e4f290ff082b147a9e7970360f6bd"
+      ],
+      [
+        "tests/components/core/unit/flags_tests.rs",
+        "406d2671ddfeeffd5242245b72fce81c2301803f9e7dc5a9473cfaf14e7af6f0"
+      ],
+      [
+        "tests/components/core/unit/grants__tests.rs",
+        "6ca9de9dbf596a7c15e386dc5487bde936e31d54d7bc80ef8a21533ab1193b52"
+      ],
+      [
+        "tests/components/core/unit/hooks_tests.rs",
+        "f0cae84c927eb3b4ddd113e380ec4d21374a3600ccc435cc2051dbb1e7d20a27"
+      ],
+      [
+        "tests/components/core/unit/log_recover_tests.rs",
+        "e0f9a7a3b0565174900672f5435d12141c2b67f7af04847b4246713497f78820"
+      ],
+      [
+        "tests/components/core/unit/log_tests.rs",
+        "abd2f52eea8b046560c6deb0e03305941d10aa87723324d5010e7608ee61eb3c"
+      ],
+      [
+        "tests/components/core/unit/peer_turn_tests.rs",
+        "1524155ad3a58a2a97db2272609e87cd50848a46c55294d1b77545badadb7dfc"
+      ],
+      [
+        "tests/components/core/unit/pending_state__tests.rs",
+        "ba6a4077e0126aa3a9540163560b23376d79471a1f58613914bcdd5570d05766"
+      ],
+      [
+        "tests/components/core/unit/program_tests.rs",
+        "28eca8d88d19ce5b199950c7faf642ee24aea3d8c3c0260f3327d946286deb9e"
+      ],
+      [
+        "tests/components/core/unit/session/changing__tests.rs",
+        "b6cefcba10034dc8818db9e664722c376a8cc794911334e74a1422981c4f3491"
+      ],
+      [
+        "tests/components/core/unit/session/handed__tests.rs",
+        "34a1e7aef20f345128c03ef6f9b39cb5b658a1ae7e8b21bb498333df276c9daa"
+      ],
+      [
+        "tests/components/core/unit/session/tasks__tests.rs",
+        "fa41abc4ae7c4b3899f38ec7c7e026f97b678a666d674475e2af07f113baace1"
+      ],
+      [
+        "tests/components/core/unit/session_log_tests.rs",
+        "45cf2d96756c5092147a1329a00d29880e3e453b060e96996e0fc9338bfaa886"
+      ],
+      [
+        "tests/components/core/unit/session_queue_tests.rs",
+        "14abf6678324f274c9915a706c98f104875ddad88915dc698b162caa30fbf499"
+      ],
+      [
+        "tests/components/core/unit/session_rules_tests.rs",
+        "c8c15b364150e86d8146d0d0306f94ba86075299a307c35868d3fa94b5de8852"
+      ],
+      [
+        "tests/components/core/unit/stamps/approx_tests.rs",
+        "d0680f535f7fa130b188266c0950da7eb92e185691b8ec4cdcdf184880d0ef0b"
+      ],
+      [
+        "tests/components/core/unit/stamps/tests.rs",
+        "9d955f0932dc90f9a7e504d37f312f5e8cd02686bbb11010f81053b9dbbe33b0"
+      ],
+      [
+        "tests/components/core/unit/wire_tests.rs",
+        "e79efd46c7edd4ca5ec2171efe04b16dedd3e00e0e8af9a5eac43d3f755a9144"
       ]
     ],
     "lock": "c8829ba71ebbc5068b3fe78bf7b3916ab51a975dbda68ea6f508d94e587241b0",
@@ -248,7 +276,7 @@
     "ignored": 0,
     "passed": 227
   },
-  "surface_hash": "e8f3d586a35e8539f68aa906ebaf318493631cf641adfd39e5f35729b8728748",
+  "surface_hash": "25f255c4b56d6b0deb8f1a6b3601eecbe9c3b735a4fb5beddf55779518ce2ab4",
   "tool": "lico-xtask 0.1.0",
   "version": "0.0.61"
 }

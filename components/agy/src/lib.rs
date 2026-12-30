@@ -667,4 +667,5 @@ impl Actor {
 }
 
 #[cfg(test)]
+#[path = "../../../tests/components/agy/unit/tests.rs"]
 mod tests;

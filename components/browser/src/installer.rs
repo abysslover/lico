@@ -269,5 +269,5 @@ extern "C" {
 }
 
 #[cfg(test)]
-#[path = "installer_tests.rs"]
+#[path = "../../../tests/components/browser/unit/installer_tests.rs"]
 pub(super) mod tests;

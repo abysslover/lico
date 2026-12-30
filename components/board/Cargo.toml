@@ -4,6 +4,7 @@ version = "0.0.17"
 edition = "2021"
 description = "The decision board of a project: its owner-only sqlite file, the cards agents ask and the answers a person gives (append-only), the revisions, the tabs, the words search of a board, the project map, the tool decision and the rules of telling an answer."
 publish = false
+autotests = false
 
 [lib]
 path = "src/lib.rs"
@@ -20,6 +21,10 @@ rusqlite = { version = "=0.32.1", default-features = false, features = ["bundled
 
 [dev-dependencies]
 lico-board = { path = ".", features = ["testing"] }
+
+[[test]]
+name = "contract"
+path = "../../tests/components/board/contract.rs"
 
 [package.metadata.lico]
 purpose = "Keep the shared decision board of a project: its owner-only sqlite file, the cards agents ask and the answers a person gives (append-only), the revisions, the tabs and their counts, the words search of a board, the project map, the tool decision and the rules of telling an answer. It owns no socket, no session and no operation of the host; nothing of it lets an agent make a person's answer."

@@ -242,5 +242,5 @@ pub fn wipe_secret(secret: &mut Vec<u8>) {
 }
 
 #[cfg(all(test, not(windows)))]
-#[path = "keyring_tests.rs"]
+#[path = "../../../tests/components/creds/unit/keyring_tests.rs"]
 mod tests;

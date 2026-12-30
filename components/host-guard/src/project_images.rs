@@ -531,5 +531,5 @@ where
 }
 
 #[cfg(test)]
-#[path = "project_images_tests.rs"]
+#[path = "../../../tests/components/host-guard/unit/project_images_tests.rs"]
 mod tests;

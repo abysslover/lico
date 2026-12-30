@@ -388,11 +388,11 @@ pub(super) fn history_json(note: Option<&HistNote>) -> Value {
 }
 
 #[cfg(test)]
-#[path = "bots_read_tests.rs"]
+#[path = "../../../../../tests/host/hostd/unit/ipc/bots_read_tests.rs"]
 mod tests;
 #[cfg(test)]
-#[path = "bots_read_time_tests.rs"]
+#[path = "../../../../../tests/host/hostd/unit/ipc/bots_read_time_tests.rs"]
 mod time_tests;
 #[cfg(test)]
-#[path = "bots_read_pieces_tests.rs"]
+#[path = "../../../../../tests/host/hostd/unit/ipc/bots_read_pieces_tests.rs"]
 mod pieces_tests;

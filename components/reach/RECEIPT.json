@@ -1,20 +1,22 @@
 {
   "component": "lico-reach",
   "cost": {
+    "batch_compile_s": 38.9,
+    "batch_size": 59,
     "budget": {
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 118.1,
-    "peak_mib": 6.6,
-    "wall_s": 1.04
+    "compile_s": 0.7,
+    "peak_mib": 6.4,
+    "wall_s": 1.01
   },
-  "date": "2026-12-28",
-  "hash": "32baccd4e952b0b191f38f79a914bae45eb029adcb4de8ae97af4afccce80e14",
+  "date": "2026-12-30",
+  "hash": "6adf99fdfdcbb3bc5b89f196fa6ce689b04df94ee039a25949b7910b792db37d",
   "inputs": {
     "dependencies": [
       {
-        "hash": "60c6b106affcf25a10997fdd24b385d6c6e019fec8cdef9c0e38c1646f0d69e9",
+        "hash": "6be403b8a553f789205431dae53a05c56010f52706cfa8a68e35c8a1dc1320e3",
         "name": "lico-os"
       }
     ],
@@ -22,7 +24,7 @@
     "files": [
       [
         "Cargo.toml",
-        "c07136293ec28dce244b896a0ed3e43e86e896de0f1b7414ec3731bc5033e2f9"
+        "93cead7594d1bb85b714993224ea2c01339c21b56205321f8eb511e01a60b248"
       ],
       [
         "SPEC.md",
@@ -30,15 +32,15 @@
       ],
       [
         "src/lib.rs",
-        "ffb585dba0a5f8e01cb1f2cca3a9883609f5fddce1d7142bd3f25bd05f2e7c29"
+        "709c55634ea1c18b845527cf07214a21dddb570270ea1ac491a2f9a46286bdc9"
       ],
       [
-        "src/tests.rs",
-        "1ac006af1e63b1c9952d3d52ad74d01bd5cb3b5341ed0a60ad62aeaedbb1feb9"
-      ],
-      [
-        "tests/contract.rs",
+        "tests/components/reach/contract.rs",
         "0cfe298724a6d05a509bebb34bdcd59b7d34ce16072207c806972b7dc19d7cba"
+      ],
+      [
+        "tests/components/reach/unit/tests.rs",
+        "1ac006af1e63b1c9952d3d52ad74d01bd5cb3b5341ed0a60ad62aeaedbb1feb9"
       ]
     ],
     "lock": "",
@@ -50,7 +52,7 @@
     "ignored": 0,
     "passed": 7
   },
-  "surface_hash": "32baccd4e952b0b191f38f79a914bae45eb029adcb4de8ae97af4afccce80e14",
+  "surface_hash": "6adf99fdfdcbb3bc5b89f196fa6ce689b04df94ee039a25949b7910b792db37d",
   "tool": "lico-xtask 0.1.0",
   "version": "0.0.2"
 }

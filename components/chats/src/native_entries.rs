@@ -36,5 +36,5 @@ pub fn entries(shared: &Shared) -> Vec<Value> {
 }
 
 #[cfg(test)]
-#[path = "native_entries_tests.rs"]
+#[path = "../../../tests/components/chats/unit/native_entries_tests.rs"]
 pub(crate) mod tests;

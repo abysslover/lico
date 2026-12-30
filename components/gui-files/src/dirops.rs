@@ -163,5 +163,5 @@ pub fn protected(entry: &Path, home: Option<&Path>) -> bool {
 }
 
 #[cfg(test)]
-#[path = "dirops_tests.rs"]
+#[path = "../../../tests/components/gui-files/unit/dirops_tests.rs"]
 mod tests;

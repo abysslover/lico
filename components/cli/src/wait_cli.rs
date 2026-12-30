@@ -404,5 +404,5 @@ pub fn run(args: &[String]) -> Result<(String, i32), String> {
 }
 
 #[cfg(test)]
-#[path = "wait_cli_tests.rs"]
+#[path = "../../../tests/components/cli/unit/wait_cli_tests.rs"]
 mod tests;

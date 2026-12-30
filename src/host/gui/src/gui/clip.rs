@@ -649,5 +649,5 @@ impl super::super::App {
 }
 
 #[cfg(test)]
-#[path = "clip_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/clip_tests.rs"]
 mod tests;

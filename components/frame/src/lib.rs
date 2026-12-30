@@ -10,10 +10,13 @@ mod jpeg;
 mod png;
 mod thumb;
 #[cfg(test)]
+#[path = "../../../tests/components/frame/unit/tests.rs"]
 mod tests;
 #[cfg(test)]
+#[path = "../../../tests/components/frame/unit/tests_jpeg.rs"]
 mod tests_jpeg;
 #[cfg(test)]
+#[path = "../../../tests/components/frame/unit/tests_thumb.rs"]
 mod tests_thumb;
 
 pub use thumb::{probe_dimensions, thumbnail_from_reader, MAX_THUMB_DIM, MAX_THUMB_INFLATED, MAX_THUMB_ROW_BYTES};

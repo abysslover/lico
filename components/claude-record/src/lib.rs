@@ -477,6 +477,7 @@ pub fn read(home: &Path, id: &str, limit: usize) -> Result<String, Fault> {
 }
 
 #[cfg(test)]
+#[path = "../../../tests/components/claude-record/unit/tests.rs"]
 mod tests;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;

@@ -1,38 +1,38 @@
 {
   "component": "lico-gui-files",
   "cost": {
-    "batch_compile_s": 12.7,
-    "batch_size": 12,
+    "batch_compile_s": 38.9,
+    "batch_size": 59,
     "budget": {
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 1.1,
+    "compile_s": 0.7,
     "peak_mib": 12.2,
     "wall_s": 0.45
   },
   "date": "2026-12-30",
-  "hash": "a3105e044cdfd0a12b19f0b531104ffafb9cdbd12b9c3810217842fe76d1a83b",
+  "hash": "6e79618bd25af25f078f41da4fe8535009a65932793ef5169f52ab1a6e8c7fa8",
   "inputs": {
     "dependencies": [
       {
-        "hash": "e8f3d586a35e8539f68aa906ebaf318493631cf641adfd39e5f35729b8728748",
+        "hash": "25f255c4b56d6b0deb8f1a6b3601eecbe9c3b735a4fb5beddf55779518ce2ab4",
         "name": "lico-core"
       },
       {
-        "hash": "60c6b106affcf25a10997fdd24b385d6c6e019fec8cdef9c0e38c1646f0d69e9",
+        "hash": "6be403b8a553f789205431dae53a05c56010f52706cfa8a68e35c8a1dc1320e3",
         "name": "lico-os"
       },
       {
-        "hash": "32baccd4e952b0b191f38f79a914bae45eb029adcb4de8ae97af4afccce80e14",
+        "hash": "6adf99fdfdcbb3bc5b89f196fa6ce689b04df94ee039a25949b7910b792db37d",
         "name": "lico-reach"
       },
       {
-        "hash": "1c3eba4aa61c8710d8ab07472b95a2fc9b626038ba57ff6b9b46b53e8024b66e",
+        "hash": "826a0c7807bb64458c0696c40bb33ef9bc31365b2a212375f496bc0ba2bce332",
         "name": "lico-util"
       },
       {
-        "hash": "c8b3bfe52a24ebe0df31ec9891ced8108048d253c35460e96145bc030a31a520",
+        "hash": "e00975602b30ea101f6b72f51716effc8f49cb6546f8d0694bda26625e32afdf",
         "name": "lico-testkit (dev)"
       }
     ],
@@ -48,7 +48,7 @@
     "files": [
       [
         "Cargo.toml",
-        "9b0cd6a2c0948f82015aea19b8e0e8a089726a11806911f6962a66007d3aa06e"
+        "0abe2df95c240216d7555a5682ef637734310f42e10f84e3b45f30a04b3ee993"
       ],
       [
         "SPEC.md",
@@ -56,19 +56,11 @@
       ],
       [
         "src/archive.rs",
-        "e9599002c16f8e45e9d35bc1ab41bc58fac2a442933db5a161fae35f6bea6125"
-      ],
-      [
-        "src/archive_tests.rs",
-        "ea6ddbde59080c022ca4b7afd918830600a71620504c68b79c7e45eb38b3789c"
+        "0131302729a554a4036914ad4cf80dbdc7e8f8f816bd4ba95f68acdaf2c5d483"
       ],
       [
         "src/dirops.rs",
-        "c393e731a3711de986809c361cfd41e6f7cddc8d8ba4356a633b94064e992ee4"
-      ],
-      [
-        "src/dirops_tests.rs",
-        "b01ca3826556403a8876c494239cddf854d86fff0a9ae4169ca92c714b70279b"
+        "acc47e3ccacb127d2e61f9cb5fa57ac38c56a48f77551230f5155128c9430547"
       ],
       [
         "src/lib.rs",
@@ -76,11 +68,23 @@
       ],
       [
         "src/sidebar_tabs.rs",
-        "21b0248011f519b5d49e7da0d9adfe1c1ff25aa440a701bad3567eeb9f718874"
+        "a9266b69cc0a6df24840f2191de9d4845f706fdf0852510de1667275daeaa034"
       ],
       [
-        "tests/contract.rs",
+        "tests/components/gui-files/contract.rs",
         "bfdadce96b2bf77c7d5704641e3b93eb8282cc560556afbdff1ba590d912669a"
+      ],
+      [
+        "tests/components/gui-files/unit/archive_tests.rs",
+        "ea6ddbde59080c022ca4b7afd918830600a71620504c68b79c7e45eb38b3789c"
+      ],
+      [
+        "tests/components/gui-files/unit/dirops_tests.rs",
+        "b01ca3826556403a8876c494239cddf854d86fff0a9ae4169ca92c714b70279b"
+      ],
+      [
+        "tests/components/gui-files/unit/sidebar_tabs__tests.rs",
+        "6f6fc714c998d7cbab8cc61461f08928ace85b804d46b7faa122804cf06674a4"
       ]
     ],
     "lock": "",
@@ -92,7 +96,7 @@
     "ignored": 0,
     "passed": 48
   },
-  "surface_hash": "a3105e044cdfd0a12b19f0b531104ffafb9cdbd12b9c3810217842fe76d1a83b",
+  "surface_hash": "6e79618bd25af25f078f41da4fe8535009a65932793ef5169f52ab1a6e8c7fa8",
   "tool": "lico-xtask 0.1.0",
   "version": "0.0.3"
 }

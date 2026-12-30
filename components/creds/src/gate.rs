@@ -278,5 +278,5 @@ pub(crate) fn serve(mut client: UnixStream, mut keyring: Conn, names: &[String])
 }
 
 #[cfg(test)]
-#[path = "gate_tests.rs"]
+#[path = "../../../tests/components/creds/unit/gate_tests.rs"]
 mod tests;

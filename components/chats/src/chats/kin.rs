@@ -128,5 +128,5 @@ pub(super) fn tally(found: &[Scanned], whole: bool) -> Tally {
 }
 
 #[cfg(test)]
-#[path = "kin_tests.rs"]
+#[path = "../../../../tests/components/chats/unit/chats/kin_tests.rs"]
 mod tests;

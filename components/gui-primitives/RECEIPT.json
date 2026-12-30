@@ -1,25 +1,25 @@
 {
   "component": "lico-gui-primitives",
   "cost": {
-    "batch_compile_s": 14.9,
-    "batch_size": 3,
+    "batch_compile_s": 38.9,
+    "batch_size": 59,
     "budget": {
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 5.0,
+    "compile_s": 0.7,
     "peak_mib": 0.0,
     "wall_s": 0.01
   },
   "date": "2026-12-30",
-  "hash": "8a8aee94fe1b4f7fb4f2f82f0ed777d47540a5c9e60771ab3c187f8ca64efe2e",
+  "hash": "144aa704f30014e00f07ac3c37a96646c02aead503e9cbc7ac63d289649f179a",
   "inputs": {
     "dependencies": [],
     "externals": [],
     "files": [
       [
         "Cargo.toml",
-        "32b5e5dbaa3e789614e36c5482ee6f420fcacbdfe1388aadb188cd070bc081de"
+        "1ee09c8676d46e32b262234f0a1777b22077b684b64f4b9ada01b4a60a7d4c41"
       ],
       [
         "SPEC.md",
@@ -39,19 +39,11 @@
       ],
       [
         "src/icons.rs",
-        "9ec485c54dedfde95f46df2eef8a5b8b821b4c50dc6c490a92e37a314b338913"
-      ],
-      [
-        "src/icons_tests.rs",
-        "c3b5c358f8424cacb91aeedaaf0fdc7f9be35144e1fdc3ab1780f3b65a2b4a4b"
+        "2c1efd665529d7063df0cdc0bbcabd93d7869cbd12b3b226042f58617dc21b36"
       ],
       [
         "src/lang.rs",
-        "27d98c74f21738edf57720a1326b6854203b2483c5a9432bb3a0ce66e9beda87"
-      ],
-      [
-        "src/lang_tests.rs",
-        "6baea403c0251f3b7bf721a8348a0c2e15226b4795cdd31a427027931147668e"
+        "d78b918c3f3ce0b511428d3639c007790fd94836ff2e4bf9dcf4474149118022"
       ],
       [
         "src/lib.rs",
@@ -59,11 +51,7 @@
       ],
       [
         "src/look.rs",
-        "08db8528157741c0c5350ca3f42a39559e6b391425b53ff02acd900134807aae"
-      ],
-      [
-        "src/look_tests.rs",
-        "b62095ad6daaec2faf51e9528e12427723171d0b2317542944140728214bb5fc"
+        "af0b2b1e5b64dfcc69eeacee68d70629c3c63b9e8e6885c133f1d9a5164462d6"
       ],
       [
         "src/pixels.rs",
@@ -71,23 +59,43 @@
       ],
       [
         "src/scroll.rs",
-        "37dc52f10fd1351023a9e68d60dae3303548823c3d7bbcf11c891f63fd867407"
+        "fffa175cb55823356c2755bcd6b7e913423c8035f3742dce221f35e0d7bc439b"
       ],
       [
         "src/theme.rs",
-        "67c11e51dcfb71f106487a92899f6a8e6243bccf1d614c4bf9157f35500483e3"
-      ],
-      [
-        "src/theme_tests.rs",
-        "b54f43e4f7b4e921c6a775e92441c2da34925863ee105ca7ea005fbbbfba8b11"
+        "58ffb93b4cd594c614263026b64652749348c8329ba45a5c0b0dc6899c9a2559"
       ],
       [
         "src/words.rs",
-        "291e6e01cd8981edd6dd3ea33f6b77a5c214358d4a11abd6aa7e6bcb365c586f"
+        "25b1d78a6e3a1d023b0df6ecab3f92a0f233ade122296d5971b11ae17a22f383"
       ],
       [
-        "tests/contract.rs",
+        "tests/components/gui-primitives/contract.rs",
         "d84064d3e518657c2da323240bec2e08849831a9f231fd6229c2f4e20a016017"
+      ],
+      [
+        "tests/components/gui-primitives/unit/icons_tests.rs",
+        "c3b5c358f8424cacb91aeedaaf0fdc7f9be35144e1fdc3ab1780f3b65a2b4a4b"
+      ],
+      [
+        "tests/components/gui-primitives/unit/lang_tests.rs",
+        "42e962051f7aa44634d8f837e15a649895104927ed7021c187786018e1809993"
+      ],
+      [
+        "tests/components/gui-primitives/unit/look_tests.rs",
+        "b62095ad6daaec2faf51e9528e12427723171d0b2317542944140728214bb5fc"
+      ],
+      [
+        "tests/components/gui-primitives/unit/scroll__tests.rs",
+        "b71e674d4886c133f03db178127ad0e3cd03d8e7c523653176c8cf2731ab3af4"
+      ],
+      [
+        "tests/components/gui-primitives/unit/theme_tests.rs",
+        "b54f43e4f7b4e921c6a775e92441c2da34925863ee105ca7ea005fbbbfba8b11"
+      ],
+      [
+        "tests/components/gui-primitives/unit/words__tests.rs",
+        "468887985ed2fd184068515ad90e82408edf175071cb9bff651a566eb52ccb70"
       ]
     ],
     "lock": "d7efd0a7a7eb25218a7ce848b1eb6928465a7569604a6f4a3189e9480e0adf8c",
@@ -99,7 +107,7 @@
     "ignored": 0,
     "passed": 54
   },
-  "surface_hash": "ca4d5cb6a5c7c854b0ea22e0f158b9eaffe4139f3d9216b1709c54524a18998f",
+  "surface_hash": "ccf0c2f92936c46d095c3be9e85661ffd98bfa388f6e891e806b0562a34d007c",
   "tool": "lico-xtask 0.1.0",
   "version": "0.0.53"
 }

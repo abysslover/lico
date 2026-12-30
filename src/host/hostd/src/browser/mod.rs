@@ -6,10 +6,13 @@ use lico_driver::Opaque;
 use std::path::PathBuf;
 
 #[cfg(test)]
+#[path = "../../../../../tests/host/hostd/unit/browser/real_probe.rs"]
 mod real_probe;
 #[cfg(test)]
+#[path = "../../../../../tests/host/hostd/unit/browser/system_tests.rs"]
 mod system_tests;
 #[cfg(test)]
+#[path = "../../../../../tests/host/hostd/unit/browser/tests.rs"]
 mod tests;
 
 /// The host's side of the component's port: the state directory is the parent of the registry directory of the host's configuration.

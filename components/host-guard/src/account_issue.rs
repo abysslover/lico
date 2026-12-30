@@ -41,5 +41,5 @@ pub fn failed_word(message: &Value, issue: Option<&str>) -> String {
 }
 
 #[cfg(test)]
-#[path = "account_issue/tests.rs"]
+#[path = "../../../tests/components/host-guard/unit/account_issue/tests.rs"]
 mod tests;

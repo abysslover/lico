@@ -1,38 +1,38 @@
 {
   "component": "lico-ssh",
   "cost": {
-    "batch_compile_s": 12.7,
-    "batch_size": 12,
+    "batch_compile_s": 38.9,
+    "batch_size": 59,
     "budget": {
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 1.1,
-    "peak_mib": 32.1,
-    "wall_s": 5.8
+    "compile_s": 0.7,
+    "peak_mib": 32.8,
+    "wall_s": 5.82
   },
   "date": "2026-12-30",
-  "hash": "5826c9b2c83d5b9091d086ab1cc89b246bd19c2c50ea4f1b8c4ba5ca45359fe1",
+  "hash": "aab06cf46fe4ae909c6f2b523d9ec85d6d8323097b3e4fe347a2c9b82a4886f5",
   "inputs": {
     "dependencies": [
       {
-        "hash": "e8f3d586a35e8539f68aa906ebaf318493631cf641adfd39e5f35729b8728748",
+        "hash": "25f255c4b56d6b0deb8f1a6b3601eecbe9c3b735a4fb5beddf55779518ce2ab4",
         "name": "lico-core"
       },
       {
-        "hash": "715d5a462de7cbd53ee7ac9d85b5c5e5bdced622d6cdbd212c7f635825b4e3c4",
+        "hash": "706991f0af2c24fb9a9869c4ea8e5d2fa75b64aeb409988b063e782465ee3294",
         "name": "lico-far"
       },
       {
-        "hash": "60c6b106affcf25a10997fdd24b385d6c6e019fec8cdef9c0e38c1646f0d69e9",
+        "hash": "6be403b8a553f789205431dae53a05c56010f52706cfa8a68e35c8a1dc1320e3",
         "name": "lico-os"
       },
       {
-        "hash": "1c3eba4aa61c8710d8ab07472b95a2fc9b626038ba57ff6b9b46b53e8024b66e",
+        "hash": "826a0c7807bb64458c0696c40bb33ef9bc31365b2a212375f496bc0ba2bce332",
         "name": "lico-util"
       },
       {
-        "hash": "c8b3bfe52a24ebe0df31ec9891ced8108048d253c35460e96145bc030a31a520",
+        "hash": "e00975602b30ea101f6b72f51716effc8f49cb6546f8d0694bda26625e32afdf",
         "name": "lico-testkit (dev)"
       }
     ],
@@ -42,7 +42,7 @@
     "files": [
       [
         "Cargo.toml",
-        "861dbd4a0b5dabf13ccddaecd627de88ada61c81ff0b87f70d784215f8b4ae9f"
+        "445ab11a614f3d07aebc6c3685c1ecbbddb331289b60290baca9afa3b42849c2"
       ],
       [
         "SPEC.md",
@@ -54,11 +54,7 @@
       ],
       [
         "src/far.rs",
-        "955fb4a325843b6e277db6acbafbc2b9d3b17fcd049cc0b2b999a7a5d86052a1"
-      ],
-      [
-        "src/far_tests.rs",
-        "52f2fb3bd38680469595398ea0c93ff0e87691515839a0a94f37ec1368d0ae44"
+        "b8353063024b5492223b5466fca45d9ab86cf73ded93252773ed6d04541b2852"
       ],
       [
         "src/lib.rs",
@@ -70,7 +66,7 @@
       ],
       [
         "src/llm/remote.rs",
-        "a4f521a4edcfd4dbaf5724faa485c805c655f89857bbdf14a005b0c953e64f17"
+        "26ce029c803ea6b18303178b57efe94deba950089cdfda60447eb172cc378a5c"
       ],
       [
         "src/policy.rs",
@@ -78,59 +74,71 @@
       ],
       [
         "src/ssh.rs",
-        "6584b8b6874b1b75d5655868d28c5e0ddc896fc2e7728bd8e10d4eeda0406fc9"
+        "e74c0cb1f3e5d7c99812697e8ceddb85da8949748a5cd3043e49d0681e2293b3"
       ],
       [
         "src/ssh_kept.rs",
-        "3230b5133cabb0ec27a9ef4acbbf06e751455f2e79a2d3d8fbe830994a371d7b"
+        "91c7f8d59b24783593392292ae2f6d8e5b199bdbac861a54b7bd35babb086720"
       ],
       [
         "src/ssh_kept_find.rs",
-        "e7944afb47f8c45a20df527762a6d9e3efcf55545053ba6a3862c45c500faf4d"
-      ],
-      [
-        "src/ssh_kept_find_tests.rs",
-        "9e85303e93c6713276a9dd58f06c8353966263b54ab89e98b48fc14bd2d659bc"
-      ],
-      [
-        "src/ssh_kept_find_theirs_tests.rs",
-        "a41afde99362f7825045e53671c9c655b49a5f59bef27a7b60648f83c3b01aef"
-      ],
-      [
-        "src/ssh_kept_tests.rs",
-        "6a8c7e5abfb4ca50df49094cea0a7462fe74553cac8898a563ff0e5caecf3097"
+        "7398f7d83d2a894ccb20f3a9f72fac6f48ade58db5ea4c26473293ebad7ee905"
       ],
       [
         "src/ssh_put.rs",
-        "3dd73a590a4b276b30a9db9c605551d437de46cd6a7fe6b9a9c1b9fab33e6ace"
-      ],
-      [
-        "src/ssh_put_tests.rs",
-        "438e762f22878b720aa890b87f934ae7eed256e2aec703d638ca4f3085af181a"
+        "1ec8d933450c54b8c26d667e6e3d6771e31ea26f23596b69ac62c3db7eecde2e"
       ],
       [
         "src/ssh_record.rs",
-        "afa95a614a07c8d75023aa8686c65b2b21063f169168ecdb200783a610d95c7d"
-      ],
-      [
-        "src/ssh_record_tests.rs",
-        "ef816f91abb64e0d18aaf0a34c2a8a8a106a10f99fad9f10320979714a51ea14"
+        "f8c6ff65cd3772d44eac8cacb897c689415d51017be0372731c02a239d12295c"
       ],
       [
         "src/ssh_remote.rs",
-        "7987f49783e10164e3a0259aaee09bdea5c7bba82730f12bae2f8b5503e53921"
-      ],
-      [
-        "src/ssh_remote_tests.rs",
-        "119d3edab4b923e4024e234528ce897b4002542e99744c38bde431596bca9a46"
+        "2e5059bc1ef8cd4312c70838e5bca7e70aee709c32fa2c1f6c07e128da698235"
       ],
       [
         "src/testing.rs",
         "32679b97be37b48f17da369d9afa03f54c3e23b3b04b7add76edfedee1808f39"
       ],
       [
-        "tests/contract.rs",
+        "tests/components/ssh/contract.rs",
         "6ef2f90b6a7ace68a0117df3fad4f78e3bd0c92dee264999bf322783d0468dd9"
+      ],
+      [
+        "tests/components/ssh/unit/far_tests.rs",
+        "52f2fb3bd38680469595398ea0c93ff0e87691515839a0a94f37ec1368d0ae44"
+      ],
+      [
+        "tests/components/ssh/unit/llm/remote__tests.rs",
+        "5000e65d518ad58e6f9066dde63760fc42073caf3e16e0e8e986ac51caf8a2fa"
+      ],
+      [
+        "tests/components/ssh/unit/ssh__tests.rs",
+        "ec79271f574c93aa7d006d2dcb582f5ed8952c5ee192315d72772d384abc55db"
+      ],
+      [
+        "tests/components/ssh/unit/ssh_kept_find_tests.rs",
+        "9e85303e93c6713276a9dd58f06c8353966263b54ab89e98b48fc14bd2d659bc"
+      ],
+      [
+        "tests/components/ssh/unit/ssh_kept_find_theirs_tests.rs",
+        "a41afde99362f7825045e53671c9c655b49a5f59bef27a7b60648f83c3b01aef"
+      ],
+      [
+        "tests/components/ssh/unit/ssh_kept_tests.rs",
+        "6a8c7e5abfb4ca50df49094cea0a7462fe74553cac8898a563ff0e5caecf3097"
+      ],
+      [
+        "tests/components/ssh/unit/ssh_put_tests.rs",
+        "438e762f22878b720aa890b87f934ae7eed256e2aec703d638ca4f3085af181a"
+      ],
+      [
+        "tests/components/ssh/unit/ssh_record_tests.rs",
+        "ef816f91abb64e0d18aaf0a34c2a8a8a106a10f99fad9f10320979714a51ea14"
+      ],
+      [
+        "tests/components/ssh/unit/ssh_remote_tests.rs",
+        "119d3edab4b923e4024e234528ce897b4002542e99744c38bde431596bca9a46"
       ]
     ],
     "lock": "c8829ba71ebbc5068b3fe78bf7b3916ab51a975dbda68ea6f508d94e587241b0",
@@ -142,7 +150,7 @@
     "ignored": 0,
     "passed": 53
   },
-  "surface_hash": "5826c9b2c83d5b9091d086ab1cc89b246bd19c2c50ea4f1b8c4ba5ca45359fe1",
+  "surface_hash": "aab06cf46fe4ae909c6f2b523d9ec85d6d8323097b3e4fe347a2c9b82a4886f5",
   "tool": "lico-xtask 0.1.0",
   "version": "0.0.16"
 }

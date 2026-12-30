@@ -4,6 +4,7 @@ version = "0.0.2"
 edition = "2021"
 description = "Reads owner-only sandbox profile configuration and executes generic sandbox CLI subcommands under strict allow-listing, sanitized environment, bounded output, and process-group teardown."
 publish = false
+autotests = false
 
 [lib]
 path = "src/lib.rs"
@@ -15,6 +16,10 @@ serde_json = { version = "=1.0.154", default-features = false, features = ["std"
 
 [dev-dependencies]
 lico-testkit = { path = "../testkit" }
+
+[[test]]
+name = "contract"
+path = "../../tests/components/sandbox-runner/contract.rs"
 
 [package.metadata.lico]
 purpose = "Reads owner-only sandboxes.json profiles and runs generic positional sandbox CLI subcommands with strict argument checks, sanitized environment, bounded output caps, concurrency limit, and process-group cleanup."

@@ -532,7 +532,7 @@ fn bring_up(socket: &str, start_host: &dyn Fn() -> Result<String, String>) -> Re
 }
 
 #[cfg(test)]
-#[path = "update_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/update_tests.rs"]
 mod tests;
 
 fn in_a_session_of_its_own(command: &mut std::process::Command) {

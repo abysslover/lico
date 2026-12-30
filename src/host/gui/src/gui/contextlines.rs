@@ -51,5 +51,5 @@ pub(super) fn lines(row: &Row, now: u64, label: impl Fn(&str) -> String) -> Vec<
 }
 
 #[cfg(test)]
-#[path = "contextlines_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/contextlines_tests.rs"]
 mod tests;

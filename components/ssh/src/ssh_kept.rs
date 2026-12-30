@@ -93,5 +93,5 @@ fn asked(shared: &Shared, host: &str, kind: &str, cwd: &str, only: &str) -> Resu
 }
 
 #[cfg(test)]
-#[path = "ssh_kept_tests.rs"]
+#[path = "../../../tests/components/ssh/unit/ssh_kept_tests.rs"]
 mod tests;

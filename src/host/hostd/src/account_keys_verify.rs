@@ -366,5 +366,5 @@ fn extract_gh_user(text: &str) -> Option<String> {
 }
 
 #[cfg(test)]
-#[path = "account_keys_verify_tests.rs"]
+#[path = "../../../../tests/host/hostd/unit/account_keys_verify_tests.rs"]
 mod tests;

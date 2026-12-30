@@ -22,10 +22,13 @@ pub mod job;
 pub mod write;
 pub use image_file::{pick_image_target, read_image_to_file, ImageAtoms, StreamedWriter, TempClipImage};
 #[cfg(test)]
+#[path = "../../../../tests/components/screen/unit/clipboard/write_tests.rs"]
 mod write_tests;
 #[cfg(test)]
+#[path = "../../../../tests/components/screen/unit/clipboard/tests.rs"]
 mod tests;
 #[cfg(test)]
+#[path = "../../../../tests/components/screen/unit/clipboard/tests_x.rs"]
 mod tests_x;
 #[cfg(any(test, feature = "testing"))]
 pub mod x_support;

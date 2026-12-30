@@ -144,5 +144,5 @@ pub fn gutter_px(text_w: usize, col_px: f32) -> usize {
 }
 
 #[cfg(test)]
-#[path = "blocks_tests.rs"]
+#[path = "../../../tests/components/gui-transcript/unit/blocks_tests.rs"]
 mod tests;

@@ -359,4 +359,5 @@ pub fn perform_send(shared: &Shared, caller: &str, target: &str, who: &str, text
 }
 
 #[cfg(test)]
+#[path = "../../../../tests/components/calls/unit/calls/tests.rs"]
 pub mod tests;

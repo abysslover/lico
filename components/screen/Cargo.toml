@@ -4,6 +4,7 @@ version = "0.0.10"
 edition = "2021"
 description = "Screen capture, X11 clipboard read/write CLI, pasted picture slots, virtual Xvfb displays, and xjob dispatch."
 publish = false
+autotests = false
 
 [lib]
 path = "src/lib.rs"
@@ -24,6 +25,10 @@ x11rb = { version = "=0.13.2", default-features = false, features = ["xtest"] }
 [dev-dependencies]
 lico-png = { path = "../png", features = ["testing"] }
 lico-screen = { path = ".", features = ["testing"] }
+
+[[test]]
+name = "contract"
+path = "../../tests/components/screen/contract.rs"
 
 [package.metadata.lico]
 purpose = "Provide streaming X11 screen/window/region PNG capture with area-weighted shrinking, X11 selection reading and clipboard write request building, owner-only pasted picture slot management, per-session virtual Xvfb display lifecycle, and xjob helper process dispatch."

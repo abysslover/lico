@@ -251,9 +251,9 @@ pub(crate) fn find_within(shared: &Shared, host: &str, kind: &str, ask: &Ask, bo
 }
 
 #[cfg(test)]
-#[path = "ssh_kept_find_tests.rs"]
+#[path = "../../../tests/components/ssh/unit/ssh_kept_find_tests.rs"]
 mod tests;
 
 #[cfg(test)]
-#[path = "ssh_kept_find_theirs_tests.rs"]
+#[path = "../../../tests/components/ssh/unit/ssh_kept_find_theirs_tests.rs"]
 mod theirs_tests;

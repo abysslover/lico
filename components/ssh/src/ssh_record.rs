@@ -339,5 +339,5 @@ pub fn remove(shared: &Shared, host: &str, kind: &str, name: &str, wait_secs: u6
 }
 
 #[cfg(test)]
-#[path = "ssh_record_tests.rs"]
+#[path = "../../../tests/components/ssh/unit/ssh_record_tests.rs"]
 pub(crate) mod tests;

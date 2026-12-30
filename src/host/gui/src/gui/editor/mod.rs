@@ -16,4 +16,5 @@ impl PictureStore for Pictures {
 }
 
 #[cfg(test)]
+#[path = "../../../../../../tests/host/gui/unit/gui/editor/read_only_tests.rs"]
 mod read_only_tests;

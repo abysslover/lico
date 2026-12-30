@@ -115,5 +115,5 @@ pub(crate) fn paint(titles: &HashMap<usize, Vec<Title>>, buffer: &Buffer, buf: &
 }
 
 #[cfg(test)]
-#[path = "filetitle_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/filetitle_tests.rs"]
 mod tests;

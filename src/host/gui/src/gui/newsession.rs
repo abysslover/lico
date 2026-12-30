@@ -793,5 +793,5 @@ use local::{keep_model, refusal};
 mod wizard;
 
 #[cfg(test)]
-#[path = "newsession_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/newsession_tests.rs"]
 mod tests;

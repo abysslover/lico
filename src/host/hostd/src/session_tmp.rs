@@ -595,5 +595,5 @@ pub fn sweep_orphans(state_dir: &Path, keep: &HashSet<String>) {
 }
 
 #[cfg(test)]
-#[path = "session_tmp_tests.rs"]
+#[path = "../../../../tests/host/hostd/unit/session_tmp_tests.rs"]
 mod tests;

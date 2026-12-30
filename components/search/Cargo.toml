@@ -4,6 +4,7 @@ version = "0.0.4"
 edition = "2021"
 description = "Words search of the conversations of this machine: query terms, secret redaction, and FM-index conversation corpora (units and pieces)."
 publish = false
+autotests = false
 
 [lib]
 path = "src/lib.rs"
@@ -20,6 +21,10 @@ lico-fmindex = { path = "../fmindex" }
 lico-testkit = { path = "../testkit" }
 lico-fmindex = { path = "../fmindex", features = ["testing"] }
 lico-search = { path = ".", features = ["testing"] }
+
+[[test]]
+name = "contract"
+path = "../../tests/components/search/contract.rs"
 
 [package.metadata.lico]
 purpose = "Find words in the said text of the conversations of this machine: query terms and secret redaction, FM-index conversation units and pieces, and background thread priority lowering. It owns no session, no socket and no operation of the host."

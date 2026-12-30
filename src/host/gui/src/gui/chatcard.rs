@@ -427,5 +427,5 @@ impl App {
 }
 
 #[cfg(test)]
-#[path = "chatcard_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/chatcard_tests.rs"]
 mod tests;

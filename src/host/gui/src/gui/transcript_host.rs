@@ -261,5 +261,5 @@ impl App {
 }
 
 #[cfg(test)]
-#[path = "transcript_host_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/transcript_host_tests.rs"]
 mod tests;

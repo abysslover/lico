@@ -48,5 +48,5 @@ pub(super) fn lines(row: &Row, now: u64) -> Vec<(Mark, String)> {
 }
 
 #[cfg(test)]
-#[path = "marktip_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/marktip_tests.rs"]
 mod tests;

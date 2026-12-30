@@ -377,5 +377,5 @@ impl State {
 }
 
 #[cfg(test)]
-#[path = "imagepeek_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/imagepeek_tests.rs"]
 mod tests;

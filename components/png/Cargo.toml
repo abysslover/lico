@@ -4,6 +4,7 @@ version = "1.0.1"
 edition = "2021"
 description = "A PNG writer: 8-bit RGB, no interlace, row by row to any Write, memory by width only."
 publish = false
+autotests = false
 
 [lib]
 path = "src/lib.rs"
@@ -17,6 +18,10 @@ testing = []
 [dev-dependencies]
 # The component's own tests (tests/contract.rs) use the test support the way a consumer does.
 lico-png = { path = ".", features = ["testing"] }
+
+[[test]]
+name = "contract"
+path = "../../tests/components/png/contract.rs"
 
 [package.metadata.lico]
 purpose = "Writes an 8-bit RGB, non-interlaced PNG row by row to any Write with memory that depends on the width and not on the height."

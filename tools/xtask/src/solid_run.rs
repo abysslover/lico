@@ -223,5 +223,5 @@ pub fn cargo_test(caged: &Caged, run: &Run) -> Result<Ran, String> {
 }
 
 #[cfg(test)]
-#[path = "solid_run_tests.rs"]
+#[path = "../../../tests/tools/xtask/unit/solid_run_tests.rs"]
 mod tests;

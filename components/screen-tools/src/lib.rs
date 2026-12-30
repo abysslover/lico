@@ -12,6 +12,7 @@ pub mod vdisplay;
 pub mod xjob;
 
 #[cfg(test)]
+#[path = "../../../tests/components/screen-tools/unit/test_support.rs"]
 mod test_support;
 
 use std::path::Path;

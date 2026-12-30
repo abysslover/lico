@@ -283,5 +283,5 @@ fn counts(s: &mut Session, reader: &Reader, records: &[Record], times: &HashMap<
 }
 
 #[cfg(test)]
-#[path = "contexts_before_tests.rs"]
+#[path = "../../../../tests/host/hostd/unit/contexts_before_tests.rs"]
 mod tests;

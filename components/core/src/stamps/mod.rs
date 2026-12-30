@@ -295,4 +295,5 @@ impl Book {
 }
 
 #[cfg(test)]
+#[path = "../../../../tests/components/core/unit/stamps/tests.rs"]
 mod tests;

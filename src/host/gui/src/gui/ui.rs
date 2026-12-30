@@ -701,8 +701,8 @@ impl App {
 }
 
 #[cfg(test)]
-#[path = "ui_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/ui_tests.rs"]
 mod tests;
 #[cfg(test)]
-#[path = "ui_pixels_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/ui_pixels_tests.rs"]
 mod pixels_tests;

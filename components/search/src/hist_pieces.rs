@@ -102,5 +102,5 @@ pub fn named(first: usize, of: usize, wanted: &HashSet<usize>) -> u64 {
 }
 
 #[cfg(test)]
-#[path = "hist_pieces_tests.rs"]
+#[path = "../../../tests/components/search/unit/hist_pieces_tests.rs"]
 mod tests;

@@ -22,15 +22,8 @@ fn has_own_words(config: &str) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::has_own_words;
-
-    #[test]
-    fn the_persons_own_words_are_seen_and_nothing_else_is() {
-        assert!(has_own_words("model = \"x\"\ndeveloper_instructions = \"\"\"\nbe brief\n\"\"\"\n") && has_own_words("[profiles.a]\n  developer_instructions = \"b\""));
-        assert!(!has_own_words("") && !has_own_words("model = \"x\"\n# developer_instructions = \"no\"\n"));
-    }
-}
+#[path = "../../../../../tests/host/hostd/unit/codex/start_words_tests.rs"]
+mod tests;
 
 /// What the record says when the program does not open the conversation, with its own reason; `known`: one that was there before.
 pub(super) fn refused(reason: &str, known: bool) -> String {

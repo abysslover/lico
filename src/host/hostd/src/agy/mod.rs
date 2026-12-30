@@ -334,4 +334,5 @@ impl Surface for HostSurface {
 }
 
 #[cfg(test)]
+#[path = "../../../../../tests/host/hostd/unit/agy/tests.rs"]
 mod tests;

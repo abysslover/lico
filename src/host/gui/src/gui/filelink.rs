@@ -606,5 +606,5 @@ impl App {
 }
 
 #[cfg(test)]
-#[path = "filelink_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/filelink_tests.rs"]
 mod filelink_tests;

@@ -549,5 +549,5 @@ impl App {
 }
 
 #[cfg(test)]
-#[path = "cardview_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/cardview_tests.rs"]
 mod tests;

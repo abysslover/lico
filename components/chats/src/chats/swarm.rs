@@ -113,5 +113,5 @@ pub fn swarm_of(shared: &Shared, port: &dyn AccountsPort, account: Option<&str>,
 }
 
 #[cfg(test)]
-#[path = "swarm_tests.rs"]
+#[path = "../../../../tests/components/chats/unit/chats/swarm_tests.rs"]
 mod tests;

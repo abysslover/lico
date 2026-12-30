@@ -181,4 +181,5 @@ pub fn run(args: &[String]) -> i32 {
 }
 
 #[cfg(test)]
+#[path = "../../../tests/components/cli/unit/mcp_stdio/tests.rs"]
 mod tests;

@@ -326,5 +326,5 @@ pub(crate) fn removed(shared: &Shared, session: &str) {
 }
 
 #[cfg(test)]
-#[path = "smooth_tests.rs"]
+#[path = "../../../../../tests/host/hostd/unit/ipc/smooth_tests.rs"]
 mod tests;

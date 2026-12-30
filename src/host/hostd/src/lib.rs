@@ -42,12 +42,16 @@ pub use lico_core::{approvals, core, echo, flags, grants, hooks, kept, peer_turn
 pub use lico_core::contexts; // the contexts of a session, told apart by their order (M33-P59)
 mod parts;
 #[cfg(test)]
+#[path = "../../../../tests/host/hostd/unit/hooks_tests.rs"]
 mod hooks_tests;
 #[cfg(test)]
+#[path = "../../../../tests/host/hostd/unit/hostile_tests.rs"]
 mod hostile_tests;
 #[cfg(test)]
+#[path = "../../../../tests/host/hostd/unit/program_calls_tests.rs"]
 pub(crate) mod program_calls_tests;
 #[cfg(test)]
+#[path = "../../../../tests/host/hostd/unit/slot_tests.rs"]
 mod slot_tests;
 pub mod cli;
 pub use lico_cli::{archive_cli, mcp_stdio};
@@ -63,10 +67,13 @@ mod seat;
 mod file_place;
 pub mod folders;
 #[cfg(test)]
+#[path = "../../../../tests/host/hostd/unit/driver_hubs_tests.rs"]
 mod driver_hubs_tests;
 #[cfg(test)]
+#[path = "../../../../tests/host/hostd/unit/test_shared.rs"]
 mod test_shared;
 #[cfg(test)]
+#[path = "../../../../tests/host/hostd/unit/ops_hubs_tests.rs"]
 mod ops_hubs_tests;
 pub mod host;
 mod http;
@@ -84,6 +91,7 @@ pub mod memory;
 mod new_session;
 mod notify;
 #[cfg(test)]
+#[path = "../../../../tests/host/hostd/unit/lead_table_tests.rs"]
 mod lead_table_tests;
 mod put_away;
 pub mod provider_install;
@@ -92,12 +100,14 @@ mod renew; // the host becomes another build of itself and its programs go on (M
 pub mod sandbox_ops;
 mod screen_tools_host;
 #[cfg(test)]
+#[path = "../../../../tests/host/hostd/unit/screen_tools_host_tests.rs"]
 mod screen_tools_host_tests;
 mod search;
 pub mod session_tmp;
 mod signin;
 pub mod terminal;
 #[cfg(test)]
+#[path = "../../../../tests/host/hostd/unit/terminal_hubs_tests.rs"]
 mod terminal_hubs_tests;
 mod tools;
 mod tools_sessions;

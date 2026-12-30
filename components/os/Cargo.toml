@@ -3,11 +3,16 @@ name = "lico-os"
 version = "0.0.2"
 edition = "2021"
 publish = false
+autotests = false
 
 [lib]
 path = "src/lib.rs"
 
 [dependencies]
+
+[[test]]
+name = "contract"
+path = "../../tests/components/os/contract.rs"
 
 [package.metadata.lico]
 purpose = "Cross-platform OS primitives: re-exports std::os on Unix and provides native Win32 sockets, ConPTY, process/memory inspection, clipboard, and NTFS owner-only security on Windows."

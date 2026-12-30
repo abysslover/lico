@@ -29,26 +29,37 @@ pub mod tools_decision;
 pub mod testing;
 
 #[cfg(test)]
+#[path = "../../../tests/components/board/unit/answer_tests.rs"]
 mod answer_tests;
 #[cfg(test)]
+#[path = "../../../tests/components/board/unit/auto_tests.rs"]
 mod auto_tests;
 #[cfg(test)]
+#[path = "../../../tests/components/board/unit/cards_tests.rs"]
 mod cards_tests;
 #[cfg(test)]
+#[path = "../../../tests/components/board/unit/db_tests.rs"]
 mod db_tests;
 #[cfg(test)]
+#[path = "../../../tests/components/board/unit/project_tests.rs"]
 mod project_tests;
 #[cfg(test)]
+#[path = "../../../tests/components/board/unit/revise_tests.rs"]
 mod revise_tests;
 #[cfg(test)]
+#[path = "../../../tests/components/board/unit/search_tests.rs"]
 mod search_tests;
 #[cfg(test)]
+#[path = "../../../tests/components/board/unit/stats_tests.rs"]
 mod stats_tests;
 #[cfg(test)]
+#[path = "../../../tests/components/board/unit/store_tests.rs"]
 mod store_tests;
 #[cfg(test)]
+#[path = "../../../tests/components/board/unit/rev_tests.rs"]
 mod rev_tests;
 #[cfg(test)]
+#[path = "../../../tests/components/board/unit/tabs_tests.rs"]
 mod tabs_tests;
 
 use std::collections::HashMap;

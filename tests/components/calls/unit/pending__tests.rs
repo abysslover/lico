@@ -1,0 +1,462 @@
+use super::*;
+use lico_core::session::encode;
+use crate::calls::tests::{ask as arguments, call_counted};
+use crate::test_support::{world, World, ONE, THREE, TWO};
+use std::sync::mpsc;
+use std::time::Duration;
+
+/// A host with three Claude sessions (`writer`, `reader`, `third`) and a count of the held bytes of its own.
+struct Room {
+    w: World,
+    held: Arc<AtomicUsize>,
+}
+
+fn room() -> Room {
+    let w = world(&[ONE, TWO, THREE]);
+    for (id, name) in [(ONE, "writer"), (TWO, "reader"), (THREE, "third")] {
+        w.with(id, |s| {
+            s.provider = "claude";
+            s.settings.name = Some(name.into());
+        });
+    }
+    Room { w, held: Arc::default() }
+}
+
+impl Room {
+    fn call(&self, from: &str, to: &str, text: &str) -> Result<Value, String> {
+        call_counted(&self.w, from, &arguments(to, text), &self.held).map(|got| serde_json::from_str(&got).unwrap())
+    }
+    /// A send the call of which has to wait for the person: its approval id.
+    fn pend(&self, from: &str, to: &str, text: &str) -> i64 {
+        let got = self.call(from, to, text).unwrap();
+        assert_eq!(got["status"], "pending", "{got}");
+        got["approval_id"].as_i64().unwrap()
+    }
+    fn decide(&self, from: &str, id: i64, what: &str, keep: bool) -> Reply {
+        let generation = self.w.with(from, |s| s.generation as i64);
+        crate::input::approval_answer(&self.w.shared, from, generation, id, what, keep)
+    }
+    fn inbox(&self, id: &str) -> Vec<String> {
+        std::iter::from_fn(|| self.w.delivered(id)).collect()
+    }
+    fn status_of(&self, id: &str) -> Value {
+        let all = core::status(&self.w.shared).unwrap();
+        all["sessions"].as_array().unwrap().iter().find(|s| s["session"] == id).unwrap().clone()
+    }
+    fn waiting(&self, id: &str) -> usize {
+        self.w.with(id, |s| s.pending.records.len())
+    }
+}
+
+#[test]
+fn a_request_to_make_a_session_is_named_by_what_it_would_make_in_the_words_of_a_no_and_of_an_expiry() {
+    let record = |tool, who: &str| Record { id: 1, tool, target: String::new(), who: who.into(), text: String::new(), expires: 0, _held: Held { total: Arc::default(), bytes: 0 } };
+    let make = record("create", "creation of a new session 'reviewer' in '/work/api'");
+    assert_eq!(make.declined_words(), "declined: the person did not allow this creation of a new session 'reviewer' in '/work/api'. Do not ask again unless the person tells you to.");
+    assert_eq!(make.expired_words(), "expired: the person did not decide within 12 hours, so the creation of a new session 'reviewer' in '/work/api' was dropped and nothing was done. Ask again only if it still matters.");
+    let send = record("send", "session 'reader' (s111111)");
+    assert_eq!(send.declined_words(), "declined: the person did not allow this send to session 'reader' (s111111). Do not ask again unless the person tells you to.");
+    assert!(send.expired_words().contains("so the send to session 'reader' (s111111) was dropped"));
+}
+
+fn head_and_body(note: &str) -> (&str, &str) {
+    note.split_once('\n').unwrap()
+}
+
+#[test]
+fn a_send_waits_for_the_person_nothing_is_delivered_and_the_card_is_on_the_row_of_the_asker() {
+    let r = room();
+    let got = r.call(ONE, TWO, "hello").unwrap();
+    assert_eq!(got["status"], "pending");
+    assert_eq!(got["approval_id"], 1);
+    assert!(got["message"].as_str().unwrap().starts_with("Nothing was sent yet. The person has been asked to approve this send to session 'reader' (s111111)."), "{got}");
+    assert!(got.get("already_pending").is_none() && got.get("sent").is_none());
+    assert!(r.inbox(TWO).is_empty() && r.inbox(ONE).is_empty() && r.w.files(TWO).is_empty(), "nothing reached anyone");
+    assert_eq!(r.status_of(ONE)["approvals"], json!([{"approval_id": 1, "prompt": "send to 'reader' (s111111) | 5 B | \"hello\"", "tool": "send"}]));
+    assert!(r.status_of(TWO).get("approvals").is_none(), "the card is on the row of the one who asked");
+}
+
+#[test]
+fn a_yes_sends_exactly_the_text_that_was_asked_and_the_asker_is_told_once_and_it_is_not_a_step_on_a_chain() {
+    let r = room();
+    r.w.with(ONE, |s| s.incoming_hops = 2);
+    let id = r.pend(ONE, TWO, "hello");
+    let done = r.decide(ONE, id, "allow", false).unwrap();
+    assert_eq!((done["state"].as_str(), done["outcome"].as_str(), done["approval_id"].as_i64()), (Some("answered"), Some("done"), Some(id)));
+    let at_two = r.inbox(TWO);
+    assert_eq!(at_two.len(), 1);
+    let (head, body) = head_and_body(&at_two[0]);
+    assert!(head.starts_with("[from session 'writer' (s012345) | ") && head.ends_with(" | message | 5 B]"), "{head}");
+    assert_eq!(body, "hello");
+    let at_one = r.inbox(ONE);
+    assert_eq!(at_one.len(), 1, "one notice for one decision");
+    let (head, body) = head_and_body(&at_one[0]);
+    assert!(head.starts_with("[from lico | ") && head.ends_with(&format!(" | approval {id}]")), "{head}");
+    assert!(body.starts_with("approved and done: ") && body.contains("session 'reader' (s111111)"), "{body}");
+    assert_eq!(r.w.with(ONE, |s| s.incoming_hops), 2, "the host's word is not a step on a chain");
+    assert_eq!(r.w.with(TWO, |s| s.incoming_hops), 3, "the text of the agent is");
+    assert!(r.status_of(ONE).get("approvals").is_none() && r.waiting(ONE) == 0 && r.held.load(Ordering::Relaxed) == 0);
+}
+
+#[test]
+fn a_no_sends_nothing_and_the_asker_is_told_in_words_that_say_it_was_the_persons_choice() {
+    let r = room();
+    let id = r.pend(ONE, TWO, "hello");
+    let done = r.decide(ONE, id, "deny", false).unwrap();
+    assert_eq!(done["outcome"], "declined");
+    assert!(r.inbox(TWO).is_empty() && r.w.files(TWO).is_empty());
+    let at_one = r.inbox(ONE);
+    assert_eq!(at_one.len(), 1);
+    assert!(head_and_body(&at_one[0]).1.starts_with("declined: the person did not allow "), "{}", at_one[0]);
+    assert!(r.status_of(ONE).get("approvals").is_none() && r.waiting(ONE) == 0 && r.held.load(Ordering::Relaxed) == 0);
+}
+
+#[test]
+fn a_yes_for_the_session_lets_the_later_sends_to_that_receiver_through_without_a_question_and_no_other() {
+    let r = room();
+    let id = r.pend(ONE, TWO, "first");
+    assert_eq!(r.decide(ONE, id, "allow", true).unwrap()["outcome"], "done");
+    assert_eq!((r.inbox(TWO).len(), r.inbox(ONE).len()), (1, 1), "the first one is told as every one");
+    let second = r.call(ONE, TWO, "second").unwrap();
+    assert_eq!(second, json!({"sent": true, "to": TWO, "delivery": "inline", "size": 6, "receiver": "idle"}));
+    let at_two = r.inbox(TWO);
+    assert_eq!(at_two.len(), 1);
+    assert_eq!(head_and_body(&at_two[0]).1, "second");
+    assert!(r.inbox(ONE).is_empty(), "no card and no notice for a send that was allowed before");
+    assert!(r.status_of(ONE).get("approvals").is_none());
+    assert_eq!(r.call(ONE, THREE, "third").unwrap()["status"], "pending", "another receiver is another question");
+    assert_eq!(r.call(TWO, ONE, "back").unwrap()["status"], "pending", "and the allowance is the asker's own");
+}
+
+#[test]
+fn a_yes_for_the_session_is_only_for_a_yes_and_only_for_a_request_of_this_kind() {
+    let r = room();
+    let id = r.pend(ONE, TWO, "first");
+    assert_eq!(r.decide(ONE, id, "deny", true), Err("bad_request"), "a no cannot be remembered");
+    assert_eq!(r.waiting(ONE), 1, "and the request is still there");
+    assert_eq!(r.decide(ONE, 99, "allow", true), Err("unknown_approval"), "and for a card that is not there it is the same as without it");
+    r.w.with(ONE, |s| s.approvals.push((7, "ls".into())));
+    assert_eq!(r.decide(ONE, 7, "allow", true), Err("bad_request"), "the program's own question is not one");
+    assert_eq!(r.call(ONE, TWO, "second").unwrap()["status"], "pending", "nothing was remembered");
+    assert_eq!(r.decide(ONE, id, "allow", false).unwrap()["outcome"], "done");
+}
+
+#[test]
+fn a_request_nobody_answers_expires_and_the_asker_is_told_once_and_a_late_yes_does_nothing() {
+    let r = room();
+    let (first, second, third) = (r.pend(ONE, TWO, "first"), r.pend(ONE, TWO, "second"), r.pend(ONE, TWO, "third"));
+    let at = r.w.with(ONE, |s| s.pending.records[1].expires);
+    let generation = r.w.with(ONE, |s| s.generation as i64);
+    assert!(at > now() + EXPIRY - 10 && at <= now() + EXPIRY, "twelve hours from the call");
+    let early = answer_at(&r.w.shared, ONE, generation, first, "allow", false, at - 1).unwrap();
+    assert_eq!(early.unwrap()["outcome"], "done", "one second before the end it still counts");
+    assert_eq!(answer_at(&r.w.shared, ONE, generation, second, "allow", false, at), Some(Err("expired")), "at the end it does not");
+    assert_eq!(r.inbox(TWO).len(), 1, "only the first reached the receiver");
+    let told = r.inbox(ONE);
+    assert_eq!(told.len(), 2);
+    assert!(head_and_body(&told[0]).1.starts_with("approved and done: ") && head_and_body(&told[1]).1.starts_with("expired: "), "{told:?}");
+    assert!(head_and_body(&told[1]).0.ends_with(&format!(" | approval {second}]")));
+    assert_eq!(r.waiting(ONE), 1, "the third is still there");
+    assert_eq!(r.decide(ONE, second, "allow", false), Err("unknown_approval"), "and the expired one is gone for good");
+    sweep_at(&r.w.shared, ONE, at - 5);
+    assert!(r.inbox(ONE).is_empty() && r.waiting(ONE) == 1, "a sweep before the time touches nothing");
+    sweep_at(&r.w.shared, ONE, at + 1);
+    sweep_at(&r.w.shared, ONE, at + 2);
+    let told = r.inbox(ONE);
+    assert_eq!(told.len(), 1, "told once, however many sweeps");
+    assert!(head_and_body(&told[0]).0.ends_with(&format!(" | approval {third}]")) && head_and_body(&told[0]).1.starts_with("expired: "));
+    assert_eq!((r.waiting(ONE), r.held.load(Ordering::Relaxed)), (0, 0), "the text is gone from memory");
+    assert!(r.status_of(ONE).get("approvals").is_none());
+}
+
+#[test]
+fn eight_requests_wait_at_a_time_and_a_repeat_of_one_of_them_is_the_same_request() {
+    let r = room();
+    let mut ids: Vec<i64> = vec![r.pend(ONE, TWO, "text 0")];
+    assert_eq!(r.pend(ONE, THREE, "text 0"), 2, "the same text to another receiver is another request");
+    ids.push(2);
+    ids.extend((2..PER_SESSION).map(|k| r.pend(ONE, TWO, &format!("text {k}"))));
+    assert_eq!(ids, (1..=PER_SESSION as i64).collect::<Vec<_>>(), "ids are counted, never reused");
+    let again = r.call(ONE, TWO, "text 3").unwrap();
+    assert_eq!((again["status"].as_str(), again["approval_id"].as_i64(), again["already_pending"].as_bool()), (Some("pending"), Some(4), Some(true)));
+    assert_eq!(r.status_of(ONE)["approvals"].as_array().unwrap().len(), PER_SESSION, "no second card");
+    let text = r.call(ONE, TWO, "text 8").unwrap_err();
+    assert!(text.starts_with("send_limit: ") && text.contains("8 requests"), "{text}");
+    assert_eq!(r.call(TWO, ONE, "mine").unwrap()["status"], "pending", "the other sessions have their own eight");
+    r.decide(ONE, 1, "deny", false).unwrap();
+    assert_eq!(r.call(ONE, TWO, "text 8").unwrap()["status"], "pending", "a decision makes room");
+}
+
+#[test]
+fn the_text_that_waits_is_bounded_over_all_sessions_and_given_back_when_it_is_decided() {
+    let r = room();
+    let big = |k: u8| format!("{k}{}", "x".repeat(128 * 1024 - 1));
+    for k in 0..5 {
+        r.pend(ONE, TWO, &big(k));
+    }
+    r.pend(THREE, TWO, &big(5));
+    r.pend(THREE, TWO, &big(6));
+    assert_eq!(r.held.load(Ordering::Relaxed), 7 * 128 * 1024, "seven of 128 KiB");
+    r.pend(THREE, TWO, &big(7)); // exactly the limit
+    assert_eq!(r.held.load(Ordering::Relaxed), TOTAL_TEXT);
+    let text = r.call(TWO, ONE, "one byte more").unwrap_err();
+    assert!(text.starts_with("send_limit: ") && text.contains("1 MiB"), "{text}");
+    assert_eq!(r.held.load(Ordering::Relaxed), TOTAL_TEXT, "a refused request holds nothing");
+    r.decide(ONE, 1, "deny", false).unwrap();
+    assert_eq!(r.held.load(Ordering::Relaxed), TOTAL_TEXT - 128 * 1024);
+    r.pend(TWO, ONE, "one byte more");
+}
+
+#[test]
+fn a_session_that_is_purged_or_ends_loses_its_requests_and_their_text_and_cards() {
+    let r = room();
+    r.pend(ONE, TWO, &"y".repeat(1000));
+    r.pend(ONE, THREE, "z");
+    r.pend(TWO, ONE, "other");
+    assert_eq!(r.held.load(Ordering::Relaxed), 1000 + 1 + 5);
+    let generation = r.w.with(ONE, |s| s.generation as i64);
+    let kept = core::find(&r.w.shared, ONE).unwrap(); // a purged session is no longer found: look at it through this
+    core::session_purge(&r.w.shared, ONE, generation).unwrap();
+    assert_eq!((kept.lock().unwrap().pending.records.len(), r.held.load(Ordering::Relaxed)), (0, 5), "only the other session's text is held now");
+    assert!(kept.lock().unwrap().approvals.is_empty());
+    r.w.with(TWO, |s| s.set_state(State::Exited));
+    assert_eq!((r.waiting(TWO), r.held.load(Ordering::Relaxed)), (0, 0));
+    assert!(r.w.with(TWO, |s| s.approvals.is_empty()), "the card goes with the request");
+}
+
+#[test]
+fn a_session_whose_program_is_gone_keeps_its_requests_but_they_cannot_be_decided_until_it_is_back() {
+    let r = room();
+    let id = r.pend(ONE, TWO, "hello");
+    r.w.with(ONE, |s| s.approvals.push((9, "ls".into())));
+    r.w.with(ONE, |s| {
+        s.set_state(State::Disconnected);
+        s.drop_program_approvals();
+    });
+    assert_eq!(r.w.with(ONE, |s| s.approvals.iter().map(|(n, _)| *n).collect::<Vec<_>>()), [id], "the program's question is stale, the host's is not");
+    assert_eq!(r.decide(ONE, id, "allow", false), Err("session_disconnected"));
+    assert_eq!(r.waiting(ONE), 1);
+    assert!(r.inbox(TWO).is_empty());
+    r.w.with(ONE, |s| s.set_state(State::Running));
+    assert_eq!(r.decide(ONE, id, "allow", false).unwrap()["outcome"], "done");
+}
+
+#[test]
+fn what_cannot_happen_any_more_when_the_person_says_yes_is_not_done_and_the_asker_is_told_why() {
+    let r = room();
+    // the receiver is read again at the decision: it was running when asked
+    let gone = r.pend(ONE, TWO, "gone");
+    r.w.with(TWO, |s| s.set_state(State::Disconnected));
+    let got = r.decide(ONE, gone, "allow", false).unwrap();
+    assert_eq!((got["outcome"].as_str(), got["reason"].as_str()), (Some("not_done"), Some("session_disconnected")));
+    assert!(head_and_body(&r.inbox(ONE)[0]).1.starts_with("not done: session_disconnected: "));
+    r.w.with(TWO, |s| s.set_state(State::Running));
+    assert!(r.inbox(TWO).is_empty(), "nothing reached it in all this");
+    // a receiver that is busy now is no reason to refuse: the answer says what it was doing
+    let busy = r.pend(ONE, TWO, "busy");
+    r.w.with(TWO, |s| s.busy = true);
+    r.decide(ONE, busy, "allow", false).unwrap();
+    assert!(head_and_body(&r.inbox(ONE)[0]).1.contains("the receiver was busy"));
+}
+
+#[test]
+fn the_decision_is_for_the_request_that_was_shown_and_for_no_other_text_or_session() {
+    let r = room();
+    let (a, b) = (r.pend(ONE, TWO, "the text on the first card"), r.pend(ONE, TWO, "the text on the second card"));
+    let other = r.pend(TWO, ONE, "from the other session");
+    r.decide(ONE, b, "allow", false).unwrap();
+    let at_two = r.inbox(TWO);
+    assert_eq!(at_two.len(), 1);
+    assert_eq!(head_and_body(&at_two[0]).1, "the text on the second card");
+    assert_eq!(r.waiting(ONE), 1, "the first is still waiting");
+    assert!(r.inbox(ONE).iter().all(|n| !n.contains("first card")));
+    // an id of another session's request is not one of this session's
+    let generation = r.w.with(THREE, |s| s.generation as i64);
+    assert_eq!(crate::input::approval_answer(&r.w.shared, THREE, generation, other, "allow", false), Err("unknown_approval"));
+    assert_eq!(crate::input::approval_answer(&r.w.shared, THREE, generation, a, "allow", false), Err("unknown_approval"));
+    assert_eq!(r.waiting(TWO), 1, "and nothing of it was done");
+    // a second answer to a decided one finds nothing, and nothing is sent twice
+    assert_eq!(r.decide(ONE, b, "allow", false), Err("unknown_approval"));
+    assert_eq!(r.decide(ONE, b, "deny", false), Err("unknown_approval"));
+    assert!(r.inbox(TWO).is_empty());
+    // and an answer for a run that is not this one
+    let generation = r.w.with(ONE, |s| s.generation as i64);
+    assert_eq!(crate::input::approval_answer(&r.w.shared, ONE, generation + 1, a, "allow", false), Err("stale_generation"));
+    assert_eq!(r.waiting(ONE), 1);
+}
+
+#[test]
+fn a_decision_makes_one_notice_and_a_notice_makes_neither_a_card_nor_a_notice_nor_a_step() {
+    let r = room();
+    for what in ["allow", "deny"] {
+        let id = r.pend(ONE, TWO, "x");
+        r.decide(ONE, id, what, false).unwrap();
+        assert_eq!(r.inbox(ONE).len(), 1, "{what}");
+        assert!(r.status_of(ONE).get("approvals").is_none() && r.status_of(TWO).get("approvals").is_none());
+        assert_eq!((r.waiting(ONE), r.waiting(TWO), r.waiting(THREE)), (0, 0, 0));
+        assert!(r.inbox(THREE).is_empty());
+    }
+    assert_eq!(r.w.with(ONE, |s| s.approval_counter), 2, "two requests, two ids, and nothing else took one");
+    assert_eq!(r.w.with(ONE, |s| s.incoming_hops), 0);
+}
+
+#[test]
+fn two_sessions_that_each_wait_to_send_to_the_other_are_answered_at_the_same_time_and_both_get_through() {
+    let r = room();
+    let (a, b) = (r.pend(ONE, TWO, "from one"), r.pend(TWO, ONE, "from two"));
+    let (tx, rx) = mpsc::channel();
+    for (from, id) in [(ONE, a), (TWO, b)] {
+        let (shared, tx) = (r.w.shared.clone(), tx.clone());
+        std::thread::spawn(move || {
+            let generation = core::find(&shared, from).unwrap().lock().unwrap().generation as i64;
+            tx.send((from, crate::input::approval_answer(&shared, from, generation, id, "allow", false))).unwrap();
+        });
+    }
+    for _ in 0..2 {
+        // why 5 s: a lock held across the other session's lock would hang both answers for ever, and this is the end of that wait
+        let (from, got) = rx.recv_timeout(Duration::from_secs(5)).expect("both answers return");
+        assert_eq!(got.unwrap()["outcome"], "done", "{from}");
+    }
+    let (at_one, at_two) = (r.inbox(ONE), r.inbox(TWO));
+    assert_eq!((at_one.len(), at_two.len()), (2, 2), "the other's text and the notice of its own");
+    assert!(at_one.iter().any(|m| m.ends_with("\nfrom two")) && at_two.iter().any(|m| m.ends_with("\nfrom one")));
+}
+
+#[test]
+fn the_twentieth_call_of_a_minute_is_performed_when_it_is_allowed_for_the_decision_is_not_a_call() {
+    let r = room();
+    let (window, now) = (Default::default(), std::time::Instant::now());
+    let held: Arc<AtomicUsize> = Arc::default();
+    for k in 0..19 {
+        let text = crate::calls::tests::call_in(&r.w, ONE, &json!({"to": TWO}).as_object().unwrap().clone(), &window, now, &held).unwrap_err();
+        assert!(text.starts_with("bad_request: "), "call {k}: {text}");
+    }
+    let got = crate::calls::tests::call_in(&r.w, ONE, &arguments(TWO, "the twentieth"), &window, now, &held).unwrap();
+    let id = serde_json::from_str::<Value>(&got).unwrap()["approval_id"].as_i64().unwrap();
+    let text = crate::calls::tests::call_in(&r.w, ONE, &arguments(TWO, "the twenty-first"), &window, now, &held).unwrap_err();
+    assert!(text.starts_with("send_limit: "), "{text}");
+    assert_eq!(r.decide(ONE, id, "allow", false).unwrap()["outcome"], "done");
+    assert_eq!(head_and_body(&r.inbox(TWO)[0]).1, "the twentieth");
+}
+
+#[test]
+fn a_card_that_waits_is_not_the_programs_question_and_does_not_make_the_session_look_blocked() {
+    let r = room();
+    r.pend(ONE, TWO, "hello");
+    r.w.with(ONE, |s| {
+        s.busy = true;
+        s.busy_since = 1;
+        s.last_event_at = 1;
+    });
+    assert!(!r.w.with(ONE, |s| s.waits_for_person()));
+    assert_eq!(crate::transfer::send(&r.w.shared, Some(TWO), ONE, "text", "a", crate::transfer::By::Person).unwrap()["receiver"], "busy");
+    assert_eq!(r.status_of(ONE)["stalled"], true, "a turn that has been silent for long is a suspect hang, card or no card");
+    r.w.with(ONE, |s| s.approvals.push((50, "ls".into())));
+    assert!(r.w.with(ONE, |s| s.waits_for_person()));
+    assert_eq!(crate::transfer::send(&r.w.shared, Some(TWO), ONE, "text", "b", crate::transfer::By::Person).unwrap()["receiver"], "waiting_for_approval");
+    let entry = r.status_of(ONE);
+    assert_eq!(entry["stalled"], false, "a turn that waits for a person's answer is not a hang");
+    assert_eq!(entry["approvals"].as_array().unwrap().iter().map(|a| a.get("tool").and_then(Value::as_str)).collect::<Vec<_>>(), [Some("send"), None]);
+}
+
+#[test]
+fn the_card_is_one_clean_line_within_200_characters_that_ends_with_its_quote() {
+    let r = room();
+    let text = format!("\n  {} red \"quoted\"\nsecond line", "a".repeat(300));
+    r.pend(ONE, TWO, &text);
+    let card = r.status_of(ONE)["approvals"][0]["prompt"].as_str().unwrap().to_string();
+    assert!(card.chars().count() <= 200, "{}", card.chars().count());
+    assert!(card.starts_with("send to 'reader' (s111111) | 3") && card.contains(" B, 3 lines | \"") && card.ends_with("a\u{2026}\""), "{card}");
+    assert!(!card.contains('\n'), "{card:?}");
+    r.pend(ONE, THREE, "say \"hi\"\u{1b}[31m\u{202e}!");
+    let card = r.status_of(ONE)["approvals"][1]["prompt"].as_str().unwrap().to_string();
+    assert!(card.starts_with("send to 'third' (s222222) | ") && card.ends_with("\"say 'hi'!\""), "{card:?}");
+    assert!(!card.chars().any(|c| c.is_control() || c == '\u{202e}'), "{card:?}");
+}
+
+/// The pages of a request read one after the other, as the window and `lico approval show` read them: the text, and how many pages it took.
+fn read_all(r: &Room, from: &str, id: i64, limit: usize) -> (String, usize) {
+    let generation = r.w.with(from, |s| s.generation as i64);
+    let (mut text, mut at, mut pages) = (String::new(), 0, 0);
+    loop {
+        let page = text_page(&r.w.shared, from, generation, id, at, limit).unwrap();
+        assert_eq!(page["offset"], at);
+        assert!(page["text"].as_str().unwrap().len() <= limit.min(PAGE));
+        text.push_str(page["text"].as_str().unwrap());
+        pages += 1;
+        match page["next"].as_u64() {
+            Some(next) => {
+                assert!(next as usize > at, "every page moves on");
+                at = next as usize;
+            }
+            None => return (text, pages),
+        }
+    }
+}
+
+#[test]
+fn a_long_text_is_read_in_pages_that_join_to_the_whole_and_are_cut_between_characters() {
+    let r = room();
+    let text = "\u{e9}\u{d55c}\u{1f600}".repeat(7000); // 2, 3 and 4 bytes: 63000 bytes
+    let id = r.pend(ONE, TWO, &text);
+    let generation = r.w.with(ONE, |s| s.generation as i64);
+    let first = text_page(&r.w.shared, ONE, generation, id, 0, PAGE).unwrap();
+    assert_eq!((first["offset"].as_u64(), first["total"].as_u64()), (Some(0), Some(63000)));
+    assert!(first["next"].as_u64().unwrap() <= PAGE as u64 && first["next"].as_u64().unwrap() > PAGE as u64 - 4, "{first:?}");
+    assert_eq!(read_all(&r, ONE, id, PAGE), (text.clone(), 4));
+    assert_eq!(read_all(&r, ONE, id, 4).0, text, "four bytes always hold a character");
+    assert_eq!(read_all(&r, ONE, id, 1 << 40), (text.clone(), 4), "a longer page than the host gives is asked for and is not given");
+    let small = r.pend(ONE, TWO, "short");
+    let only = text_page(&r.w.shared, ONE, generation, small, 0, PAGE).unwrap();
+    assert_eq!((only["text"].as_str(), only["next"].is_null(), only["total"].as_u64()), (Some("short"), true, Some(5)));
+    assert_eq!(r.waiting(ONE), 2, "reading takes nothing away");
+    assert!(r.inbox(TWO).is_empty() && r.inbox(ONE).is_empty());
+}
+
+#[test]
+fn a_page_is_refused_for_what_is_not_a_request_that_waits_for_this_person_here_and_now() {
+    let r = room();
+    let id = r.pend(ONE, TWO, "h\u{e9}llo");
+    let generation = r.w.with(ONE, |s| s.generation as i64);
+    let page = |session: &str, generation: i64, id: i64, offset: usize| text_page(&r.w.shared, session, generation, id, offset, PAGE);
+    assert_eq!(page("s999999", 1, id, 0).unwrap_err(), "unknown_session");
+    assert_eq!(page(ONE, generation + 1, id, 0).unwrap_err(), "stale_generation");
+    assert_eq!(page(ONE, generation, 99, 0).unwrap_err(), "unknown_approval");
+    assert_eq!(page(TWO, r.w.with(TWO, |s| s.generation as i64), id, 0).unwrap_err(), "unknown_approval", "the request of another session");
+    r.w.with(ONE, |s| s.approvals.push((7, "ls".into())));
+    assert_eq!(page(ONE, generation, 7, 0).unwrap_err(), "unknown_approval", "the program's own question has no text of ours");
+    assert_eq!(page(ONE, generation, id, 7).unwrap_err(), "bad_request", "past the end");
+    assert_eq!(page(ONE, generation, id, 2).unwrap_err(), "bad_request", "inside a character");
+    assert_eq!(page(ONE, generation, id, 6).unwrap()["text"], "", "the end itself is an empty page");
+    r.w.with(ONE, |s| s.pending.records[0].expires = 0);
+    assert_eq!(page(ONE, generation, id, 0).unwrap_err(), "expired");
+    r.w.with(ONE, |s| s.pending.records[0].expires = now() + 60);
+    assert_eq!(r.decide(ONE, id, "deny", false).unwrap()["outcome"], "declined");
+    assert_eq!(page(ONE, generation, id, 0).unwrap_err(), "unknown_approval", "a decided request is gone");
+}
+
+#[test]
+fn a_page_that_the_json_makes_longer_still_leaves_far_under_the_queue_of_a_connection() {
+    let r = room();
+    let id = r.pend(ONE, TWO, &"\n\"\\".repeat(20000)); // a control character does not get here (the text is cleaned), the worst is the two bytes of an escape
+    let page = text_page(&r.w.shared, ONE, r.w.with(ONE, |s| s.generation as i64), id, 0, PAGE).unwrap();
+    let line = encode(page);
+    assert!(line.len() > PAGE && line.len() < 6 * PAGE + 1024 && line.len() < 100_000, "{} bytes for one page", line.len());
+}
+
+#[test]
+fn what_the_person_allowed_for_the_session_is_listed_on_the_row_and_nothing_else_is() {
+    let r = room();
+    assert!(r.status_of(ONE).get("allowed").is_none());
+    let id = r.pend(ONE, TWO, "first");
+    assert!(r.status_of(ONE).get("allowed").is_none(), "a question is not an allowance");
+    r.decide(ONE, id, "allow", false).unwrap();
+    assert!(r.status_of(ONE).get("allowed").is_none(), "a yes without the keep is not one either");
+    let id = r.pend(ONE, TWO, "second");
+    r.decide(ONE, id, "allow", true).unwrap();
+    assert_eq!(r.status_of(ONE)["allowed"], json!([{"tool": "send", "to": TWO}]));
+    assert!(r.status_of(ONE).get("approvals").is_none() && r.status_of(TWO).get("allowed").is_none(), "an allowance is the asker's own");
+    r.pend(ONE, THREE, "third");
+    let both = r.status_of(ONE);
+    assert_eq!((both["approvals"].as_array().map(Vec::len), both["allowed"].as_array().map(Vec::len)), (Some(1), Some(1)));
+}

@@ -213,5 +213,5 @@ impl App {
 }
 
 #[cfg(test)]
-#[path = "weblink_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/weblink_tests.rs"]
 mod tests;

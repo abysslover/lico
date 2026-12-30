@@ -1,24 +1,26 @@
 {
   "component": "lico-convo",
   "cost": {
+    "batch_compile_s": 38.9,
+    "batch_size": 59,
     "budget": {
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 118.1,
-    "peak_mib": 21.2,
-    "wall_s": 2.0
+    "compile_s": 0.7,
+    "peak_mib": 22.0,
+    "wall_s": 0.25
   },
-  "date": "2026-12-28",
-  "hash": "ab64f56c33c9e756549c8def98ec50b9a72e24aba705af02eeb78fe3cc822c77",
+  "date": "2026-12-30",
+  "hash": "d89d3df29d3418b48e2cc51616a5720d3ff9a4672fcb054619942bd0b273cb07",
   "inputs": {
     "dependencies": [
       {
-        "hash": "9493dcb743cc8255db225d71b29e33a6f4124602239e36beac44694936b686a0",
+        "hash": "4bd4fff547c64877b06bae73f1c9da84ef272496e2eb452fb4941a4660e59245",
         "name": "lico-llm-wire"
       },
       {
-        "hash": "60c6b106affcf25a10997fdd24b385d6c6e019fec8cdef9c0e38c1646f0d69e9",
+        "hash": "6be403b8a553f789205431dae53a05c56010f52706cfa8a68e35c8a1dc1320e3",
         "name": "lico-os"
       }
     ],
@@ -26,7 +28,7 @@
     "files": [
       [
         "Cargo.toml",
-        "9b96fb6576efe243de5625f2f2f4aa7f6bf61ff8b0d07db9c2ac2d4276a23ecc"
+        "dcf94082bffb6eae52d2d6e5ba4af91d6201fe8a784d40fdacdc31088bb40473"
       ],
       [
         "SPEC.md",
@@ -37,8 +39,8 @@
         "c2f1bf1d0ce6eae899051e04863dadaf2eae487a84a3c115ea3ce0742e7545ef"
       ],
       [
-        "tests/contract.rs",
-        "800d9abba5e54930188d7e512d9b827dea9a8af74966bdd9cdfe30a9e30fb9ed"
+        "tests/components/convo/contract.rs",
+        "17f2f9d643720d2992487fb63e00fa627ddee774e598b83621fc2c14cd4e8f67"
       ]
     ],
     "lock": "c8829ba71ebbc5068b3fe78bf7b3916ab51a975dbda68ea6f508d94e587241b0",
@@ -50,7 +52,7 @@
     "ignored": 0,
     "passed": 19
   },
-  "surface_hash": "ab64f56c33c9e756549c8def98ec50b9a72e24aba705af02eeb78fe3cc822c77",
+  "surface_hash": "d89d3df29d3418b48e2cc51616a5720d3ff9a4672fcb054619942bd0b273cb07",
   "tool": "lico-xtask 0.1.0",
   "version": "0.1.4"
 }

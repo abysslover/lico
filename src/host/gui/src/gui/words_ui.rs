@@ -678,11 +678,11 @@ impl App {
 }
 
 #[cfg(test)]
-#[path = "words_ui_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/words_ui_tests.rs"]
 mod tests;
 #[cfg(test)]
-#[path = "words_ui_persist_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/words_ui_persist_tests.rs"]
 mod persist_tests;
 #[cfg(test)]
-#[path = "words_ui_sorts_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/words_ui_sorts_tests.rs"]
 mod sorts_tests;

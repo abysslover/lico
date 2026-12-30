@@ -265,5 +265,5 @@ pub fn signed_in_now(shared: &Arc<Shared>, account: &str) {
 }
 
 #[cfg(test)]
-#[path = "signin/tests.rs"]
+#[path = "../../../../tests/host/hostd/unit/signin/tests.rs"]
 mod tests;

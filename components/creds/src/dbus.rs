@@ -530,5 +530,5 @@ pub fn wipe(buf: &mut [u8]) {
 }
 
 #[cfg(test)]
-#[path = "dbus_tests.rs"]
+#[path = "../../../tests/components/creds/unit/dbus_tests.rs"]
 mod tests;

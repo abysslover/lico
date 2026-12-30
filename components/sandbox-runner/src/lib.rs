@@ -107,5 +107,5 @@ pub fn build_tui_cmd(runner: &Path, job_id: &str, mode: &str, net: Option<&str>)
 }
 
 #[cfg(test)]
-#[path = "tests.rs"]
+#[path = "../../../tests/components/sandbox-runner/unit/tests.rs"]
 mod tests;

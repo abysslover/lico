@@ -300,5 +300,5 @@ impl Session {
 }
 
 #[cfg(test)]
-#[path = "drag_tests.rs"]
+#[path = "../../../../tests/components/screen/unit/clipboard/drag_tests.rs"]
 mod tests;

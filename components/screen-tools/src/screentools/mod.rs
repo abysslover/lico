@@ -13,6 +13,7 @@
 
 pub mod work;
 #[cfg(test)]
+#[path = "../../../../tests/components/screen-tools/unit/screentools/tests.rs"]
 mod tests;
 
 use serde_json::{json, Map, Value};

@@ -33,5 +33,5 @@ impl App {
 }
 
 #[cfg(test)]
-#[path = "sidebar_heal_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/sidebar_heal_tests.rs"]
 mod tests;

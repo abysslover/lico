@@ -270,5 +270,5 @@ pub(super) fn run(shared: &Arc<Shared>, session: &str, generation: i64, dir: &st
 }
 
 #[cfg(test)]
-#[path = "session_move_tests.rs"]
+#[path = "../../../../../tests/host/hostd/unit/ipc/session_move_tests.rs"]
 mod tests;

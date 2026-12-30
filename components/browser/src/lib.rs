@@ -19,10 +19,13 @@ mod supervisor;
 mod watch;
 mod window_ops;
 #[cfg(test)]
+#[path = "../../../tests/components/browser/unit/ops_install_tests.rs"]
 mod ops_install_tests;
 #[cfg(test)]
+#[path = "../../../tests/components/browser/unit/pages_ops_tests.rs"]
 mod pages_ops_tests;
 #[cfg(test)]
+#[path = "../../../tests/components/browser/unit/search_tests.rs"]
 mod search_tests;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;

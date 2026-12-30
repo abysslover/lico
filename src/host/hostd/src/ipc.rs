@@ -756,5 +756,5 @@ fn goes_on_by_itself(shared: &Shared) -> bool {
 }
 
 #[cfg(test)]
-#[path = "ipc/shape_tests.rs"]
+#[path = "../../../../tests/host/hostd/unit/ipc/shape_tests.rs"]
 mod tests;

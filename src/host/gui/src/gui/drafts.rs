@@ -96,5 +96,5 @@ pub(super) fn file() -> Option<PathBuf> {
 }
 
 #[cfg(test)]
-#[path = "drafts_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/drafts_tests.rs"]
 mod tests;

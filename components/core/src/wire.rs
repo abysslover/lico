@@ -143,5 +143,5 @@ pub fn fnv1a(mut source: impl std::io::Read) -> (u64, usize) {
 }
 
 #[cfg(test)]
-#[path = "wire_tests.rs"]
+#[path = "../../../tests/components/core/unit/wire_tests.rs"]
 mod tests;

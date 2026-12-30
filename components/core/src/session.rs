@@ -721,6 +721,12 @@ mod choice;
 mod counted;
 mod handed;
 pub mod tasks;
-#[cfg(test)] #[path = "session_log_tests.rs"] mod log_tests;
-#[cfg(test)] #[path = "session_queue_tests.rs"] mod queue_tests;
-#[cfg(test)] #[path = "session_rules_tests.rs"] mod rules_tests;
+#[cfg(test)]
+#[path = "../../../tests/components/core/unit/session_log_tests.rs"]
+mod log_tests;
+#[cfg(test)]
+#[path = "../../../tests/components/core/unit/session_queue_tests.rs"]
+mod queue_tests;
+#[cfg(test)]
+#[path = "../../../tests/components/core/unit/session_rules_tests.rs"]
+mod rules_tests;

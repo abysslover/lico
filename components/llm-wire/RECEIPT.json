@@ -1,23 +1,25 @@
 {
   "component": "lico-llm-wire",
   "cost": {
+    "batch_compile_s": 38.9,
+    "batch_size": 59,
     "budget": {
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 10.1,
-    "peak_mib": 62.4,
-    "wall_s": 1.79
+    "compile_s": 0.7,
+    "peak_mib": 63.2,
+    "wall_s": 1.78
   },
-  "date": "2026-12-25",
-  "hash": "9493dcb743cc8255db225d71b29e33a6f4124602239e36beac44694936b686a0",
+  "date": "2026-12-30",
+  "hash": "4bd4fff547c64877b06bae73f1c9da84ef272496e2eb452fb4941a4660e59245",
   "inputs": {
     "dependencies": [],
     "externals": [],
     "files": [
       [
         "Cargo.toml",
-        "cf6f281af665dd122463fe5dc1d7b4d9f193ca3f4c632133061b050b052c194b"
+        "58a97bd59106463941a07b671ad2c29f99c6fc4580ea60b115db1a5cdd12a3a0"
       ],
       [
         "SPEC.md",
@@ -41,67 +43,71 @@
       ],
       [
         "src/show.rs",
-        "cbc3c42b8e0156524d92345c637d90cee0bbd0bb5160d04f910a117eb883e2ed"
+        "763ae7d1f5cc6cdec41f673c33e766b54b0ed94429fe29a1bcd5ff4e92959b64"
       ],
       [
         "src/types.rs",
         "dda4c089956038cfdcb73b2cd7ee674c19885c53c2a00edab8900271fa6eccfa"
       ],
       [
-        "tests/contract.rs",
-        "05f0acb3df306d6e587f6ebf7c47f00acc1c79101703ebe68523e95971b50b7c"
+        "tests/components/llm-wire/contract.rs",
+        "a2415dd8223d0ecfcde2b8471e73d8eb32d26a21da9b49c632a3302d72d5bc49"
       ],
       [
-        "tests/reply.rs",
-        "bb49929dc70448197ff4e88718aa7c09d34ea02fb45ecab333211b808027f989"
+        "tests/components/llm-wire/reply.rs",
+        "d1453d38718f66794660f8cdc70a867b8e28350da200e4892de9bce24951d93a"
       ],
       [
-        "tests/samples/ollama_error.ndjson",
+        "tests/components/llm-wire/samples/ollama_error.ndjson",
         "b2b1ac218d3729d5b00460e0da2032da3efccff8f19f7152153721682b70e128"
       ],
       [
-        "tests/samples/ollama_text.ndjson",
+        "tests/components/llm-wire/samples/ollama_text.ndjson",
         "f6c1d24cec20bb637b6b601c636bd88532849b77b3d81c1570d2990264d1c40a"
       ],
       [
-        "tests/samples/ollama_thinking.ndjson",
+        "tests/components/llm-wire/samples/ollama_thinking.ndjson",
         "765d820d568502b4cc65c42605f02dab9ded3ec4f4ab2b4b3ca2daa89a64579b"
       ],
       [
-        "tests/samples/ollama_tools.ndjson",
+        "tests/components/llm-wire/samples/ollama_tools.ndjson",
         "350a5ea7d9a7583535a8ccc77ec77708903fb84aef50459ee3a85e271f7ebdb4"
       ],
       [
-        "tests/samples/ollama_whole.json",
+        "tests/components/llm-wire/samples/ollama_whole.json",
         "c75c856830b8b4e9cbce4f8ee63a9ae2f39f27826de1f66532881f4ca85946db"
       ],
       [
-        "tests/samples/openai_bad_args.sse",
+        "tests/components/llm-wire/samples/openai_bad_args.sse",
         "b5b5128245d33a03bab35484d23393a38cc4b70b3047b59e167a82182307ba51"
       ],
       [
-        "tests/samples/openai_comments.sse",
+        "tests/components/llm-wire/samples/openai_comments.sse",
         "61c6afc52996f4a264c05ec4a5395390d9a676a44f5af45e30d7dcd0fe4ab598"
       ],
       [
-        "tests/samples/openai_error_stream.sse",
+        "tests/components/llm-wire/samples/openai_error_stream.sse",
         "ceb440d15ac6662ed786ea3e019e3edde8643c2aabbcbd7704d25ef04b5a1f0f"
       ],
       [
-        "tests/samples/openai_reasoning.sse",
+        "tests/components/llm-wire/samples/openai_reasoning.sse",
         "8764810f1570d9cac96851581701e28127371f8e61a55de682510a8b497f369e"
       ],
       [
-        "tests/samples/openai_text.sse",
+        "tests/components/llm-wire/samples/openai_text.sse",
         "4dde3ac9c8006f7818a35387b681a276657efc970c0198568eb53f4315106991"
       ],
       [
-        "tests/samples/openai_tools.sse",
+        "tests/components/llm-wire/samples/openai_tools.sse",
         "b7820091260efdac9b276b363b7558f995e0e1e08dd1b5943fdaf4c72073b56b"
       ],
       [
-        "tests/samples/openai_whole.json",
+        "tests/components/llm-wire/samples/openai_whole.json",
         "0a49d2372e5842f736108400ca43c7dbe297d65c54db57fe5eb147ade0638d5a"
+      ],
+      [
+        "tests/components/llm-wire/unit/show__tests.rs",
+        "e0e63da9d19c5719c71a790805fc64df0f131cf371871820d831ee5162d9cda9"
       ]
     ],
     "lock": "c8829ba71ebbc5068b3fe78bf7b3916ab51a975dbda68ea6f508d94e587241b0",
@@ -113,7 +119,7 @@
     "ignored": 0,
     "passed": 33
   },
-  "surface_hash": "9493dcb743cc8255db225d71b29e33a6f4124602239e36beac44694936b686a0",
+  "surface_hash": "4bd4fff547c64877b06bae73f1c9da84ef272496e2eb452fb4941a4660e59245",
   "tool": "lico-xtask 0.1.0",
   "version": "0.1.2"
 }

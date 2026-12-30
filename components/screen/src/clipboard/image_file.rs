@@ -334,5 +334,5 @@ fn read_image_to_file_windows(dir: &Path) -> Result<TempClipImage, ClipError> {
 }
 
 #[cfg(test)]
-#[path = "image_file_tests.rs"]
+#[path = "../../../../tests/components/screen/unit/clipboard/image_file_tests.rs"]
 mod tests;

@@ -199,5 +199,5 @@ fn load_one_vision_image(path: &Path) -> Option<InputImage> {
 }
 
 #[cfg(test)]
-#[path = "image_store_tests.rs"]
+#[path = "../../../../tests/host/hostd/unit/image_store_tests.rs"]
 mod tests;

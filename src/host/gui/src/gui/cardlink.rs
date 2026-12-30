@@ -211,5 +211,5 @@ impl App {
 }
 
 #[cfg(test)]
-#[path = "cardlink_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/cardlink_tests.rs"]
 mod tests;

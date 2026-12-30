@@ -746,5 +746,5 @@ fn ssh_place(global_scope: bool, cwd: &str) -> String {
 }
 
 #[cfg(test)]
-#[path = "sidebar_chats_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/sidebar_chats_tests.rs"]
 mod tests;

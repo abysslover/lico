@@ -670,5 +670,5 @@ pub fn register() {
 }
 
 #[cfg(test)]
-#[path = "provider_install_tests.rs"]
+#[path = "../../../../tests/host/hostd/unit/provider_install_tests.rs"]
 mod tests;

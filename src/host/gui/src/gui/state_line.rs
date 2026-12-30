@@ -58,5 +58,5 @@ impl super::App {
 }
 
 #[cfg(test)]
-#[path = "state_line_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/state_line_tests.rs"]
 mod tests;

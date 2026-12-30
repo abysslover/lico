@@ -699,5 +699,5 @@ pub fn warm(state: &Path, unit: &Unit) -> bool {
 }
 
 #[cfg(test)]
-#[path = "hist_corpus_tests.rs"]
+#[path = "../../../tests/components/search/unit/hist_corpus_tests.rs"]
 mod tests;

@@ -405,5 +405,5 @@ impl PeerTurn {
 }
 
 #[cfg(test)]
-#[path = "peer_turn_tests.rs"]
+#[path = "../../../tests/components/core/unit/peer_turn_tests.rs"]
 mod tests;

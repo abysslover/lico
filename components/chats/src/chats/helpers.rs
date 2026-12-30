@@ -291,5 +291,5 @@ pub fn annotate(entry: &mut Value, s: &Session) {
 }
 
 #[cfg(test)]
-#[path = "helpers_tests.rs"]
+#[path = "../../../../tests/components/chats/unit/chats/helpers_tests.rs"]
 mod tests;

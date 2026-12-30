@@ -219,5 +219,5 @@ impl App {
 }
 
 #[cfg(test)]
-#[path = "theme_host_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/theme_host_tests.rs"]
 mod tests;

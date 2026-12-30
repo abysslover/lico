@@ -153,5 +153,5 @@ pub fn parse_system(color_scheme: &str, gtk_theme: &str) -> Option<bool> {
 }
 
 #[cfg(test)]
-#[path = "theme_tests.rs"]
+#[path = "../../../tests/components/gui-primitives/unit/theme_tests.rs"]
 mod tests;

@@ -262,5 +262,5 @@ impl Ops for Tagged {
 }
 
 #[cfg(test)]
-#[path = "workspace_tests.rs"]
+#[path = "../../../../tests/host/hostd/unit/workspace_tests.rs"]
 mod tests;

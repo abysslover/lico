@@ -759,23 +759,23 @@ pub fn replay(session: &Arc<Mutex<Session>>, sub: &Arc<Sub>, id: &str, mut curso
 }
 
 #[cfg(test)]
-#[path = "core/tests.rs"]
+#[path = "../../../tests/components/core/unit/core/tests.rs"]
 mod tests;
 #[cfg(test)]
-#[path = "core/test_support.rs"]
+#[path = "../../../tests/components/core/unit/core/test_support.rs"]
 mod test_support;
 #[cfg(test)]
-#[path = "core/views_tests.rs"]
+#[path = "../../../tests/components/core/unit/core/views_tests.rs"]
 mod views_tests;
 #[cfg(test)]
-#[path = "core/status_tests.rs"]
+#[path = "../../../tests/components/core/unit/core/status_tests.rs"]
 mod status_tests;
 #[cfg(test)]
-#[path = "core/life_tests.rs"]
+#[path = "../../../tests/components/core/unit/core/life_tests.rs"]
 mod life_tests;
 #[cfg(test)]
-#[path = "core/agent_tests.rs"]
+#[path = "../../../tests/components/core/unit/core/agent_tests.rs"]
 mod agent_tests;
 #[cfg(test)]
-#[path = "core/stop_tests.rs"]
+#[path = "../../../tests/components/core/unit/core/stop_tests.rs"]
 mod stop_tests;

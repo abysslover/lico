@@ -268,16 +268,9 @@ pub fn register() {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn sandbox_ops_names_are_distinct() {
-        let unique: std::collections::HashSet<&str> = NAMES.iter().copied().collect();
-        assert_eq!(unique.len(), NAMES.len());
-    }
-}
+#[path = "../../../../tests/host/hostd/unit/sandbox_ops_inline_tests.rs"]
+mod tests;
 
 #[cfg(test)]
-#[path = "sandbox_ops_tests.rs"]
+#[path = "../../../../tests/host/hostd/unit/sandbox_ops_tests.rs"]
 mod extra_tests;

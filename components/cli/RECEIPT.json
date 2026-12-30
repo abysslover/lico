@@ -1,46 +1,46 @@
 {
   "component": "lico-cli",
   "cost": {
-    "batch_compile_s": 12.7,
-    "batch_size": 12,
+    "batch_compile_s": 38.9,
+    "batch_size": 59,
     "budget": {
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 1.1,
-    "peak_mib": 7.1,
+    "compile_s": 0.7,
+    "peak_mib": 7.5,
     "wall_s": 0.46
   },
   "date": "2026-12-30",
-  "hash": "3714e984d306f4a5e4bc1bd528512eeed08a17f36048f3bfdbf7ef243439b9d1",
+  "hash": "2b02787a39913c7c3617e960e46f5f891187d2dbae5ea8c3e44ed5cc3c9d68fe",
   "inputs": {
     "dependencies": [
       {
-        "hash": "037bd585c19fa9563917b72b43936e30ce0af9a214c86d55fcb0057a024d3acf",
+        "hash": "d0c02e1eecba7f1fe81e7d608b2ce5589d1a26351abffaacc7696fbaf7f5aada",
         "name": "lico-archive"
       },
       {
-        "hash": "e8f3d586a35e8539f68aa906ebaf318493631cf641adfd39e5f35729b8728748",
+        "hash": "25f255c4b56d6b0deb8f1a6b3601eecbe9c3b735a4fb5beddf55779518ce2ab4",
         "name": "lico-core"
       },
       {
-        "hash": "e5659b30e58bea4cb5ffee2a574e9ae32d5cceab806be5e0bfbe8512b0b6fbf1",
+        "hash": "186c249a97eae48b36f5be230a000c768afcf03214af5ac5a91bc20dbe6482ef",
         "name": "lico-host-guard"
       },
       {
-        "hash": "60c6b106affcf25a10997fdd24b385d6c6e019fec8cdef9c0e38c1646f0d69e9",
+        "hash": "6be403b8a553f789205431dae53a05c56010f52706cfa8a68e35c8a1dc1320e3",
         "name": "lico-os"
       },
       {
-        "hash": "bee7a856d461e9cf0acea2ab373860c7237177114b80d7738a7df588ac42036b",
+        "hash": "ceb623e5c8d2b5c64e45990182d5157c02a5cae97ff6393cf2656179128beea3",
         "name": "lico-screen"
       },
       {
-        "hash": "c12b82063b95f2c0e88148123c84f0f0152063ab80b68c5083c743cba1212591",
+        "hash": "28f03b7c3c1b0dc4a1ea936e58b06d98a0d243a846a6a085b2131ec54d648d03",
         "name": "lico-terminal (dev)"
       },
       {
-        "hash": "1c3eba4aa61c8710d8ab07472b95a2fc9b626038ba57ff6b9b46b53e8024b66e",
+        "hash": "826a0c7807bb64458c0696c40bb33ef9bc31365b2a212375f496bc0ba2bce332",
         "name": "lico-util (dev)"
       }
     ],
@@ -50,7 +50,7 @@
     "files": [
       [
         "Cargo.toml",
-        "7850d9e47617ce165ecdb2f5ac3dfb45e871544c5c7125f905e8b6741c8c5e24"
+        "aa3dd87a4f1425bbefc390f236da42417ec71f26fd01dcc33592d0cecc1b1c50"
       ],
       [
         "SPEC.md",
@@ -66,39 +66,39 @@
       ],
       [
         "src/bare.rs",
-        "1fb3e87fdad1166c7c4db40a5bc02d1cadc7c9893d832cfd80c791720c8f92dd"
+        "effe0745997eb5062470c16f285e084095ec305a557e819c889200eee1216871"
       ],
       [
         "src/board_cli.rs",
-        "1eb61e39816905aaa99700598a68f5582d61252bc61eee49ad4d5c54fcc1c2bb"
+        "7c3d61e8a9defa88b60bf65233bd0e872cae6eea9f12f80e49af3d8becdb23e9"
       ],
       [
         "src/broadcast_cli.rs",
-        "1ad45c976ddffe1c2e1a52a4f1f4285ed43fd22fb49eb4bd1716e290098a8f6e"
+        "57d3536740ad43a6cfa7afc75ae68c58ef10f28a0e6e1528b16adea79ac9e26f"
       ],
       [
         "src/choices_cli.rs",
-        "6d8ff0c0b92a435ff9df890d4f8faf706447bc286037204342f54d1ca02705bc"
+        "9e1b11e2c196d2dc7679085368bc63fe26e821c1dfc521782c311ecb0ccfdd35"
       ],
       [
         "src/cli.rs",
-        "4d8c86c782139f428f9e860fb3546a36ff91e767a1927704e7539f030084af7a"
+        "c84de5096f7db0055670b376462f042ed1d8e5cac81a4168e6903ca01a88a409"
       ],
       [
         "src/continue_cli.rs",
-        "c3b84fddd3a4700c847dd3630e843f851b3fc7dc958ebfc0d37a54a9fd7f837c"
+        "276740f38266ce8b4685dea0a9ad242ed48b178b71c639cdcc1db82b29e2ab66"
       ],
       [
         "src/decision_cli.rs",
-        "b94e3ae8ff4ce029b9ee96e0d8d6d9293bb11a88986ff24006c128835c711b3f"
+        "141b5c8add69eb24a3ff4ecbc1bac51b34ed9535a16baf18e79737c93feb4166"
       ],
       [
         "src/find_cli.rs",
-        "249030ed4c10602bf2368d6a2850c439e0527766d4ea4cafa12ad9fd166aea97"
+        "d8f26f203c5b6a1edc52de8600f5c601b3adef7b92033538707d4ed010ef120a"
       ],
       [
         "src/fleet_cli.rs",
-        "a5b395befd02bfbf78d84af194adcfc242c0e98fb463918eb9d7a68de3160638"
+        "b5f58345497ed641a956d70b756571d804840362a75c270df826ce35465dd089"
       ],
       [
         "src/lib.rs",
@@ -106,19 +106,15 @@
       ],
       [
         "src/login_cli.rs",
-        "1da99ff03ddf4a5ec89aba3c087205c2f3d62bc7ce80ab0695b315f98fe06467"
+        "71e2a079e1284b9909e24b17f9de1418291812c12edb03c06723ec1a24b2df2d"
       ],
       [
         "src/mcp_stdio.rs",
-        "420c2c8148991aa9836a9c19f261d1328bafbd73f26dd8aed705479efba150a3"
-      ],
-      [
-        "src/mcp_stdio/tests.rs",
-        "a2c0fff0123a287fe905d85113d5c8fa7b3dbe4df874128cb8e328629e58b9c0"
+        "7d97eb8e53482e44cadd252fe8d09c14d8e040e8b677a601a0c51d081c6cc9a5"
       ],
       [
         "src/migrate_cli.rs",
-        "ff3b26151fc74da57d327a2f99edd164b906bfff187bdc8cd431420b14213b42"
+        "9506c7849270f14816a0a4501e30dbd31e2a5ad91b5b5d2ac8900556c434a942"
       ],
       [
         "src/provider_cli.rs",
@@ -126,51 +122,135 @@
       ],
       [
         "src/real_screen_cli.rs",
-        "5c12ebb8a07d4dda47cd997638693e73e6366a14199f556e72304e023202c1c1"
+        "a89f6dc4fd5ce1838c43627123ac3cade0f9ca0fc01197bbb7b32b19550be498"
       ],
       [
         "src/report_cli.rs",
-        "dfcf5f2cf647102896401f38f2dd49863b65bdcc72439ab4412b85da4bcd07d9"
+        "38f56eb967de56e150c6cc18cd96e688fbe381379201cf509c562d034f5f1d9a"
       ],
       [
         "src/sandbox_cli.rs",
-        "a860e5aa9c79cdd749018ab98684398c2fcaea393a0875c49f4df51b81594f19"
+        "8df88be477738d85aba8ede0c34da4aa4cb1a4367bbb1bd13d708304f1d073fc"
       ],
       [
         "src/session_cli.rs",
-        "f36841bb711a7d2581a5a0de211e8c9022b4c8f9e54d7ecd87f632e27445d353"
+        "43e6fed409cc7ed9b419014fb7b369e3e7609eb1b9169d5f3b13a39ed48e762c"
       ],
       [
         "src/session_name.rs",
-        "03765abfb2659fa8aa4b82149d6fbc0ffa9fb4d9b188b37a2a1c8a6d9e58853f"
+        "d360a16fa7755ca4123863fa3c7917f3a9ca49b10f44075684362deabdbae8e3"
       ],
       [
         "src/session_ops_cli.rs",
-        "3d010ba9c8a2d7eca648de7b0a518952d9bb88e67d1d0a2d57c5138ac78c0b00"
+        "f979bc9a81f96d5c64da866981405048e472347e0b68f8811ed4af958a66db6a"
       ],
       [
         "src/settings_cli.rs",
-        "10fa4f367ec87afed16e571cbdbb5ee815a9c42824b5dee237ee5f7a5df00d45"
+        "b8fe99e4a6519f366691106c28e2a1522c5d9720e08cfd97baf8c72f54a48ca7"
       ],
       [
         "src/skill_cli.rs",
-        "ae703f78224181452e42d365b5ed7709e966745747bcd835772a1f1b7e1b4ee8"
+        "7cc9dd9bbe5312fefd22471609d0bbd3718c469242c715bfac801709edb7c02f"
       ],
       [
         "src/terminal_cli.rs",
-        "ac3ccc274d7b37c826c550e91ee78cd73e9fec6a3a076a581332dbd6920cf542"
+        "f28409a7eb1a1f8a903eea9a9b157f12c41a2725f1c9cc01f73d2f57e1fe511f"
       ],
       [
         "src/wait_cli.rs",
-        "1a2297f08e303bd26f5be968889fae1b5f4442d1d2cdef242572011caa4cbac7"
+        "46b71b5616a83db17986fc1dcb0fa4a4147d8ab3a863d734e4f76b52ce879fda"
       ],
       [
-        "src/wait_cli_tests.rs",
-        "db225c83fc284da5cda23a79c1418c51d89007281870b300b3537e4b75da38c4"
-      ],
-      [
-        "tests/contract.rs",
+        "tests/components/cli/contract.rs",
         "e8e1ed6be2437f989f6ebf1a907c5c777bb4cd4da14aee994a0a03756d87614f"
+      ],
+      [
+        "tests/components/cli/unit/bare__tests.rs",
+        "10b5e89323ba16ba54a6886726bb7cf17b96a90d31d3bf78ca02455812f179fc"
+      ],
+      [
+        "tests/components/cli/unit/board_cli__tests.rs",
+        "2ddb7caec11418f65748917e727265dcb1465cfd0012a9fa6e30f67a1c6a7297"
+      ],
+      [
+        "tests/components/cli/unit/broadcast_cli__tests.rs",
+        "332cd1f75af68e7aca06d0b79aabe60f3e696169437324741b1bafc9fae74cdc"
+      ],
+      [
+        "tests/components/cli/unit/choices_cli__tests.rs",
+        "9316403ae9d609a99dc8d8e6af021ed8fd9ef3cc27faa5b7295605e8c060a5ee"
+      ],
+      [
+        "tests/components/cli/unit/cli__tests.rs",
+        "61fda90ce466e562b9befbaeb58121eb012b927a51c4168811adfb0dc01750f8"
+      ],
+      [
+        "tests/components/cli/unit/continue_cli__tests.rs",
+        "90ebe0a65d19ae88880696caacda338ad77622a35a6cda2bd497c0c2e8a0c4fa"
+      ],
+      [
+        "tests/components/cli/unit/decision_cli__tests.rs",
+        "2a517453acb24536001d34fb5cf2790d8c2b4cd8008a0100e075ea1abbf09b85"
+      ],
+      [
+        "tests/components/cli/unit/find_cli__tests.rs",
+        "c35484e0ff2edb04f8fbad1196f3fca67208f88c7444332658e254572a2ce28b"
+      ],
+      [
+        "tests/components/cli/unit/fleet_cli__tests.rs",
+        "976e084b64269e35d9890e8900ea2822c243144f2e72e95d2576c6228bf25164"
+      ],
+      [
+        "tests/components/cli/unit/login_cli__tests.rs",
+        "3f8ee263c5c8cee15f2a4a7a8676aba26aa60bdbff60ea4e04fe821a542ead3b"
+      ],
+      [
+        "tests/components/cli/unit/mcp_stdio/tests.rs",
+        "a2c0fff0123a287fe905d85113d5c8fa7b3dbe4df874128cb8e328629e58b9c0"
+      ],
+      [
+        "tests/components/cli/unit/migrate_cli__tests.rs",
+        "cc103435d8510516f9edf125369835e25d5d38c21170107c26aac721172b2da6"
+      ],
+      [
+        "tests/components/cli/unit/real_screen_cli__tests.rs",
+        "9450e80ddfe6d4316cbc53ba8d40bf5a8e3b30f0d466ca87f2f44d0b64985083"
+      ],
+      [
+        "tests/components/cli/unit/report_cli__tests.rs",
+        "5c272e67c2c9c9fbab199f29e3a4b5d1747cb4937dbe04e7efb03edd7b5a424c"
+      ],
+      [
+        "tests/components/cli/unit/sandbox_cli__tests.rs",
+        "710abbb1f002fe2667eab20bef96481c83baab330e0e3610f4b218745293225f"
+      ],
+      [
+        "tests/components/cli/unit/session_cli__tests.rs",
+        "4e6a98db4f6bda6b97f54897a6c0aca67ee5305a9d546172bf965e8d095d01b5"
+      ],
+      [
+        "tests/components/cli/unit/session_name__tests.rs",
+        "8d34c91b8db46bad346efdb7d1b1f03024f81f23707173ab91ab5dc903ce5778"
+      ],
+      [
+        "tests/components/cli/unit/session_ops_cli__tests.rs",
+        "efe4cbf25d6aa1454ec806bb91c22e661053321f501cc612cf11720ec837b09e"
+      ],
+      [
+        "tests/components/cli/unit/settings_cli__tests.rs",
+        "ebb3e27652bcd61e757569124d42c2888a1f8719c2330ce7932ef080526f7da1"
+      ],
+      [
+        "tests/components/cli/unit/skill_cli__tests.rs",
+        "104d5d6b6c53b1457b5b31140250b47cdb66b6b627a3d9c66bba4fa6e714cb94"
+      ],
+      [
+        "tests/components/cli/unit/terminal_cli__tests.rs",
+        "c62e524be8f7f786a73cbd49d2748ca0234b2361beaf70842ea414d5815044bd"
+      ],
+      [
+        "tests/components/cli/unit/wait_cli_tests.rs",
+        "db225c83fc284da5cda23a79c1418c51d89007281870b300b3537e4b75da38c4"
       ]
     ],
     "lock": "c8829ba71ebbc5068b3fe78bf7b3916ab51a975dbda68ea6f508d94e587241b0",
@@ -182,7 +262,7 @@
     "ignored": 0,
     "passed": 67
   },
-  "surface_hash": "dd513b7f1b30aa08a28916a4eb0ce3627a45dd09eaecfd4ce2992f32a4e575c1",
+  "surface_hash": "6117e561339fa1afcba3060cf8454aafd8439cf9cf9934f25f00f968f6de4163",
   "tool": "lico-xtask 0.1.0",
   "version": "0.0.42"
 }

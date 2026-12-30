@@ -195,5 +195,5 @@ fn converse(provider: &str, child: &mut Child, wait: Duration) -> Vec<Model> {
 }
 
 #[cfg(test)]
-#[path = "offered_probe/tests.rs"]
+#[path = "../../../tests/components/host-guard/unit/offered_probe/tests.rs"]
 mod tests;

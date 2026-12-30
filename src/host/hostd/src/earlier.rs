@@ -150,5 +150,5 @@ fn remember(shared: &Shared, session: &str, found: Vec<Earlier>) {
 }
 
 #[cfg(test)]
-#[path = "earlier_tests.rs"]
+#[path = "../../../../tests/host/hostd/unit/earlier_tests.rs"]
 mod tests;

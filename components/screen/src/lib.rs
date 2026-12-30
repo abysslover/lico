@@ -5,6 +5,7 @@ pub mod clipboard;
 pub mod fit;
 pub mod pasted;
 #[cfg(test)]
+#[path = "../../../tests/components/screen/unit/test_support.rs"]
 mod test_support;
 #[cfg(any(test, feature = "testing"))]
 mod testgate;

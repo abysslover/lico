@@ -1,24 +1,26 @@
 {
   "component": "lico-cdp",
   "cost": {
+    "batch_compile_s": 38.9,
+    "batch_size": 59,
     "budget": {
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 10.1,
-    "peak_mib": 3.0,
-    "wall_s": 1.32
+    "compile_s": 0.7,
+    "peak_mib": 3.4,
+    "wall_s": 1.31
   },
-  "date": "2026-12-25",
-  "hash": "3fd1268d896119f40cc61ea23969013acbb7b92e1448c5f8ec916d4f36d07af9",
+  "date": "2026-12-30",
+  "hash": "0573c1bb86ccd0c64d9a966423c0fb9cc7818b4ed38ba90bc43ff7cc53018db6",
   "inputs": {
     "dependencies": [
       {
-        "hash": "fad064b3c308191193183629aa8ed1717766f9272c6f462262069e2ff8db9123",
+        "hash": "aa32b01133ab6f66d10f6345ef6518b9192df93f6926f0ecfa83c61d05b76947",
         "name": "lico-ws"
       },
       {
-        "hash": "f3f572965d43bb3e800532bdff6d71a05faea7e1dab17ca70f91b8a09722adaf",
+        "hash": "310cee14112daeb97783178ef293fef40054c80e8f3bf511b2bd8e72cbcb35ef",
         "name": "lico-cdp-fake (dev)"
       }
     ],
@@ -26,7 +28,7 @@
     "files": [
       [
         "Cargo.toml",
-        "bde3f5e7b145db0ed9d910567e651219b10d5aaf50104207e89638336d706409"
+        "130b8784a12ccdf38e7c9dfbb5886ba6218a3632edae11ee1acf467f51c7940d"
       ],
       [
         "SPEC.md",
@@ -37,7 +39,7 @@
         "c052a24e37f4a97e5a6a22743aee2e9e017d256432c27a1147354e2998533e0a"
       ],
       [
-        "tests/contract.rs",
+        "tests/components/cdp/contract.rs",
         "2922fdc5c594b50a98dd2a5c447576ba9c1a726d837b42a950199ca2a2b339b9"
       ]
     ],
@@ -50,7 +52,7 @@
     "ignored": 0,
     "passed": 23
   },
-  "surface_hash": "3fd1268d896119f40cc61ea23969013acbb7b92e1448c5f8ec916d4f36d07af9",
+  "surface_hash": "0573c1bb86ccd0c64d9a966423c0fb9cc7818b4ed38ba90bc43ff7cc53018db6",
   "tool": "lico-xtask 0.1.0",
   "version": "0.3.0"
 }

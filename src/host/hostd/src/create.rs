@@ -583,5 +583,5 @@ fn audit_line(session: &str, result: &str) -> String {
 }
 
 #[cfg(test)]
-#[path = "create/tests.rs"]
+#[path = "../../../../tests/host/hostd/unit/create/tests.rs"]
 mod tests;

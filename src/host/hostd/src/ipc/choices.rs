@@ -363,5 +363,5 @@ fn what_waited(shared: &Shared, found: &Arc<Mutex<Session>>) {
 }
 
 #[cfg(test)]
-#[path = "choices_tests.rs"]
+#[path = "../../../../../tests/host/hostd/unit/ipc/choices_tests.rs"]
 mod tests;

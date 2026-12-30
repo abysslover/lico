@@ -517,5 +517,5 @@ pub(crate) fn pane(shared: &Arc<Shared>, caller: &str, arguments: &Map<String, V
 }
 
 #[cfg(test)]
-#[path = "pane_tests.rs"]
+#[path = "../../../../tests/host/hostd/unit/pane_tests.rs"]
 mod tests;

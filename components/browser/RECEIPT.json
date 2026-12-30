@@ -1,64 +1,66 @@
 {
   "component": "lico-browser",
   "cost": {
+    "batch_compile_s": 38.9,
+    "batch_size": 59,
     "budget": {
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 21.9,
-    "peak_mib": 6.8,
+    "compile_s": 0.7,
+    "peak_mib": 6.4,
     "wall_s": 0.32
   },
   "date": "2026-12-30",
-  "hash": "822bfa5bc202ed4c9f51a8d9e84759f25ba0867c8d9c47c5c1b503750a1ea9a3",
+  "hash": "8e27429a84294717f7edff377f885783be15b9bdebf1624806ab9d2a61f39b47",
   "inputs": {
     "dependencies": [
       {
-        "hash": "dd033ef2329f7f30ba647c611f1388ea4f45b8ca2e821f1dabad103a028e55db",
+        "hash": "59ff00f8d9d65d5724a458d1eb37b0babf6b9633a03f9564ae6fa6b70158f2f1",
         "name": "lico-browser-view"
       },
       {
-        "hash": "3fd1268d896119f40cc61ea23969013acbb7b92e1448c5f8ec916d4f36d07af9",
+        "hash": "0573c1bb86ccd0c64d9a966423c0fb9cc7818b4ed38ba90bc43ff7cc53018db6",
         "name": "lico-cdp"
       },
       {
-        "hash": "94e2deabba069af60054ae4d293141ce2940d48be8d34e3f0e4bd3bb6cab0a4c",
+        "hash": "4b7d3e237ccecee8545d8e2a4953932f0684d0014c10189a4ae148aff6aca242",
         "name": "lico-driver"
       },
       {
-        "hash": "359a94309a3c94857b95dd9756353e00522e192bc741fb28401089783dc145a7",
+        "hash": "5d0d0ed765914209e87567b8dc92cdeced71f060f171533d4b01e9bdfc893ac4",
         "name": "lico-engine"
       },
       {
-        "hash": "d86a76238236a9bb5c02e7c401b983776b09a555ae01fe00cf3f917032beb2be",
+        "hash": "8ece633da6e2e76e0cde789abc24e2677fe3bee1c21afa938d78f27cf7868c25",
         "name": "lico-frame"
       },
       {
-        "hash": "60c6b106affcf25a10997fdd24b385d6c6e019fec8cdef9c0e38c1646f0d69e9",
+        "hash": "6be403b8a553f789205431dae53a05c56010f52706cfa8a68e35c8a1dc1320e3",
         "name": "lico-os"
       },
       {
-        "hash": "c0902263011e76fdd0e4bd124b3fd2318cbb2c14fbf4ee0f901c5ea4ec49d69f",
+        "hash": "97beb4753345fa17a3c8bce95910e0ad984addc2f1bf164c3b58ee9380f85059",
         "name": "lico-pages"
       },
       {
-        "hash": "943d514d3233b948ac3f4bcd307cc120d1f45b3bbd1d783ebcf393e57a0a41cf",
+        "hash": "00286ace94a6bd502ec4a3ce99cb8ab59cb4f43b5997cf3a67dccdc37fcc2c67",
         "name": "lico-png"
       },
       {
-        "hash": "78259a432420f84845861d77970dfddedde1b6b39bf1596645b8584e6b95b794",
+        "hash": "3a8aae7bcc9e6f646f68e340d8f0cbc1d9c9190707037cda9c561e38d1ffd6ce",
         "name": "lico-proxy"
       },
       {
-        "hash": "e4d751bebe1937b4fe25709a6dec891851810d1382ca0298919dddb95db42d16",
+        "hash": "16123de6c06257727fd7c6089f09aa7cb8de0cc780b09f49c1dac51ae45c129d",
         "name": "lico-sandbox"
       },
       {
-        "hash": "1c3eba4aa61c8710d8ab07472b95a2fc9b626038ba57ff6b9b46b53e8024b66e",
+        "hash": "826a0c7807bb64458c0696c40bb33ef9bc31365b2a212375f496bc0ba2bce332",
         "name": "lico-util"
       },
       {
-        "hash": "c8b3bfe52a24ebe0df31ec9891ced8108048d253c35460e96145bc030a31a520",
+        "hash": "e00975602b30ea101f6b72f51716effc8f49cb6546f8d0694bda26625e32afdf",
         "name": "lico-testkit (dev)"
       }
     ],
@@ -70,7 +72,7 @@
     "files": [
       [
         "Cargo.toml",
-        "4033a9cdd9ada1df242ff7c4069c2327e458af27d4454eb81d02c866bed4bee6"
+        "5a3b394fdb27df1a70af035f310f5fa020d4225f798e5615d0b5d262df55fa5b"
       ],
       [
         "SPEC.md",
@@ -78,75 +80,51 @@
       ],
       [
         "src/engine.rs",
-        "f82a234ef47bd62ea39b6a8c5908227606ff69d32333ad13cdd188fd0b981706"
+        "b31b415f7dacbabb446fcf05dcbc27da01a0a030d4a07f154ed4f4cee142c0f2"
       ],
       [
         "src/fonts.rs",
-        "de17e1fea05bdf403ed786fd1a78617a7283b65bc51bcf6dbe5f5e811b094950"
+        "d3887ad566473b6839f72ee06a0fbf8bcf20da55b10099afdc3ef45a50320fd2"
       ],
       [
         "src/installer.rs",
-        "27c966d551d74cfde7e4ba66f4793aa0a330b80c56a5104a954c2d133047bf25"
-      ],
-      [
-        "src/installer_tests.rs",
-        "78868dce0b7a8901f78945d3a211c148eccc1be7bf6200f2fb4b7102be452dde"
+        "e0e6d159984fed36c5ad1125955229b4f4029efb43cb444927364dd4586f6ff0"
       ],
       [
         "src/lib.rs",
-        "08326856a139fc0f5667034c56945ab8bf3ddbf49bc2abdad3bac73dc10bb55d"
+        "5d575a57acf69dfa505ae49799a1e13ae13ec3a8d2dd2e29f4b8ff3a05bef8b9"
       ],
       [
         "src/map.rs",
-        "306baa5cd046778a9f7a2fedf88767497b207be36848a6b61200191a76acbb81"
+        "4f41bbe45293e8ed643a5d8c5cd12f3d0599e096e72cc95f72ef9ab70c5b488a"
       ],
       [
         "src/ops.rs",
-        "658bf6747f4d491aed03f71f17f9fc062faabaef0cfe1b2217cccb12bfb88c72"
-      ],
-      [
-        "src/ops_install_tests.rs",
-        "d687ff976f54892d0353b0a6ca77d089f47d44df8f13204a1ec081c73a476b7d"
-      ],
-      [
-        "src/ops_tests.rs",
-        "613fd87e3a920148428dacb1a1013b4f15ee088a005923fc9c5e6351e2ff10ca"
+        "0c2b594a916943a55e2fc508510253099c37216e134480b773df8e6ae12c671c"
       ],
       [
         "src/pages_ops.rs",
         "fe25757989f52982c0a65a7a7486783e4c955f57c69787539ddda2ef145fb80d"
       ],
       [
-        "src/pages_ops_tests.rs",
-        "033d542cb9af7e1aac6a52bbc17b2b8750d5c58ac217ea36059980d6e7f9b7f9"
-      ],
-      [
         "src/profile.rs",
-        "c3ed1fc0b434c5eb354b31eaf0c1564f788f3941a99b4c882f7c42620580a3fe"
+        "e12d0f561021405f31f907cad7636f5bd802766f4c248db4af64af965eea292a"
       ],
       [
         "src/reserved.rs",
-        "af5dd190a6b59d96051df73b7090f4bd6730ceaee2aa0dca35eeecc25a3085bb"
+        "a945fd1666ea58ed85a5cd67399cbf2cbafaf90ea6ee350a9dbf7759aaf31e92"
       ],
       [
         "src/search.rs",
         "3fa9aeb103e67d19a7208814ad63cd36feb1003871997e2306becd5e014e639e"
       ],
       [
-        "src/search_tests.rs",
-        "71ca320ebaaab01f973bd8e935dfc1eaedf933f640f4883c75c6a64a0ed3c6f9"
-      ],
-      [
         "src/sha256.rs",
-        "4f7f3bee776ea27758c6be791af53625a28b1c8dfe7f550af8afe6f8b13f447a"
+        "c2745119c2717a0d3a5bfa8f908b25ec22cfaa9d4d8036cb46f71115336ab501"
       ],
       [
         "src/supervisor.rs",
-        "b7d68f44dee173b90965ea46a2aaff24b507549d921dbddf9b41948dabf32254"
-      ],
-      [
-        "src/supervisor_tests.rs",
-        "9b51453cb5281332122fd9c463fa1aa79d1801766126bac0c27133e4ff78b838"
+        "4e804fb0b6c66a0f7e9c7a0eb92e4ed5627b4a464487c16f87df3c26447537af"
       ],
       [
         "src/testing.rs",
@@ -154,15 +132,71 @@
       ],
       [
         "src/watch.rs",
-        "8694392c31979298bc1defd7a27a07eec386972132ef4e74292c4c739178557a"
+        "4a85ed6e4168e2049b0b67933d5d7c9db41dd98645435e82b348ff346e803cbb"
       ],
       [
         "src/window_ops.rs",
         "3cfd2f23f913fe9a59282df91a8679d11444196e94453f95a62db49b3d016a95"
       ],
       [
-        "tests/contract.rs",
+        "tests/components/browser/contract.rs",
         "fdc06c67f1d27e1067ebbb8f86475c41d81bf26e73dcc63832b9ebcf0f78bc82"
+      ],
+      [
+        "tests/components/browser/unit/engine__tests.rs",
+        "f3e13c13ae63cd64666002fea69869694729429747d9640c2fecb8ed873e3cec"
+      ],
+      [
+        "tests/components/browser/unit/fonts__tests.rs",
+        "e5db06efaf5350a4dcec6ac84070d163fc5f9220bda0d7664f142b58a745c073"
+      ],
+      [
+        "tests/components/browser/unit/installer_tests.rs",
+        "78868dce0b7a8901f78945d3a211c148eccc1be7bf6200f2fb4b7102be452dde"
+      ],
+      [
+        "tests/components/browser/unit/map__encode_tests.rs",
+        "e7a572027a30096cc22761e16e06857fea3ed1f0aa0f83c66479bba6a20a2d98"
+      ],
+      [
+        "tests/components/browser/unit/map__tests.rs",
+        "c7076528a10d5b51814c88831063fca6893fd63ad932d362d0b78bb064c357de"
+      ],
+      [
+        "tests/components/browser/unit/ops_install_tests.rs",
+        "d687ff976f54892d0353b0a6ca77d089f47d44df8f13204a1ec081c73a476b7d"
+      ],
+      [
+        "tests/components/browser/unit/ops_tests.rs",
+        "613fd87e3a920148428dacb1a1013b4f15ee088a005923fc9c5e6351e2ff10ca"
+      ],
+      [
+        "tests/components/browser/unit/pages_ops_tests.rs",
+        "033d542cb9af7e1aac6a52bbc17b2b8750d5c58ac217ea36059980d6e7f9b7f9"
+      ],
+      [
+        "tests/components/browser/unit/profile__tests.rs",
+        "64c0e5d5895e325a8cda26f4e8bec46e8ad7602126e9a1f7587d661dc15e5661"
+      ],
+      [
+        "tests/components/browser/unit/reserved__tests.rs",
+        "7977719a8706fdb170d5cdb9456796c40341911cd49034ab4fc916771b756147"
+      ],
+      [
+        "tests/components/browser/unit/search_tests.rs",
+        "71ca320ebaaab01f973bd8e935dfc1eaedf933f640f4883c75c6a64a0ed3c6f9"
+      ],
+      [
+        "tests/components/browser/unit/sha256__tests.rs",
+        "791a746cb5b47a64534ca7296e2dabf2c31af85ddc8ff6edbb9f4154f14381b1"
+      ],
+      [
+        "tests/components/browser/unit/supervisor_tests.rs",
+        "9b51453cb5281332122fd9c463fa1aa79d1801766126bac0c27133e4ff78b838"
+      ],
+      [
+        "tests/components/browser/unit/watch__tests.rs",
+        "6b2ff5ca7b34bfd80632452f867f5ca967f5c6e5a1133de64b15000b568955d1"
       ]
     ],
     "lock": "c8829ba71ebbc5068b3fe78bf7b3916ab51a975dbda68ea6f508d94e587241b0",
@@ -174,7 +208,7 @@
     "ignored": 0,
     "passed": 82
   },
-  "surface_hash": "b1d665765120c8aa7e7ee70d0231049ed493ef8712488a4cc566c7c16bb47fb0",
+  "surface_hash": "208a8dbe6c5529acdf22e213f87b9127670f1a725fa08db7403299afbb253a43",
   "tool": "lico-xtask 0.1.0",
   "version": "0.0.3"
 }

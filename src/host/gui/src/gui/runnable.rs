@@ -53,5 +53,5 @@ impl App {
 }
 
 #[cfg(test)]
-#[path = "runnable_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/runnable_tests.rs"]
 mod runnable_tests;

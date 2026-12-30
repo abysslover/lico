@@ -4,6 +4,7 @@ version = "0.0.3"
 edition = "2021"
 description = "The conversations that began outside Lico, read from the programs' own records: Claude Code's JSONL, Codex's rollouts (plain or compressed) and agy's store, each pinned to the versions that were measured, turned into what was said, by whom and when, with a refusal by name for what was not measured."
 publish = false
+autotests = false
 
 [lib]
 path = "src/lib.rs"
@@ -26,6 +27,10 @@ serde_json = { version = "=1.0.154", default-features = false, features = ["std"
 lico-records = { path = ".", features = ["testing"] }
 lico-agy-store = { path = "../agy-store", features = ["testing"] }
 lico-zstd = { path = "../zstd", features = ["testing"] }
+
+[[test]]
+name = "contract"
+path = "../../tests/components/records/contract.rs"
 
 [package.metadata.lico]
 purpose = "Read a conversation that began outside Lico from the program's own record (Claude Code's JSONL, Codex's rollouts, plain or compressed, agy's store) into what was said, by whom and when, pinned to the versions of each program that were measured, and refuse by name what was not. It reads, never writes, and owns no account, session, name or command."

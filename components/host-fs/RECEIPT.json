@@ -1,46 +1,46 @@
 {
   "component": "lico-host-fs",
   "cost": {
-    "batch_compile_s": 12.7,
-    "batch_size": 12,
+    "batch_compile_s": 38.9,
+    "batch_size": 59,
     "budget": {
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 1.1,
-    "peak_mib": 8.7,
-    "wall_s": 0.12
+    "compile_s": 0.7,
+    "peak_mib": 8.9,
+    "wall_s": 0.13
   },
   "date": "2026-12-30",
-  "hash": "2a0172d20d817ecd919c79c8f914594a58a5519c123f1aa8d54a22811e772566",
+  "hash": "b2e88a318ceb39500c672342b1748fe0a7799ee81fd2e1b2733bb3cb4f2f98d6",
   "inputs": {
     "dependencies": [
       {
-        "hash": "e8f3d586a35e8539f68aa906ebaf318493631cf641adfd39e5f35729b8728748",
+        "hash": "25f255c4b56d6b0deb8f1a6b3601eecbe9c3b735a4fb5beddf55779518ce2ab4",
         "name": "lico-core"
       },
       {
-        "hash": "94e2deabba069af60054ae4d293141ce2940d48be8d34e3f0e4bd3bb6cab0a4c",
+        "hash": "4b7d3e237ccecee8545d8e2a4953932f0684d0014c10189a4ae148aff6aca242",
         "name": "lico-driver"
       },
       {
-        "hash": "60c6b106affcf25a10997fdd24b385d6c6e019fec8cdef9c0e38c1646f0d69e9",
+        "hash": "6be403b8a553f789205431dae53a05c56010f52706cfa8a68e35c8a1dc1320e3",
         "name": "lico-os"
       },
       {
-        "hash": "32baccd4e952b0b191f38f79a914bae45eb029adcb4de8ae97af4afccce80e14",
+        "hash": "6adf99fdfdcbb3bc5b89f196fa6ce689b04df94ee039a25949b7910b792db37d",
         "name": "lico-reach"
       },
       {
-        "hash": "1c3eba4aa61c8710d8ab07472b95a2fc9b626038ba57ff6b9b46b53e8024b66e",
+        "hash": "826a0c7807bb64458c0696c40bb33ef9bc31365b2a212375f496bc0ba2bce332",
         "name": "lico-util"
       },
       {
-        "hash": "dd7ae425e38f8c89c5b34f658594402e02f0710c9ccfc9647563ffc0a1d57cc0",
+        "hash": "eab0850c642310a1a942ab18c1d41a101c0c57872bc517a0217cdd8535be1d0e",
         "name": "lico-offered (dev)"
       },
       {
-        "hash": "943d514d3233b948ac3f4bcd307cc120d1f45b3bbd1d783ebcf393e57a0a41cf",
+        "hash": "00286ace94a6bd502ec4a3ce99cb8ab59cb4f43b5997cf3a67dccdc37fcc2c67",
         "name": "lico-png (dev)"
       }
     ],
@@ -50,7 +50,7 @@
     "files": [
       [
         "Cargo.toml",
-        "a6428dab74905949dd9ba829da598abe0438a37295e89999889bdab09953b7c2"
+        "99de9332a945b6057822bef216dd8210d3be0abede9de2f160276c2ad9e3b5d4"
       ],
       [
         "SPEC.md",
@@ -58,99 +58,111 @@
       ],
       [
         "src/capture_files.rs",
-        "6cf4e1cf7537b094213194373c8530aecc0012c1a3bfc19204b6f2bf171a30bc"
-      ],
-      [
-        "src/capture_files_tests.rs",
-        "9eb27040c62720cd9be70171f5eab7949223543c20cc8c58b31d6f3301187b5c"
+        "9d7aad713165012662f98f0b69a5e02cec177858dd22655f17a6cd5c6160ac37"
       ],
       [
         "src/folder_check.rs",
-        "60673ddbeda474c5fe2b5f81fc98eb5d7c03c5f3206a690fd69e87ab3691a81c"
-      ],
-      [
-        "src/folder_check_tests.rs",
-        "76c420936c66b96739e9238fbf9db3c209142754b0a5168b2872a59b9529492c"
+        "e387a25bb7e14be09d4475e4febbdf709e599af52fef07faf4df59e1516a3456"
       ],
       [
         "src/fsview.rs",
-        "35d7c5ecefd063c14c59bf2d505ef0ac148176f2592fd010dccc1d22d4702484"
-      ],
-      [
-        "src/host_settings/agent_panes_tests.rs",
-        "4b38ca5159566ab4d19f8c1d24349e881490da54816080537f2b5d22b73cc265"
-      ],
-      [
-        "src/host_settings/clipboard_write_tests.rs",
-        "fccd35c904e09323b08769e945c5c514e299376c0d3438a3cd6668e08a453ceb"
-      ],
-      [
-        "src/host_settings/edge_tests.rs",
-        "43e96641802a6d41c71a99abc2ee58cdec7cd79c348c01a1d59021652f36a38d"
+        "72c0d054c3ad910942a93dccb67ccc7332eb3a8384d8eb7143461e0e34a41192"
       ],
       [
         "src/host_settings/migrate.rs",
-        "05397f6e3b5182910c1ef79ea0e90cc98bc4ed4bd7c041f249095635546359ea"
-      ],
-      [
-        "src/host_settings/migrate_tests.rs",
-        "19950bda01c88f60de941ec9decd2e18efec0a63e4fd37169d67047e46a455f1"
+        "382f0e31f62da6c9473a7da314655e47407700feee518aa7f930b0cfe5daa256"
       ],
       [
         "src/host_settings/mod.rs",
-        "763c27ea698bbf24bbf2301dfa0f23b099b0ab9f6747ce14366cbe2f8f74bfa3"
-      ],
-      [
-        "src/host_settings/theme_tests.rs",
-        "948b7404a391d6a9143e173d9b17c3e8346dde1f1ba4303504bb685231899897"
+        "415eb78b44d9cb3bfc3b288c1be277e85fce79c334f94b30c84f4978c656898a"
       ],
       [
         "src/lib.rs",
-        "fdb1a4a068aa6b86cb229310c37f750a56d2d566e69b8bc7648c7cdc56b27d87"
+        "dcbc646823f9166c00e3d7da563ca42863577cca329a9d38305e6ae6aa0cdedb"
       ],
       [
         "src/picture_head.rs",
-        "d6b9a75c12ea3550df2bce67559ede79c2d832344b12cba5bd0350c5a1de1bfc"
-      ],
-      [
-        "src/picture_head_tests.rs",
-        "b40476b459c43bac5551b7ba1c9928662270b28587e239008186017b3dcf2ba4"
+        "050b3824ab48410d34170e39f69e6418fee3aba08053ad7cc099392773987e26"
       ],
       [
         "src/png_head.rs",
-        "70a06c079be8d7756faebebd292523ef9418c279e1675dfbbe369929fb237b52"
-      ],
-      [
-        "src/png_head_tests.rs",
-        "a641b1bc985183f7757549a11ccb17f4010e1bb633c9ef0722a73f165da8a268"
+        "815aded8e04f7c48ad802507a985b54d1412fcd2226fb51fa20701be8f4e92a1"
       ],
       [
         "src/safe_open.rs",
-        "c205222c5c52391af90d7a054e9b478ccfedaa3e53e97b53009d92a8ae5a09ef"
-      ],
-      [
-        "src/safe_open_tests.rs",
-        "a4a4ad97fc639872121ae0e59a1229349e21de456b2a6635b42c4805a3f3da47"
+        "01d4d687375a4adf0153d6390439dffdfe7fd4a9da97bda5e8c78104fad1c4b2"
       ],
       [
         "src/settings_record.rs",
-        "b347ffb4665115b290ad49a1e383d9b8b1850b1a5a69ccbb13f2a57bd512612e"
-      ],
-      [
-        "src/settings_record_tests.rs",
-        "d8e2d202072738bd33475e6cedb83abea71a7d31784d2ef0df3c287b3ae4776b"
-      ],
-      [
-        "src/test_support.rs",
-        "9fdeeda246688513b41f85bc64a11ac387ec5cf7a7b6735fc6be3c1b16cf4745"
+        "5eae8ae83267f0c6689ea3bb2f3c3e2813cdcc47af7ceacef6bd7b669dcab3fa"
       ],
       [
         "src/worktree.rs",
-        "ff280f141a034cbfb85ab542bab08b7c7dea05a2a5965a34ad223fad7949d6e4"
+        "fe4a5a306b7f0e8323cee8b20ef7cb598772882b284cb901629bcd4167a058bf"
       ],
       [
-        "tests/contract.rs",
+        "tests/components/host-fs/contract.rs",
         "03e054491c3f2a9df0b3e7a5afb84013d8246b7f97ed2a55464a52cc72785b2d"
+      ],
+      [
+        "tests/components/host-fs/unit/capture_files_tests.rs",
+        "9eb27040c62720cd9be70171f5eab7949223543c20cc8c58b31d6f3301187b5c"
+      ],
+      [
+        "tests/components/host-fs/unit/folder_check_tests.rs",
+        "76c420936c66b96739e9238fbf9db3c209142754b0a5168b2872a59b9529492c"
+      ],
+      [
+        "tests/components/host-fs/unit/fsview__tests.rs",
+        "99cde995437844c7c2a72aab9ec324458a05bbe5e045197878c2c2abc9dc0146"
+      ],
+      [
+        "tests/components/host-fs/unit/host_settings/agent_panes_tests.rs",
+        "4b38ca5159566ab4d19f8c1d24349e881490da54816080537f2b5d22b73cc265"
+      ],
+      [
+        "tests/components/host-fs/unit/host_settings/clipboard_write_tests.rs",
+        "fccd35c904e09323b08769e945c5c514e299376c0d3438a3cd6668e08a453ceb"
+      ],
+      [
+        "tests/components/host-fs/unit/host_settings/edge_tests.rs",
+        "43e96641802a6d41c71a99abc2ee58cdec7cd79c348c01a1d59021652f36a38d"
+      ],
+      [
+        "tests/components/host-fs/unit/host_settings/migrate_tests.rs",
+        "19950bda01c88f60de941ec9decd2e18efec0a63e4fd37169d67047e46a455f1"
+      ],
+      [
+        "tests/components/host-fs/unit/host_settings/mod__tests.rs",
+        "5838fba5ee0352806d819fcfa1025f798b1f5eecdc7a1f3460d3aaa71edbf63b"
+      ],
+      [
+        "tests/components/host-fs/unit/host_settings/theme_tests.rs",
+        "948b7404a391d6a9143e173d9b17c3e8346dde1f1ba4303504bb685231899897"
+      ],
+      [
+        "tests/components/host-fs/unit/picture_head_tests.rs",
+        "b40476b459c43bac5551b7ba1c9928662270b28587e239008186017b3dcf2ba4"
+      ],
+      [
+        "tests/components/host-fs/unit/png_head_tests.rs",
+        "a641b1bc985183f7757549a11ccb17f4010e1bb633c9ef0722a73f165da8a268"
+      ],
+      [
+        "tests/components/host-fs/unit/safe_open_tests.rs",
+        "a4a4ad97fc639872121ae0e59a1229349e21de456b2a6635b42c4805a3f3da47"
+      ],
+      [
+        "tests/components/host-fs/unit/settings_record_tests.rs",
+        "7a3d5ffc1af9316bbc7626784d2c0e3fe96b5873e1b77ab2a5ebaeb48f91205e"
+      ],
+      [
+        "tests/components/host-fs/unit/test_support.rs",
+        "9fdeeda246688513b41f85bc64a11ac387ec5cf7a7b6735fc6be3c1b16cf4745"
+      ],
+      [
+        "tests/components/host-fs/unit/worktree__tests.rs",
+        "bb8bff4c1f5f120b5469a8b36ef65e14f87e3d19e881bc3460bc174f5068e359"
       ]
     ],
     "lock": "c8829ba71ebbc5068b3fe78bf7b3916ab51a975dbda68ea6f508d94e587241b0",
@@ -162,7 +174,7 @@
     "ignored": 0,
     "passed": 72
   },
-  "surface_hash": "438219755def57329138226abc4062993907c6357da50c001368614dbf78fa45",
+  "surface_hash": "fa73982001d4ce20438c1b4080168f9e8b64b8cb242498783f900f46aaad98f3",
   "tool": "lico-xtask 0.1.0",
   "version": "0.0.21"
 }

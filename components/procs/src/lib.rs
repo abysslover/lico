@@ -151,4 +151,5 @@ extern "C" {
 }
 
 #[cfg(test)]
+#[path = "../../../tests/components/procs/unit/tests.rs"]
 mod tests;

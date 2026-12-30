@@ -241,5 +241,5 @@ pub fn gutter_draw(painter: &mut GutterPainter<'_>, buf: &mut [u32], area: Gutte
 }
 
 #[cfg(test)]
-#[path = "times_tests.rs"]
+#[path = "../../../tests/components/gui-transcript/unit/times_tests.rs"]
 mod tests;

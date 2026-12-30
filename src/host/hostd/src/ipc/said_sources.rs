@@ -175,5 +175,5 @@ pub(super) fn in_folders(named: &str) -> Vec<Source> {
 }
 
 #[cfg(test)]
-#[path = "said_sources_tests.rs"]
+#[path = "../../../../../tests/host/hostd/unit/ipc/said_sources_tests.rs"]
 mod tests;

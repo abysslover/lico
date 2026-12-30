@@ -387,5 +387,5 @@ pub fn extract_within(archive: &Path, limit: Duration) -> Result<PathBuf, String
 }
 
 #[cfg(test)]
-#[path = "archive_tests.rs"]
+#[path = "../../../tests/components/gui-files/unit/archive_tests.rs"]
 mod tests;

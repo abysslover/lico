@@ -506,5 +506,5 @@ impl Ops for Browser {
 }
 
 #[cfg(test)]
-#[path = "ops_tests.rs"]
+#[path = "../../../tests/components/browser/unit/ops_tests.rs"]
 pub(super) mod tests;

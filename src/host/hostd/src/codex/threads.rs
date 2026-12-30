@@ -437,5 +437,5 @@ impl Answer {
 }
 
 #[cfg(test)]
-#[path = "threads_tests.rs"]
+#[path = "../../../../../tests/host/hostd/unit/codex/threads_tests.rs"]
 mod tests;

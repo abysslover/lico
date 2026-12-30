@@ -4,6 +4,7 @@ version = "0.0.3"
 edition = "2021"
 description = "What was said in every conversation, found at once: one owner-only sqlite file that keeps the lines by their number, and a live FM-index over them (sealed units, small new ones, a tail that is read as it is)."
 publish = false
+autotests = false
 
 [lib]
 path = "src/lib.rs"
@@ -13,6 +14,10 @@ lico-os = { path = "../../components/os" }
 lico-fmindex = { path = "../fmindex" }
 lico-search = { path = "../search" }
 rusqlite = { version = "=0.32.1", default-features = false, features = ["bundled"] }
+
+[[test]]
+name = "contract"
+path = "../../tests/components/said/contract.rs"
 
 [package.metadata.lico]
 purpose = "Keep what was said in the conversations of this machine, line by line, in one owner-only sqlite file, and find words in it with a live FM-index: new lines are found as soon as they are written, small units are merged in the background, a search asks for the main conversations, those between agents and those of sub-agents or for some of them, a record that is written anew leaves what was said before, a damaged store is put aside and what can be read of it is taken into the new one, a conversation the person deletes leaves the rows at once and the units at the next tending. It owns no session, no socket, no thread and no record of a program."

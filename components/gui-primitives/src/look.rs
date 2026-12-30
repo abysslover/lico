@@ -44,5 +44,5 @@ pub fn parse(word: &str) -> Option<u32> {
 }
 
 #[cfg(test)]
-#[path = "look_tests.rs"]
+#[path = "../../../tests/components/gui-primitives/unit/look_tests.rs"]
 mod tests;

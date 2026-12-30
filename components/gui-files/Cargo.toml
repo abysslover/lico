@@ -4,6 +4,7 @@ version = "0.0.3"
 edition = "2021"
 description = "Pure GUI helpers for directory operations, archive vetting and execution, and sidebar tab labels/palettes, without window or host state."
 publish = false
+autotests = false
 
 [lib]
 path = "src/lib.rs"
@@ -16,6 +17,10 @@ lico-util = { path = "../util" }
 
 [dev-dependencies]
 lico-testkit = { path = "../testkit" }
+
+[[test]]
+name = "contract"
+path = "../../tests/components/gui-files/contract.rs"
 
 [package.metadata.lico]
 purpose = "Provide pure GUI helpers for folder validation and filesystem operations (make_dir, rename, remove, describe, protected), archive listing/vetting and zip/tar execution (kind_of, stem_of, free_name, member_problem, zip_listing, tar_listing, find_tool, tool_missing, zip_missing, lang_from, run, compress_within, extract_within), and sidebar tab labels and palette colors, with zero dependency on lico-gui or lico-host."

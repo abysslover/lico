@@ -786,4 +786,5 @@ impl<P: PictureStore> Editor<P> {
 }
 
 #[cfg(test)]
+#[path = "../../../tests/components/gui-editor/unit/tests.rs"]
 mod tests;

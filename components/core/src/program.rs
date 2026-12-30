@@ -228,5 +228,5 @@ pub fn handle<T: std::any::Any + Send + Sync>(shared: &Arc<T>) -> Opaque {
 }
 
 #[cfg(test)]
-#[path = "program_tests.rs"]
+#[path = "../../../tests/components/core/unit/program_tests.rs"]
 mod tests;

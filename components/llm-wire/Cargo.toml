@@ -4,12 +4,21 @@ version = "0.1.2"
 edition = "2021"
 description = "The wire formats of two chat APIs (OpenAI-compatible and Ollama) as pure functions: request bodies, streamed replies, failures."
 publish = false
+autotests = false
 
 [lib]
 path = "src/lib.rs"
 
 [dependencies]
 serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
+
+[[test]]
+name = "contract"
+path = "../../tests/components/llm-wire/contract.rs"
+
+[[test]]
+name = "reply"
+path = "../../tests/components/llm-wire/reply.rs"
 
 [package.metadata.lico]
 purpose = "Pure translation between Lico's neutral conversation types and the bytes of the OpenAI-compatible and Ollama chat APIs: request bodies, replies read in any split into events, failures and model facts."

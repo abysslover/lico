@@ -4,6 +4,7 @@ version = "0.2.1"
 edition = "2021"
 description = "Starts a program as a child under a Landlock confinement (files by path, TCP by port), a cleared environment, resource limits and its own session; fails closed when the kernel cannot give what was asked."
 publish = false
+autotests = false
 
 [lib]
 path = "src/lib.rs"
@@ -18,6 +19,14 @@ lico-cdp = { path = "../cdp" }
 lico-png = { path = "../png" }
 lico-proxy = { path = "../proxy" }
 serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
+
+[[test]]
+name = "contract"
+path = "../../tests/components/sandbox/contract.rs"
+
+[[test]]
+name = "engine_probe"
+path = "../../tests/components/sandbox/engine_probe.rs"
 
 [package.metadata.lico]
 purpose = "Starts a program as a child under a Landlock confinement (files by path, TCP connect and bind by port), a cleared environment, resource limits, its own session and death with its parent, and fails closed when the kernel cannot give what was asked."

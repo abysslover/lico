@@ -144,5 +144,5 @@ pub fn migrate_paths_opts(handoff_dir: &Path, from: &str, to: &str, rewrite_hist
 }
 
 #[cfg(test)]
-#[path = "migrate_tests.rs"]
+#[path = "../../../../tests/components/host-fs/unit/host_settings/migrate_tests.rs"]
 mod tests;

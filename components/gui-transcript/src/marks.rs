@@ -53,5 +53,5 @@ pub fn written(drawn: &str, role: u16) -> Cow<'_, str> {
 }
 
 #[cfg(test)]
-#[path = "marks_tests.rs"]
+#[path = "../../../tests/components/gui-transcript/unit/marks_tests.rs"]
 mod tests;

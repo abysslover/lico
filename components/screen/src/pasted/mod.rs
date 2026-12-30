@@ -23,6 +23,7 @@ use lico_host_fs::safe_open::{open_regular, read_checked, Fault, MAX_IMAGE_FILE}
 use lico_util::flags::O_NOFOLLOW;
 
 #[cfg(test)]
+#[path = "../../../../tests/components/screen/unit/pasted/tests.rs"]
 mod tests;
 
 /// The most files in the folder at once; the ninth slot is `busy`.

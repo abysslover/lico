@@ -698,9 +698,9 @@ pub fn paint_transcript_decorations(
 }
 
 #[cfg(test)]
-#[path = "transcript_look_tests.rs"]
+#[path = "../../../tests/components/gui-transcript/unit/transcript_look_tests.rs"]
 mod look_tests;
 
 #[cfg(test)]
-#[path = "transcript_tests.rs"]
+#[path = "../../../tests/components/gui-transcript/unit/transcript_tests.rs"]
 mod tests;

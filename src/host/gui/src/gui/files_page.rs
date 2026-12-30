@@ -316,5 +316,5 @@ impl App {
 }
 
 #[cfg(test)]
-#[path = "files_page_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/files_page_tests.rs"]
 mod tests;

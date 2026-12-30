@@ -398,5 +398,5 @@ pub(super) fn badge(buf: &mut [u32], width: usize, height: usize, tile: [f32; 4]
 }
 
 #[cfg(test)]
-#[path = "login_cards_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/login_cards_tests.rs"]
 mod tests;

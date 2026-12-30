@@ -38,5 +38,5 @@ pub fn png_size(data: &[u8]) -> Result<(u32, u32), PngFault> {
 }
 
 #[cfg(test)]
-#[path = "png_head_tests.rs"]
+#[path = "../../../tests/components/host-fs/unit/png_head_tests.rs"]
 mod tests;

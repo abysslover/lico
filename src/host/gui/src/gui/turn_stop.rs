@@ -65,5 +65,5 @@ impl App {
 }
 
 #[cfg(test)]
-#[path = "turn_stop_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/turn_stop_tests.rs"]
 mod tests;

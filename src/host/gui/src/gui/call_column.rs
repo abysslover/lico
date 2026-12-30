@@ -305,5 +305,5 @@ impl App {
 }
 
 #[cfg(test)]
-#[path = "call_column_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/call_column_tests.rs"]
 mod tests;

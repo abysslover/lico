@@ -418,5 +418,5 @@ fn program_of(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>, said: &Value)
 }
 
 #[cfg(test)]
-#[path = "renew_tests.rs"]
+#[path = "../../../../tests/host/hostd/unit/renew_tests.rs"]
 mod tests;

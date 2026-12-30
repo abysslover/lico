@@ -13,6 +13,7 @@
 mod mapped;
 mod sais;
 #[cfg(test)]
+#[path = "../../../tests/components/fmindex/unit/tests.rs"]
 mod tests;
 /// Test support for whoever tests with the index (what the system says of a map). Only with the feature `testing` (or in this crate's own tests); never in the production build.
 #[cfg(any(test, feature = "testing"))]

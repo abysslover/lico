@@ -214,5 +214,5 @@ pub(crate) fn sync_with_owner(enabled: bool, account_home: &Path, owner_config: 
 }
 
 #[cfg(test)]
-#[path = "account_chrome_tests.rs"]
+#[path = "../../../../tests/host/hostd/unit/account_chrome_tests.rs"]
 mod tests;

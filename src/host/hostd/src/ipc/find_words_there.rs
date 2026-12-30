@@ -197,5 +197,5 @@ pub(in crate::ipc) fn find(shared: &Arc<Shared>, host: &str, query: &str, limit:
 }
 
 #[cfg(test)]
-#[path = "find_words_there_tests.rs"]
+#[path = "../../../../../tests/host/hostd/unit/ipc/find_words_there_tests.rs"]
 mod tests;

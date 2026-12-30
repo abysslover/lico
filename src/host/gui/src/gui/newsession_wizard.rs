@@ -662,8 +662,8 @@ impl App {
 }
 
 #[cfg(test)]
-#[path = "newsession_wizard_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/newsession_wizard_tests.rs"]
 mod tests;
 #[cfg(test)]
-#[path = "newsession_touch_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/newsession_touch_tests.rs"]
 mod touch_tests;

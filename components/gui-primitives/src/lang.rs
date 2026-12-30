@@ -253,5 +253,5 @@ fn columns_of(text: &str) -> usize {
 }
 
 #[cfg(test)]
-#[path = "lang_tests.rs"]
+#[path = "../../../tests/components/gui-primitives/unit/lang_tests.rs"]
 mod tests;

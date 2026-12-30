@@ -349,4 +349,5 @@ pub mod smooth;
 pub mod naming;
 
 #[cfg(test)]
+#[path = "../../../../tests/components/calls/unit/continuation/tests.rs"]
 mod tests;

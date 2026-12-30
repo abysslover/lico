@@ -1,23 +1,25 @@
 {
   "component": "lico-driver",
   "cost": {
+    "batch_compile_s": 38.9,
+    "batch_size": 59,
     "budget": {
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 55.1,
+    "compile_s": 0.7,
     "peak_mib": 0.0,
     "wall_s": 0.01
   },
   "date": "2026-12-30",
-  "hash": "94e2deabba069af60054ae4d293141ce2940d48be8d34e3f0e4bd3bb6cab0a4c",
+  "hash": "4b7d3e237ccecee8545d8e2a4953932f0684d0014c10189a4ae148aff6aca242",
   "inputs": {
     "dependencies": [],
     "externals": [],
     "files": [
       [
         "Cargo.toml",
-        "0393c45be13dc9759ca1c6d99b7377a62fcb4a439985371ea2aa1bb75924ff62"
+        "afa0c9cc2d974516e781746d04d3ba09b403208b3ffb580414d9c50267cc1c49"
       ],
       [
         "SPEC.md",
@@ -25,27 +27,27 @@
       ],
       [
         "src/lib.rs",
-        "9aa5ce3afaf1a35ef774928d398f5e11412853e857fcfffe6b6b0ed4d16971f1"
+        "3917a1bc5c2ccbf5ce1f70f7d934896ce4aa4df6e7ebaed0091af986fa580b72"
       ],
       [
-        "src/tests.rs",
-        "e7859cd30369f896a4832cd499b8e9655394a4747ef5a3d6117c6c237541fbfb"
-      ],
-      [
-        "tests/drivers.rs",
+        "tests/components/driver/drivers.rs",
         "cf54e929a4b8fd7f6d4486385d7a7ff8413017d4db42d1d5345e837de637c608"
       ],
       [
-        "tests/listening.rs",
+        "tests/components/driver/listening.rs",
         "eb68e6051370a86a2e54c95d5bc530a9605926119fdfeba26cbe58565d6e1163"
       ],
       [
-        "tests/ops.rs",
+        "tests/components/driver/ops.rs",
         "5934e3794e7eb8180e03320d467b60ef637ceb1a8274e531e37a38df0392c88c"
       ],
       [
-        "tests/parse.rs",
+        "tests/components/driver/parse.rs",
         "ee945e2921b8602502ef773d75d55d27f63d2aa9154e4b1a1c3191ffaa6b6581"
+      ],
+      [
+        "tests/components/driver/unit/tests.rs",
+        "743c720eed6a874813501d6e9c183e8bf7de6452a1dc3a4ab15893ad8154af87"
       ]
     ],
     "lock": "c8829ba71ebbc5068b3fe78bf7b3916ab51a975dbda68ea6f508d94e587241b0",
@@ -57,7 +59,7 @@
     "ignored": 0,
     "passed": 17
   },
-  "surface_hash": "94e2deabba069af60054ae4d293141ce2940d48be8d34e3f0e4bd3bb6cab0a4c",
+  "surface_hash": "4b7d3e237ccecee8545d8e2a4953932f0684d0014c10189a4ae148aff6aca242",
   "tool": "lico-xtask 0.1.0",
   "version": "0.0.9"
 }

@@ -4,6 +4,7 @@ version = "0.0.16"
 edition = "2021"
 description = "Agentless SSH host discovery, bounded non-interactive SSH remote execution, and pure local/remote LLM endpoint discovery."
 publish = false
+autotests = false
 
 [lib]
 path = "src/lib.rs"
@@ -21,6 +22,10 @@ serde_json = { version = "=1.0.154", default-features = false, features = ["std"
 
 [dev-dependencies]
 lico-testkit = { path = "../testkit" }
+
+[[test]]
+name = "contract"
+path = "../../tests/components/ssh/contract.rs"
 
 [package.metadata.lico]
 purpose = "Agentless SSH config discovery and non-interactive probing, bounded remote SSH execution with inverted host policy port, and local/remote LLM endpoint discovery."

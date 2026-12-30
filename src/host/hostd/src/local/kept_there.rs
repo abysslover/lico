@@ -493,5 +493,5 @@ impl crate::hooks::Part for KeptRecord {
 }
 
 #[cfg(test)]
-#[path = "kept_there_tests.rs"]
+#[path = "../../../../../tests/host/hostd/unit/local/kept_there_tests.rs"]
 mod tests;

@@ -108,5 +108,5 @@ fn write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 }
 
 #[cfg(test)]
-#[path = "account_rules_tests.rs"]
+#[path = "../../../../tests/host/hostd/unit/account_rules_tests.rs"]
 mod tests;

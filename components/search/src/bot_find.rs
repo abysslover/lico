@@ -181,5 +181,5 @@ pub fn changed_at(meta: &std::fs::Metadata) -> i64 {
 }
 
 #[cfg(test)]
-#[path = "bot_find_tests.rs"]
+#[path = "../../../tests/components/search/unit/bot_find_tests.rs"]
 mod tests;

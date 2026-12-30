@@ -18,19 +18,24 @@ mod claude;
 mod codex;
 mod every;
 #[cfg(test)]
+#[path = "../../../tests/components/records/unit/every_tests.rs"]
 mod every_tests;
 #[cfg(feature = "testing")]
 pub mod testing;
 #[cfg(test)]
+#[path = "../../../tests/components/records/unit/tests.rs"]
 mod tests;
 mod until;
 #[cfg(test)]
+#[path = "../../../tests/components/records/unit/until_tests.rs"]
 mod until_tests;
 pub mod versions;
 mod window;
 #[cfg(test)]
+#[path = "../../../tests/components/records/unit/window_tests.rs"]
 mod window_tests;
 #[cfg(test)]
+#[path = "../../../tests/components/records/unit/zstd_tests.rs"]
 mod zstd_tests;
 
 use lico_os::unix::fs::OpenOptionsExt;

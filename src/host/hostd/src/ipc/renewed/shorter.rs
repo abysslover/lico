@@ -123,5 +123,5 @@ fn hand_over_now(shared: &Shared, s: &mut Session, open: bool, worked: bool) -> 
 }
 
 #[cfg(test)]
-#[path = "shorter_tests.rs"]
+#[path = "../../../../../../tests/host/hostd/unit/ipc/renewed/shorter_tests.rs"]
 mod tests;

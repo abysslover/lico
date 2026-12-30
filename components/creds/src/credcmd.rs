@@ -255,5 +255,5 @@ pub fn run(args: Vec<String>) {
 }
 
 #[cfg(test)]
-#[path = "credcmd_tests.rs"]
+#[path = "../../../tests/components/creds/unit/credcmd_tests.rs"]
 mod tests;

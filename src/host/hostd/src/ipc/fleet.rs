@@ -537,5 +537,5 @@ pub fn mcp_fleet(shared: &Arc<Shared>, caller: &str, arguments: &Map<String, Val
 }
 
 #[cfg(test)]
-#[path = "fleet_tests.rs"]
+#[path = "../../../../../tests/host/hostd/unit/ipc/fleet_tests.rs"]
 mod tests;

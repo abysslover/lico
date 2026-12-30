@@ -104,5 +104,5 @@ impl App {
 }
 
 #[cfg(test)]
-#[path = "talktip_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/talktip_tests.rs"]
 mod tests;

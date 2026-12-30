@@ -356,5 +356,5 @@ fn build_conversations(
 }
 
 #[cfg(test)]
-#[path = "reports_tests.rs"]
+#[path = "../../../../../tests/host/hostd/unit/ipc/reports_tests.rs"]
 mod tests;

@@ -1,24 +1,26 @@
 {
   "component": "lico-browser-view",
   "cost": {
+    "batch_compile_s": 38.9,
+    "batch_size": 59,
     "budget": {
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 21.9,
-    "peak_mib": 0.0,
-    "wall_s": 0.07
+    "compile_s": 0.7,
+    "peak_mib": 2.8,
+    "wall_s": 0.06
   },
   "date": "2026-12-30",
-  "hash": "a2949e8161fded1b0b9f7524b2eaf15b7780d5a6f3cca0ec84de105023d77b7b",
+  "hash": "98e12adbc6891bb54db2253441846a37bc808e34c05248aaf10ee4302df12399",
   "inputs": {
     "dependencies": [
       {
-        "hash": "d86a76238236a9bb5c02e7c401b983776b09a555ae01fe00cf3f917032beb2be",
+        "hash": "8ece633da6e2e76e0cde789abc24e2677fe3bee1c21afa938d78f27cf7868c25",
         "name": "lico-frame"
       },
       {
-        "hash": "943d514d3233b948ac3f4bcd307cc120d1f45b3bbd1d783ebcf393e57a0a41cf",
+        "hash": "00286ace94a6bd502ec4a3ce99cb8ab59cb4f43b5997cf3a67dccdc37fcc2c67",
         "name": "lico-png (dev)"
       }
     ],
@@ -26,7 +28,7 @@
     "files": [
       [
         "Cargo.toml",
-        "c068b286bd2f1d384f32fa2ea2e076d04779a1fea72db5f848a9ce5f8a9d2146"
+        "5f109f973530914234cccf690a77df8681f2023239d818f258c8a6008cacff13"
       ],
       [
         "SPEC.md",
@@ -49,11 +51,11 @@
         "2097e47ee19634f61902bb17938649151831beb586bf7e55aad874144d644b9e"
       ],
       [
-        "tests/contract.rs",
+        "tests/components/browser-view/contract.rs",
         "c99fc6aeb0ac6c1fff76e34785d7ef8e8adfea924644cba41b5487c8fcf0d7b2"
       ],
       [
-        "tests/search.rs",
+        "tests/components/browser-view/search.rs",
         "56b98307abb61d5b923f9e67a52c4d0fc5109450a9cee8a9a974b62edeccd9ed"
       ]
     ],
@@ -66,7 +68,7 @@
     "ignored": 0,
     "passed": 49
   },
-  "surface_hash": "dd033ef2329f7f30ba647c611f1388ea4f45b8ca2e821f1dabad103a028e55db",
+  "surface_hash": "59ff00f8d9d65d5724a458d1eb37b0babf6b9633a03f9564ae6fa6b70158f2f1",
   "tool": "lico-xtask 0.1.0",
   "version": "0.9.1"
 }

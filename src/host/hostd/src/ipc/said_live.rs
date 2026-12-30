@@ -790,5 +790,5 @@ use kept::item_of;
 pub(in crate::ipc) use kept::{ask, report, Kept};
 
 #[cfg(test)]
-#[path = "said_live_tests.rs"]
+#[path = "../../../../../tests/host/hostd/unit/ipc/said_live_tests.rs"]
 mod tests;

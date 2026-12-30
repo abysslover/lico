@@ -196,5 +196,5 @@ pub(crate) fn note_shown(note: &str, cursor: usize, marked: Option<(usize, usize
 }
 
 #[cfg(test)]
-#[path = "board_ui_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/board_ui_tests.rs"]
 mod tests;

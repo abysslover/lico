@@ -104,5 +104,5 @@ fn webp_size(data: &[u8]) -> Option<(u32, u32)> {
 }
 
 #[cfg(test)]
-#[path = "picture_head_tests.rs"]
+#[path = "../../../tests/components/host-fs/unit/picture_head_tests.rs"]
 mod tests;

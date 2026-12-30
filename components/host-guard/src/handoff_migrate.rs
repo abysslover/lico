@@ -280,7 +280,7 @@ pub fn rewrite_inboxes(handoff_dir: &Path, from: &Path, to: &Path, map: &HashMap
 }
 
 #[cfg(test)]
-#[path = "handoff_migrate_tests.rs"]
+#[path = "../../../tests/components/host-guard/unit/handoff_migrate_tests.rs"]
 mod tests;
 
 fn files_equal(a: &Path, b: &Path) -> bool {

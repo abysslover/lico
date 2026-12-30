@@ -1,23 +1,25 @@
 {
   "component": "lico-llm-fake",
   "cost": {
+    "batch_compile_s": 38.9,
+    "batch_size": 59,
     "budget": {
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 10.1,
-    "peak_mib": 6.4,
-    "wall_s": 2.53
+    "compile_s": 0.7,
+    "peak_mib": 6.9,
+    "wall_s": 2.49
   },
-  "date": "2026-12-25",
-  "hash": "65f70199ad01703ca3815068c392539fa22b23becaadfcc75e9d9548be82caf0",
+  "date": "2026-12-30",
+  "hash": "4534d83382e6291bcdc10090fe326331a35f98383e23e78b0e7cfd06a0810fec",
   "inputs": {
     "dependencies": [],
     "externals": [],
     "files": [
       [
         "Cargo.toml",
-        "38da418c82a43657e673e6884ae2fa9e51ab9cd5441d156d08261f3095c926ef"
+        "5e8d7ca45d2278ce822689c86ee56e7ba8e8e3d4a8fc9d7931aa32e29fcae334"
       ],
       [
         "SPEC.md",
@@ -40,11 +42,11 @@
         "6775e2a5a40d156afb01e46671578bdb60cbddcb0b6b08a024e2c6f5eb6b8c65"
       ],
       [
-        "tests/contract.rs",
-        "a43389c4ea424c384153214e5b49c52d8aee2265638b0d48e5b783e26bb3a72a"
+        "tests/components/llm-fake/contract.rs",
+        "270dee36865d93d4b0f2de7b142b25d1408b12c41ed2637bbfb1c04235df983f"
       ],
       [
-        "tests/interrupted_read.rs",
+        "tests/components/llm-fake/interrupted_read.rs",
         "56fb5381a47521de149bc8f323c11e7b75fd0e2c8949ad3fea47481708c09681"
       ]
     ],
@@ -57,7 +59,7 @@
     "ignored": 0,
     "passed": 14
   },
-  "surface_hash": "65f70199ad01703ca3815068c392539fa22b23becaadfcc75e9d9548be82caf0",
+  "surface_hash": "4534d83382e6291bcdc10090fe326331a35f98383e23e78b0e7cfd06a0810fec",
   "tool": "lico-xtask 0.1.0",
   "version": "0.1.1"
 }

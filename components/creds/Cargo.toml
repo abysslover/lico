@@ -4,6 +4,7 @@ version = "0.0.6"
 edition = "2021"
 description = "Secret Service D-Bus client, credential metadata store, and the lico-cred CLI command."
 publish = false
+autotests = false
 
 [lib]
 path = "src/lib.rs"
@@ -11,6 +12,10 @@ path = "src/lib.rs"
 [dependencies]
 lico-os = { path = "../../components/os" }
 serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
+
+[[test]]
+name = "contract"
+path = "../../tests/components/creds/contract.rs"
 
 [package.metadata.lico]
 purpose = "Talk to the session Secret Service over D-Bus (EXTERNAL auth, plain transfer), maintain the owner-only credential reference metadata file (0700 dir, 0600 JSON, flock), and execute the lico-cred command without exposing secrets in arguments or logs."

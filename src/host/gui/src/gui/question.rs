@@ -383,5 +383,5 @@ pub(super) fn paint_badge(controls: &mut Controls, (fs, swash): (&mut FontSystem
 }
 
 #[cfg(test)]
-#[path = "question_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/question_tests.rs"]
 mod tests;

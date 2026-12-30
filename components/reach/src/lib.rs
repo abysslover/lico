@@ -196,4 +196,5 @@ pub fn is_dir(path: &Path, wait: Duration) -> Option<bool> {
 }
 
 #[cfg(test)]
+#[path = "../../../tests/components/reach/unit/tests.rs"]
 mod tests;

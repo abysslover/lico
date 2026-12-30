@@ -1,23 +1,25 @@
 {
   "component": "lico-zstd",
   "cost": {
+    "batch_compile_s": 38.9,
+    "batch_size": 59,
     "budget": {
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 3.3,
-    "peak_mib": 59.5,
-    "wall_s": 4.26
+    "compile_s": 0.7,
+    "peak_mib": 35.9,
+    "wall_s": 3.73
   },
-  "date": "2026-12-28",
-  "hash": "9fd9dac013aee565aa5956d3c6995106f6d2fd7209702aca78ab319b0f427f1c",
+  "date": "2026-12-30",
+  "hash": "45c126739c37d339e9d5a5f40bb35fa6c8444cf145a67c3de1655298b225d0b4",
   "inputs": {
     "dependencies": [],
     "externals": [],
     "files": [
       [
         "Cargo.toml",
-        "fbf30d68ccd58ec6e55ebaedc4f5e74f1e60e7ce9d3e634b1fade52bef77ec61"
+        "278f5b49093cf229ebbb235a2a962018ac2caec746dbe301f809d285e2ef56bb"
       ],
       [
         "SPEC.md",
@@ -148,36 +150,36 @@
         "4857147bd1c497e75a997dd6def63477a1d7d832d4befdd5e095b7d049d07d56"
       ],
       [
-        "src/hand_tests.rs",
-        "f4e6cc2bb0ee8d478e880c2bb84c097b3555fd73ad371f1a9be01840cb911c90"
-      ],
-      [
         "src/huffman.rs",
         "a1d4f967b1b74ecac19579156aea5afcd515cbefa74114f9af4f588d1a6b8f01"
       ],
       [
         "src/lib.rs",
-        "31c40c0806c1b61b27da6b19dcdb6c95c4c7b064d55a1a1600040315062635ec"
-      ],
-      [
-        "src/parts_tests.rs",
-        "fb11203ff73f75ba9a12c7aa882de750f413af8641d3184b6c29509773a3923b"
+        "7f86269a14b0f7363464263d899e2886ed45639ba52274d2e12e3028c39e6f51"
       ],
       [
         "src/testing.rs",
         "c8d71f85742a4bca27ce8e70372f2eb9b012ca1cee64d616c9bd4d09d7ff33c7"
       ],
       [
-        "src/tests.rs",
-        "450d3596110cb25b25c848be6dacfd370f4e2ae606e111f9e8721cb1d9b044de"
-      ],
-      [
         "src/xxh64.rs",
         "4b2211807d2729f07fe3ce6fc7d6fec81d498d1683f061f9a17f9adee0710153"
       ],
       [
-        "tests/contract.rs",
+        "tests/components/zstd/contract.rs",
         "d36b09fd9ed0ab9c95eefd7d2d7c6ea33df7d77879fe1d70c201a82793069e6c"
+      ],
+      [
+        "tests/components/zstd/unit/hand_tests.rs",
+        "f4e6cc2bb0ee8d478e880c2bb84c097b3555fd73ad371f1a9be01840cb911c90"
+      ],
+      [
+        "tests/components/zstd/unit/parts_tests.rs",
+        "fb11203ff73f75ba9a12c7aa882de750f413af8641d3184b6c29509773a3923b"
+      ],
+      [
+        "tests/components/zstd/unit/tests.rs",
+        "450d3596110cb25b25c848be6dacfd370f4e2ae606e111f9e8721cb1d9b044de"
       ]
     ],
     "lock": "",
@@ -189,7 +191,7 @@
     "ignored": 0,
     "passed": 19
   },
-  "surface_hash": "ba6462faf2d3b876753dfe201d03d748825b46fe291b13dbc25814e1c5f0c5ab",
+  "surface_hash": "d009efda016490651fd059fbfeeb811019fd1fd50e4588148537cefc0be4c5ac",
   "tool": "lico-xtask 0.1.0",
   "version": "0.0.1"
 }

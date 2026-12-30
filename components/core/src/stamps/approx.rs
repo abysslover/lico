@@ -95,5 +95,5 @@ pub fn estimate(segments: &[Segment], exact: Option<(i64, u64)>) -> Vec<(i64, u6
 }
 
 #[cfg(test)]
-#[path = "approx_tests.rs"]
+#[path = "../../../../tests/components/core/unit/stamps/approx_tests.rs"]
 mod tests;

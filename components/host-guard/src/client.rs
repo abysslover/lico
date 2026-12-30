@@ -82,5 +82,5 @@ pub fn expect_ok_pub(reply: Value) -> Value {
 }
 
 #[cfg(test)]
-#[path = "client_tests.rs"]
+#[path = "../../../tests/components/host-guard/unit/client_tests.rs"]
 mod tests;

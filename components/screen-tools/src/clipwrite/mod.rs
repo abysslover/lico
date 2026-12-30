@@ -26,6 +26,7 @@ use lico_core::session::{encode, obj, Sub};
 use lico_util::random::random_hex;
 
 #[cfg(test)]
+#[path = "../../../../tests/components/screen-tools/unit/clipwrite/tests.rs"]
 mod tests;
 
 /// The deadline of the window's confirmation, by default and at most, in milliseconds.

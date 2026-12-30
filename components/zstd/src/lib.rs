@@ -24,10 +24,13 @@ mod xxh64;
 pub mod testing;
 
 #[cfg(test)]
+#[path = "../../../tests/components/zstd/unit/hand_tests.rs"]
 mod hand_tests;
 #[cfg(test)]
+#[path = "../../../tests/components/zstd/unit/tests.rs"]
 mod tests;
 #[cfg(test)]
+#[path = "../../../tests/components/zstd/unit/parts_tests.rs"]
 mod parts_tests;
 
 use std::io::{self, BufRead, BufReader, Read};

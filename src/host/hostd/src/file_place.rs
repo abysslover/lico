@@ -57,5 +57,5 @@ fn outgoing(shared: &Shared, path: &Path) -> Result<Outgoing, &'static str> {
 }
 
 #[cfg(test)]
-#[path = "file_place_tests.rs"]
+#[path = "../../../../tests/host/hostd/unit/file_place_tests.rs"]
 mod tests;

@@ -274,5 +274,5 @@ fn tiff_orientation(tiff: &[u8]) -> Option<u16> {
 }
 
 #[cfg(test)]
-#[path = "fit_tests.rs"]
+#[path = "../../../tests/components/screen/unit/fit_tests.rs"]
 mod tests;

@@ -1,20 +1,22 @@
 {
   "component": "lico-fmindex",
   "cost": {
+    "batch_compile_s": 38.9,
+    "batch_size": 59,
     "budget": {
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 118.1,
-    "peak_mib": 8.9,
-    "wall_s": 1.8
+    "compile_s": 0.7,
+    "peak_mib": 10.6,
+    "wall_s": 1.91
   },
-  "date": "2026-12-28",
-  "hash": "e70ec41d22c7b0fec4e2e40706f19232829fbd10249640ca01f20b980e9e8b4b",
+  "date": "2026-12-30",
+  "hash": "84e4761d27c868be286054a246f23049eea331221f9d7f2b3bc0b933e8d7d16b",
   "inputs": {
     "dependencies": [
       {
-        "hash": "60c6b106affcf25a10997fdd24b385d6c6e019fec8cdef9c0e38c1646f0d69e9",
+        "hash": "6be403b8a553f789205431dae53a05c56010f52706cfa8a68e35c8a1dc1320e3",
         "name": "lico-os"
       }
     ],
@@ -30,7 +32,7 @@
       ],
       [
         "src/lib.rs",
-        "b774dc7090670b34b9b8d3cf498254bb9620e75896a85fdcf59319769b37290a"
+        "4a091a6a7cc7cda3b6f17127b592dfbf041ae93db8b13828ccf9ee6ee4fc7dcb"
       ],
       [
         "src/mapped.rs",
@@ -45,8 +47,8 @@
         "c8f7de697362e42240f261683f2c55ca4e7d5f8fb19a670778df64382a1731f4"
       ],
       [
-        "src/tests.rs",
-        "993d638700fd941d5e618375b3aaa86c0b7a74ad3dbe7c9e9f47186e5f7ed1b2"
+        "tests/components/fmindex/unit/tests.rs",
+        "1d97b604256117e43e12b14fc5ec56e69fd4774a4baec5c3406588d6e7975573"
       ]
     ],
     "lock": "",
@@ -58,7 +60,7 @@
     "ignored": 0,
     "passed": 23
   },
-  "surface_hash": "e70ec41d22c7b0fec4e2e40706f19232829fbd10249640ca01f20b980e9e8b4b",
+  "surface_hash": "84e4761d27c868be286054a246f23049eea331221f9d7f2b3bc0b933e8d7d16b",
   "tool": "lico-xtask 0.1.0",
   "version": "0.0.2"
 }

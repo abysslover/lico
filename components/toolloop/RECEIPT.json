@@ -1,32 +1,34 @@
 {
   "component": "lico-toolloop",
   "cost": {
+    "batch_compile_s": 38.9,
+    "batch_size": 59,
     "budget": {
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 118.1,
+    "compile_s": 0.7,
     "peak_mib": 0.0,
-    "wall_s": 0.13
+    "wall_s": 0.07
   },
-  "date": "2026-12-28",
-  "hash": "b7f7608006d67eadbfeb168142065b0d099afdcc06796978c1b57f534f00275a",
+  "date": "2026-12-30",
+  "hash": "acefe6a818f1646084530646a0741d673c1d37af72793552f7031adb05b236f1",
   "inputs": {
     "dependencies": [
       {
-        "hash": "9493dcb743cc8255db225d71b29e33a6f4124602239e36beac44694936b686a0",
+        "hash": "4bd4fff547c64877b06bae73f1c9da84ef272496e2eb452fb4941a4660e59245",
         "name": "lico-llm-wire"
       },
       {
-        "hash": "ab64f56c33c9e756549c8def98ec50b9a72e24aba705af02eeb78fe3cc822c77",
+        "hash": "d89d3df29d3418b48e2cc51616a5720d3ff9a4672fcb054619942bd0b273cb07",
         "name": "lico-convo (dev)"
       },
       {
-        "hash": "65f70199ad01703ca3815068c392539fa22b23becaadfcc75e9d9548be82caf0",
+        "hash": "4534d83382e6291bcdc10090fe326331a35f98383e23e78b0e7cfd06a0810fec",
         "name": "lico-llm-fake (dev)"
       },
       {
-        "hash": "a4651aca1fded18ebcbaa68ad1e85aadf4db2ec72c359ef32ae13de73391160c",
+        "hash": "d3b58c0efc08b8020c2ad5cf690dd128c503866693936dcfc3c4a9c0dcf66b12",
         "name": "lico-llm-http (dev)"
       }
     ],
@@ -34,7 +36,7 @@
     "files": [
       [
         "Cargo.toml",
-        "459296396a35ae6f776ead67c6c568416925eefb00f3e28785d366428721e319"
+        "ba6fa969d94158e8fdadd0b4320c60bd162c6c3b062683aafc765246b42a2936"
       ],
       [
         "SPEC.md",
@@ -45,11 +47,11 @@
         "c7c1db3c19c48b7475564388cc353b05e1c55c23692f99676dc21a951b55cea9"
       ],
       [
-        "tests/contract.rs",
-        "415017751f8ee0a13235a1fde402dc0667a51407ef4a33dabc390f953148efcf"
+        "tests/components/toolloop/contract.rs",
+        "4580a46628a23bb6251dcf5ebab970ebb6fa6894086c851d75c1be0252c95ebf"
       ],
       [
-        "tests/end_to_end.rs",
+        "tests/components/toolloop/end_to_end.rs",
         "6f2d9cbcb687bbcfae5a4333cc19ab7faa4818abe357e2fe9ab6f5a14f600eb4"
       ]
     ],
@@ -62,7 +64,7 @@
     "ignored": 0,
     "passed": 25
   },
-  "surface_hash": "b7f7608006d67eadbfeb168142065b0d099afdcc06796978c1b57f534f00275a",
+  "surface_hash": "acefe6a818f1646084530646a0741d673c1d37af72793552f7031adb05b236f1",
   "tool": "lico-xtask 0.1.0",
   "version": "0.1.2"
 }

@@ -178,4 +178,5 @@ pub fn run(board: &mut Board, lineage: &str, arguments: &Map<String, Value>) -> 
 }
 
 #[cfg(test)]
+#[path = "../../../../tests/components/board/unit/tools_decision/tests.rs"]
 mod tests;

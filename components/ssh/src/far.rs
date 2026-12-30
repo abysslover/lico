@@ -198,5 +198,5 @@ pub fn ask(shared: &Shared, host: &str, args: &[&str], fed: Option<Vec<u8>>, mos
 }
 
 #[cfg(test)]
-#[path = "far_tests.rs"]
+#[path = "../../../tests/components/ssh/unit/far_tests.rs"]
 mod tests;

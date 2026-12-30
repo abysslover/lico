@@ -193,4 +193,5 @@ pub fn compaction(now: i64, since: i64, seen_busy: bool, busy: bool) -> Compacti
 }
 
 #[cfg(test)]
+#[path = "../../../../tests/components/board/unit/decision_tell/tests.rs"]
 mod tests;

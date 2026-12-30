@@ -1,24 +1,26 @@
 {
   "component": "lico-llm-http",
   "cost": {
+    "batch_compile_s": 38.9,
+    "batch_size": 59,
     "budget": {
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 8.8,
+    "compile_s": 0.7,
     "peak_mib": 3.4,
-    "wall_s": 2.25
+    "wall_s": 2.23
   },
-  "date": "2026-12-25",
-  "hash": "a4caaf304df3e8a620d27144b89cda16bb6ff97d9f313a2e8ccef936198be6a6",
+  "date": "2026-12-30",
+  "hash": "9557584dd4af827eee44289936df1d3b35fe7b68671e4b7b006b030cb5a72558",
   "inputs": {
     "dependencies": [
       {
-        "hash": "65f70199ad01703ca3815068c392539fa22b23becaadfcc75e9d9548be82caf0",
+        "hash": "4534d83382e6291bcdc10090fe326331a35f98383e23e78b0e7cfd06a0810fec",
         "name": "lico-llm-fake (dev)"
       },
       {
-        "hash": "9493dcb743cc8255db225d71b29e33a6f4124602239e36beac44694936b686a0",
+        "hash": "4bd4fff547c64877b06bae73f1c9da84ef272496e2eb452fb4941a4660e59245",
         "name": "lico-llm-wire (dev)"
       }
     ],
@@ -26,7 +28,7 @@
     "files": [
       [
         "Cargo.toml",
-        "475921189b405a8761c37469c793f42c312c536bf1e82d247f13e34c1a2a0d3a"
+        "09d296048edfe7ac051640edc2e3474c4f25008b1dfc51e22b1855eb3b36a8e1"
       ],
       [
         "SPEC.md",
@@ -41,11 +43,11 @@
         "e8de98e1b372ec7cdd7c04c2cb9c5d744e119aa8b32bde1147d59278d8cee649"
       ],
       [
-        "tests/contract.rs",
-        "04e20e17a7b30c6b3917724d38aeb78d96359e869dc5b035ca261fc364e168d8"
+        "tests/components/llm-http/contract.rs",
+        "0d72d7674f19c943c8da56cbd604c7d9e761fe32183047a19aa2fccb249281ab"
       ],
       [
-        "tests/cross.rs",
+        "tests/components/llm-http/cross.rs",
         "d818dcc85a27ede69a27887a69bb442bd4d621b6958380db0f3625185b699ebf"
       ]
     ],
@@ -58,7 +60,7 @@
     "ignored": 0,
     "passed": 27
   },
-  "surface_hash": "a4651aca1fded18ebcbaa68ad1e85aadf4db2ec72c359ef32ae13de73391160c",
+  "surface_hash": "d3b58c0efc08b8020c2ad5cf690dd128c503866693936dcfc3c4a9c0dcf66b12",
   "tool": "lico-xtask 0.1.0",
   "version": "0.2.1"
 }

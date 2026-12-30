@@ -1,20 +1,22 @@
 {
   "component": "lico-frame",
   "cost": {
+    "batch_compile_s": 38.9,
+    "batch_size": 59,
     "budget": {
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 21.9,
-    "peak_mib": 9.1,
-    "wall_s": 4.8
+    "compile_s": 0.7,
+    "peak_mib": 8.9,
+    "wall_s": 4.87
   },
   "date": "2026-12-30",
-  "hash": "d86a76238236a9bb5c02e7c401b983776b09a555ae01fe00cf3f917032beb2be",
+  "hash": "8ece633da6e2e76e0cde789abc24e2677fe3bee1c21afa938d78f27cf7868c25",
   "inputs": {
     "dependencies": [
       {
-        "hash": "943d514d3233b948ac3f4bcd307cc120d1f45b3bbd1d783ebcf393e57a0a41cf",
+        "hash": "00286ace94a6bd502ec4a3ce99cb8ab59cb4f43b5997cf3a67dccdc37fcc2c67",
         "name": "lico-png (dev)"
       }
     ],
@@ -22,7 +24,7 @@
     "files": [
       [
         "Cargo.toml",
-        "90f5459e03b3fc5428b11ea816d4aec3fc0027e842c82401f2db42f2418a04e6"
+        "f1461186abb6ce48c1872d1c068d4a44083c3b2ef88926ca50f602c789976453"
       ],
       [
         "SPEC.md",
@@ -50,107 +52,107 @@
       ],
       [
         "src/lib.rs",
-        "6ea60c1eb008fa56b8b2be7eda600979e93aeae92b3c57af3fb28aa54394e66d"
+        "6f9b7a19f63e95543e7e53283dfb039318952212a8144198aac231b16d97147a"
       ],
       [
         "src/png.rs",
         "1a3b3348a8a0fd9633b8d070bcdb3ca6c05a621dc663f978d8cb66d23d78898c"
       ],
       [
-        "src/tests.rs",
-        "fd337b2c0fb219f215ce2cfcb02dda600a54af225e5c7aa745b5f1188fc7bf6e"
-      ],
-      [
-        "src/tests_jpeg.rs",
-        "024682439d0e65df9ab5ccc3efaec745edd44fd6c39dfaf8a1c98fa90af86dc5"
-      ],
-      [
-        "src/tests_thumb.rs",
-        "3076e7cf555abb38a8257abf89610e721250fb26c6b50b3fb0818c4b8c5c2779"
-      ],
-      [
         "src/thumb.rs",
         "6dc6118ad03401c3fc21ee05f7ff92575cb22e3a64401266107d70d6788c0bad"
       ],
       [
-        "tests/contract.rs",
+        "tests/components/frame/contract.rs",
         "c356fa34ed60ac57d2b0619f927260f93fc4916ce22707902702413fcbd33808"
       ],
       [
-        "tests/fixtures/arithmetic_61x37.jpg",
+        "tests/components/frame/fixtures/arithmetic_61x37.jpg",
         "223789e9d7266699013d332ab1493d171a68f1081a49ab740ba7efe7edde359d"
       ],
       [
-        "tests/fixtures/far_distance_zlib9.bin",
+        "tests/components/frame/fixtures/far_distance_zlib9.bin",
         "0846a988c56f09cb7666845e5fa6cd9a6cda7a7e5a710eef285e790b8a37fabb"
       ],
       [
-        "tests/fixtures/grey_61x37.jpg",
+        "tests/components/frame/fixtures/grey_61x37.jpg",
         "2ce2a2bde57097aa1b16a66b89e88b3172a53337810d16c4f14954522733a96e"
       ],
       [
-        "tests/fixtures/grey_8x8.jpg",
+        "tests/components/frame/fixtures/grey_8x8.jpg",
         "922c45be247ba595930ac628d411a6ccd35f1275cc35b53989e924fa77e09f7c"
       ],
       [
-        "tests/fixtures/make_jpeg_fixtures.sh",
+        "tests/components/frame/fixtures/make_jpeg_fixtures.sh",
         "6858aa20ec2f463251d504247f56d08a21178562b67d26d2b166f1f9f3dfc84a"
       ],
       [
-        "tests/fixtures/moli_320x200_q60_420.jpg",
+        "tests/components/frame/fixtures/moli_320x200_q60_420.jpg",
         "7826b009f51ea42ca6b9456ea40fcadb807d9fd25ec5f5a16a47964f242d2018"
       ],
       [
-        "tests/fixtures/moli_320x200_q90_444.jpg",
+        "tests/components/frame/fixtures/moli_320x200_q90_444.jpg",
         "4a0720e5451bfe6e2d8be2629674e979d913a65ce705c2d6fe1913a477749424"
       ],
       [
-        "tests/fixtures/odd_61x37_420.jpg",
+        "tests/components/frame/fixtures/odd_61x37_420.jpg",
         "04d18524a11e6ffdc76d5da63943cf25584d8af7c7c393331ca1e8d06594df26"
       ],
       [
-        "tests/fixtures/odd_61x37_422.jpg",
+        "tests/components/frame/fixtures/odd_61x37_422.jpg",
         "418286f1df4182e38be9ed4ef9ebc5fcf4ed079775a131e0193bcd25dae2021b"
       ],
       [
-        "tests/fixtures/odd_61x37_440.jpg",
+        "tests/components/frame/fixtures/odd_61x37_440.jpg",
         "acac5b5a2de5334615d8f748e7d2ad85a57b468459ffcece091cd10b945d8760"
       ],
       [
-        "tests/fixtures/odd_61x37_444.jpg",
+        "tests/components/frame/fixtures/odd_61x37_444.jpg",
         "a912e3adb7d9701ad048db1710a1a6b66a9a128b01d4ae67ca7aca977174ddc0"
       ],
       [
-        "tests/fixtures/one_pixel.jpg",
+        "tests/components/frame/fixtures/one_pixel.jpg",
         "83f061b5a7236a965b217311cd8ed14b159feb70eb7061f0017dbb26cbf84a54"
       ],
       [
-        "tests/fixtures/optimized_61x37_420.jpg",
+        "tests/components/frame/fixtures/optimized_61x37_420.jpg",
         "ab8eb35838904554a8a1b95a15a3f782326ff09eb0a76ee8cd19d357fd6ce8bf"
       ],
       [
-        "tests/fixtures/progressive_61x37.jpg",
+        "tests/components/frame/fixtures/progressive_61x37.jpg",
         "268bcd92cf843a48d095767a5d77d42e746c211da1a220d63b844cd360fc80d7"
       ],
       [
-        "tests/fixtures/restart_blocks_96x48_444.jpg",
+        "tests/components/frame/fixtures/restart_blocks_96x48_444.jpg",
         "34f54eb74b11fdbeb84e8f2cb9707c4fbb72e43ce1cbdf68627b1398955440c3"
       ],
       [
-        "tests/fixtures/restart_rows_96x48_420.jpg",
+        "tests/components/frame/fixtures/restart_rows_96x48_420.jpg",
         "350cf44c7a9dc9f957433484105822b7126c4110ea21cb3adba330ae107bf15e"
       ],
       [
-        "tests/fixtures/rgba_48x32_zlib9.bin",
+        "tests/components/frame/fixtures/rgba_48x32_zlib9.bin",
         "52e3054c99143c6fd423c5b0d20b5da554048ea40f91a25c88cd1d2edec7e549"
       ],
       [
-        "tests/jpeg.rs",
-        "fe12cb0796b18d612c8222f805be141801eac77b1b0465a6d6f85b7a8b8326a6"
+        "tests/components/frame/jpeg.rs",
+        "9f5a02bfd7ee46452ae8bb2d44814392ccdeb997d9334f868eedc58d902028aa"
       ],
       [
-        "tests/real_frames.rs",
+        "tests/components/frame/real_frames.rs",
         "cd7dbd34ccc9428c8cdd9335a1a23011187d2eb7d1c5070789966f6b7f27deb0"
+      ],
+      [
+        "tests/components/frame/unit/tests.rs",
+        "9e8eaff522ded0f61fa9833ad3cdfe0ac70a8c91ddfc8a09e066e64a5a068df0"
+      ],
+      [
+        "tests/components/frame/unit/tests_jpeg.rs",
+        "024682439d0e65df9ab5ccc3efaec745edd44fd6c39dfaf8a1c98fa90af86dc5"
+      ],
+      [
+        "tests/components/frame/unit/tests_thumb.rs",
+        "4c13efbd95880e207cf6e61053384c16862c8e9c7c1749f221b82e35e7272507"
       ]
     ],
     "lock": "",
@@ -162,7 +164,7 @@
     "ignored": 1,
     "passed": 83
   },
-  "surface_hash": "d86a76238236a9bb5c02e7c401b983776b09a555ae01fe00cf3f917032beb2be",
+  "surface_hash": "8ece633da6e2e76e0cde789abc24e2677fe3bee1c21afa938d78f27cf7868c25",
   "tool": "lico-xtask 0.1.0",
   "version": "0.2.2"
 }

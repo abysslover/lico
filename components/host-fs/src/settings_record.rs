@@ -156,5 +156,5 @@ pub fn settings_from_record(value: &Value, session: &str) -> Result<Settings, St
 }
 
 #[cfg(test)]
-#[path = "settings_record_tests.rs"]
+#[path = "../../../tests/components/host-fs/unit/settings_record_tests.rs"]
 mod tests;

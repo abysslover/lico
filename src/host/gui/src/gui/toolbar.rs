@@ -26,7 +26,7 @@ pub(crate) mod board_cards;
 mod numbers_paint;
 mod reports_paint;
 #[cfg(test)]
-#[path = "toprows_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/toprows_tests.rs"]
 mod toprows_tests;
 
 pub struct ToolBtn {

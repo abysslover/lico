@@ -4,6 +4,7 @@ version = "0.0.40"
 edition = "2021"
 description = "Session transfers, handoff formatting, agent send/history tools, pending human approvals, session input and mention routing, persistent call rooms, and continuation records, without host state ownership."
 publish = false
+autotests = false
 
 [lib]
 path = "src/lib.rs"
@@ -28,6 +29,10 @@ lico-chats = { path = "../chats" }
 lico-claude-record = { path = "../claude-record", features = ["testing"] }
 lico-core = { path = "../core", features = ["testing"] }
 lico-host-guard = { path = "../host-guard", features = ["testing"] }
+
+[[test]]
+name = "contract"
+path = "../../tests/components/calls/contract.rs"
 
 [package.metadata.lico]
 purpose = "Implement session transfers, handoff formatting, agent send and history tools, pending human approvals, session input and mention routing, persistent call rooms, and continuation file builders behind the CallsHost port."

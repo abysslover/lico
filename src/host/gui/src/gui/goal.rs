@@ -83,5 +83,5 @@ impl App {
 }
 
 #[cfg(test)]
-#[path = "goal_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/goal_tests.rs"]
 mod tests;

@@ -206,5 +206,5 @@ impl<P> Editor<P> {
 }
 
 #[cfg(test)]
-#[path = "tokens_tests.rs"]
+#[path = "../../../tests/components/gui-editor/unit/tokens_tests.rs"]
 mod tests;

@@ -16,6 +16,7 @@ use std::io::{self, Write};
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 #[cfg(test)]
+#[path = "../../../tests/components/png/unit/tests.rs"]
 mod tests;
 
 /// The largest width or height a PNG may have.

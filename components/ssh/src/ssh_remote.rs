@@ -578,5 +578,5 @@ pub fn remote_codex_command(
 }
 
 #[cfg(test)]
-#[path = "ssh_remote_tests.rs"]
+#[path = "../../../tests/components/ssh/unit/ssh_remote_tests.rs"]
 pub(crate) mod tests;

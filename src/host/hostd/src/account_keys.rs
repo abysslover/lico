@@ -755,5 +755,5 @@ pub fn register() {
 pub(crate) mod verify;
 
 #[cfg(test)]
-#[path = "account_keys_tests.rs"]
+#[path = "../../../../tests/host/hostd/unit/account_keys_tests.rs"]
 mod tests;

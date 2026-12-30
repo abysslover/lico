@@ -1,23 +1,25 @@
 {
   "component": "lico-os",
   "cost": {
+    "batch_compile_s": 38.9,
+    "batch_size": 59,
     "budget": {
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 118.1,
+    "compile_s": 0.7,
     "peak_mib": 0.0,
-    "wall_s": 0.01
+    "wall_s": 0.0
   },
-  "date": "2026-12-28",
-  "hash": "60c6b106affcf25a10997fdd24b385d6c6e019fec8cdef9c0e38c1646f0d69e9",
+  "date": "2026-12-30",
+  "hash": "6be403b8a553f789205431dae53a05c56010f52706cfa8a68e35c8a1dc1320e3",
   "inputs": {
     "dependencies": [],
     "externals": [],
     "files": [
       [
         "Cargo.toml",
-        "619a07cab351f011e3a0d354ca98196cc6c6b782cb58a36257605bef2e9ece9d"
+        "516ec622fd6e35f4a8c37c1069f21b6cfd2ae92c94b36a6674d269720c407172"
       ],
       [
         "SPEC.md",
@@ -33,7 +35,7 @@
       ],
       [
         "src/lib.rs",
-        "ddee28a55c4fb590016826e0cc43d89d909ed301c998928a623a966b86bc29f7"
+        "788a8f6f7ed1bc6c9c13e7330d719440361463489e0bb5e8ddd803f53489746a"
       ],
       [
         "src/sec.rs",
@@ -48,8 +50,12 @@
         "d368caa2ae2487036a841627d74c0ee11c5a9101c18e1c791119bddfd4a44e3b"
       ],
       [
-        "tests/contract.rs",
+        "tests/components/os/contract.rs",
         "da7ec5dc2cb777d50051b8c3154e83b1ca25630ea4fed5a98985a9ff5f913b94"
+      ],
+      [
+        "tests/components/os/unit/lib__tests.rs",
+        "d90332d9b2f35abc88d926b5084a9f9bcbc7309bf8aa58598d6a9d2c25b88eda"
       ]
     ],
     "lock": "",
@@ -61,7 +67,7 @@
     "ignored": 0,
     "passed": 7
   },
-  "surface_hash": "60c6b106affcf25a10997fdd24b385d6c6e019fec8cdef9c0e38c1646f0d69e9",
+  "surface_hash": "6be403b8a553f789205431dae53a05c56010f52706cfa8a68e35c8a1dc1320e3",
   "tool": "lico-xtask 0.1.0",
   "version": "0.0.2"
 }

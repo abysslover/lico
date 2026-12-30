@@ -299,5 +299,5 @@ impl App {
 }
 
 #[cfg(test)]
-#[path = "ctxask_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/ctxask_tests.rs"]
 mod tests;

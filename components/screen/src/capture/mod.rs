@@ -12,8 +12,10 @@ pub mod layout;
 pub mod out;
 pub mod shrink;
 #[cfg(test)]
+#[path = "../../../../tests/components/screen/unit/capture/tests.rs"]
 mod tests;
 #[cfg(test)]
+#[path = "../../../../tests/components/screen/unit/capture/tests_x.rs"]
 mod tests_x;
 
 use serde_json::{json, Value};

@@ -8,4 +8,5 @@ pub mod keyring;
 #[cfg(windows)]
 mod keyring_win;
 #[cfg(test)]
+#[path = "../../../tests/components/creds/unit/test_support.rs"]
 mod test_support;

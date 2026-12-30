@@ -348,9 +348,9 @@ impl LogView {
 }
 
 #[cfg(test)]
-#[path = "log_tests.rs"]
+#[path = "../../../tests/components/core/unit/log_tests.rs"]
 mod tests;
 
 #[cfg(test)]
-#[path = "log_recover_tests.rs"]
+#[path = "../../../tests/components/core/unit/log_recover_tests.rs"]
 mod recover_tests;

@@ -67,5 +67,5 @@ fn first_cols(text: &str, cols: usize) -> &str {
 }
 
 #[cfg(test)]
-#[path = "long_line_tests.rs"]
+#[path = "../../../../../tests/host/gui/unit/gui/long_line_tests.rs"]
 mod tests;

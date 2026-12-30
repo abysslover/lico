@@ -151,5 +151,5 @@ pub fn given(inbox: &Path) -> Vec<String> {
 }
 
 #[cfg(test)]
-#[path = "project_file_tests.rs"]
+#[path = "../../../tests/components/host-guard/unit/project_file_tests.rs"]
 mod tests;

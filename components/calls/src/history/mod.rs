@@ -201,4 +201,5 @@ fn audit_line(session: &str, result: &str) -> String {
 }
 
 #[cfg(test)]
+#[path = "../../../../tests/components/calls/unit/history/tests.rs"]
 mod tests;

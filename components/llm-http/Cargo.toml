@@ -4,6 +4,7 @@ version = "0.2.1"
 edition = "2021"
 description = "A small loopback-only HTTP/1.1 client for Local LLM servers: POST and GET, streamed bodies, deadlines, cancellation, byte caps."
 publish = false
+autotests = false
 
 [lib]
 path = "src/lib.rs"
@@ -15,6 +16,14 @@ path = "src/lib.rs"
 lico-llm-fake = { path = "../llm-fake" }
 lico-llm-wire = { path = "../llm-wire" }
 serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
+
+[[test]]
+name = "contract"
+path = "../../tests/components/llm-http/contract.rs"
+
+[[test]]
+name = "cross"
+path = "../../tests/components/llm-http/cross.rs"
 
 [package.metadata.lico]
 purpose = "A small HTTP/1.1 client for a Local LLM server on this machine: loopback addresses only, POST and GET, bodies handed on as they arrive (plain, with a length, or chunked), deadlines, cancellation and byte caps, with no TLS, no proxy, no name lookup and no redirects."

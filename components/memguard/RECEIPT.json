@@ -1,23 +1,25 @@
 {
   "component": "lico-memguard",
   "cost": {
+    "batch_compile_s": 38.9,
+    "batch_size": 59,
     "budget": {
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 6.2,
+    "compile_s": 0.7,
     "peak_mib": 0.0,
     "wall_s": 0.0
   },
-  "date": "2026-12-26",
-  "hash": "baaabe6ff21bacfa138bbd19602cac8c3b04f4ccc9f63e943324bf436e59d7b1",
+  "date": "2026-12-30",
+  "hash": "95c6fe50e84f4e3f585664294d603642daec7023ae3ec75f0d71f6c1f7097bdf",
   "inputs": {
     "dependencies": [],
     "externals": [],
     "files": [
       [
         "Cargo.toml",
-        "a208c47c539705917930203f57469bef4fc962eee86259f6e17ac4b1fa84bdd2"
+        "e468ffe8d8ae7ee399e31f4925f10f44a7976e50afdf8313243fc07b5640c0a2"
       ],
       [
         "SPEC.md",
@@ -28,7 +30,7 @@
         "df9d7cf64eaa920f1d9842b72ca8d7ebd0d37b681e99f0d0d5637727135ffc0e"
       ],
       [
-        "tests/contract.rs",
+        "tests/components/memguard/contract.rs",
         "5627f0b963a99b443a7da53c6e43ed0f39be4dfbd7be68c75538bc14acdeefbc"
       ]
     ],
@@ -41,7 +43,7 @@
     "ignored": 0,
     "passed": 10
   },
-  "surface_hash": "ebfe10cf0049414c20a5f7b14d05f16e3766a0e63ff8fb687b20b5b150288d90",
+  "surface_hash": "e87a348cb38ca712f484762f23cb6bef91a954b8eccd0c05a6982c79585cc7df",
   "tool": "lico-xtask 0.1.0",
   "version": "0.1.2"
 }

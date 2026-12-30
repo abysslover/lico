@@ -9,5 +9,6 @@ pub mod png_head;
 pub mod safe_open;
 pub mod settings_record;
 #[cfg(test)]
+#[path = "../../../tests/components/host-fs/unit/test_support.rs"]
 mod test_support;
 pub mod worktree;

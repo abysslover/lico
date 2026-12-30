@@ -5,6 +5,7 @@
 mod model;
 
 #[cfg(test)]
+#[path = "../../../tests/components/local/unit/tests.rs"]
 mod tests;
 
 use lico_convo::Convo;

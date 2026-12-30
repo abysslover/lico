@@ -97,5 +97,5 @@ pub fn apply(entries: Vec<Entry>, turned: &HashSet<(String, i64)>, session: &str
 }
 
 #[cfg(test)]
-#[path = "block_fold_tests.rs"]
+#[path = "../../../tests/components/gui-transcript/unit/block_fold_tests.rs"]
 mod tests;
