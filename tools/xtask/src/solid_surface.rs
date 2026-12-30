@@ -631,9 +631,15 @@ pub fn push_test_lines(path: &str, text: &str, keep_surface: bool, lines: &mut V
     }
 }
 
-/// Is it a file of tests: `(?:_tests\.rs|/tests\.rs|/test_support\.rs)$|/tests/`.
+/// Is it a file of tests: `(?:_tests\.rs|/tests\.rs|/test_support\.rs)$|/tests/|^tests/(?:components|host|tools)/`.
 pub fn is_test_file(repo_rel: &str) -> bool {
-    repo_rel.ends_with("_tests.rs") || repo_rel.ends_with("/tests.rs") || repo_rel.ends_with("/test_support.rs") || repo_rel.contains("/tests/")
+    repo_rel.ends_with("_tests.rs")
+        || repo_rel.ends_with("/tests.rs")
+        || repo_rel.ends_with("/test_support.rs")
+        || repo_rel.contains("/tests/")
+        || repo_rel.starts_with("tests/components/")
+        || repo_rel.starts_with("tests/host/")
+        || repo_rel.starts_with("tests/tools/")
 }
 
 /// Test code lines of a component from repo-relative `.rs` paths.
@@ -709,6 +715,7 @@ pub fn surface_check(root: &Path) -> Result<(serde_json::Value, usize), String> 
         let tests_now = tests_cache.entry(comp_dir.clone()).or_insert_with(|| {
             let mut rs_paths = Vec::new();
             collect_rs_paths(&root.join("components").join(&comp_dir), root, &mut rs_paths);
+            collect_rs_paths(&root.join("tests/components").join(&comp_dir), root, &mut rs_paths);
             digest_lines(&test_lines_from_paths(root, &rs_paths))
         }).clone();
         let (source_match, tests_match) = (source_now == rec.source, tests_now == rec.tests);

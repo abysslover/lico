@@ -136,3 +136,26 @@ fn many_files_of_a_commit_are_read_at_once_as_each_by_itself() {
     assert_eq!((got[gone].as_deref(), got[KEEP].as_deref(), got[CONTRACT].as_deref()), (None, Some(KEEP_TEXT), Some(CONTRACT_TEXT)));
     assert!(shown_together(&root, "HEAD", &[]).is_empty());
 }
+
+#[test]
+fn external_tests_components_dir_is_tracked_by_solid_records() {
+    let root = a_tree(&scratch("solid_ext_tests"), true);
+    let ext = "tests/components/a/ext.rs";
+    let ext_text = "#[test]\nfn ext_ok() { assert_eq!(lico_a::keep::CAP, 4); }\n";
+    write(&root, ext, ext_text);
+    assert_eq!(stale(&root).unwrap(), [(KEEP.to_string(), "the tests of its component changed since it was measured")]);
+    earns(&root, KEEP);
+    commit(&root, "add external test");
+
+    // Adding another external test keeps previous test lines intact once re-earned.
+    let ext2 = "tests/components/a/unit/more.rs";
+    write(&root, ext2, "#[test]\nfn more_ok() {}\n");
+    assert_eq!(stale(&root).unwrap(), [(KEEP.to_string(), "the tests of its component changed since it was measured")]);
+    earns(&root, KEEP);
+    assert_eq!(solid_change(KEEP, None, &root), Ok(()));
+
+    // Changing a line in the external test is caught by solid_change against HEAD.
+    write(&root, ext, &ext_text.replace("4);", "5);"));
+    earns(&root, KEEP);
+    assert!(why_not(&root, KEEP).starts_with("a line of the tests of its component was taken away or changed"));
+}

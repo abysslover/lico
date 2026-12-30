@@ -69,8 +69,14 @@ pub fn component_of(path: &str) -> Option<&str> {
 
 /// The lines of the test code of a component as the tree holds it.
 pub fn test_lines(component: &str, files: &[String], root: &Path) -> Vec<String> {
-    let folder = format!("components/{component}/");
-    test_lines_from_paths(root, &files.iter().filter(|f| f.starts_with(&folder)).cloned().collect::<Vec<_>>())
+    let src_folder = format!("components/{component}/");
+    let test_folder = format!("tests/components/{component}/");
+    let matched: Vec<String> = files
+        .iter()
+        .filter(|f| f.starts_with(&src_folder) || f.starts_with(&test_folder))
+        .cloned()
+        .collect();
+    test_lines_from_paths(root, &matched)
 }
 
 pub fn records(root: &Path) -> BTreeMap<String, SolidRecord> {
@@ -124,8 +130,9 @@ pub fn solid_change(path: &str, base: Option<&str>, root: &Path) -> Result<(), O
     if values(&before).map_err(Some)? != values(&now).map_err(Some)? {
         return no("a text or a number in the bodies of its functions changed (the measure tries no such change)");
     }
-    let folder = format!("components/{component}/");
-    let names = git(root, &["ls-tree", "-r", "-z", "--name-only", rev, "--", &folder]).unwrap_or_default();
+    let src_folder = format!("components/{component}/");
+    let test_folder = format!("tests/components/{component}/");
+    let names = git(root, &["ls-tree", "-r", "-z", "--name-only", rev, "--", &src_folder, &test_folder]).unwrap_or_default();
     let mut names: Vec<String> = names.split(|b| *b == 0).map(|name| String::from_utf8_lossy(name).into_owned()).filter(|name| name.ends_with(".rs")).collect();
     names.sort();
     let mut was = Vec::new();

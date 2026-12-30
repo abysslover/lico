@@ -106,3 +106,24 @@ fn a_star_stays_within_a_name_and_two_do_not() {
         assert_eq!(fits(glob, path), fit, "{glob} {path}");
     }
 }
+
+#[test]
+fn phase_b_external_test_paths_and_nested_stubs_are_tracked() {
+    let mut tree = Tree::new("phase_b", &[
+        ("Cargo.toml", "[workspace]\nresolver = \"2\"\nmembers = [\"a\", \"components/a\", \"src/host/hostd\"]\n"),
+        ("components/a/Cargo.toml", "[package]\nname = \"a\"\n[[test]]\nname = \"contract\"\npath = \"../../tests/components/a/contract.rs\"\n"),
+        ("components/a/src/lib.rs", "mod sub;\n#[cfg(test)]\n#[path = \"../../../tests/components/a/unit/lib_tests.rs\"]\nmod lib_tests;\n"),
+        ("components/a/src/sub/mod.rs", "#[cfg(test)]\n#[path = \"../../../../tests/components/a/unit/sub/mod_tests.rs\"]\nmod mod_tests;\n"),
+        ("tests/components/a/contract.rs", "mod common;\n"),
+        ("tests/components/a/common.rs", ""),
+        ("tests/components/a/unit/lib_tests.rs", ""),
+        ("tests/components/a/unit/sub/mod_tests.rs", ""),
+        ("src/host/hostd/Cargo.toml", "[package]\nname = \"lico-host\"\n"),
+        ("src/host/hostd/src/lib.rs", "mod ipc;\n"),
+        ("src/host/hostd/src/ipc/mod.rs", "#[cfg(test)]\n#[path = \"../../../../../tests/host/hostd/unit/ipc_tests.rs\"]\nmod ipc_tests;\n"),
+        ("tests/host/hostd/unit/ipc_tests.rs", ""),
+    ]);
+    assert_eq!(tree.wrong(), Vec::<String>::new());
+    tree.add("tests/components/a/orphan.rs", "#[test]\nfn lost() {}\n");
+    assert_eq!(tree.wrong(), ["tests/components/a/orphan.rs: no crate declares it, so it is never compiled and a test in it never runs"]);
+}

@@ -300,6 +300,25 @@ fn the_packages_of_the_real_tree_are_all_run() {
     assert_eq!(found.last().map(String::as_str), Some("lico-stage"));
 }
 
+#[test]
+fn gate_packages_finds_member_whose_tests_moved_under_tests_dir() {
+    let dir = TempDir::new("gate_moved_tests_pkg");
+    let root = &dir.0;
+    std::fs::write(root.join("Cargo.toml"), "[workspace]\nresolver = \"2\"\nmembers = [\"src/host/hostd\", \"src/host/gui\", \"tools/xtask\"]\n").unwrap();
+    for (dir_rel, name) in [("src/host/hostd", "lico-host"), ("src/host/gui", "lico-gui"), ("tools/xtask", "lico-xtask")] {
+        let p = root.join(dir_rel);
+        std::fs::create_dir_all(p.join("src")).unwrap();
+        std::fs::write(p.join("Cargo.toml"), format!("[package]\nname = \"{name}\"\nversion = \"0.0.1\"\n")).unwrap();
+        std::fs::write(p.join("src/lib.rs"), "pub fn f() {}\n").unwrap();
+    }
+    for test_rel in ["tests/host/hostd/unit/a.rs", "tests/host/gui/unit/b.rs", "tests/tools/xtask/unit/c.rs"] {
+        let p = root.join(test_rel);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, "#[test]\nfn ok() {}\n").unwrap();
+    }
+    assert_eq!(lico_xtask::gate::packages(root).unwrap(), ["lico-host", "lico-gui", "lico-xtask", "lico-stage"]);
+}
+
 struct TempDir(PathBuf);
 
 impl TempDir {

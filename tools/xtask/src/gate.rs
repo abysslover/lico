@@ -62,22 +62,26 @@ pub fn plan_changed(all_packages: &[String], changed: &[String]) -> GatePlan {
         {
             return full();
         }
-        if path.starts_with("tools/xtask/") {
+        if path.starts_with("tools/xtask/") || path.starts_with("tests/tools/xtask/") {
             need_pkgs.insert("lico-xtask");
             need_pkgs.insert(STAGE);
             stage_domains.insert("tree::");
-        } else if path.starts_with("src/host/gui/") {
+        } else if path.starts_with("src/host/gui/") || path.starts_with("tests/host/gui/") {
             need_pkgs.insert("lico-gui");
             need_pkgs.insert(STAGE);
             need_program = true;
             stage_domains.insert("window::");
             stage_domains.insert("tree::");
-        } else if let Some(rest) = path.strip_prefix("src/host/hostd/") {
+        } else if let Some(sub_opt) = path
+            .strip_prefix("src/host/hostd/")
+            .map(|rest| rest.strip_prefix("src/"))
+            .or_else(|| path.strip_prefix("tests/host/hostd/").map(|rest| rest.strip_prefix("unit/")))
+        {
             need_pkgs.insert("lico-host");
             need_pkgs.insert(STAGE);
             need_program = true;
             stage_domains.insert("tree::");
-            if let Some(sub) = rest.strip_prefix("src/") {
+            if let Some(sub) = sub_opt {
                 map_hostd_src(sub, &mut stage_domains, &mut all_stage);
             } else {
                 all_stage = true;
@@ -134,38 +138,42 @@ pub fn plan_changed(all_packages: &[String], changed: &[String]) -> GatePlan {
             } else {
                 return full();
             }
-        } else if path.starts_with("components/gui-") || path.starts_with("components/markdown/") {
-            need_pkgs.insert("lico-gui");
-            need_pkgs.insert(STAGE);
-            need_program = true;
-            stage_domains.insert("window::");
-            stage_domains.insert("tree::");
-        } else if path.starts_with("components/cli/") {
-            need_pkgs.insert("lico-host");
-            need_pkgs.insert(STAGE);
-            need_program = true;
-            stage_domains.insert("cli::");
-            stage_domains.insert("tree::");
-        } else if path.starts_with("components/far/") || path.starts_with("components/ssh/") {
-            need_pkgs.insert("lico-host");
-            need_pkgs.insert(STAGE);
-            need_program = true;
-            stage_domains.insert("far::");
-            stage_domains.insert("tree::");
-        } else if path.starts_with("components/agy/") || path.starts_with("components/agy-store/") {
-            need_pkgs.insert("lico-host");
-            need_pkgs.insert(STAGE);
-            need_program = true;
-            stage_domains.insert("agy::");
-            stage_domains.insert("tree::");
-        } else if path.starts_with("components/screen/") || path.starts_with("components/screen-tools/") {
-            need_pkgs.insert("lico-host");
-            need_pkgs.insert("lico-gui");
-            need_pkgs.insert(STAGE);
-            need_program = true;
-            stage_domains.insert("tools::");
-            stage_domains.insert("window::");
-            stage_domains.insert("tree::");
+        } else if let Some(comp) = path.strip_prefix("components/").or_else(|| path.strip_prefix("tests/components/")) {
+            if comp.starts_with("gui-") || comp.starts_with("markdown/") {
+                need_pkgs.insert("lico-gui");
+                need_pkgs.insert(STAGE);
+                need_program = true;
+                stage_domains.insert("window::");
+                stage_domains.insert("tree::");
+            } else if comp.starts_with("cli/") {
+                need_pkgs.insert("lico-host");
+                need_pkgs.insert(STAGE);
+                need_program = true;
+                stage_domains.insert("cli::");
+                stage_domains.insert("tree::");
+            } else if comp.starts_with("far/") || comp.starts_with("ssh/") {
+                need_pkgs.insert("lico-host");
+                need_pkgs.insert(STAGE);
+                need_program = true;
+                stage_domains.insert("far::");
+                stage_domains.insert("tree::");
+            } else if comp.starts_with("agy/") || comp.starts_with("agy-store/") {
+                need_pkgs.insert("lico-host");
+                need_pkgs.insert(STAGE);
+                need_program = true;
+                stage_domains.insert("agy::");
+                stage_domains.insert("tree::");
+            } else if comp.starts_with("screen/") || comp.starts_with("screen-tools/") {
+                need_pkgs.insert("lico-host");
+                need_pkgs.insert("lico-gui");
+                need_pkgs.insert(STAGE);
+                need_program = true;
+                stage_domains.insert("tools::");
+                stage_domains.insert("window::");
+                stage_domains.insert("tree::");
+            } else {
+                return full();
+            }
         } else if path.starts_with("doc/") || path.ends_with(".md") {
             need_pkgs.insert(STAGE);
             stage_domains.insert("tree::");
@@ -279,7 +287,8 @@ pub fn packages(root: &Path) -> Result<Vec<String>, String> {
     let mut found = Vec::new();
     for member in workspace["workspace"]["members"].as_array().into_iter().flatten().filter_map(Value::as_str).filter(|member| !member.starts_with("components/")) {
         let name = read(&root.join(member).join("Cargo.toml"))?["package"]["name"].as_str().ok_or_else(|| format!("{member}/Cargo.toml has no package name"))?.to_string();
-        if name != STAGE && has_a_test(&root.join(member)) {
+        let moved_tests = root.join("tests").join(member.strip_prefix("src/").unwrap_or(member));
+        if name != STAGE && (has_a_test(&root.join(member)) || has_a_test(&moved_tests)) {
             found.push(name);
         }
     }
@@ -483,5 +492,39 @@ mod tests {
         let unmapped_hostd = plan_changed(&pkgs, &["src/host/hostd/src/something_new.rs".into()]);
         assert_eq!(unmapped_hostd.packages, ["lico-host", "lico-stage"]);
         assert!(unmapped_hostd.stage_words.is_empty() && unmapped_hostd.need_program && !unmapped_hostd.full_fallback);
+
+        // Phase B target layout paths map identically to their source counterparts.
+        let ext_xtask = plan_changed(&pkgs, &["tests/tools/xtask/unit/gate_tests.rs".into()]);
+        assert_eq!(ext_xtask, xtask);
+
+        let ext_gui = plan_changed(&pkgs, &["tests/host/gui/unit/words_ui/sorts.rs".into()]);
+        assert_eq!(ext_gui, gui);
+
+        let ext_hostd_talks = plan_changed(&pkgs, &["tests/host/hostd/unit/claude_tests.rs".into()]);
+        assert_eq!(ext_hostd_talks, hostd_talks);
+
+        let ext_hostd_broadcast = plan_changed(&pkgs, &["tests/host/hostd/unit/broadcast_tests.rs".into()]);
+        assert_eq!(ext_hostd_broadcast, broadcast);
+
+        let ext_hostd_fleet = plan_changed(&pkgs, &["tests/host/hostd/unit/ipc/fleet.rs".into()]);
+        assert_eq!(ext_hostd_fleet, ipc_fleet);
+
+        let ext_hostd_other = plan_changed(&pkgs, &["tests/host/hostd/integration.rs".into()]);
+        assert_eq!(ext_hostd_other, unmapped_hostd);
+
+        for (src, ext) in [
+            ("components/gui-chat/src/lib.rs", "tests/components/gui-chat/contract.rs"),
+            ("components/markdown/src/lib.rs", "tests/components/markdown/unit/parse_tests.rs"),
+            ("components/cli/src/lib.rs", "tests/components/cli/contract.rs"),
+            ("components/far/src/lib.rs", "tests/components/far/contract.rs"),
+            ("components/ssh/src/lib.rs", "tests/components/ssh/contract.rs"),
+            ("components/agy/src/lib.rs", "tests/components/agy/contract.rs"),
+            ("components/agy-store/src/lib.rs", "tests/components/agy-store/contract.rs"),
+            ("components/screen/src/lib.rs", "tests/components/screen/contract.rs"),
+            ("components/screen-tools/src/lib.rs", "tests/components/screen-tools/contract.rs"),
+            ("components/core/src/lib.rs", "tests/components/core/contract.rs"),
+        ] {
+            assert_eq!(plan_changed(&pkgs, &[ext.into()]), plan_changed(&pkgs, &[src.into()]), "{ext} vs {src}");
+        }
     }
 }

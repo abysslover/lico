@@ -74,7 +74,7 @@ fn a_copy_of_the_tree_is_made_once_kept_by_content_and_mended() {
 #[test]
 fn a_copy_holds_the_sources_and_what_they_read_and_nothing_else() {
     let root = a_tree(&scratch("solid_listed"), false);
-    for name in ["src/host/x.rs", "tools/t.rs", "tests/fixtures/f.txt", "tests/stage/s.rs", "spec/s.md", "Cargo.toml", "Cargo.lock", "LICENSE"] {
+    for name in ["src/host/x.rs", "tools/t.rs", "tests/components/a/contract.rs", "tests/host/hostd/unit/foo.rs", "tests/host/gui/unit/bar.rs", "tests/tools/xtask/unit/baz.rs", "tests/fixtures/f.txt", "tests/stage/s.rs", "spec/s.md", "Cargo.toml", "Cargo.lock", "LICENSE"] {
         write(&root, name, "x");
     }
     for name in ["doc/d.md", "private/key", "tests/other.rs", "README.md", "components/a/skipped.log"] {
@@ -83,7 +83,7 @@ fn a_copy_holds_the_sources_and_what_they_read_and_nothing_else() {
     write(&root, ".gitignore", "*.log\n");
     let mut found = listed(&root).unwrap();
     found.sort();
-    let mut wanted = ["Cargo.lock", "Cargo.toml", "LICENSE", "components/a/Cargo.toml", "components/a/src/lib.rs", KEEP, KEEP_TESTS, CONTRACT, "components/b/Cargo.toml", "components/b/src/lib.rs", "spec/s.md", "src/host/x.rs", "tests/fixtures/f.txt", "tests/stage/s.rs", "tools/t.rs"];
+    let mut wanted = ["Cargo.lock", "Cargo.toml", "LICENSE", "components/a/Cargo.toml", "components/a/src/lib.rs", KEEP, KEEP_TESTS, CONTRACT, "components/b/Cargo.toml", "components/b/src/lib.rs", "spec/s.md", "src/host/x.rs", "tests/components/a/contract.rs", "tests/fixtures/f.txt", "tests/host/gui/unit/bar.rs", "tests/host/hostd/unit/foo.rs", "tests/stage/s.rs", "tests/tools/xtask/unit/baz.rs", "tools/t.rs"];
     wanted.sort();
     assert_eq!(found, wanted);
 }

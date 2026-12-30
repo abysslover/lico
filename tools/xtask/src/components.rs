@@ -263,22 +263,44 @@ struct LocalHash {
 }
 
 fn compute_local(c: &Component, lock: &LockIndex, solid: &solid_surface::SolidIndex) -> Result<LocalHash, String> {
+    let comp_dir_name = c.dir.file_name().and_then(|n| n.to_str()).unwrap_or(&c.name);
+    let repo_root = c.dir.parent().and_then(Path::parent);
     let mut rel = Vec::new();
     walk(&c.dir, &c.dir, &mut rel);
     rel.sort();
-    let comp_dir_name = c.dir.file_name().and_then(|n| n.to_str()).unwrap_or(&c.name);
-    let check_solid = solid.has_component(comp_dir_name) && c.dir.parent().and_then(Path::parent).is_some();
 
-    let mut files = Vec::with_capacity(rel.len());
+    // Order entries by repo-relative path (`components/<dir>/...` before `tests/components/<dir>/...`)
+    // so `test_lines` matches `solid_surface::test_lines_from_paths` identically.
+    let mut entries: Vec<(String, PathBuf, String)> = rel
+        .into_iter()
+        .map(|r| {
+            let path = c.dir.join(&r);
+            let repo_rel = format!("components/{comp_dir_name}/{r}");
+            (r, path, repo_rel)
+        })
+        .collect();
+    if let Some(ext_dir) = repo_root.map(|r| r.join("tests").join("components").join(comp_dir_name)).filter(|p| p.is_dir()) {
+        let mut ext_rel = Vec::new();
+        walk(&ext_dir, &ext_dir, &mut ext_rel);
+        ext_rel.sort();
+        for r in ext_rel {
+            let key = format!("tests/components/{comp_dir_name}/{r}");
+            let path = ext_dir.join(&r);
+            entries.push((key.clone(), path, key));
+        }
+    }
+
+    let check_solid = solid.has_component(comp_dir_name) && repo_root.is_some();
+
+    let mut files = Vec::with_capacity(entries.len());
     let mut test_lines = Vec::new();
     let mut solid_candidates: Vec<(usize, &str, solid_surface::AnalyzedSource)> = Vec::new();
 
-    for (idx, r) in rel.iter().enumerate() {
-        let bytes = std::fs::read(c.dir.join(r)).map_err(|e| format!("{}: {r}: {e}", c.name))?;
+    for (idx, (key, disk_path, repo_rel)) in entries.into_iter().enumerate() {
+        let bytes = std::fs::read(&disk_path).map_err(|e| format!("{}: {key}: {e}", c.name))?;
         let raw_h = sha256::hex(&bytes);
         if check_solid {
-            let is_rs = r.ends_with(".rs");
-            let repo_rel = format!("components/{comp_dir_name}/{r}");
+            let is_rs = key.ends_with(".rs");
             let rec = solid.get(&repo_rel).filter(|rec| rec.changes > 0);
             if is_rs || rec.is_some() {
                 let text = solid_surface::decode_text_lossy(&bytes);
@@ -303,7 +325,7 @@ fn compute_local(c: &Component, lock: &LockIndex, solid: &solid_surface::SolidIn
                 }
             }
         }
-        files.push((r.clone(), raw_h));
+        files.push((key, raw_h));
     }
 
     let mut surface_files = files.clone();

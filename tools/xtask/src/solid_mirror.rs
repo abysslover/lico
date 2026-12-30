@@ -11,7 +11,7 @@ use std::process::Command;
 use std::sync::{Arc, Mutex};
 
 /// What a copy of the tree holds: the sources, and what they read from outside their folders.
-const COPIED: [&str; 6] = ["components/", "src/host/", "tools/", "tests/fixtures/", "tests/stage/", "spec/"];
+const COPIED: [&str; 9] = ["components/", "src/host/", "tools/", "tests/components/", "tests/host/", "tests/tools/", "tests/fixtures/", "tests/stage/", "spec/"];
 const COPIED_FILES: [&str; 3] = ["Cargo.toml", "Cargo.lock", "LICENSE"];
 
 /// A call of git. What a hook of git tells of the tree it runs for is taken away: `root` is asked, whoever asks.

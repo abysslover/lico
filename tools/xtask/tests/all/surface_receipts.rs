@@ -260,6 +260,12 @@ fn solid_surface_handles_rust_literals_comments_unicode_and_errors() {
     assert!(solid_surface::is_test_file("components/a/src/tests.rs"));
     assert!(solid_surface::is_test_file("components/a/src/test_support.rs"));
     assert!(solid_surface::is_test_file("components/a/tests/it.rs"));
+    assert!(solid_surface::is_test_file("tests/components/a/it.rs"));
+    assert!(solid_surface::is_test_file("tests/components/a/unit/foo.rs"));
+    assert!(solid_surface::is_test_file("tests/host/hostd/unit/foo.rs"));
+    assert!(solid_surface::is_test_file("tests/host/gui/unit/bar.rs"));
+    assert!(solid_surface::is_test_file("tests/tools/xtask/unit/baz.rs"));
+    assert!(!solid_surface::is_test_file("tests/solid.toml"));
     assert!(!solid_surface::is_test_file("components/a/src/lib.rs"));
 }
 
@@ -333,4 +339,76 @@ fn hash_all_matches_sequential_hash_for_solid_deps_and_crlf() {
         assert_eq!(par.deps, seq.deps, "{name} deps");
         assert_eq!(par.lock, seq.lock, "{name} lock");
     }
+}
+
+#[test]
+fn external_tests_components_dir_is_hashed_and_checked_for_solid_surface() {
+    let base_src = "pub fn pick(x: i32) -> i32 {\n    if x > 0 { x + 1 } else { 0 }\n}\n";
+    let held_edit = base_src.replace("if x > 0", "if 0 < x");
+    let root = workspace("ext-tests-components");
+    component(&root, "alpha", &[], &[], base_src);
+    component(&root, "beta", &["alpha"], &["alpha"], "pub fn call() -> i32 { alpha::pick(1) }\n");
+    // Place tests in BOTH components/alpha/tests/z.rs and tests/components/alpha/a.rs to verify
+    // repo-relative ordering matches solid_surface::test_lines_from_paths and keys do not collide.
+    fs::create_dir_all(root.join("components/alpha/tests")).unwrap();
+    fs::write(root.join("components/alpha/tests/z.rs"), "#[test]\nfn z() { assert_eq!(alpha::pick(1), 2); }\n").unwrap();
+    let ext_dir = root.join("tests/components/alpha");
+    fs::create_dir_all(ext_dir.join("fixtures")).unwrap();
+    fs::write(ext_dir.join("a.rs"), "#[test]\nfn a() { assert_eq!(alpha::pick(0), 0); }\n").unwrap();
+    fs::write(ext_dir.join("fixtures/data.txt"), "v1\n").unwrap();
+
+    let write_combined_solid = |root: &Path| {
+        let rs_paths = vec![
+            "components/alpha/src/lib.rs".to_string(),
+            "components/alpha/tests/z.rs".to_string(),
+            "tests/components/alpha/a.rs".to_string(),
+        ];
+        let text = solid_surface::read_text_lossy(&root.join("components/alpha/src/lib.rs")).unwrap();
+        let source = sha256::hex(text.as_bytes());
+        let tests = solid_surface::digest_lines(&solid_surface::test_lines_from_paths(root, &rs_paths));
+        fs::create_dir_all(root.join("tests")).unwrap();
+        fs::write(
+            root.join("tests/solid.toml"),
+            format!("[[solid]]\nfile = \"components/alpha/src/lib.rs\"\nsource = \"{source}\"\ntests = \"{tests}\"\nchanges = 3\n"),
+        )
+        .unwrap();
+    };
+
+    write_combined_solid(&root);
+    let (_, mismatches) = solid_surface::surface_check(&root).unwrap();
+    assert_eq!(mismatches, 0, "surface_check must include tests/components/alpha");
+
+    components::record(&root, "alpha", "rustc 1", &pass_run()).unwrap();
+    components::record(&root, "beta", "rustc 1", &pass_run()).unwrap();
+    assert!(stale_names(&root).is_empty());
+
+    let alpha_hash = components::hash(&root, "alpha", "rustc 1").unwrap();
+    assert!(alpha_hash.files.iter().any(|(k, _)| k == "tests/z.rs"));
+    assert!(alpha_hash.files.iter().any(|(k, _)| k == "tests/components/alpha/a.rs"));
+    assert!(alpha_hash.files.iter().any(|(k, _)| k == "tests/components/alpha/fixtures/data.txt"));
+
+    // Held edit + updated solid.toml with combined test digest -> only alpha stale, beta stays valid.
+    fs::write(root.join("components/alpha/src/lib.rs"), &held_edit).unwrap();
+    write_combined_solid(&root);
+    assert_eq!(stale_names(&root), ["alpha"]);
+    components::record(&root, "alpha", "rustc 1", &pass_run()).unwrap();
+    assert!(stale_names(&root).is_empty());
+
+    // Editing a test under tests/components/alpha/ invalidates alpha receipt AND solid surface digest (so beta stale too).
+    fs::write(ext_dir.join("a.rs"), "#[test]\nfn a() { assert_eq!(alpha::pick(2), 3); }\n").unwrap();
+    let stale = components::verify_stale(&root, "rustc 1").unwrap();
+    let names: Vec<&str> = stale.iter().map(|(n, _)| n.as_str()).collect();
+    assert_eq!(names, ["alpha", "beta"]);
+    assert!(stale[0].1.iter().any(|m| m.contains("tests/components/alpha/a.rs changed")), "{stale:?}");
+    let (_, mismatches) = solid_surface::surface_check(&root).unwrap();
+    assert_eq!(mismatches, 1);
+
+    // Re-record with current test digest, then edit fixture -> alpha stale.
+    write_combined_solid(&root);
+    components::record(&root, "alpha", "rustc 1", &pass_run()).unwrap();
+    components::record(&root, "beta", "rustc 1", &pass_run()).unwrap();
+    fs::write(ext_dir.join("fixtures/data.txt"), "v2\n").unwrap();
+    let stale = components::verify_stale(&root, "rustc 1").unwrap();
+    assert_eq!(stale.len(), 2);
+    assert!(stale[0].1.iter().any(|m| m.contains("tests/components/alpha/fixtures/data.txt changed")), "{stale:?}");
 }
