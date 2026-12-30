@@ -44,7 +44,7 @@ impl Conn {
         type Put = (Value, String, Vec<(String, String, String)>);
         let held: Vec<Put> = serde_json::from_value(said["held"].clone()).ok()?;
         let option = |(option_id, kind, name)| Opt { option_id, kind, name };
-        conn.held = held.into_iter().map(|(request_id, prompt, options)| Approval { request_id, prompt, options: options.into_iter().map(option).collect(), tool: String::new(), command: None }).collect();
+        conn.held = held.into_iter().map(|(request_id, prompt, options)| Approval { request_id, prompt, options: options.into_iter().map(option).collect(), tool: String::new(), command: None, cut: false }).collect();
         conn.choosing = serde_json::from_value(said["choosing"].clone()).ok()?;
         conn.lives = crate::lives::Lives::of(&said["lives"]);
         conn.shorter_of(&said["shorter"]);

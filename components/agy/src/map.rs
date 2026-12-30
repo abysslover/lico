@@ -67,6 +67,8 @@ pub struct Approval {
     /// The tool the program wants to use, and the line of the shell when it is a command: what the host looks at to answer without the person (M33-P22).
     pub tool: String,
     pub command: Option<String>,
+    /// True when the line reader had to truncate an oversized payload string in this request; manual confirmation refuses it while `auto` mode may still allow it.
+    pub cut: bool,
 }
 
 /// The line of the shell a request for a command holds: agy 1.6.4 names it `CommandLine`, the protocol's own examples `command`.
@@ -429,12 +431,13 @@ impl Mapper {
         self.flush();
         let call = params.and_then(|p| p.get("toolCall"));
         let tool = call.and_then(|c| c.get("name")).and_then(Value::as_str).unwrap_or_default().to_string();
-        let approval = Approval { request_id: request_id.clone(), prompt: approval_prompt(call), options, tool, command: call.and_then(command_of).map(str::to_string) };
+        let meta_cut = lines::has_cut(request_id) || params.and_then(|p| p.get("options")).is_some_and(lines::has_cut);
+        let approval = Approval { request_id: request_id.clone(), prompt: approval_prompt(call), options, tool, command: call.and_then(command_of).map(str::to_string), cut };
         let has_allow = approval.options.iter().any(|o| o.kind == "allow_once");
-        if self.pending.len() >= MAX_PENDING || !has_allow || cut || !self.ask {
+        if self.pending.len() >= MAX_PENDING || !has_allow || meta_cut || !self.ask {
             self.out.ignore("permission:refused");
             self.out.emit("[tool error]");
-            if !self.ask && has_allow && !cut && self.pending.len() < MAX_PENDING {
+            if !self.ask && has_allow && !meta_cut && self.pending.len() < MAX_PENDING {
                 self.out.emit(NOT_ASKED);
             }
             self.out.responses.push(answer(&approval, false)); // cancelled when nothing could be denied once

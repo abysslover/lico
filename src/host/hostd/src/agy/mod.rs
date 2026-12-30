@@ -255,9 +255,13 @@ impl Surface for HostSurface {
                         crate::calls::flush_deferred(&mut s);
                         turn_ended = Some((s.id.clone(), s.settings.name.clone(), s.settings.worktree_repo.clone().or_else(|| s.settings.cwd.clone())));
                     }
-                    Effect::Approval(approval) if s.mode == "auto" || asks_nothing(&approval, &s, &self.shared) => {
+                    Effect::Approval(approval) if s.mode == "auto" || (!approval.cut && asks_nothing(&approval, &s, &self.shared)) => {
                         s.append(format!("[auto-allowed] {}", approval.prompt).into_bytes()); // the mode is the person's choice, or nothing is there to decide; what was allowed is said
                         done.answers.push((approval.request_id, true));
+                    }
+                    Effect::Approval(approval) if approval.cut => {
+                        s.append(b"[permission refused: request exceeded line limit]".to_vec()); // manual confirmation never asks a person to approve truncated content
+                        done.answers.push((approval.request_id, false));
                     }
                     Effect::Approval(approval) if s.approvals.len() >= MAX_APPROVALS => done.answers.push((approval.request_id, false)), // too many are waiting: this one is denied once
                     Effect::Approval(approval) => {

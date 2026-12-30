@@ -55,6 +55,7 @@ impl Surface for Seen {
                     wire.forget_asked();
                 }
                 Effect::Approval(approval) => match self.policy {
+                    Policy::Ask(_) if approval.cut => done.answers.push((approval.request_id.clone(), false)),
                     Policy::Ask(number) => wire.ask(number, approval.request_id.clone()),
                     Policy::Allow => done.answers.push((approval.request_id.clone(), true)),
                 },
@@ -478,29 +479,46 @@ fn the_program_is_started_in_the_folder_with_the_arguments_of_the_host_then_the_
 }
 
 #[test]
-fn a_permission_request_the_reader_had_to_cut_is_refused_and_never_put_to_the_person() {
-    let work = dir("cutask");
-    let request = json!({"jsonrpc": "2.0", "id": 77, "method": "session/request_permission", "params": {"sessionId": "sess-1", "toolCall": {"toolCallId": "c", "title": "T", "kind": "execute", "rawInput": {"command": "x".repeat(300 * 1024)}},
+fn a_permission_request_over_one_mib_carries_cut_and_is_allowed_in_auto_but_refused_in_manual() {
+    // 300 KiB fits comfortably within the 1 MiB MAX_LINE without truncation (`cut == false`).
+    let work_ok = dir("under1m");
+    let medium = json!({"jsonrpc": "2.0", "id": 76, "method": "session/request_permission", "params": {"sessionId": "sess-1", "toolCall": {"toolCallId": "c", "title": "Write", "kind": "edit", "rawInput": {"Content": "x".repeat(300 * 1024)}},
         "options": [{"optionId": "a", "name": "Allow", "kind": "allow_once"}, {"optionId": "r", "name": "Reject", "kind": "reject_once"}]}});
-    std::fs::write(work.join("big.json"), format!("{request}\n")).unwrap();
-    let host = seen(Ok(begin(&work)), Policy::Ask(5));
-    let arms = format!("3) cat big.json ;;\n  4) printf '%s\\n' \"$line\" >> answers.log; {} ;;", turn_end(3));
-    let mut link = Agy::new(program(&work, "", &arms), Vec::new()).start(host.clone()).unwrap();
-    waited_for(&host, "the conversation to be open", |e| matches!(e, Effect::Session(_)));
-    link.send_input("r1", "go").unwrap();
-    let all = waited_for(&host, "the end of the turn", |e| matches!(e, Effect::Turn { .. }));
-    assert!(!all.iter().any(|e| matches!(e, Effect::Approval(_))), "a request that was cut is not put to the person: what they would allow is not what was asked");
-    let answers = the_answers_of_the_program(&work);
-    assert_eq!(answers.len(), 1, "{answers:?}");
-    assert_eq!((answers[0]["id"].clone(), answers[0]["result"]["outcome"].clone()), (json!(77), json!({"outcome": "selected", "optionId": "r"})), "the narrowest refusal the program offered");
-    link.stop();
+    std::fs::write(work_ok.join("med.json"), format!("{medium}\n")).unwrap();
+    let host_ok = seen(Ok(begin(&work_ok)), Policy::Allow);
+    let arms_ok = format!("3) cat med.json ;;\n  4) printf '%s\\n' \"$line\" >> answers.log; {} ;;", turn_end(3));
+    let mut link_ok = Agy::new(program(&work_ok, "", &arms_ok), Vec::new()).start(host_ok.clone()).unwrap();
+    waited_for(&host_ok, "the conversation to be open", |e| matches!(e, Effect::Session(_)));
+    link_ok.send_input("r1", "go").unwrap();
+    let all_ok = waited_for(&host_ok, "the end of the turn", |e| matches!(e, Effect::Turn { .. }));
+    assert!(all_ok.iter().any(|e| matches!(e, Effect::Approval(a) if a.request_id == json!(76) && !a.cut)), "300 KiB line must not be cut: {all_ok:?}");
+    link_ok.stop();
+
+    // > 1 MiB payload triggers `cut == true` with intact id/options: refused in Ask mode, allowed in Allow (auto) mode.
+    for (name, policy, expected_option) in [("cutask_manual", Policy::Ask(5), "r"), ("cutask_auto", Policy::Allow, "a")] {
+        let work = dir(name);
+        let request = json!({"jsonrpc": "2.0", "id": 77, "method": "session/request_permission", "params": {"sessionId": "sess-1", "toolCall": {"toolCallId": "c", "title": "T", "kind": "execute", "rawInput": {"command": "x".repeat(1200 * 1024)}},
+            "options": [{"optionId": "a", "name": "Allow", "kind": "allow_once"}, {"optionId": "r", "name": "Reject", "kind": "reject_once"}]}});
+        std::fs::write(work.join("big.json"), format!("{request}\n")).unwrap();
+        let host = seen(Ok(begin(&work)), policy);
+        let arms = format!("3) cat big.json ;;\n  4) printf '%s\\n' \"$line\" >> answers.log; {} ;;", turn_end(3));
+        let mut link = Agy::new(program(&work, "", &arms), Vec::new()).start(host.clone()).unwrap();
+        waited_for(&host, "the conversation to be open", |e| matches!(e, Effect::Session(_)));
+        link.send_input("r1", "go").unwrap();
+        let all = waited_for(&host, "the end of the turn", |e| matches!(e, Effect::Turn { .. }));
+        assert!(all.iter().any(|e| matches!(e, Effect::Approval(a) if a.request_id == json!(77) && a.cut)), "{name}: expected Approval with cut=true: {all:?}");
+        let answers = the_answers_of_the_program(&work);
+        assert_eq!(answers.len(), 1, "{name}: {answers:?}");
+        assert_eq!((answers[0]["id"].clone(), answers[0]["result"]["outcome"].clone()), (json!(77), json!({"outcome": "selected", "optionId": expected_option})), "{name}");
+        link.stop();
+    }
 }
 
 #[test]
 fn a_line_that_is_over_the_limit_and_is_no_whole_message_is_said_with_its_size_like_one_that_could_not_be_held() {
     let work = dir("unended");
     // a long string that the reader cuts and closes, in a message that never closes: what is held is not a whole message
-    std::fs::write(work.join("open.json"), format!("{{\"jsonrpc\":\"2.0\",\"method\":\"x\",\"params\":\"{}\n", "a".repeat(300 * 1024))).unwrap();
+    std::fs::write(work.join("open.json"), format!("{{\"jsonrpc\":\"2.0\",\"method\":\"x\",\"params\":\"{}\n", "a".repeat(1200 * 1024))).unwrap();
     let host = seen(Ok(begin(&work)), Policy::Ask(1));
     let mut link = Agy::new(program(&work, "", &format!("3) cat open.json; {} ;;", turn_end(3))), Vec::new()).start(host.clone()).unwrap();
     waited_for(&host, "the conversation to be open", |e| matches!(e, Effect::Session(_)));

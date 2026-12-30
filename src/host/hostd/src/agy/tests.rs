@@ -77,7 +77,7 @@ fn asking(request_id: Value) -> Effect {
 
 fn asking_for(request_id: Value, tool: &str, command: Option<&str>) -> Effect {
     let options = vec![Opt { option_id: "a".into(), kind: "allow_once".into(), name: "Allow".into() }];
-    Effect::Approval(Approval { request_id, prompt: "run ls".into(), options, tool: tool.into(), command: command.map(str::to_string) })
+    Effect::Approval(Approval { request_id, prompt: "run ls".into(), options, tool: tool.into(), command: command.map(str::to_string), cut: false })
 }
 
 #[test]
@@ -316,6 +316,86 @@ fn an_approval_is_answered_at_once_and_said_in_the_mode_auto_and_put_to_the_pers
     let wire = loose(0);
     let done = surface(&shared, &full).apply(&wire.wire, 100, false, vec![asking(json!(9))]);
     assert_eq!((done.answers, full.lock().unwrap().approvals.len(), wire.asked.lock().unwrap().len()), (vec![(json!(9), false)], MAX_APPROVALS, 0), "too many are waiting: this one is denied once");
+}
+
+#[test]
+fn oversized_cut_approval_is_auto_allowed_in_auto_mode_and_refused_with_clear_note_in_default_mode() {
+    static SPAWNER: std::sync::Once = std::sync::Once::new();
+    SPAWNER.call_once(lico_procs::init_spawner);
+
+    let shared = world("cut_approval");
+    let cut_req = |request_id: Value, tool: &str, command: Option<&str>| {
+        let options = vec![
+            Opt { option_id: "a".into(), kind: "allow_once".into(), name: "Allow".into() },
+            Opt { option_id: "r".into(), kind: "reject_once".into(), name: "Reject".into() },
+        ];
+        Effect::Approval(Approval { request_id, prompt: "write big file".into(), options, tool: tool.into(), command: command.map(str::to_string), cut: true })
+    };
+
+    // Unit level: auto mode allows cut approval; default mode refuses even if truncated prefix looks read-only
+    let auto = session_of(&shared, "scutauto1", 100);
+    auto.lock().unwrap().mode = "auto";
+    let wire = loose(0);
+    let done = surface(&shared, &auto).apply(&wire.wire, 100, false, vec![cut_req(json!(9), "write_file", None)]);
+    assert_eq!(done.answers, [(json!(9), true)], "auto mode must allow oversized cut approval");
+    assert_eq!(lines(&auto), ["[auto-allowed] write big file"]);
+    assert!(auto.lock().unwrap().approvals.is_empty());
+
+    let manual = session_of(&shared, "scutman11", 100);
+    manual.lock().unwrap().mode = "default";
+    let wire_m = loose(0);
+    let done_m = surface(&shared, &manual).apply(&wire_m.wire, 100, false, vec![cut_req(json!(10), "run_command", Some("ls"))]);
+    assert_eq!(done_m.answers, [(json!(10), false)], "default mode must refuse cut approval even if truncated prefix looks read-only");
+    assert_eq!(lines(&manual), ["[permission refused: request exceeded line limit]"]);
+    assert!(manual.lock().unwrap().approvals.is_empty() && wire_m.asked.lock().unwrap().is_empty());
+
+    // End-to-end through Agy + Port with real > 1 MiB JSON-RPC session/request_permission line
+    let big_req = json!({
+        "jsonrpc": "2.0", "id": 77, "method": "session/request_permission",
+        "params": {
+            "sessionId": "sess-1",
+            "toolCall": {"toolCallId": "c1", "title": "Write large file", "name": "write_file", "kind": "edit", "rawInput": {"Content": "x".repeat(1200 * 1024)}},
+            "options": [{"optionId": "a", "name": "Allow", "kind": "allow_once"}, {"optionId": "r", "name": "Reject", "kind": "reject_once"}]
+        }
+    });
+    let big_path = shared.cfg.log_dir.join("big_perm.json");
+    std::fs::write(&big_path, format!("{big_req}\n")).unwrap();
+    let say = |v: Value| format!("printf '%s\\n' '{}'", v.to_string().replace('\'', "'\\''"));
+    let init = json!({"jsonrpc": "2.0", "id": 1, "result": {"protocolVersion": 1, "agentCapabilities": {}}});
+    let opened = json!({"jsonrpc": "2.0", "id": 2, "result": {"sessionId": "sess-1"}});
+    let end = json!({"jsonrpc": "2.0", "id": 3, "result": {"stopReason": "end_turn"}});
+    let script_text = format!(
+        "#!/bin/sh\nn=0\nwhile IFS= read -r line; do\n  n=$((n+1))\n  case $n in\n  1) {} ;;\n  2) {} ;;\n  3) cat '{}' ;;\n  4) printf '%s\\n' \"$line\" > perm_ans.json; {} ;;\n  esac\ndone\n",
+        say(init), say(opened), big_path.display(), say(end)
+    );
+    let script = shared.cfg.log_dir.join("fake_agy_big_perm.sh");
+    lico_testkit::stand_in(&script, &script_text);
+
+    for (mode, want_opt, want_line) in [
+        ("auto", "a", "[auto-allowed] Write large file"),
+        ("default", "r", "[permission refused: request exceeded line limit]"),
+    ] {
+        let kind: &'static str = Box::leak(format!("agy-big-{mode}-{}", lico_util::random::random_hex(4)).into_boxed_str());
+        lico_driver::register(Arc::new(Port::with_kind(script.clone(), Vec::new(), kind)));
+        let reply = crate::new_session::session_create(&shared, kind, 0, 0, 4096, None, mode, Settings::default()).unwrap();
+        let (id, generation) = (reply["session"].as_str().unwrap().to_string(), reply["generation"].as_i64().unwrap());
+        let found = crate::core::find(&shared, &id).unwrap();
+        let wait = |what: &str, ready: &dyn Fn() -> bool| {
+            let until = Instant::now() + Duration::from_secs(10);
+            while !ready() {
+                assert!(Instant::now() < until, "{mode}: waited 10 s for {what}: {:?}", lines(&found));
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        };
+        wait("open", &|| lines(&found).iter().any(|l| l.starts_with("[session started]")));
+        crate::input::send(&shared, &id, Some(generation), "r1", "write", Origin::Person, None).unwrap();
+        wait("turn end", &|| lines(&found).iter().any(|l| l == "[turn completed]"));
+        let ans: Value = serde_json::from_str(&std::fs::read_to_string(shared.cfg.workspace_root.join(&id).join("perm_ans.json")).unwrap()).unwrap();
+        assert_eq!(ans["result"]["outcome"], json!({"outcome": "selected", "optionId": want_opt}), "{mode}: {ans}");
+        assert!(lines(&found).iter().any(|l| l == want_line), "{mode}: expected {want_line:?} in {:?}", lines(&found));
+        found.lock().unwrap().driver.as_mut().unwrap().stop();
+        wait("disconnect", &|| lines(&found).last().is_some_and(|l| l == "[provider disconnected]"));
+    }
 }
 
 #[test]

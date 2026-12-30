@@ -73,7 +73,7 @@ extern "C" {
 }
 
 /// The longest line of the program that is held (a longer one is cut where it is a long string, and said in the transcript).
-const MAX_LINE: usize = 256 * 1024;
+const MAX_LINE: usize = 1024 * 1024;
 /// What waits in line for the actor or the program. The inputs of a person and of other sessions stand in one line, each until the program can take it; what bounds it is the memory of this
 /// computer and no wish to hold anybody back (the owner's words of 2026-12-27: fifteen messages of other sessions filled a line of sixteen, and the person could not write).
 const QUEUE: usize = 1024;

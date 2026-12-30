@@ -112,7 +112,7 @@ fn options_prompts_and_answers_are_the_narrowest_the_person_meant() {
     let wide = approval_prompt(Some(&json!({"title": "é".repeat(5000)})));
     assert!(wide.chars().count() == MAX_PROMPT && wide.starts_with("éé"), "a prompt is cut in characters, never inside one");
     assert_eq!((approval_prompt(Some(&json!({"kind": "edit"}))).as_str(), approval_prompt(None).as_str(), approval_prompt(Some(&json!({"title": "  ", "kind": "read"}))).as_str()), ("edit", "tool", "read"));
-    let only_always = Approval { request_id: json!(5), prompt: "p".into(), options: valid_options(Some(&json!([{"optionId": "al", "kind": "allow_always"}, {"optionId": "ra", "kind": "reject_always"}, {"optionId": "ro", "kind": "reject_once"}]))), tool: String::new(), command: None };
+    let only_always = Approval { request_id: json!(5), prompt: "p".into(), options: valid_options(Some(&json!([{"optionId": "al", "kind": "allow_always"}, {"optionId": "ra", "kind": "reject_always"}, {"optionId": "ro", "kind": "reject_once"}]))), tool: String::new(), command: None, cut: false };
     assert_eq!(answer(&only_always, true)["result"]["outcome"], json!({"outcome": "cancelled"}));
     assert_eq!(answer(&only_always, false)["result"]["outcome"], json!({"outcome": "selected", "optionId": "ro"}));
 }
@@ -187,7 +187,7 @@ fn a_tool_call_is_followed_once_and_its_result_is_bounded() {
 }
 
 #[test]
-fn a_permission_request_is_refused_when_nobody_is_asked_and_when_the_reader_cut_it() {
+fn a_permission_request_marks_payload_cut_for_the_host_and_refuses_when_nobody_is_asked_or_options_are_cut() {
     let request = ask(json!(7))["msg"].clone();
     let mut quiet = Mapper::new(false);
     quiet.agent_message(&request, false);
@@ -195,14 +195,25 @@ fn a_permission_request_is_refused_when_nobody_is_asked_and_when_the_reader_cut_
     assert!(said.approvals.is_empty());
     assert_eq!(texts(&said), ["[tool error]", "> not run: this version of Lico does not pass the question to you yet"]);
     assert_eq!(said.responses, [json!({"jsonrpc": "2.0", "id": 7, "result": {"outcome": {"outcome": "selected", "optionId": "r"}}})], "the narrowest deny the program offered");
+
+    // Payload-cut with intact id & options forwards Effect::Approval with cut = true so host can allow in auto mode or refuse in default mode
     let mut cut = Mapper::new(true);
     cut.agent_message(&request, true);
     let said = cut.take();
-    assert!(said.approvals.is_empty() && texts(&said) == ["[tool error]"] && said.responses.len() == 1, "a request the reader cut is never put to a person");
+    assert!(said.approvals.len() == 1 && said.approvals[0].cut && said.responses.is_empty() && texts(&said).is_empty());
+
+    // Corrupted/cut options are still refused immediately inside map.rs
+    let mut bad_opts = request.clone();
+    bad_opts["params"]["options"][0]["name"] = json!("Allow\u{0001}5000");
+    let mut cut_meta = Mapper::new(true);
+    cut_meta.agent_message(&bad_opts, true);
+    let said = cut_meta.take();
+    assert!(said.approvals.is_empty() && texts(&said) == ["[tool error]"] && said.responses.len() == 1);
+
     let mut open = Mapper::new(true);
     open.agent_message(&request, false);
     let said = open.take();
-    assert!(said.approvals.len() == 1 && said.responses.is_empty() && texts(&said).is_empty());
+    assert!(said.approvals.len() == 1 && !said.approvals[0].cut && said.responses.is_empty() && texts(&said).is_empty());
     assert!(open.waiting(&json!(7)) && !open.waiting(&json!("7")), "an id is an integer or a string, and the two are not the same id");
 }
 
