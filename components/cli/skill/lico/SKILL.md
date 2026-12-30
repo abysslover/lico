@@ -27,6 +27,7 @@ Do the one thing, then say in one sentence that it is done. Do not search for a 
 | open or do something in a browser, `/browser`, Chrome, `/claude-in-chrome` | see "A browser" below | `lico browser open URL` |
 | open an address in the person's own browser (a sign-in page) | `pane` with `action` `open`, `kind` `own`, `url` | `lico browser own URL` |
 | which skills there are, also those you do not load | (none) | `lico skill list` |
+| standard public repository layout for Rust projects (`doc/`, `spec/`, `components/`, `tests/`, `private/`) | (none) | `lico skill show repo-layout` |
 
 A name has at most 60 characters, and an empty one clears it. If the one thing is refused, say what was answered and stop: do not try other ways round it.
 
@@ -130,6 +131,8 @@ For something you did not start, run one of these in the background. Each uses n
 - `lico skill list` lists the skills of the person and of the project you are in.
 - `lico skill show NAME` prints one.
 
-A skill of the project is a folder `.lico/skills/NAME/` in the project folder with a `SKILL.md` (a head between two `---` lines with `description: ...`, then the text). A skill of the person lies in the settings folder of Lico under `skills/NAME/`. A skill of the project hides one of the person with the same name. This skill, `lico`, belongs to the program and is rewritten with it: do not edit it.
+A skill of the project is a folder `.lico/skills/NAME/` in the project folder with a `SKILL.md` (a head between two `---` lines with `description: ...`, then the text). A skill of the person lies in the settings folder of Lico under `skills/NAME/`. A skill of the project hides one of the person with the same name. The built-in skills `lico` and `repo-layout` belong to the program and are rewritten with it: do not edit them.
+
+Use `lico skill show repo-layout` when organizing or auditing any public Rust repository: keep `doc/` external-user-only, consolidate specs under `spec/`, keep `components/` and `src/` implementation-only, put all tests under `tests/{components/<name>,host|app,tools,stage,fixtures}/`, and keep internal dev logs in gitignored `private/`.
 
 Read the list once at the start of a task in a project you do not know.

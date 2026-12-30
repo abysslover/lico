@@ -225,9 +225,12 @@ const WEB_PART: &str = "When the person says browser, `/browser`, Chrome or `/cl
 /// How an agent in a terminal tab is reached (M31-P13).
 const TERMINAL_PART: &str = "Claude, Codex or agy that the person started in a terminal tab of Lico is no session, or its session is `disconnected`: look under `terminals` in the answer of `sessions`. `send` with `to` its tab id (`t2`) types the text there and presses Enter; its answer does not come to you: read the screen with `history` and `session` the same id. When `send` says `not_taken`, the program shows a question or still starts: read the screen first.";
 
+/// Standard public repository layout guidance shared across Lico-managed Rust projects (M33-P82).
+const REPO_LAYOUT_PART: &str = "Public Rust repository layout standard: keep `doc/` external-user-only (guides, translations, live assets), consolidate specs under `spec/` (`components.md` indexing `components/<name>/SPEC.md`), keep `components/` and `src/` implementation-only, organize all tests under `tests/{components/<name>,host|app,tools,stage,fixtures}/`, and keep internal dev logs in gitignored `private/`. Run `lico skill show repo-layout` for the full checklist.";
+
 /// What a limited key is told, by the tools it reaches now.
 fn limited_instructions(on: Switches) -> String {
-    let parts = [on.decision.then_some(DECISION_PART), Some(TALK_PART), Some(TERMINAL_PART), Some(WAIT_PART), Some(WEB_PART)];
+    let parts = [on.decision.then_some(DECISION_PART), Some(TALK_PART), Some(TERMINAL_PART), Some(WAIT_PART), Some(WEB_PART), Some(REPO_LAYOUT_PART)];
     format!("Lico session host. {}", parts.into_iter().flatten().collect::<Vec<_>>().join(" "))
 }
 
@@ -378,7 +381,7 @@ pub fn handle_scoped(body: &[u8], on: Switches, reach: Reach, run: &mut Run<'_>,
             begun();
             let asked = params.and_then(|p| p.get("protocolVersion")).and_then(Value::as_str).unwrap_or("");
             let version = VERSIONS.iter().find(|v| **v == asked).unwrap_or(&VERSIONS[0]);
-            let instructions = if reach == Reach::Limited { limited_instructions(on) } else if on.decision { format!("{DECISION_PART} {INSTRUCTIONS} (7) {WAIT_PART} (8) {TERMINAL_PART} (9) {WEB_PART}") } else { format!("{INSTRUCTIONS} (7) {WAIT_PART} (8) {TERMINAL_PART} (9) {WEB_PART}") };
+            let instructions = if reach == Reach::Limited { limited_instructions(on) } else if on.decision { format!("{DECISION_PART} {INSTRUCTIONS} (7) {WAIT_PART} (8) {TERMINAL_PART} (9) {WEB_PART} (10) {REPO_LAYOUT_PART}") } else { format!("{INSTRUCTIONS} (7) {WAIT_PART} (8) {TERMINAL_PART} (9) {WEB_PART} (10) {REPO_LAYOUT_PART}") };
             result(id, json!({"protocolVersion": version, "capabilities": {"tools": {}}, "serverInfo": {"name": "lico", "version": env!("CARGO_PKG_VERSION")}, "instructions": instructions}))
         }
         "ping" => result(id, json!({})),

@@ -32,11 +32,17 @@ fn the_programs_own_skill_is_kept_in_the_persons_place_and_a_skill_of_the_projec
 
     keep_basic(&home).unwrap();
     skill(&home, BASIC_NAME, "edited by hand");
+    skill(&home, REPO_LAYOUT_NAME, "edited by hand");
     keep_basic(&home).unwrap();
     assert_eq!(std::fs::read_to_string(home.join(BASIC_NAME).join("SKILL.md")).unwrap(), BASIC, "the program's own text comes back");
+    assert_eq!(std::fs::read_to_string(home.join(REPO_LAYOUT_NAME).join("SKILL.md")).unwrap(), REPO_LAYOUT, "the built-in repo-layout skill comes back");
     assert!(BASIC.contains("change the name of this conversation") && BASIC.contains("`lico session rename \"$LICO_SESSION\" \"NEW NAME\"`"), "it says how a session is renamed (M31-P07t)");
+    assert!(BASIC.contains("lico skill show repo-layout"), "the lico skill points to the repo-layout standard");
     assert!(description_of(BASIC).starts_with("Use when the name LICO_SESSION is set"), "the text of the program has a head that says what it is for");
+    assert!(description_of(REPO_LAYOUT).contains("Standard public repository layout"), "the repo-layout skill has a head description");
+    assert!(REPO_LAYOUT.contains("tests/components/<name>/") && REPO_LAYOUT.contains("private/"), "the repo-layout skill specifies the canonical tree");
     assert_eq!(answer(&["show", "lico"], Some(&home), &deep, &[]).unwrap(), BASIC);
+    assert_eq!(answer(&["show", "repo-layout"], Some(&home), &deep, &[]).unwrap(), REPO_LAYOUT);
 
     let theirs = project.join(".lico").join("skills");
     skill(&theirs, "release", "---\nname: release\ndescription: \"How this project is released.\"\n---\nsteps\n");
@@ -46,7 +52,7 @@ fn the_programs_own_skill_is_kept_in_the_persons_place_and_a_skill_of_the_projec
     assert_eq!(project_skills(&deep), Some(theirs.clone()), "found from a folder below the project's");
     let all = list(Some(&home), project_skills(&deep).as_deref());
     let seen: Vec<(&str, &str, &str)> = all.iter().map(|s| (s.name.as_str(), s.place, s.description.as_str())).collect();
-    assert_eq!(seen, [("lico", "project", "the project's own words"), ("release", "project", "How this project is released."), ("notes", "home", "")]);
+    assert_eq!(seen, [("lico", "project", "the project's own words"), ("release", "project", "How this project is released."), ("notes", "home", ""), ("repo-layout", "home", description_of(REPO_LAYOUT).as_str())]);
     let listed = answer(&["list", "--cwd", deep.to_str().unwrap()], Some(&home), &scratch.0, &[]).unwrap();
     assert!(listed.starts_with("lico  [project]  the project's own words\n") && listed.ends_with("read one with: lico skill show NAME\n"), "{listed}");
     assert_eq!(answer(&["show", "release"], Some(&home), &deep, &[]).unwrap(), "---\nname: release\ndescription: \"How this project is released.\"\n---\nsteps\n");

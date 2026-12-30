@@ -7,9 +7,12 @@
 
 use std::path::{Path, PathBuf};
 
-/// The name of the program's own skill and its text.
+/// The names and texts of the program's own built-in skills (`lico` and `repo-layout`).
 pub const BASIC_NAME: &str = "lico";
 pub const BASIC: &str = include_str!("../skill/lico/SKILL.md");
+pub const REPO_LAYOUT_NAME: &str = "repo-layout";
+pub const REPO_LAYOUT: &str = include_str!("../skill/repo-layout/SKILL.md");
+pub const BUILTIN_SKILLS: &[(&str, &str)] = &[(BASIC_NAME, BASIC), (REPO_LAYOUT_NAME, REPO_LAYOUT)];
 
 /// The largest `SKILL.md` that is read, how many folders of one place are looked at, and how many folders above the one asked for.
 const MAX_FILE: u64 = 256 * 1024;
@@ -125,17 +128,20 @@ pub fn list(home: Option<&Path>, project: Option<&Path>) -> Vec<Skill> {
     all
 }
 
-/// Keep the program's own skill in the person's place `home`: written when the file is not there or is not the text of this program.
+/// Keep the program's own built-in skills in the person's place `home`: written when a file is not there or is not the text of this program.
 pub fn keep_basic(home: &Path) -> std::io::Result<()> {
-    let dir = home.join(BASIC_NAME);
-    let file = dir.join("SKILL.md");
-    if text_of(&file).as_deref() == Some(BASIC) {
-        return Ok(());
+    for &(name, text) in BUILTIN_SKILLS {
+        let dir = home.join(name);
+        let file = dir.join("SKILL.md");
+        if text_of(&file).as_deref() == Some(text) {
+            continue;
+        }
+        std::fs::create_dir_all(&dir)?;
+        let fresh = dir.join(format!(".SKILL.md.{}", std::process::id()));
+        std::fs::write(&fresh, text)?;
+        std::fs::rename(&fresh, &file)?;
     }
-    std::fs::create_dir_all(&dir)?;
-    let fresh = dir.join(format!(".SKILL.md.{}", std::process::id()));
-    std::fs::write(&fresh, BASIC)?;
-    std::fs::rename(&fresh, &file)
+    Ok(())
 }
 
 /// What the command prints for `args` (`list` or `show NAME`, each with an optional `--cwd DIR`), with the person's place `home` and the folder `cwd`; `others` are the skills of

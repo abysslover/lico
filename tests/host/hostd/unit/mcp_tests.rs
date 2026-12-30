@@ -151,14 +151,14 @@ fn initialize_through_a_limited_key_says_what_it_has_and_the_shared_text_stays_f
         (got["result"]["instructions"].as_str().unwrap().to_string(), begun)
     };
     let (own, begun) = say(Reach::Limited);
-    assert!(own.contains("`sessions`") && own.contains("`send`") && own.contains("`broadcast`") && own.contains("`fleet`") && own.contains("`rename` names this session: call it at once") && own.contains("`create` opens a new session") && !own.contains("`bot`") && own.len() < 780 + WAIT_PART.len() + TERMINAL_PART.len() + WEB_PART.len(), "{own}");
+    assert!(own.contains("`sessions`") && own.contains("`send`") && own.contains("`broadcast`") && own.contains("`fleet`") && own.contains("`rename` names this session: call it at once") && own.contains("`create` opens a new session") && !own.contains("`bot`") && own.len() < 780 + WAIT_PART.len() + TERMINAL_PART.len() + WEB_PART.len() + REPO_LAYOUT_PART.len(), "{own}");
     for word in ["Call Room", "mcp__lico__"] {
         assert!(!own.contains(word), "{word}: it names nothing the program does not have: {own}");
     }
-    assert!(own.contains(WAIT_PART) && own.contains(TERMINAL_PART) && own.contains(WEB_PART), "every agent is told how to wait, how an agent in a terminal is reached, and what a browser is");
+    assert!(own.contains(WAIT_PART) && own.contains(TERMINAL_PART) && own.contains(WEB_PART) && own.contains(REPO_LAYOUT_PART), "every agent is told how to wait, how an agent in a terminal is reached, what a browser is, and the public repo layout standard");
     assert_eq!(begun, 1, "the first initialize is still told to the host");
     let (shared, _) = say(Reach::Whole);
-    assert!(shared.contains("mcp__lico__send") && shared.contains(WAIT_PART) && shared.contains(TERMINAL_PART) && shared.contains(WEB_PART) && !shared.contains("`bot`"), "{shared}");
+    assert!(shared.contains("mcp__lico__send") && shared.contains(WAIT_PART) && shared.contains(TERMINAL_PART) && shared.contains(WEB_PART) && shared.contains(REPO_LAYOUT_PART) && !shared.contains("`bot`"), "{shared}");
 }
 
 #[test]

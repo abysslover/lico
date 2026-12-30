@@ -30,7 +30,7 @@ The rules below were approved as written. Wherever a rule says PROPOSED, it is n
 
 ## 3. What a component looks like (PROPOSED shape)
 
-A workspace crate `components/<name>/` (or the existing names) with `Cargo.toml` (name, version, dependencies with versions), a `SPEC.md` (the table of the `refactor` method: purpose, public API, invariants and errors, dependencies and direction, versioning rule, the list of contract tests, the pattern used), `src/`, `tests/`, and a `RECEIPT.json` (rule 5). A `lico-xtask` crate holds the Rust tools of rule 10. Final names are for the first component's plan to settle.
+A workspace crate `components/<name>/` (or the existing names) with `Cargo.toml` (name, version, dependencies with versions, `autotests = false` with explicit `[[test]]` entries), a `SPEC.md` (the table of the `refactor` method: purpose, public API, invariants and errors, dependencies and direction, versioning rule, the list of contract tests, the pattern used), implementation-only `src/`, and a `RECEIPT.json` (rule 5). All component integration and unit tests live under `tests/components/<name>/` (with white-box unit tests under `tests/components/<name>/unit/`). A `lico-xtask` crate holds the Rust tools of rule 10. Final names are for the first component's plan to settle.
 
 ## 4. How a component is cut (the method of the `refactor` skill, in order)
 
