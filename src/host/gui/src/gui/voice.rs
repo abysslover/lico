@@ -37,11 +37,19 @@ pub(crate) struct VoiceConfig {
     pub args: Vec<String>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum VoiceCommand {
+    Send,
+    Clear,
+    Undo,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum VoiceEventKind {
     Status(VoicePhase),
     Partial(String),
     Final(String),
+    Command(VoiceCommand),
     Error(String),
     Ended,
 }
@@ -262,6 +270,12 @@ pub(super) fn parse_voice_line(line: &str) -> Option<VoiceEventKind> {
         },
         "partial" => Some(VoiceEventKind::Partial(val["text"].as_str()?.to_string())),
         "final" => Some(VoiceEventKind::Final(val["text"].as_str()?.to_string())),
+        "command" => match val["action"].as_str()? {
+            "send" => Some(VoiceEventKind::Command(VoiceCommand::Send)),
+            "clear" => Some(VoiceEventKind::Command(VoiceCommand::Clear)),
+            "undo" => Some(VoiceEventKind::Command(VoiceCommand::Undo)),
+            _ => None,
+        },
         "error" => Some(VoiceEventKind::Error(val["message"].as_str().unwrap_or("helper error").to_string())),
         _ => None,
     }
@@ -439,6 +453,7 @@ impl App {
             }
             VoiceEventKind::Partial(raw) => self.apply_voice_text(&raw, false),
             VoiceEventKind::Final(raw) => self.apply_voice_text(&raw, true),
+            VoiceEventKind::Command(cmd) => self.apply_voice_command(cmd),
             VoiceEventKind::Error(msg) => {
                 self.stop_voice();
                 self.ui.flash = Some(format!("Voice: {msg}"));
@@ -448,6 +463,32 @@ impl App {
                 if self.ui.voice.is_active() {
                     self.stop_voice();
                 }
+            }
+        }
+    }
+
+    fn apply_voice_command(&mut self, cmd: VoiceCommand) {
+        if self.read_only_by().is_some() || !self.edits_a_line() {
+            return;
+        }
+        match cmd {
+            VoiceCommand::Send => {
+                self.voice_clear_span();
+                if !self.ed.text().trim().is_empty() {
+                    self.send_draft();
+                }
+            }
+            VoiceCommand::Clear => {
+                self.ed.clear();
+                self.voice_clear_span();
+                emit_ime("text", self.ed.text());
+                self.dirty = true;
+            }
+            VoiceCommand::Undo => {
+                self.ed.undo();
+                self.voice_clear_span();
+                emit_ime("text", self.ed.text());
+                self.dirty = true;
             }
         }
     }

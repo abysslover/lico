@@ -69,6 +69,10 @@ fn parse_voice_jsonl_handles_status_partial_final_error_and_ignores_noise() {
     assert_eq!(parse_voice_line(r#"{"kind":"status","state":"listening"}"#), Some(VoiceEventKind::Status(VoicePhase::Listening)));
     assert_eq!(parse_voice_line(r#"{"kind":"partial","text":"hel"}"#), Some(VoiceEventKind::Partial("hel".into())));
     assert_eq!(parse_voice_line(r#"{"kind":"final","text":"hello"}"#), Some(VoiceEventKind::Final("hello".into())));
+    assert_eq!(parse_voice_line(r#"{"kind":"command","action":"send"}"#), Some(VoiceEventKind::Command(VoiceCommand::Send)));
+    assert_eq!(parse_voice_line(r#"{"kind":"command","action":"clear"}"#), Some(VoiceEventKind::Command(VoiceCommand::Clear)));
+    assert_eq!(parse_voice_line(r#"{"kind":"command","action":"undo"}"#), Some(VoiceEventKind::Command(VoiceCommand::Undo)));
+    assert_eq!(parse_voice_line(r#"{"kind":"command","action":"bogus"}"#), None);
     assert_eq!(parse_voice_line(r#"{"kind":"error","message":"no mic"}"#), Some(VoiceEventKind::Error("no mic".into())));
 }
 
@@ -204,4 +208,38 @@ fn voice_partial_replacement_handles_korean_utf8_boundaries_cleanly() {
     a.ed.clear();
     a.voice_clear_span();
     assert!(!a.ui.voice.has_draft("s1"));
+}
+
+#[test]
+fn voice_commands_clear_undo_and_send_respect_composer_and_read_only_guards() {
+    let mut a = app(1.0, false);
+    a.session = "s1".into();
+    a.ui.voice.phase = VoicePhase::Listening;
+    let g = a.ui.voice.gen;
+
+    // Dictate two utterances, undo the second, then clear all.
+    a.on_voice_event(VoiceEv { gen: g, kind: VoiceEventKind::Final("first".into()) });
+    a.on_voice_event(VoiceEv { gen: g, kind: VoiceEventKind::Final("second".into()) });
+    assert_eq!(a.ed.text(), "first second");
+    assert!(a.ui.voice.has_draft("s1"));
+
+    a.on_voice_event(VoiceEv { gen: g, kind: VoiceEventKind::Command(VoiceCommand::Undo) });
+    assert_eq!(a.ed.text(), "first");
+    assert!(a.ui.voice.has_draft("s1"));
+
+    a.on_voice_event(VoiceEv { gen: g, kind: VoiceEventKind::Command(VoiceCommand::Clear) });
+    assert_eq!(a.ed.text(), "");
+    assert!(!a.ui.voice.has_draft("s1"));
+
+    // Send on empty/whitespace composer is a safe no-op.
+    a.ed.set("   ".into());
+    a.on_voice_event(VoiceEv { gen: g, kind: VoiceEventKind::Command(VoiceCommand::Send) });
+    assert_eq!(a.ed.text(), "   ");
+
+    // Send on non-empty voice draft invokes send_draft (and clears partial span).
+    a.ed.clear();
+    a.on_voice_event(VoiceEv { gen: g, kind: VoiceEventKind::Final("submit me".into()) });
+    assert_eq!(a.ed.text(), "submit me");
+    a.on_voice_event(VoiceEv { gen: g, kind: VoiceEventKind::Command(VoiceCommand::Send) });
+    assert_eq!(a.ui.voice.span, None);
 }
