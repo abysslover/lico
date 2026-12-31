@@ -243,3 +243,135 @@ fn voice_commands_clear_undo_and_send_respect_composer_and_read_only_guards() {
     a.on_voice_event(VoiceEv { gen: g, kind: VoiceEventKind::Command(VoiceCommand::Send) });
     assert_eq!(a.ui.voice.span, None);
 }
+
+#[test]
+fn ncue_toolbar_button_is_a_single_instance_toggle_with_fg_and_external_exit_reap() {
+    let dir = make_temp_dir("ncue_toggle");
+    let log = dir.join("ncue.log");
+    let script = write_script(
+        &dir,
+        "fake-ncue.sh",
+        &format!(
+            "#!/bin/sh\n\
+             P=\n\
+             trap '[ -n \"$P\" ] && kill $P 2>/dev/null; wait 2>/dev/null; echo term >> {log}; exit 0' TERM INT\n\
+             echo \"start:$*\" >> {log}\n\
+             sleep 30 &\n\
+             P=$!\n\
+             wait $P\n",
+            log = log.display()
+        ),
+    );
+
+    let mut a = app(1.0, false);
+    assert!(!a.ui.ncue.is_open());
+    let btn = a.toolbar_entries().into_iter().find(|b| b.id == "ncue").unwrap();
+    assert!(!btn.active);
+    assert_eq!(btn.label, "Open ncue monitor");
+
+    // First click launches one foreground instance (`--fg`) and activates the icon.
+    a.toggle_ncue_with(&script);
+    assert!(a.ui.ncue.is_open());
+    assert_eq!(a.ui.flash.as_deref(), Some("Opened ncue."));
+    let btn = a.toolbar_entries().into_iter().find(|b| b.id == "ncue").unwrap();
+    assert!(btn.active);
+    assert_eq!(btn.label, "ncue monitor: open (click to close)");
+
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while Instant::now() < deadline && !fs::read_to_string(&log).unwrap_or_default().contains("start:--fg") {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(fs::read_to_string(&log).unwrap_or_default().contains("start:--fg"));
+
+    // Second click closes the open instance instead of spawning a second one.
+    a.toggle_ncue_with(&script);
+    assert!(!a.ui.ncue.is_open());
+    assert_eq!(a.ui.flash.as_deref(), Some("Closed ncue."));
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while Instant::now() < deadline && !fs::read_to_string(&log).unwrap_or_default().contains("term") {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let text = fs::read_to_string(&log).unwrap_or_default();
+    assert_eq!(text.matches("start:--fg").count(), 1, "must never spawn a second ncue");
+    assert!(text.contains("term"), "must terminate cleanly with SIGTERM");
+
+    // Externally exited child (e.g. closed via Esc inside ncue) is reaped cleanly so next click reopens.
+    let fast = write_script(&dir, "fast-ncue.sh", "#!/bin/sh\nexit 0\n");
+    a.toggle_ncue_with(&fast);
+    assert!(a.ui.ncue.is_open());
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while Instant::now() < deadline && !a.ui.ncue.poll_exited() {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(!a.ui.ncue.is_open());
+    a.toggle_ncue_with(&script);
+    assert!(a.ui.ncue.is_open());
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while Instant::now() < deadline && fs::read_to_string(&log).unwrap_or_default().matches("start:--fg").count() < 2 {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(a.close_ncue());
+    assert!(!a.ui.ncue.is_open());
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while Instant::now() < deadline && fs::read_to_string(&log).unwrap_or_default().matches("term").count() < 2 {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn escape_closes_open_ncue_before_stopping_running_turn_or_leaving_session() {
+    let dir = make_temp_dir("ncue_esc");
+    let log = dir.join("esc.log");
+    let script = write_script(
+        &dir,
+        "fake-ncue-esc.sh",
+        &format!(
+            "#!/bin/sh\n\
+             P=\n\
+             trap '[ -n \"$P\" ] && kill $P 2>/dev/null; wait 2>/dev/null; echo gone >> {log}; exit 0' TERM INT\n\
+             echo ready >> {log}\n\
+             sleep 30 &\n\
+             P=$!\n\
+             wait $P\n",
+            log = log.display()
+        ),
+    );
+
+    let mut a = app(1.0, false);
+    a.session = "s1".into();
+    a.ui.rows = vec![crate::gui::ui::Row {
+        session: "s1".into(),
+        provider: "agy".into(),
+        state: "running".into(),
+        activity: "working".into(),
+        ..Default::default()
+    }];
+    assert!(a.turn_runs());
+
+    a.toggle_ncue_with(&script);
+    assert!(a.ui.ncue.is_open());
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while Instant::now() < deadline && !fs::read_to_string(&log).unwrap_or_default().contains("ready") {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+
+    // While a turn is running and ncue is open, Esc closes ncue and does NOT stop the turn or leave the session.
+    a.on_escape(false);
+    assert!(!a.ui.ncue.is_open());
+    assert_eq!(a.ui.flash.as_deref(), Some("Closed ncue."));
+    assert_eq!(a.session, "s1");
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while Instant::now() < deadline && !fs::read_to_string(&log).unwrap_or_default().contains("gone") {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(fs::read_to_string(&log).unwrap_or_default().contains("gone"));
+
+    // Once ncue is closed and the session is idle, Esc falls through to go_start().
+    a.ui.rows[0].activity = "idle".into();
+    a.on_escape(false);
+    assert!(a.session.is_empty());
+
+    let _ = fs::remove_dir_all(&dir);
+}

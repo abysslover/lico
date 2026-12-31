@@ -192,6 +192,66 @@ fn around(x: f32, w: f32, at: f32, wide: f32, gap: f32) -> f32 {
     if x + w + gap > at && x < at + wide + gap { at + wide + gap } else { x }
 }
 
+/// Tracks the single `ncue` monitor window launched from the toolbar so clicking the icon again toggles it closed (`M33-P90`).
+#[derive(Default)]
+pub struct NcueState {
+    pub(crate) child: Option<std::process::Child>,
+}
+
+impl NcueState {
+    pub(crate) fn is_open(&self) -> bool {
+        self.child.is_some()
+    }
+
+    /// Reaps an externally closed `ncue` process; returns `true` when the active state changed.
+    pub(crate) fn poll_exited(&mut self) -> bool {
+        let done = self.child.as_mut().is_some_and(|c| matches!(c.try_wait(), Ok(Some(_)) | Err(_)));
+        if done {
+            self.child = None;
+        }
+        done
+    }
+
+    /// Closes the tracked `ncue` instance if still alive; returns `true` if a live instance was closed.
+    pub(crate) fn close(&mut self) -> bool {
+        self.poll_exited();
+        let Some(child) = self.child.take() else { return false };
+        stop_ncue_child(child);
+        true
+    }
+}
+
+impl Drop for NcueState {
+    fn drop(&mut self) {
+        if let Some(child) = self.child.take() {
+            stop_ncue_child(child);
+        }
+    }
+}
+
+fn stop_ncue_child(mut child: std::process::Child) {
+    std::thread::spawn(move || {
+        #[cfg(unix)]
+        {
+            let _ = std::process::Command::new("kill")
+                .args(["-TERM", &child.id().to_string()])
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status();
+            let deadline = std::time::Instant::now() + std::time::Duration::from_millis(400);
+            while std::time::Instant::now() < deadline {
+                if matches!(child.try_wait(), Ok(Some(_)) | Err(_)) {
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+        }
+        let _ = child.kill();
+        let _ = child.wait();
+    });
+}
+
 impl App {
     /// The folder the Dashboard acts on: the folder of the open session, else the folder the Directories tab shows. None for a session with no folder, on another machine, or in global scope.
     pub(crate) fn project_dir(&self) -> Option<String> {
@@ -210,20 +270,56 @@ impl App {
         self.project_dir().is_none().then_some("open a session in a folder first")
     }
 
+    fn ncue_caller_xy(&self) -> Option<String> {
+        let w = self.window.as_ref()?;
+        let pos = w.outer_position().ok()?;
+        let size = w.outer_size();
+        let cx = i64::from(pos.x) + i64::from(size.width) / 2;
+        let cy = i64::from(pos.y) + i64::from(size.height) / 2;
+        Some(format!("{cx},{cy}"))
+    }
+
+    pub(crate) fn close_ncue(&mut self) -> bool {
+        if self.ui.ncue.close() {
+            self.ui.flash = Some("Closed ncue.".into());
+            self.dirty = true;
+            return true;
+        }
+        false
+    }
+
     pub(crate) fn open_ncue(&mut self) {
+        if self.close_ncue() {
+            return;
+        }
         let Some(bin) = super::super::voice::find_program("ncue") else {
             self.ui.flash = Some("ncue not found on PATH".into());
             self.dirty = true;
             return;
         };
-        let spawned = std::process::Command::new(bin)
+        self.spawn_ncue_with(&bin);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn toggle_ncue_with(&mut self, bin: &std::path::Path) {
+        if self.close_ncue() {
+            return;
+        }
+        self.spawn_ncue_with(bin);
+    }
+
+    fn spawn_ncue_with(&mut self, bin: &std::path::Path) {
+        let mut cmd = std::process::Command::new(bin);
+        cmd.arg("--fg")
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .spawn();
-        match spawned {
-            Ok(mut child) => {
-                std::thread::spawn(move || { let _ = child.wait(); });
+            .stderr(std::process::Stdio::null());
+        if let Some(xy) = self.ncue_caller_xy() {
+            cmd.env("NCUE_CALLER_XY", xy);
+        }
+        match cmd.spawn() {
+            Ok(child) => {
+                self.ui.ncue.child = Some(child);
                 self.ui.flash = Some("Opened ncue.".into());
             }
             Err(e) => self.ui.flash = Some(format!("ncue failed to start: {e}")),
@@ -246,6 +342,13 @@ impl App {
         if let Some(word) = self.questions_word() {
             (dashboard.label, dashboard.active, dashboard.reason) = (word, true, None); // a question waits: the icon is lit, in every folder (`M31-P07m`)
         }
+        let mut ncue = icon_btn(
+            if self.ui.ncue.is_open() { "ncue monitor: open (click to close)" } else { "Open ncue monitor" },
+            "ncue",
+            Cmd::Ncue,
+            Icon::Ncue,
+        );
+        ncue.active = self.ui.ncue.is_open();
         // Account + New session (robot icon, adjacent), (Open browser, Open terminal), [Dashboard, ncue] in the middle, and Search words + Relay + Voice + view controls at the right edge
         let mut out = vec![
             accounts,
@@ -253,7 +356,7 @@ impl App {
             after_gap(icon_btn("Open browser", "new_browser", Cmd::NewBrowser, Icon::Browser)),
             icon_btn("Open terminal", "new_terminal", Cmd::NewTerminal, Icon::Terminal),
             after_gap(dashboard),
-            icon_btn("Open ncue monitor", "ncue", Cmd::Ncue, Icon::Ncue),
+            ncue,
         ];
         let in_files = self.ui.panel.as_ref().is_some_and(|p| p.step == super::super::panel::Step::Files);
         if in_files {
