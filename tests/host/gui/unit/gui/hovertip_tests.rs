@@ -284,3 +284,125 @@ fn hovering_an_archived_card_or_its_date_shows_exact_local_timestamp_in_english_
     let (x, y) = middle(layout.time);
     assert_eq!(at(&mut a, &mut buf, x, y).0, ["A question", "보관됨: 누르면 읽기용으로 엽니다", &format!("마지막 대화: {exact}")]);
 }
+
+#[test]
+fn multi_section_card_tooltip_paints_tinted_bands_stripes_and_dividers_in_dark_and_light() {
+    use lico_gui_primitives::theme::{self, Choice, Mode};
+    let px = |buf: &[u32], x: f32, y: f32| buf[y as usize * W + x as usize];
+    for (choice, mode) in [(Choice::Dark, Mode::Dark), (Choice::Light, Mode::Light)] {
+        let (mut a, mut buf) = window(1.0);
+        a.ui.theme.choice = choice;
+        counted(&mut a);
+        a.ui.sidebar.chats.items[0].archived = true;
+        a.ui.sidebar.chats.items[0].updated_at = 1_798_240_663;
+        let name = talktip::name_of(&a.ui.sidebar.chats.items[0]);
+        a.talk_told(&name, &json!({"ok": 1, "items": [{"provider": "claude", "account": "a1", "provider_session": "p1", "said": [{"person": true, "text": "Hi"}, {"person": false, "text": "Hello"}]}]}));
+        assert!(a.compose(&mut buf, W, H, 1).is_some());
+        let card = a.ui.sidebar.chats.entries_geom[0].clone();
+        let (mx, my) = middle(card.card.layout.title);
+        let (lines, rect) = at(&mut a, &mut buf, mx, my);
+        let rect = rect.expect("tooltip rect");
+        assert!(rect[0] >= card.rect[2] && rect[0] >= 0.0 && rect[1] >= 0.0 && rect[2] <= W as f32 && rect[3] <= H as f32, "{mode:?}: {rect:?}");
+        assert_eq!(lines.len(), 7, "{mode:?}: {lines:?}");
+
+        let sample_x = rect[2] - 3.0;
+        let stripe_x = rect[0] + 1.0;
+        let lh = a.line_h();
+        let pad = 7.0;
+        let gap = 4.0;
+        // Band line start indices: Header(0), Meta(1..3), Context(3..5), UserSaid(5), AgentSaid(6)
+        let ys = [
+            rect[1] + 2.0,
+            rect[1] + pad * 0.5 + lh + gap + 4.0,
+            rect[1] + pad * 0.5 + 3.0 * lh + 2.0 * gap + 4.0,
+            rect[1] + pad * 0.5 + 5.0 * lh + 3.0 * gap + 4.0,
+            rect[1] + pad * 0.5 + 6.0 * lh + 4.0 * gap + 4.0,
+        ];
+        let expected = [
+            Section::Header.style(),
+            Section::Meta.style(),
+            Section::Context.style(),
+            Section::UserSaid.style(),
+            Section::AgentSaid.style(),
+        ];
+        let mut seen_bgs = Vec::new();
+        for (i, (y, style)) in ys.iter().zip(expected.iter()).enumerate() {
+            let bg = px(&buf, sample_x, *y);
+            assert_eq!(bg, theme::tone_with(mode, style.bg), "{mode:?} band {i} bg");
+            seen_bgs.push(bg);
+            let stripe = px(&buf, stripe_x, *y);
+            match style.stripe {
+                Some(col) => {
+                    assert_eq!(stripe, theme::tone_with(mode, col), "{mode:?} band {i} stripe");
+                    assert_ne!(stripe, bg, "{mode:?} band {i} stripe differs from bg");
+                }
+                None => assert_eq!(stripe, bg, "{mode:?} header has no stripe"),
+            }
+        }
+        // All 5 bands have distinct background colors.
+        for i in 0..seen_bgs.len() {
+            for j in (i + 1)..seen_bgs.len() {
+                assert_ne!(seen_bgs[i], seen_bgs[j], "{mode:?} band {i} vs {j} bg collision");
+            }
+        }
+        // Check 1px horizontal divider between Header and Meta (and between every pair of bands).
+        let div_color = theme::tone_with(mode, DIVIDER);
+        let div_ys = [
+            (rect[1] + pad * 0.5 + lh + (gap - 1.0) * 0.5).round(),
+            (rect[1] + pad * 0.5 + 3.0 * lh + gap + (gap - 1.0) * 0.5).round(),
+            (rect[1] + pad * 0.5 + 5.0 * lh + 2.0 * gap + (gap - 1.0) * 0.5).round(),
+            (rect[1] + pad * 0.5 + 6.0 * lh + 3.0 * gap + (gap - 1.0) * 0.5).round(),
+        ];
+        for (i, dy) in div_ys.iter().enumerate() {
+            assert_eq!(px(&buf, sample_x, *dy), div_color, "{mode:?} divider {i} at y={dy}");
+        }
+    }
+}
+
+#[test]
+fn health_tooltip_paints_severity_tinted_bands_and_merges_warn_with_memory() {
+    use crate::gui::ui::memrow;
+    let px = |buf: &[u32], x: f32, y: f32| buf[y as usize * W + x as usize];
+    let limits = memrow::limits();
+    let cases = [
+        (100, Level::Ok, Section::Health(Level::Ok).style()),
+        (limits.warn_mb, Level::Orange, Section::Health(Level::Orange).style()),
+        (limits.limit_mb, Level::Red, Section::Health(Level::Red).style()),
+    ];
+    let mut bgs = Vec::new();
+    for (max_mb, lvl, mem_style) in cases {
+        let (mut a, mut buf) = window(1.0);
+        a.ui.rows[0].max_rss_kb = max_mb * 1024;
+        a.ui.rows[0].fill = Some((120_000, Some(1_000_000)));
+        assert!(a.compose(&mut buf, W, H, 1).is_some());
+        let card = a.ui.sidebar.chats.entries_geom[0].clone();
+        let (mx, my) = middle(card.card.layout.glyph);
+        let (lines, rect) = at(&mut a, &mut buf, mx, my);
+        let rect = rect.expect("health tooltip rect");
+        assert!(rect[0] >= card.rect[2] && rect[1] >= 0.0 && rect[3] <= H as f32 && apart(rect, card.rect));
+        let sample_x = rect[2] - 3.0;
+        let stripe_x = rect[0] + 1.0;
+        let mem_bg = px(&buf, sample_x, rect[1] + 2.0);
+        assert_eq!(mem_bg, mem_style.bg, "{lvl:?} memory bg");
+        assert_eq!(px(&buf, stripe_x, rect[1] + 2.0), mem_style.stripe.unwrap(), "{lvl:?} memory stripe");
+        bgs.push(mem_bg);
+        let lh = a.line_h();
+        let pad = 7.0;
+        if lvl == Level::Ok {
+            // Memory Ok + Context Ok merge into a single contiguous band with no divider.
+            assert_eq!(lines.len(), 2);
+            assert_eq!(rect[3] - rect[1], (2.0 * lh + pad).ceil());
+        } else {
+            // Memory(lvl) + Warn(lvl) merge into one band; Context(Ok) sits below a 1px divider.
+            assert_eq!(lines.len(), 3);
+            let gap = 4.0;
+            assert_eq!(rect[3] - rect[1], (3.0 * lh + pad + gap).ceil());
+            let div_y = (rect[1] + pad * 0.5 + 2.0 * lh + (gap - 1.0) * 0.5).round();
+            assert_eq!(px(&buf, sample_x, div_y), DIVIDER, "{lvl:?} divider between warn and ok context");
+            assert_eq!(px(&buf, sample_x, div_y + 2.0), Section::Health(Level::Ok).style().bg, "{lvl:?} context ok band");
+        }
+    }
+    assert_ne!(bgs[0], bgs[1]);
+    assert_ne!(bgs[1], bgs[2]);
+    assert_ne!(bgs[0], bgs[2]);
+}

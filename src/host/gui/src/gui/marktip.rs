@@ -10,10 +10,16 @@ use lico_memguard::Level;
 pub(super) enum Mark {
     Memory(State),
     Context(Level),
+    /// A warning or stalled line explaining why a session mark is orange or red.
+    Warn(Level),
     /// A line of what was said last, by the person or the agent (`talktip.rs`).
     Said { person: bool },
     /// A name that was given: it is shown whole and as it is, in no other language (`M33-P54`).
     Name,
+    /// Metadata or status text (archived, deleted, last spoken, URL, program, sub-agent count, toolbar help, reason).
+    Meta,
+    /// A session context line returned by `contexts_of(...)`.
+    ContextLine,
     None,
 }
 
@@ -34,11 +40,11 @@ pub(super) fn lines(row: &Row, now: u64) -> Vec<(Mark, String)> {
     let (largest, limit) = (memrow::long(row.max_rss_kb), memrow::long(memrow::limits().limit_mb * 1024));
     match level {
         Level::Ok => {}
-        Level::Orange => out.push((Mark::None, format!("Largest process {largest}, near your limit of {limit}"))),
-        Level::Red => out.push((Mark::None, format!("Largest process {largest}, over your limit of {limit}"))),
+        Level::Orange => out.push((Mark::Warn(Level::Orange), format!("Largest process {largest}, near your limit of {limit}"))),
+        Level::Red => out.push((Mark::Warn(Level::Red), format!("Largest process {largest}, over your limit of {limit}"))),
     }
     if stalled {
-        out.push((Mark::None, format!("Works, but its {}", lico_memguard::quiet_text(memrow::quiet_secs(row, now))))); // why a disc is orange whose memory is fine
+        out.push((Mark::Warn(level.max(Level::Orange)), format!("Works, but its {}", lico_memguard::quiet_text(memrow::quiet_secs(row, now))))); // why a disc is orange whose memory is fine
     }
     out.push(match (ctxrow::level(row), ctxrow::hint(row)) {
         (Some(level), Some(hint)) => (Mark::Context(level), hint.replacen('c', "C", 1)),

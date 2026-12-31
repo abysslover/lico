@@ -66,4 +66,8 @@ fn a_card_that_is_put_away_or_gone_says_so_in_its_box() {
     }
     assert_eq!(line(|it| it.deleted = true), ["T", "Deleted: the record of the conversation is gone"]);
     assert_eq!(line(|it| (it.provider, it.provider_session) = ("browser".into(), "https://a.test/page".into())), ["T", "https://a.test/page"], "a remembered page says its address");
+    let marks = |change: fn(&mut ChatEntry)| { let mut it = chat("p9", "T"); change(&mut it); a.talk_lines(&it).into_iter().map(|l| l.0).collect::<Vec<_>>() };
+    assert_eq!(marks(|it| { it.archived = true; it.updated_at = 1_798_240_663; }), [Mark::Name, Mark::Meta, Mark::Meta]);
+    assert_eq!(marks(|it| it.deleted = true), [Mark::Name, Mark::Meta]);
+    assert_eq!(marks(|it| (it.provider, it.provider_session) = ("browser".into(), "https://a.test/page".into())), [Mark::Name, Mark::Meta]);
 }

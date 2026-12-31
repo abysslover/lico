@@ -15,10 +15,78 @@ use super::ui::{ctxrow, toolbar::ToolBtn};
 use super::App;
 use lico_gui_primitives::lang;
 use lico_gui_terminal::screen;
+use lico_memguard::Level;
 
 const GROUND: u32 = 0xFF16_202D;
+const DIVIDER: u32 = 0xFF2C_3D52;
 /// A name takes at most this many lines of the box.
 const NAME: usize = 3;
+
+/// Visual section kinds for grouping consecutive tooltip lines into tinted bands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Section {
+    Header,
+    Meta,
+    Context,
+    Health(Level),
+    UserSaid,
+    AgentSaid,
+}
+
+#[derive(Clone, Copy)]
+struct BandStyle {
+    bg: u32,
+    stripe: Option<u32>,
+    ink: Color,
+}
+
+impl Section {
+    fn of(index: usize, mark: Mark) -> Section {
+        match mark {
+            Mark::Name => Section::Header,
+            Mark::Meta => Section::Meta,
+            Mark::ContextLine => Section::Context,
+            Mark::Memory(State::Open(level)) | Mark::Context(level) | Mark::Warn(level) => Section::Health(level),
+            Mark::Memory(_) => Section::Meta,
+            Mark::Said { person: true } => Section::UserSaid,
+            Mark::Said { person: false } => Section::AgentSaid,
+            Mark::None if index == 0 => Section::Header,
+            Mark::None => Section::Meta,
+        }
+    }
+
+    fn style(self) -> BandStyle {
+        match self {
+            Section::Header => BandStyle { bg: 0xFF1E_2C3E, stripe: None, ink: Color::rgb(0xEC, 0xF2, 0xF8) },
+            Section::Meta => BandStyle { bg: 0xFF15_1E2A, stripe: Some(0xFF4A_6078), ink: Color::rgb(0xA2, 0xB2, 0xC4) },
+            Section::Context => BandStyle { bg: 0xFF14_2336, stripe: Some(0xFF4A_90D9), ink: Color::rgb(0xBC, 0xDA, 0xF6) },
+            Section::Health(Level::Ok) => BandStyle { bg: 0xFF12_2729, stripe: Some(0xFF3A_A090), ink: Color::rgb(0xD8, 0xF0, 0xEC) },
+            Section::Health(Level::Orange) => BandStyle { bg: 0xFF2B_2114, stripe: Some(0xFFE0_9040), ink: Color::rgb(0xFA, 0xDC, 0xB2) },
+            Section::Health(Level::Red) => BandStyle { bg: 0xFF2D_161A, stripe: Some(0xFFE5_5C5C), ink: Color::rgb(0xFC, 0xC8, 0xCE) },
+            Section::UserSaid => BandStyle { bg: 0xFF26_1F16, stripe: Some(0xFFE6_A85C), ink: Color::rgb(0xF6, 0xCE, 0x98) },
+            Section::AgentSaid => BandStyle { bg: 0xFF13_222E, stripe: Some(0xFF56_B2D6), ink: Color::rgb(0xD4, 0xE4, 0xF0) },
+        }
+    }
+}
+
+struct Band {
+    kind: Section,
+    start: usize,
+    end: usize,
+}
+
+fn group_bands(lines: &[(Mark, String)]) -> Vec<Band> {
+    let mut bands: Vec<Band> = Vec::new();
+    for (i, (mark, _)) in lines.iter().enumerate() {
+        let kind = Section::of(i, *mark);
+        if let Some(last) = bands.last_mut().filter(|b| b.kind == kind) {
+            last.end = i + 1;
+        } else {
+            bands.push(Band { kind, start: i, end: i + 1 });
+        }
+    }
+    bands
+}
 
 /// Which side of the thing the box stands on: beside a card of the list, so that the cards under it stay in sight; under (or over) anything else.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -59,6 +127,10 @@ fn inside(r: Rect, x: f32, y: f32) -> bool {
 
 fn words(lines: &[&str]) -> Vec<(Mark, String)> {
     lines.iter().filter(|l| !l.is_empty()).map(|l| (Mark::None, l.to_string())).collect()
+}
+
+fn titled_words(lines: &[&str]) -> Vec<(Mark, String)> {
+    lines.iter().filter(|l| !l.is_empty()).enumerate().map(|(i, l)| (if i == 0 { Mark::None } else { Mark::Meta }, l.to_string())).collect()
 }
 
 /// What a picture of the toolbar is for, under its name.
@@ -141,7 +213,7 @@ impl App {
     /// The contexts of a session, the one that goes on first (`M33-P59`). A session that does not run has them too.
     pub(super) fn contexts_of(&self, session: &str) -> Vec<(Mark, String)> {
         let row = self.ui.rows.iter().find(|r| r.session == session);
-        row.map_or_else(Vec::new, |r| contextlines::lines(r, self.clock_now(), |account| self.label_of(account))).into_iter().map(|line| (Mark::None, line)).collect()
+        row.map_or_else(Vec::new, |r| contextlines::lines(r, self.clock_now(), |account| self.label_of(account))).into_iter().map(|line| (Mark::ContextLine, line)).collect()
     }
 
     /// What the marks of a session say, and then its contexts.
@@ -157,9 +229,9 @@ impl App {
         let lay = &g.card.layout;
         let marks = if lay.context[2] > 0.0 { lay.context[0] } else { lay.glyph[0] } - 3.0 * s;
         let lines = if inside(lay.icon, x, y) {
-            words(&[program(&g.provider), g.account_label.as_deref().unwrap_or("")])
+            titled_words(&[program(&g.provider), g.account_label.as_deref().unwrap_or("")])
         } else if lay.count[2] > 0.0 && inside(lay.count, x, y) {
-            words(&[&format!("{} sub-agent{}", g.card.count, if g.card.count == "1" { "" } else { "s" })])
+            titled_words(&[&format!("{} sub-agent{}", g.card.count, if g.card.count == "1" { "" } else { "s" })])
         } else if x >= marks && x < lay.time[0] && g.card.state != "none" {
             match (g.open_session.as_deref().map(|id| self.marks_and_contexts(id)).unwrap_or_default(), g.card.state) {
                 (lines, _) if !lines.is_empty() => lines,
@@ -220,7 +292,7 @@ impl App {
         let said = match &hit.action {
             Action::Toolbar(id) => {
                 let button = self.toolbar_entries().into_iter().find(|b| b.id == *id && b.icon.is_some())?;
-                under(words(&[&button.label, use_of(&button), button.reason.unwrap_or("")]))
+                under(titled_words(&[&button.label, use_of(&button), button.reason.unwrap_or("")]))
             }
             Action::SidebarChatEntry(_) => self.said_of_card(x, y),
             Action::Context(_) if self.ui.sidebar.chats.entries_geom.iter().any(|g| inside(g.rect, x, y)) => self.said_of_card(x, y),
@@ -228,7 +300,7 @@ impl App {
             Action::Tab(_) | Action::BrowserTab(_) | Action::TerminalTab(_) | Action::DashboardTab | Action::SearchTab => under(self.lines_of_tab(&hit.action)),
             Action::LanguageBox if self.lang_box_open() => None, // (it would lie over the list)
             Action::LimitsClick(_) if self.ui.limits.is_open() => None,
-            action => under(words(&word_of(action))),
+            action => under(titled_words(&word_of(action))),
         };
         said.filter(|s| !s.lines.is_empty())
     }
@@ -284,24 +356,43 @@ impl App {
         let texts: Vec<String> = said.lines.iter().map(|(mark, text)| if said.talk.is_some() || *mark == Mark::Name { text.clone() } else { lang::say(text).into_owned() }).collect(); // (what was said, and a name, is shown as it is)
         let _own = lang::as_is(); // said already
         let pad = 7.0 * s;
+        let bands = group_bands(&said.lines);
+        let stripe_w = (3.0 * s).round().max(2.0);
+        let has_stripe = bands.iter().any(|b| b.kind.style().stripe.is_some());
+        let left_pad = if has_stripe { pad + stripe_w } else { pad };
+        let section_gap = if bands.len() >= 2 { (4.0 * s).round() } else { 0.0 };
         let side = if said.lines.iter().any(|(m, _)| matches!(m, Mark::Memory(_) | Mark::Context(_))) { (lh * 0.6).round() + pad } else { 0.0 }; // the pictures stand in a column of their own
         let widest = texts.iter().map(|l| controls.width(fs, l)).fold(0.0f32, f32::max);
-        let rect = place(said.at, said.side, ((widest + side + 2.0 * pad).ceil(), (texts.len() as f32 * lh + pad).ceil()), 3.0 * s, (width as f32, height as f32));
+        let total_h = (texts.len() as f32 * lh + pad + bands.len().saturating_sub(1) as f32 * section_gap).ceil();
+        let rect = place(said.at, said.side, ((widest + side + left_pad + pad).ceil(), total_h), 3.0 * s, (width as f32, height as f32));
         controls::fill(buf, width, height, [rect[0] - 1.0, rect[1] - 1.0, rect[2] + 1.0, rect[3] + 1.0], 0xFF3E_5268);
         controls::fill(buf, width, height, rect, GROUND);
-        for (i, ((mark, _), text)) in said.lines.iter().zip(&texts).enumerate() {
-            let y = rect[1] + pad * 0.5 + i as f32 * lh;
-            let wide = side - pad;
-            let picture = [rect[0] + pad, y + (lh - wide) * 0.5, rect[0] + pad + wide, y + (lh + wide) * 0.5];
-            match mark {
-                Mark::Memory(state) => chatcard::draw_glyph(buf, width, height, *state, picture, GROUND),
-                Mark::Context(level) => ctxrow::draw(buf, width, height, picture, *level),
-                Mark::Said { .. } | Mark::Name | Mark::None => {}
+        let mut band_y0 = rect[1];
+        let mut line_y = rect[1] + pad * 0.5;
+        for (b_idx, band) in bands.iter().enumerate() {
+            let count = (band.end - band.start) as f32;
+            let band_y1 = if b_idx + 1 == bands.len() { rect[3] } else { (line_y + count * lh + (section_gap - 1.0) * 0.5).round() };
+            let style = band.kind.style();
+            controls::fill(buf, width, height, [rect[0], band_y0, rect[2], band_y1], style.bg);
+            if let Some(stripe) = style.stripe {
+                controls::fill(buf, width, height, [rect[0], band_y0, rect[0] + stripe_w, band_y1], stripe);
             }
-            let ink = if let Mark::Said { person } = mark {
-                if *person { Color::rgb(0xF2, 0xC0, 0x8A) } else { Color::rgb(0xC9, 0xD6, 0xE2) }
-            } else if i == 0 || side > 0.0 || *mark == Mark::Name { Color::rgb(0xEC, 0xF2, 0xF8) } else { Color::rgb(0x9A, 0xA4, 0xB0) };
-            controls.text(fs, swash, buf, width, height, rect[0] + pad + side, y, rect[2] as i32, text, ink);
+            for idx in band.start..band.end {
+                let y = line_y + (idx - band.start) as f32 * lh;
+                let wide = side - pad;
+                let picture = [rect[0] + left_pad, y + (lh - wide) * 0.5, rect[0] + left_pad + wide, y + (lh + wide) * 0.5];
+                match said.lines[idx].0 {
+                    Mark::Memory(state) => chatcard::draw_glyph(buf, width, height, state, picture, style.bg),
+                    Mark::Context(level) => ctxrow::draw(buf, width, height, picture, level),
+                    Mark::Warn(_) | Mark::Said { .. } | Mark::Name | Mark::Meta | Mark::ContextLine | Mark::None => {}
+                }
+                controls.text(fs, swash, buf, width, height, rect[0] + left_pad + side, y, rect[2] as i32, &texts[idx], style.ink);
+            }
+            if b_idx + 1 < bands.len() {
+                controls::fill(buf, width, height, [rect[0], band_y1, rect[2], band_y1 + 1.0], DIVIDER);
+                band_y0 = band_y1 + 1.0;
+            }
+            line_y += count * lh + section_gap;
         }
         (self.ui.tip.rect, self.ui.tip.lines) = (Some(rect), texts);
     }

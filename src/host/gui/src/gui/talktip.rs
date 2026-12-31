@@ -47,18 +47,18 @@ pub(super) fn rows(text: &str, most: usize) -> Vec<String> {
 impl App {
     /// The lines of the box of the card `it`.
     pub(super) fn talk_lines(&self, it: &ChatEntry) -> Vec<(Mark, String)> {
-        let mut out: Vec<(Mark, String)> = rows(&it.title, TITLE).into_iter().map(|row| (Mark::None, row)).collect();
+        let mut out: Vec<(Mark, String)> = rows(&it.title, TITLE).into_iter().map(|row| (Mark::Name, row)).collect();
         if it.archived {
-            out.push((Mark::None, lang::say("Archived: a click opens it to be read").into_owned()));
+            out.push((Mark::Meta, lang::say("Archived: a click opens it to be read").into_owned()));
             if let Some(exact) = chatcard::exact_time_local(it.updated_at) {
-                out.push((Mark::None, lang::say(&format!("Last spoken: {exact}")).into_owned()));
+                out.push((Mark::Meta, lang::say(&format!("Last spoken: {exact}")).into_owned()));
             }
         }
         if it.deleted {
-            out.push((Mark::None, lang::say("Deleted: the record of the conversation is gone").into_owned()));
+            out.push((Mark::Meta, lang::say("Deleted: the record of the conversation is gone").into_owned()));
         }
         if it.provider == "browser" {
-            out.extend(rows(&it.provider_session, TITLE).into_iter().map(|row| (Mark::None, row))); // a remembered page: its address
+            out.extend(rows(&it.provider_session, TITLE).into_iter().map(|row| (Mark::Meta, row))); // a remembered page: its address
         }
         out.extend(it.open_session.as_deref().map(|id| self.contexts_of(id)).unwrap_or_default().into_iter().map(|(mark, line)| (mark, lang::say(&line).into_owned())));
         for (person, text) in self.ui.tip.talk.known.get(&name_of(it)).into_iter().flatten() {

@@ -28,6 +28,7 @@ fn an_orange_or_red_disc_says_which_process_made_it_so() {
     assert_eq!(said(&near)[1], format!("Largest process {}, near your limit of {}", memrow::long(limits.warn_mb * 1024), memrow::long(limits.limit_mb * 1024)));
     assert_eq!(said(&over)[1], format!("Largest process {0}, over your limit of {0}", memrow::long(limits.limit_mb * 1024)));
     assert_eq!((lines(&near, NOW)[0].0, lines(&over, NOW)[0].0), (Mark::Memory(State::Open(Orange)), Mark::Memory(State::Open(Red))));
+    assert_eq!((lines(&near, NOW)[1].0, lines(&over, NOW)[1].0), (Mark::Warn(Orange), Mark::Warn(Red)));
     assert_eq!((said(&near).len(), said(&over).len()), (3, 3), "and the context is said under it");
 }
 
@@ -36,7 +37,10 @@ fn a_disc_that_is_orange_because_the_session_is_silent_says_that_and_not_its_mem
     let it = Row { activity: "working".into(), last_active_at: NOW - 3_600, ..row(100, Some(1_000)) };
     let said = said(&it);
     assert_eq!(lines(&it, NOW)[0].0, Mark::Memory(State::Open(Orange)));
+    assert_eq!(lines(&it, NOW)[1].0, Mark::Warn(Orange));
     assert!(said.len() == 3 && said[1].starts_with("Works, but its last activity "), "{said:?}");
+    let red_stalled = Row { activity: "working".into(), last_active_at: NOW - 3_600, ..row(memrow::limits().limit_mb, Some(1_000)) };
+    assert_eq!(lines(&red_stalled, NOW)[2].0, Mark::Warn(Red));
 }
 
 #[test]
