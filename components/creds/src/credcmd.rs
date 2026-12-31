@@ -153,7 +153,8 @@ pub fn run(args: Vec<String>) {
                     usage("standard input is not the socket of a client");
                 }
                 if let Ok(bus) = crate::dbus::Conn::session() {
-                    let _ = crate::gate::serve(client, bus, &services); // it ends when the client goes
+                    let mut refresher = crate::gh_refresh::HostGhRefresher::new(&dir);
+                    let _ = crate::gate::serve_with_refresh(client, bus, &services, Some(&mut refresher)); // it ends when the client goes
                 }
             }
         }

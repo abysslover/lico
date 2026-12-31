@@ -216,32 +216,32 @@ changes = 33
 
 [[solid]]
 file = "components/creds/src/credcmd.rs"
-source = "8b513c56ebb1e33d13b79f3416ae0f43b741ef2aed621b9f188710cd4c2ed3a3"
-tests = "27fec64262fc4032d95c0a3fef5f77d8f45873ecac40d9ef4ab6df81490fe252"
+source = "0df7cab8b297c2a0dbd117e45e459684b8bbc045fa735e64cb801d81e26b0865"
+tests = "c8b1d16c718708984f04e8efd1073b2837f1f7e760a46aedab2943129f48e01a"
 changes = 21
 
 [[solid]]
 file = "components/creds/src/creds.rs"
 source = "cb163f065791e109c1115942793027a663eea56616aebba90cecaf4767511f9c"
-tests = "27fec64262fc4032d95c0a3fef5f77d8f45873ecac40d9ef4ab6df81490fe252"
+tests = "c8b1d16c718708984f04e8efd1073b2837f1f7e760a46aedab2943129f48e01a"
 changes = 9
 
 [[solid]]
 file = "components/creds/src/dbus.rs"
 source = "a76c8235a5799962b393223415f12964a5a65e97cde94be1fb7ac742b322347a"
-tests = "27fec64262fc4032d95c0a3fef5f77d8f45873ecac40d9ef4ab6df81490fe252"
+tests = "c8b1d16c718708984f04e8efd1073b2837f1f7e760a46aedab2943129f48e01a"
 changes = 55
 
 [[solid]]
 file = "components/creds/src/gate.rs"
-source = "9b3382d03c516b0e4bba1204d87f3e8253c38c465ec49fc35505b14885b2fbc4"
-tests = "27fec64262fc4032d95c0a3fef5f77d8f45873ecac40d9ef4ab6df81490fe252"
-changes = 51
+source = "d7b74fd1e16184dee726acbcf7feedf6932b4e82603adf66e28a81da4a1b3dd8"
+tests = "c8b1d16c718708984f04e8efd1073b2837f1f7e760a46aedab2943129f48e01a"
+changes = 71
 
 [[solid]]
 file = "components/creds/src/keyring.rs"
 source = "95ee605d1155ae6882b0755476b32cc671866bb089ba30165da0322210e076f4"
-tests = "27fec64262fc4032d95c0a3fef5f77d8f45873ecac40d9ef4ab6df81490fe252"
+tests = "c8b1d16c718708984f04e8efd1073b2837f1f7e760a46aedab2943129f48e01a"
 changes = 9
 
 [[solid]]
@@ -289,13 +289,13 @@ changes = 8
 [[solid]]
 file = "components/host-guard/src/account_issue.rs"
 source = "8e7b0b07d86f73e954b704848e301e5ed0c45480138c2d3428f050a5ad4e24c6"
-tests = "084600a55573348992f83d1517d48ddce978b71e9bf1aee3d4e91cc8cb4cd36d"
+tests = "54f7763061940ab74c61ac53d669ca104c5ace322fdd6d4f3366fa9caa7a2e16"
 changes = 3
 
 [[solid]]
 file = "components/host-guard/src/project_file.rs"
 source = "9bbc2514c55fc26fc032f18fdb35430fccc60ee2b20119119e4215edba662d76"
-tests = "084600a55573348992f83d1517d48ddce978b71e9bf1aee3d4e91cc8cb4cd36d"
+tests = "54f7763061940ab74c61ac53d669ca104c5ace322fdd6d4f3366fa9caa7a2e16"
 changes = 31
 
 [[solid]]

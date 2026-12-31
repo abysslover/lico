@@ -12,6 +12,8 @@ use std::io::Write;
 use lico_os::unix::net::UnixStream;
 
 use crate::dbus::{self, wipe, written, Conn, Error, RawMessage, Value};
+#[cfg(not(windows))]
+use crate::gh_refresh::{self, GhRefresh};
 
 const BUS: &str = "org.freedesktop.DBus";
 const SECRETS: &str = "org.freedesktop.secrets";
@@ -49,6 +51,8 @@ struct Gate<'a> {
     names: &'a [String],
     /// The name the bus gave to the service: a client may use it in place of the service's own.
     owner: String,
+    #[cfg(not(windows))]
+    refresher: Option<&'a mut dyn GhRefresh>,
 }
 
 fn said(values: &[Value]) -> Answer {
@@ -81,6 +85,157 @@ fn only(list: &Value, allowed: &[String]) -> Value {
     Value::Array("o".into(), kept)
 }
 
+#[cfg(not(windows))]
+fn wipe_value(value: &mut Value) {
+    match value {
+        Value::Byte(b) => unsafe { std::ptr::write_volatile(b, 0) },
+        Value::Variant(inner) => wipe_value(inner),
+        Value::Array(_, items) | Value::Struct(items) => {
+            for item in items {
+                wipe_value(item);
+            }
+        }
+        Value::DictEntry(k, v) => {
+            wipe_value(k);
+            wipe_value(v);
+        }
+        _ => {}
+    }
+}
+
+#[cfg(not(windows))]
+fn plaintext_secret_bytes(fields: &[Value]) -> Option<Vec<u8>> {
+    let params_empty = matches!(fields.get(1), Some(Value::Array(_, p)) if p.is_empty());
+    let plain_type = fields.get(3).and_then(Value::string).is_some_and(|ct| ct.is_empty() || ct.starts_with("text/plain"));
+    if fields.len() == 4 && params_empty && plain_type {
+        fields.get(2).and_then(Value::bytes)
+    } else {
+        None
+    }
+}
+
+#[cfg(not(windows))]
+fn secret_needs_refresh(fields: &[Value], now_unix: i64) -> bool {
+    let Some(mut bytes) = plaintext_secret_bytes(fields) else {
+        return false;
+    };
+    let stale = gh_refresh::needs_refresh(&bytes, now_unix, gh_refresh::SKEW_SECS);
+    wipe(&mut bytes);
+    stale
+}
+
+#[cfg(not(windows))]
+fn item_attributes(keyring: &mut Conn, item_path: &str) -> Option<Vec<(String, String)>> {
+    let got = keyring.call(SECRETS, item_path, PROPERTIES, "Get", &[Value::Str(ITEM.into()), Value::Str("Attributes".into())]).ok()?;
+    let Value::Variant(inner) = got.first()? else { return None };
+    let pairs = inner.items()?;
+    let mut out = Vec::with_capacity(pairs.len());
+    for pair in pairs {
+        if let Value::DictEntry(k, v) = pair {
+            if let (Some(ks), Some(vs)) = (k.string(), v.string()) {
+                out.push((ks.to_string(), vs.to_string()));
+            }
+        }
+    }
+    Some(out)
+}
+
+#[cfg(not(windows))]
+fn refresh_target(keyring: &mut Conn, names: &[String], item_path: &str) -> Option<(String, String, Option<String>)> {
+    let attrs = item_attributes(keyring, item_path)?;
+    let service = attrs.iter().find(|(k, _)| k == "service").map(|(_, v)| v.as_str())?;
+    if !names.iter().any(|n| n == service) {
+        return None;
+    }
+    let host = gh_refresh::refreshable_host(service)?;
+    let paired = format!("gh:{host}");
+    if !names.iter().any(|n| n == &paired) {
+        return None;
+    }
+    let username = attrs.iter().find(|(k, _)| k == "username").map(|(_, v)| v.clone());
+    Some((service.to_string(), host.to_string(), username))
+}
+
+#[cfg(not(windows))]
+fn find_item_path(keyring: &mut Conn, service: &str, username: Option<&str>, fallback: &str) -> String {
+    let wanted = Value::Array(
+        "{ss}".into(),
+        vec![Value::DictEntry(Box::new(Value::Str("service".into())), Box::new(Value::Str(service.into())))],
+    );
+    let Ok(found) = keyring.call(SECRETS, ROOT, SERVICE, "SearchItems", &[wanted]) else {
+        return fallback.to_string();
+    };
+    let paths: Vec<String> = found
+        .first()
+        .and_then(Value::items)
+        .unwrap_or_default()
+        .iter()
+        .filter_map(Value::string)
+        .map(str::to_string)
+        .collect();
+    if paths.is_empty() {
+        return fallback.to_string();
+    }
+    if let Some(user) = username {
+        for path in &paths {
+            if let Some(attrs) = item_attributes(keyring, path) {
+                if attrs.iter().any(|(k, v)| k == "username" && v == user) {
+                    return path.clone();
+                }
+            }
+        }
+        return fallback.to_string();
+    }
+    if let [only] = paths.as_slice() {
+        return only.clone();
+    }
+    fallback.to_string()
+}
+
+#[cfg(not(windows))]
+fn read_secret_struct(keyring: &mut Conn, item_path: &str, session_path: &str) -> Option<Value> {
+    let mut values = keyring.call(SECRETS, item_path, ITEM, "GetSecret", &[Value::Path(session_path.to_string())]).ok()?;
+    if matches!(values.as_slice(), [Value::Struct(_)]) {
+        Some(values.remove(0))
+    } else {
+        for v in &mut values {
+            wipe_value(v);
+        }
+        None
+    }
+}
+
+#[cfg(not(windows))]
+fn refresh_secret_value(
+    keyring: &mut Conn,
+    names: &[String],
+    refresher: &mut dyn GhRefresh,
+    item_path: &str,
+    session_path: &str,
+    fields: &[Value],
+) -> Option<Value> {
+    let now = refresher.now_unix();
+    if !secret_needs_refresh(fields, now) {
+        return None;
+    }
+    let (service, host, username) = refresh_target(keyring, names, item_path)?;
+    let _guard = refresher.lock_host(&host)?;
+    let now_locked = refresher.now_unix();
+    let current_path = find_item_path(keyring, &service, username.as_deref(), item_path);
+    if let Some(mut reread) = read_secret_struct(keyring, &current_path, session_path) {
+        let still_stale = reread.items().is_some_and(|items| secret_needs_refresh(items, now_locked));
+        if !still_stale {
+            return Some(reread);
+        }
+        wipe_value(&mut reread);
+    }
+    if !refresher.try_refresh(&host) {
+        return None;
+    }
+    let refreshed_path = find_item_path(keyring, &service, username.as_deref(), item_path);
+    read_secret_struct(keyring, &refreshed_path, session_path)
+}
+
 impl Gate<'_> {
     /// The paths of the entries the names allow, as the service says them now.
     fn allowed(&mut self) -> Result<Vec<String>, String> {
@@ -111,6 +266,68 @@ impl Gate<'_> {
         said(&lists.iter().map(|list| only(list, &allowed)).collect::<Vec<_>>())
     }
 
+    #[cfg(not(windows))]
+    fn maybe_refresh_secret(&mut self, item_path: &str, session_path: Option<&str>, mut answer: (String, Vec<u8>)) -> (String, Vec<u8>) {
+        let Some(session_path) = session_path else { return answer };
+        if self.refresher.is_none() {
+            return answer;
+        }
+        let Ok(mut values) = dbus::values(&answer.0, &answer.1) else {
+            return answer;
+        };
+        let fresh = match (values.first().and_then(Value::items), self.refresher.as_deref_mut()) {
+            (Some(fields), Some(refresher)) => refresh_secret_value(&mut self.keyring, self.names, refresher, item_path, session_path, fields),
+            _ => None,
+        };
+        for v in &mut values {
+            wipe_value(v);
+        }
+        if let Some(mut fresh_val) = fresh {
+            let replaced = written(std::slice::from_ref(&fresh_val));
+            wipe_value(&mut fresh_val);
+            wipe(&mut answer.1);
+            replaced
+        } else {
+            answer
+        }
+    }
+
+    #[cfg(not(windows))]
+    fn maybe_refresh_secrets(&mut self, session_path: Option<&str>, mut answer: (String, Vec<u8>)) -> (String, Vec<u8>) {
+        let Some(session_path) = session_path else { return answer };
+        if self.refresher.is_none() {
+            return answer;
+        }
+        let Ok(mut values) = dbus::values(&answer.0, &answer.1) else {
+            return answer;
+        };
+        if let (Some(Value::Array(_, entries)), Some(refresher)) = (values.first_mut(), self.refresher.as_deref_mut()) {
+            for entry in entries.iter_mut() {
+                if let Value::DictEntry(key, val) = entry {
+                    let req_path = key.string().map(str::to_string);
+                    let fresh = match (req_path.as_deref(), val.items()) {
+                        (Some(path), Some(fields)) => refresh_secret_value(&mut self.keyring, self.names, refresher, path, session_path, fields),
+                        _ => None,
+                    };
+                    if let Some(fresh_val) = fresh {
+                        wipe_value(val);
+                        **val = fresh_val;
+                    }
+                }
+            }
+            let out = written(&values);
+            wipe(&mut answer.1);
+            for v in &mut values {
+                wipe_value(v);
+            }
+            return out;
+        }
+        for v in &mut values {
+            wipe_value(v);
+        }
+        answer
+    }
+
     fn answer(&mut self, call: &mut RawMessage) -> Answer {
         let sig = call.signature.clone().unwrap_or_default();
         let given = dbus::values(&sig, &call.body).map_err(remote)?;
@@ -131,7 +348,14 @@ impl Gate<'_> {
                 if sig != "aoo" || wanted.iter().any(|p| !p.string().is_some_and(|p| allowed.iter().any(|a| a == p))) {
                     return refused(NOTHING);
                 }
-                self.pass(call)
+                let answer = self.pass(call)?;
+                #[cfg(not(windows))]
+                {
+                    let session_path = given.get(1).and_then(Value::string);
+                    Ok(self.maybe_refresh_secrets(session_path, answer))
+                }
+                #[cfg(windows)]
+                Ok(answer)
             }
             (SERVICE, "Unlock") if path == ROOT && sig == "ao" => self.open_already(&given),
             (COLLECTION, "SearchItems") if is_collection(path) => self.pass_lists(call),
@@ -140,7 +364,14 @@ impl Gate<'_> {
                 if !self.allowed()?.iter().any(|a| a == path) {
                     return refused(NOTHING);
                 }
-                self.pass(call)
+                let answer = self.pass(call)?;
+                #[cfg(not(windows))]
+                {
+                    let session_path = given.first().and_then(Value::string);
+                    Ok(self.maybe_refresh_secret(path, session_path, answer))
+                }
+                #[cfg(windows)]
+                Ok(answer)
             }
             (PROPERTIES, "Get" | "GetAll") => self.properties(call, path, member, &given),
             _ => refused(DENIED),
@@ -242,10 +473,38 @@ fn head(serial: u32, from: &str, sig: String) -> Vec<Value> {
 }
 
 /// Serves one client until it goes: `keyring` is a connection to the bus of the person, `names` what the account may read.
-pub(crate) fn serve(mut client: UnixStream, mut keyring: Conn, names: &[String]) -> Result<(), Error> {
+#[cfg(test)]
+pub(crate) fn serve(client: UnixStream, keyring: Conn, names: &[String]) -> Result<(), Error> {
+    #[cfg(not(windows))]
+    {
+        serve_with_refresh(client, keyring, names, None)
+    }
+    #[cfg(windows)]
+    {
+        let (owner, keyring) = service_owner(keyring);
+        run_gate(client, Gate { keyring, names, owner })
+    }
+}
+
+/// Serves one client until it goes, optionally refreshing expiring `gh:_refreshable:<host>` entries host-side.
+#[cfg(not(windows))]
+pub fn serve_with_refresh<'a>(
+    client: UnixStream,
+    keyring: Conn,
+    names: &'a [String],
+    refresher: Option<&'a mut dyn GhRefresh>,
+) -> Result<(), Error> {
+    let (owner, keyring) = service_owner(keyring);
+    run_gate(client, Gate { keyring, names, owner, refresher })
+}
+
+fn service_owner(mut keyring: Conn) -> (String, Conn) {
     let _ = keyring.call(BUS, "/org/freedesktop/DBus", BUS, "StartServiceByName", &[Value::Str(SECRETS.into()), Value::U32(0)]); // one that is not there is said by the next line
     let owner = keyring.call(BUS, "/org/freedesktop/DBus", BUS, "GetNameOwner", &[Value::Str(SECRETS.into())]).ok().and_then(|v| v.first().and_then(Value::string).map(str::to_string)).unwrap_or_default();
-    let mut gate = Gate { keyring, names, owner };
+    (owner, keyring)
+}
+
+fn run_gate(mut client: UnixStream, mut gate: Gate<'_>) -> Result<(), Error> {
     greet(&mut client)?;
     let mut serial = 0;
     loop {
@@ -280,3 +539,7 @@ pub(crate) fn serve(mut client: UnixStream, mut keyring: Conn, names: &[String])
 #[cfg(test)]
 #[path = "../../../tests/components/creds/unit/gate_tests.rs"]
 mod tests;
+
+#[cfg(all(test, not(windows)))]
+#[path = "../../../tests/components/creds/unit/gate_refresh_tests.rs"]
+mod refresh_tests;

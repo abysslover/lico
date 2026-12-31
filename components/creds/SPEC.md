@@ -1,4 +1,4 @@
-# lico-creds 0.0.6: the specification
+# lico-creds 0.0.7: the specification
 
 **Purpose.** Manage Lico credentials fail-closed via the desktop Secret Service (`org.freedesktop.secrets`) and an owner-only metadata index. Secrets never appear on command lines, in metadata files, or in logs; they enter `lico-cred` on standard input and leave only on standard output to callers (`helper`, `broker`).
 
@@ -10,7 +10,8 @@
 | `keyring` | `Error` (`NoBus`, `NoService`, `NoDefault`, `Locked`, `NotFound`, `Failed`, `action`, `exit_code`), `Store` (`open`, `set`, `get`, `delete`, `services`: the names in the attribute `service` with the number of their entries, no secret), `wipe_secret` |
 | `creds` | `file`, `random_ref`, `list`, `add`, `find`, `remove` |
 | `credcmd` | `run(args: Vec<String>)` (`status`, `list`, `add`, `remove`, `broker`, `helper`, `services`, `gate --service NAME...`: one client on standard input) |
-| `gate` | `valid_name`, `MAX_NAMES` (32), `MAX_NAME` (128 bytes); inside the component `serve(client, keyring, names)`: a bus with the Secret Service alone, for reading alone, and of it only the entries whose `service` is one of the names |
+| `gate` | `valid_name`, `MAX_NAMES` (32), `MAX_NAME` (128 bytes), `serve_with_refresh(client, keyring, names, refresher)`; inside the component `serve(client, keyring, names)`: a bus with the Secret Service alone, for reading alone, and of it only the entries whose `service` is one of the names |
+| `gh_refresh` | (non-Windows) `SKEW_SECS` (600), `COOLDOWN_SECS` (60), `REFRESH_WAIT_SECS` (60), `refreshable_host`, `parse_rfc3339_unix`, `needs_refresh`, `GhRefresh`, `HostGhRefresher`: host-side serialized refresh of expiring plaintext `gh:_refreshable:<host>` records when `gh:<host>` is also allowed |
 
 Private to the component (0.0.3, M30-P18): `dbus::session_stream(address, runtime_dir)` says where the bus is found from the two values of the environment, `Conn::over(stream)` makes a connection of a stream that is already open, `Store::over(conn)` a store of a connection. `Conn::session()` and `Store::open()` are those with the environment read; no name and no answer of the public API changed.
 
@@ -43,6 +44,8 @@ No test reaches a bus or a keyring of the machine, and no real secret is used.
 - The four source files are held by these tests (`tests/solid.toml`, M30-P18): a small fault inside any of them is noticed here.
 
 ## Changes
+
+0.0.7: `gh_refresh` and `gate::serve_with_refresh`: transparent host-side auto-refresh for expiring plaintext `gh:_refreshable:<host>` entries when `gh:<host>` is also allowed, serialized by `flock` with cooldown and bounded wait without killing rotating refreshes (M33-P85).
 
 0.0.5: `Store::entries` and `Store::put` with the commands `entries` and `put`: whose entries a service has, and one that is renewed or made (M33-P29).
 

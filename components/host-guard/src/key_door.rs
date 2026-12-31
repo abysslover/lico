@@ -23,6 +23,23 @@ pub struct Credential {
     pub dir: PathBuf,
 }
 
+const GATE_ENV: &[&str] = &[
+    "HOME",
+    "GH_CONFIG_DIR",
+    "XDG_CONFIG_HOME",
+    "XDG_STATE_HOME",
+    "HTTPS_PROXY",
+    "HTTP_PROXY",
+    "ALL_PROXY",
+    "NO_PROXY",
+    "https_proxy",
+    "http_proxy",
+    "all_proxy",
+    "no_proxy",
+    "SSL_CERT_FILE",
+    "SSL_CERT_DIR",
+];
+
 impl Credential {
     /// The command with the words `words`: it has the bus of the person and nothing else of the host's surroundings.
     pub fn command(&self, words: &[&str]) -> Command {
@@ -30,6 +47,17 @@ impl Credential {
         let mut command = Command::new(&self.program);
         command.args(&self.args).arg("--data-dir").arg(&self.dir).args(words).env_bare().stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
         for key in ["PATH", "DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR"] {
+            if let Some(value) = std::env::var_os(key) {
+                command.env(key, value);
+            }
+        }
+        command
+    }
+
+    /// The `gate` command: like `command`, plus owner config/profile and proxy/TLS vars used for host-side `gh` token refresh.
+    pub fn gate_command(&self, words: &[&str]) -> Command {
+        let mut command = self.command(words);
+        for key in GATE_ENV {
             if let Some(value) = std::env::var_os(key) {
                 command.env(key, value);
             }
@@ -82,7 +110,7 @@ impl Door {
                 }
                 let (held, names, credential) = (held.clone(), names.clone(), credential.clone());
                 std::thread::spawn(move || {
-                    let mut command = credential.command(&["gate"]);
+                    let mut command = credential.gate_command(&["gate"]);
                     for name in names() {
                         command.arg("--service").arg(name);
                     }

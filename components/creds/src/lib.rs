@@ -4,6 +4,8 @@ pub mod credcmd;
 pub mod creds;
 pub mod dbus;
 pub mod gate;
+#[cfg(not(windows))]
+pub mod gh_refresh;
 pub mod keyring;
 #[cfg(windows)]
 mod keyring_win;

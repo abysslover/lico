@@ -848,7 +848,7 @@ dependencies = [
 
 [[package]]
 name = "lico-creds"
-version = "0.0.6"
+version = "0.0.7"
 dependencies = [
  "lico-os",
  "serde_json",
@@ -1060,7 +1060,7 @@ dependencies = [
 
 [[package]]
 name = "lico-host-guard"
-version = "0.0.21"
+version = "0.0.22"
 dependencies = [
  "lico-core",
  "lico-host-guard",

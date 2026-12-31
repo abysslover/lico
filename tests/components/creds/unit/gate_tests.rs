@@ -155,7 +155,13 @@ fn a_library_that_asks_to_unlock_first_is_told_what_is_open_and_nothing_is_unloc
     assert!(asked(&seen, "Unlock").is_empty());
     let locked = |call: &Call| if call.member == "Get" { returned(call.serial, "v", Bytes::new().sig("b").u32(1)) } else { keyring(call) };
     let (stream, serving) = bus(locked);
-    let mut gate = Gate { keyring: Conn::over(stream).unwrap(), names: &["atlassian-api".into()], owner: OWNER.into() };
+    let mut gate = Gate {
+        keyring: Conn::over(stream).unwrap(),
+        names: &["atlassian-api".into()],
+        owner: OWNER.into(),
+        #[cfg(not(windows))]
+        refresher: None,
+    };
     assert_eq!(gate.open_already(&[list(&[MINE, LOGIN])]).unwrap(), written(&[list(&[]), Value::Path("/".into())]), "a locked one is left out");
     drop(gate);
     serving.join().unwrap();

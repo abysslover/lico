@@ -66,3 +66,47 @@ fn an_address_is_written_with_the_signs_a_bus_address_may_have() {
     assert_eq!(door.address(), "unix:path=/tmp/%ed%9a%8c%20a%2cb%3bc%3dd/keys.sock");
     std::mem::forget(door); // there is no such file
 }
+
+#[test]
+fn gate_command_forwards_owner_gh_and_proxy_env_while_command_stays_bare() {
+    let cred = Credential { program: "/bin/true".into(), args: vec![], dir: "/d".into() };
+    let plain_cmd = cred.command(&["status"]);
+    let gate_cmd = cred.gate_command(&["gate"]);
+    let env_map = |cmd: &Command| -> std::collections::HashMap<String, String> {
+        cmd.get_envs()
+            .filter_map(|(k, v)| Some((k.to_string_lossy().into_owned(), v?.to_string_lossy().into_owned())))
+            .collect()
+    };
+    let plain_env = env_map(&plain_cmd);
+    let gate_env = env_map(&gate_cmd);
+    for key in [
+        "HOME",
+        "GH_CONFIG_DIR",
+        "XDG_CONFIG_HOME",
+        "XDG_STATE_HOME",
+        "HTTPS_PROXY",
+        "HTTP_PROXY",
+        "NO_PROXY",
+        "SSL_CERT_FILE",
+        "SSL_CERT_DIR",
+    ] {
+        assert!(!plain_env.contains_key(key), "command() must not forward {key}");
+        if let Some(expected) = std::env::var_os(key) {
+            assert_eq!(gate_env.get(key).map(String::as_str), expected.to_str(), "gate_command() mismatch for {key}");
+        }
+    }
+    // GATE_ENV itself explicitly enumerates the required keys.
+    for key in [
+        "HOME",
+        "GH_CONFIG_DIR",
+        "XDG_CONFIG_HOME",
+        "XDG_STATE_HOME",
+        "HTTPS_PROXY",
+        "HTTP_PROXY",
+        "NO_PROXY",
+        "SSL_CERT_FILE",
+        "SSL_CERT_DIR",
+    ] {
+        assert!(GATE_ENV.contains(&key), "missing {key} in GATE_ENV");
+    }
+}
