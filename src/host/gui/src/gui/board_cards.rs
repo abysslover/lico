@@ -3,14 +3,15 @@
 //! boxes, the columns of a row, round choices, a tick box, buttons and the box of the note, each on the line it stands for, so a click on a picture is a click on its line. When the window is too small
 //! for the columns nothing is painted over the text and the lines show as they are.
 
-use cosmic_text::{Color, SwashCache};
+use cosmic_text::{Attrs, AttrsList, Buffer, BufferLine, Color, Family, FontSystem, LineEnding, Metrics, Shaping, SwashCache, Wrap};
 
 use super::super::super::board_ui::{columns, note_shown, tab_boxes, ColSpec, Look, Mark, DASHBOARD_COLS, WORDS_COLS};
-use super::super::super::controls::{self, Action};
+use super::super::super::controls::{self, Action, Controls};
 use super::super::super::{App, BACKGROUND};
 use super::icons::{self, Icon};
 use super::login_cards::{DIM, OK};
 use super::picker::{FILL, GREY_INK, INK, LIT, RING};
+use super::super::search;
 use super::super::super::dashboard_ui::{one_row, Line, Row};
 use super::super::super::numbers_view::CLOSE;
 use super::numbers_paint;
@@ -87,6 +88,53 @@ fn mark_colour(mark: Mark) -> u32 {
         Mark::Withdrawn => GREY_INK,
         Mark::Neutral => RECORDED,
     }
+}
+
+/// Paints a single-line `Search words` label with amber pills and high-contrast ink on every matched term (`M33-P91`).
+#[allow(clippy::too_many_arguments)]
+fn paint_highlighted_text(
+    controls: &mut Controls,
+    fs: &mut FontSystem,
+    swash: &mut SwashCache,
+    buf: &mut [u32],
+    (width, height): (usize, usize),
+    (x, y0, y1, ty, clip, air): (f32, f32, f32, f32, i32, f32),
+    text: &str,
+    ink: Color,
+    terms: &[String],
+) -> f32 {
+    let ranges = search::match_ranges(text, terms);
+    if ranges.is_empty() {
+        return controls.text(fs, swash, buf, width, height, x, ty, clip, text, ink);
+    }
+    let s = controls.scale;
+    let fp = if controls.font_px <= 0.0 { 14.0 } else { controls.font_px };
+    let lh = fp + 4.0;
+    let mut b = Buffer::new(fs, Metrics::new(fp * s, lh * s));
+    b.set_wrap(Wrap::None);
+    b.set_size(Some(4000.0), Some(lh * s));
+    let base = Attrs::new().family(Family::Monospace);
+    let attrs = search::tint_match_ranges(AttrsList::new(&base), &ranges, search::KEYWORD_INK);
+    b.lines.clear();
+    b.lines.push(BufferLine::new(text, LineEnding::None, attrs, Shaping::Advanced));
+    b.shape_until_scroll(fs, true);
+    let mut w = 0.0f32;
+    let mut glyphs = Vec::new();
+    for run in b.layout_runs() {
+        w = w.max(run.line_w);
+        for g in run.glyphs {
+            glyphs.push((g.start, g.end, g.x, g.x + g.w));
+        }
+    }
+    for (gx0, gx1) in search::span_x_boxes(glyphs, &ranges) {
+        let px0 = (x + gx0 - 1.0).max(x);
+        let px1 = (x + gx1 + 1.0).min(clip as f32);
+        if px1 > px0 {
+            controls::fill(buf, width, height, [px0, y0 + air, px1, y1 - air], search::KEYWORD_BG);
+        }
+    }
+    lico_gui_primitives::pixels::blit(&mut b, fs, swash, buf, width, height, x as i32, ty as i32, clip, ink);
+    w
 }
 
 /// Lines to draw by their looks: where each stands (`ranges`), and between which two edges and up to where the ground is cleared (`across`).
@@ -182,12 +230,13 @@ impl App {
         let (note_at, note_marked) = (at + self.preedit.len(), self.ed.selection_range().filter(|_| self.preedit.is_empty()));
         let mouse = (self.ui.mouse.0 as f32, self.ui.mouse.1 as f32);
         let card = self.context_asked().is_none(); // (the choices of a card are the asker's words)
+        let words_board = specs == WORDS_COLS; // (its rows stand close together)
+        let words_terms = if words_board { self.words_highlight_terms() } else { Vec::new() };
         let Some(fs) = self.font_system.as_mut() else { return };
         let swash = self.ui.list_swash.get_or_insert_with(SwashCache::new);
         let controls = &mut self.ui.controls;
         let (label_h, pad, air) = ((controls.font_px + 4.0) * controls.scale, (8.0 * s).round(), s.round().max(1.0));
         let ring = (2.0 * s).round().max(2.0);
-        let words_board = specs == WORDS_COLS; // (its rows stand close together)
         let mut geom: Vec<(&'static str, usize, [f32; 4])> = Vec::new();
         let boxes = choice_boxes(looks, ranges, above.as_ref(), mouse, (x0 + (IN_CARD as f32 - 1.0) * cw, x1));
         for (i, look) in looks.iter().enumerate() {
@@ -294,7 +343,11 @@ impl App {
                         }
                         let own = (k < 3 && !(words_board && k == 2)).then(lico_gui_primitives::lang::as_is); // a title and a name
                         let word = if words_board { word.clone() } else { one_row(word, span.1 - span.0 + usize::from(k == 0)) };
-                        let w = controls.text(fs, swash, buf, width, height, x, ty, clip, &word, Color(if k == 1 { INK } else { DIM }));
+                        let w = if words_board && k == 1 && !words_terms.is_empty() {
+                            paint_highlighted_text(controls, fs, swash, buf, (width, height), (x, y0, y1, ty, clip, air), &word, Color(INK), &words_terms)
+                        } else {
+                            controls.text(fs, swash, buf, width, height, x, ty, clip, &word, Color(if k == 1 { INK } else { DIM }))
+                        };
                         drop(own);
                         if what {
                             let x = (x + w).min(clip as f32) + 2.0 * cw;
@@ -384,7 +437,11 @@ impl App {
                     controls::fill(buf, width, height, line, ground);
                     let x = x0 + (INDENT + spans.get(1).map_or(0, |s| s.0)) as f32 * cw;
                     let _own = lico_gui_primitives::lang::as_is();
-                    controls.text(fs, swash, buf, width, height, x, ty, x1 as i32, words, Color(DIM));
+                    if words_board && !words_terms.is_empty() {
+                        paint_highlighted_text(controls, fs, swash, buf, (width, height), (x, y0, y1, ty, x1 as i32, air), words, Color(DIM), &words_terms);
+                    } else {
+                        controls.text(fs, swash, buf, width, height, x, ty, x1 as i32, words, Color(DIM));
+                    }
                 }
                 Look::Note => {
                     let x = x0 + IN_CARD as f32 * cw;

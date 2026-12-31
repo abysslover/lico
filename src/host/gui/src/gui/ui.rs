@@ -33,7 +33,7 @@ pub(crate) use row::{back_at, clock_text, ctxrow, icon_argb, icon_of, memrow, Ro
 #[path = "clip.rs"]
 pub(super) mod clip;
 #[path = "search.rs"]
-mod search;
+pub(crate) mod search;
 #[path = "tabs.rs"]
 mod tabs;
 #[path = "tab_drag.rs"]
@@ -528,6 +528,7 @@ impl App {
 
     /// Go to a session: its view is attached, the one before is detached (its draft stays with it).
     pub(crate) fn switch_to(&mut self, id: &str) {
+        self.words_clear_lit_if_other(id);
         self.park_active_call_draft();
         self.tab_opened_again(id);
         (self.ui.scroll, self.ui.scroll_cut) = (0, 0);
@@ -563,6 +564,7 @@ impl App {
 
     /// Back to the start screen: no session is shown, nothing is ended.
     pub(crate) fn go_start(&mut self) {
+        self.ui.words.lit_session = None;
         self.park_active_call_draft();
         (self.ui.scroll, self.ui.scroll_cut) = (0, 0);
         self.ui.sel = None;

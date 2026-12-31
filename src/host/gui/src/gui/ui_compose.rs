@@ -84,6 +84,15 @@ impl App {
         let voice_prompt = self.ui.panel.is_none()
             && !self.ed.text().is_empty()
             && self.ui.voice.has_draft(&self.prompt_target_id());
+        let search_terms: Vec<String> = if is_tx && self.ui.search.open && !self.ui.search.query.is_empty() {
+            search::highlight_terms(&self.ui.search.query, false)
+        } else if is_tx && self.ui.words.lit_session.as_deref() == Some(session_sel.as_str()) {
+            self.words_highlight_terms()
+        } else if !is_tx && self.words_tab_active() {
+            self.words_highlight_terms()
+        } else {
+            Vec::new()
+        };
         let fs = self.font_system.as_mut()?;
         let (mut first, mut end, mut used) = if is_tx { (lines.len(), lines.len(), 0) } else { (0, 0, 0) };
         if is_tx {
@@ -115,6 +124,7 @@ impl App {
         } else {
             Vec::new()
         };
+        const SEARCH_HIT_TAG: u8 = 249;
         const PROMPT_TOKEN_TAG: u8 = 250;
         const PROMPT_VOICE_TAG: u8 = 251;
         let mut prev_styles = std::mem::take(&mut self.ui.line_styles);
@@ -123,14 +133,16 @@ impl App {
             let mut pool: HashMap<(u8, String), Vec<BufferLine>> = HashMap::new();
             for (idx, line) in std::mem::take(&mut buffer.lines).into_iter().enumerate() {
                 let tag = prev_styles.get(idx).copied().unwrap_or(0);
-                pool.entry((tag, line.text().to_string())).or_default().push(line);
+                if tag != SEARCH_HIT_TAG {
+                    pool.entry((tag, line.text().to_string())).or_default().push(line);
+                }
             }
-            let plain = |s| (0u8, 0u16, s, None, None);
-            let mut wanted: Vec<(u8, u16, &str, Option<&Vec<filetitle::Title>>, Option<&[std::ops::Range<usize>]>)> = if top_lines { text.split('\n').map(plain).collect() } else { Vec::new() };
+            let plain = |s| (0u8, 0u16, s, None, None, false);
+            let mut wanted: Vec<(u8, u16, &str, Option<&Vec<filetitle::Title>>, Option<&[std::ops::Range<usize>]>, bool)> = if top_lines { text.split('\n').map(plain).collect() } else { Vec::new() };
             wanted.extend(lines[first..end].iter().enumerate().map(|(n, l)| {
                 let titles = titles.get(&(first + n));
                 let tag = if is_tx { 1 + (l.3 & super::super::transcript::STYLE_MASK) as u8 + titles.map_or(0, |_| filetitle::TAG) + super::super::transcript::whose(l.3) } else { 0 };
-                (tag, l.3, l.2.as_str(), titles, None)
+                (tag, l.3, l.2.as_str(), titles, None, true)
             }));
             wanted.extend(std::iter::repeat_n(plain(" "), blank)); // (a space: an empty line would have no height)
             wanted.extend(status_said.as_deref().map(plain));
@@ -143,17 +155,19 @@ impl App {
                 } else {
                     (0, 0)
                 };
-                wanted.push((tag, role, row_text.as_str(), None, spans));
+                wanted.push((tag, role, row_text.as_str(), None, spans, false));
             }
             if let Some(note) = &pv.note {
                 wanted.push(plain(note.as_str()));
             }
             prev_styles.clear();
             prev_styles.reserve(wanted.len());
-            for (tag, role, line_text, titles, token_spans) in wanted {
-                prev_styles.push(tag);
-                let kept = pool.get_mut(&(tag, line_text.to_string())).and_then(Vec::pop);
-                let kept = kept.or_else(|| buffer.lines.last().filter(|l| line_text == " " && l.text() == " ").cloned()); // (the blank rows are one line, many times)
+            for (tag, role, line_text, titles, token_spans, is_body) in wanted {
+                let hl = if is_body && !search_terms.is_empty() { search::match_ranges(line_text, &search_terms) } else { Vec::new() };
+                let eff_tag = if !hl.is_empty() { SEARCH_HIT_TAG } else { tag };
+                prev_styles.push(eff_tag);
+                let kept = if eff_tag == SEARCH_HIT_TAG { None } else { pool.get_mut(&(eff_tag, line_text.to_string())).and_then(Vec::pop) };
+                let kept = kept.or_else(|| buffer.lines.last().filter(|l| eff_tag == 0 && line_text == " " && l.text() == " ").cloned()); // (the blank rows are one line, many times)
                 let line = kept.unwrap_or_else(|| {
                     let tx_line = tag > 0 && tag != PROMPT_TOKEN_TAG && tag != PROMPT_VOICE_TAG;
                     let written = if tx_line { lico_gui_transcript::marks::written(line_text, role) } else { line_text.into() };
@@ -167,6 +181,7 @@ impl App {
                     } else {
                         attrs
                     };
+                    let attrs = if !hl.is_empty() { search::tint_match_ranges(attrs, &hl, search::KEYWORD_INK) } else { attrs };
                     BufferLine::new(line_text, LineEnding::None, attrs, Shaping::Advanced)
                 });
                 buffer.lines.push(line);
@@ -279,7 +294,7 @@ impl App {
             corner: if self.ui.markers { 16 } else { 0 },
             overlay: Overlay {
                 menu: overlay_menu,
-                selection: self.ui.sel.is_some() || !self.ed.sel_rects.is_empty() || self.ui.links.hover.is_some() || self.ui.peek.editor_hover.is_some(), search: self.ui.search.open || search_bar.is_some(),
+                selection: self.ui.sel.is_some() || !self.ed.sel_rects.is_empty() || self.ui.links.hover.is_some() || self.ui.peek.editor_hover.is_some(), search: self.ui.search.open || search_bar.is_some() || !search_terms.is_empty(),
                 panel: panel_view.is_some() || over_chat, // a question over the conversation dims it: rows kept from the last frame would be dimmed again
                 approval: bar.is_some(),
                 preedit: !self.preedit.is_empty(),
@@ -325,8 +340,31 @@ impl App {
         if is_tx && self.ui.search.open {
             for (y0, y1, idx, _) in &self.ui.hit_lines {
                 if let Some(active) = view.lines.get(*idx).and_then(|(seq, _)| self.ui.search.line_kind(&session_sel, *seq)) {
-                    let bg = if active { 0xFF5A_4314 } else { 0xFF2B_2412 };
+                    let bg = if active { search::MATCH_ROW_ACTIVE } else { search::MATCH_ROW_OTHER };
                     rect(&mut buf, width, height, chat_l as i32, *y0 as i32, main_w as i32, (*y1 - *y0) as i32, bg);
+                }
+            }
+        }
+        if !search_terms.is_empty() {
+            let max_x = (chat_l + main_w) as f32;
+            for run in view.buffer.layout_runs() {
+                if run.line_i < base || first + (run.line_i - base) >= end {
+                    continue;
+                }
+                let ranges = search::match_ranges(run.text, &search_terms);
+                if ranges.is_empty() {
+                    continue;
+                }
+                let active = is_tx && self.ui.search.open && lines.get(first + (run.line_i - base)).and_then(|l| self.ui.search.line_kind(&session_sel, l.1)) == Some(true);
+                let pill_bg = if active { search::KEYWORD_BG_ACTIVE } else { search::KEYWORD_BG };
+                let py = (oy as f32 + run.line_top).round() as i32;
+                let ph = run.line_height.ceil().max(1.0) as i32;
+                for (gx0, gx1) in search::span_x_boxes(run.glyphs.iter().map(|g| (g.start, g.end, g.x, g.x + g.w)), &ranges) {
+                    let px0 = (ox as f32 + gx0 - 1.0).max(chat_l as f32);
+                    let px1 = (ox as f32 + gx1 + 1.0).min(max_x);
+                    if px1 > px0 {
+                        rect(&mut buf, width, height, px0.floor() as i32, py, (px1 - px0).ceil() as i32, ph, pill_bg);
+                    }
                 }
             }
         }

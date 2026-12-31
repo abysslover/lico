@@ -171,6 +171,8 @@ pub struct Words {
 pub struct WordsStore {
     by_host: HashMap<Option<String>, Words>,
     shown: Option<String>,
+    /// Session opened directly from a `Search words` hit so matched keywords remain highlighted until another session is opened or the Search tab closes (`M33-P91`).
+    pub(crate) lit_session: Option<String>,
 }
 
 impl WordsStore {
@@ -360,6 +362,22 @@ impl App {
         Some(self.words_ref()?.looks(self.clock_now()))
     }
 
+    /// Highlight terms for the active `Search words` query (`M33-P91`).
+    pub(crate) fn words_highlight_terms(&self) -> Vec<String> {
+        let Some(w) = self.ui.words.current() else { return Vec::new() };
+        if w.asked.is_empty() || w.pending != 0 {
+            return Vec::new();
+        }
+        super::ui::search::highlight_terms(&w.asked, true)
+    }
+
+    /// Clears session-level `Search words` transcript highlighting when navigating away (`M33-P91`).
+    pub(crate) fn words_clear_lit_if_other(&mut self, session: &str) {
+        if self.ui.words.lit_session.as_deref().is_some_and(|s| s != session) {
+            self.ui.words.lit_session = None;
+        }
+    }
+
     fn words_open(&self) -> bool {
         self.ui.panel.as_ref().is_some_and(|p| p.step == Step::Words)
     }
@@ -405,6 +423,7 @@ impl App {
     /// Closes the dedicated Search tab explicitly (hiding the panel if active).
     pub(crate) fn words_tab_close(&mut self) {
         self.ui.words_tab_open = false;
+        self.ui.words.lit_session = None;
         if self.words_tab_active() {
             self.panel_close();
         }
@@ -429,6 +448,7 @@ impl App {
     pub(crate) fn words_ask(&mut self, text: &str) {
         let there = self.ui.sidebar.ssh_host.clone();
         self.ui.words.shown = there.clone();
+        self.ui.words.lit_session = None;
         self.ui.words.entry(there.clone()).draft.clear();
         self.words_page(there, text.to_string(), vec![None], false);
     }
@@ -589,10 +609,12 @@ impl App {
         }
         self.panel_close();
         if let Some(session) = held {
+            self.ui.words.lit_session = Some(session.clone());
             self.switch_to(&session);
             self.ui.flash = Some("Switched to open session.".into());
             return;
         }
+        self.ui.words.lit_session = None;
         self.chats_activate_via(entry, "gui:search");
     }
 

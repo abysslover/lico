@@ -3,6 +3,9 @@
 //! No index stays resident in the window or the host: queries ask the host's streaming `session.search` operation on demand, and closing the bar with `Esc`
 //! releases the query and match list capacity immediately while leaving the session draft untouched.
 
+use std::ops::Range;
+
+use cosmic_text::{AttrsList, Color};
 use serde_json::{json, Value};
 use winit::event::KeyEvent;
 use winit::keyboard::{Key, NamedKey};
@@ -11,6 +14,152 @@ use super::super::{clean, App};
 
 const MAX_QUERY: usize = 256;
 const GUI_SEARCH_LIMIT: usize = 200;
+
+/// Subtle row band for the active `Ctrl+F` match line and other matching lines.
+pub(crate) const MATCH_ROW_ACTIVE: u32 = 0xFF3E_3012;
+pub(crate) const MATCH_ROW_OTHER: u32 = 0xFF26_2012;
+/// High-contrast amber keyword highlight pills (automatically mapped to yellow highlighter in Light theme via `theme::tone`).
+pub(crate) const KEYWORD_BG_ACTIVE: u32 = 0xFF8A_6010;
+pub(crate) const KEYWORD_BG: u32 = 0xFF6A_4C12;
+/// Warm cream-gold foreground for highlighted keywords (maps to deep espresso in Light theme).
+pub(crate) const KEYWORD_INK: Color = Color::rgb(0xFF, 0xF3, 0xC4);
+
+fn fold_char(c: char) -> char {
+    c.to_lowercase().next().unwrap_or(c)
+}
+
+/// Normalizes a search query into non-empty highlight terms (`split_words = true` for `find.words`, `false` for `Ctrl+F` substring search).
+pub(crate) fn highlight_terms(query: &str, split_words: bool) -> Vec<String> {
+    if query.is_empty() {
+        return Vec::new();
+    }
+    if !split_words {
+        return vec![query.to_string()];
+    }
+    if let Ok(parsed) = lico_search::bot_find::Terms::parse(query) {
+        return parsed.words().to_vec();
+    }
+    let mut out = Vec::new();
+    for w in query.split_whitespace() {
+        let folded: String = w.chars().map(fold_char).collect();
+        if !folded.is_empty() && !out.contains(&folded) {
+            out.push(folded);
+        }
+    }
+    out
+}
+
+/// Returns sorted, merged, non-overlapping UTF-8 byte ranges in `text` matching any term in `terms` (case-insensitive, Unicode/Korean safe).
+pub(crate) fn match_ranges(text: &str, terms: &[String]) -> Vec<Range<usize>> {
+    if text.is_empty() || terms.is_empty() {
+        return Vec::new();
+    }
+    let mut raw: Vec<Range<usize>> = Vec::new();
+    if text.is_ascii() {
+        let hay = text.to_ascii_lowercase();
+        for term in terms {
+            if term.is_empty() || !term.is_ascii() {
+                continue;
+            }
+            let needle = term.to_ascii_lowercase();
+            let nlen = needle.len();
+            let mut from = 0;
+            while from + nlen <= hay.len() {
+                let Some(pos) = hay[from..].find(&needle) else { break };
+                let start = from + pos;
+                raw.push(start..(start + nlen));
+                from = start + nlen;
+            }
+        }
+    } else {
+        let mut folded: Vec<char> = Vec::new();
+        let mut starts: Vec<usize> = Vec::new();
+        for (byte_i, ch) in text.char_indices() {
+            starts.push(byte_i);
+            folded.push(fold_char(ch));
+        }
+        starts.push(text.len());
+        for term in terms {
+            let needle: Vec<char> = term.chars().map(fold_char).collect();
+            let nlen = needle.len();
+            if nlen == 0 || nlen > folded.len() {
+                continue;
+            }
+            let mut i = 0;
+            while i + nlen <= folded.len() {
+                if folded[i..i + nlen] == needle[..] {
+                    raw.push(starts[i]..starts[i + nlen]);
+                    i += nlen;
+                } else {
+                    i += 1;
+                }
+            }
+        }
+    }
+    if raw.len() <= 1 {
+        return raw;
+    }
+    raw.sort_unstable_by(|a, b| a.start.cmp(&b.start).then(a.end.cmp(&b.end)));
+    let mut merged: Vec<Range<usize>> = Vec::with_capacity(raw.len());
+    for r in raw {
+        if let Some(last) = merged.last_mut().filter(|last| r.start <= last.end) {
+            last.end = last.end.max(r.end);
+        } else {
+            merged.push(r);
+        }
+    }
+    merged
+}
+
+/// Overlays `color` onto every byte range in `ranges`, preserving existing font faces and attributes.
+pub(crate) fn tint_match_ranges(list: AttrsList, ranges: &[Range<usize>], color: Color) -> AttrsList {
+    if ranges.is_empty() {
+        return list;
+    }
+    let mut out = AttrsList::new(&list.defaults());
+    for (range, attrs) in list.spans_iter() {
+        out.add_span(range.clone(), &attrs.as_attrs());
+    }
+    for span in ranges {
+        if span.start >= span.end {
+            continue;
+        }
+        out.add_span(span.clone(), &list.defaults().color(color));
+        for (range, attrs) in list.spans_iter() {
+            let both = range.start.max(span.start)..range.end.min(span.end);
+            if both.start < both.end {
+                out.add_span(both, &attrs.as_attrs().color(color));
+            }
+        }
+    }
+    out
+}
+
+/// Computes merged horizontal pixel intervals `(x0, x1)` for glyphs overlapping `ranges`.
+pub(crate) fn span_x_boxes(glyphs: impl IntoIterator<Item = (usize, usize, f32, f32)>, ranges: &[Range<usize>]) -> Vec<(f32, f32)> {
+    if ranges.is_empty() {
+        return Vec::new();
+    }
+    let glyph_vec: Vec<(usize, usize, f32, f32)> = glyphs.into_iter().collect();
+    let mut boxes: Vec<(f32, f32)> = Vec::new();
+    for r in ranges {
+        let (mut lo, mut hi) = (f32::MAX, f32::MIN);
+        for &(gs, ge, gx0, gx1) in &glyph_vec {
+            if ge > r.start && gs < r.end {
+                lo = lo.min(gx0);
+                hi = hi.max(gx1);
+            }
+        }
+        if hi > lo {
+            if let Some(last) = boxes.last_mut().filter(|last| lo <= last.1 + 1.0) {
+                last.1 = last.1.max(hi);
+            } else {
+                boxes.push((lo, hi));
+            }
+        }
+    }
+    boxes
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Hit {
