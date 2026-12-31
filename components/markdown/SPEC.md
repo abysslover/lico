@@ -1,4 +1,4 @@
-# lico-markdown 0.0.1: the specification
+# lico-markdown 0.0.2: the specification
 
 **Purpose.** Take a Markdown text apart and lay it out for a window that shows rows of cells: headings, paragraphs, lists, quotes, tables, code and rules, with their bold, italic, struck, code and linked words. Written in M33 for the files window of Lico.
 
@@ -8,7 +8,10 @@ It is a model only: it draws nothing, reads no file and opens no link. The calle
 
 | Name | Meaning |
 |---|---|
-| `page(text, cols, cells) -> Page` | The text laid out for `cols` cells. `cells` says how many cells a character takes (0 for one that is not shown). |
+| `Parsed` | Opaque parsed document (blocks and links) produced by `parse` and reused by `lay` across width changes. |
+| `parse(text) -> Parsed` | Parse Markdown into blocks and links without laying out rows. |
+| `lay(parsed, cols, cells) -> Page` | Lay out a `Parsed` document for `cols` cells. |
+| `page(text, cols, cells) -> Page` | Shorthand for `lay(&parse(text), cols, cells)`. `cells` says how many cells a character takes (0 for one that is not shown). |
 | `Page { rows, links }` | The rows from top to bottom, and where the links go; `Style::link` is the place in `links`. |
 | `Page::row_of(line) -> usize` | The first row of the line `line` of the text, or of the last one before it. |
 | `Row { pieces, ground, from, to, under, bars, large, line }` | One line on the screen: its words, what it stands on, from which cell to which, whether a line is drawn under it, the cells of the bars of quotes, how large its letters are in hundredths, and the line of the text it comes from (the first is 0). |
@@ -35,6 +38,10 @@ None.
 ## Tests
 
 `src/tests.rs` (each rule with its edges, and texts made to be slow) and `tests/contract.rs` (the public names).
+
+## Changes
+
+0.0.2: Export `Parsed`, `parse`, and `lay` so callers can cache parsed blocks across resize layouts (`page` stays as shorthand). Remove redundant allocations and scans: move `said` instead of cloning, parse table headers once, compute bracket/backtick maps lazily per run, index `Links::number` with a `HashMap`, and restyle words during wrapping without cloning `Word`/`Piece` strings (`M33-P101`).
 
 ## Versioning
 

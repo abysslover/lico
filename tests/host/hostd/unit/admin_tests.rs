@@ -99,3 +99,66 @@ fn session_focus_opens_closed_tab_bumps_monotonic_seq_and_clears_target_on_setti
     assert_eq!(super::current_focus(&w.shared), None);
     assert_eq!(super::session_focus(&w.shared, TWO).unwrap_err(), "unknown_session");
 }
+
+#[test]
+fn folder_write_ipc_succeeds_over_socket_and_enforces_guards() {
+    use serde_json::json;
+    use std::io::{BufRead, BufReader, Write};
+    use std::sync::Arc;
+
+    assert!(crate::core::OPS.contains(&"folder.write"));
+    assert!(super::SOCKET_ONLY_OPS.contains(&"folder.write"));
+
+    let scratch = Scratch::new("folder_write_ipc");
+    let shared = crate::test_shared::shared(&scratch.0);
+    let work_scratch = Scratch::new("folder_write_work");
+    let work = work_scratch.0.join("work");
+    std::fs::create_dir_all(&work).unwrap();
+    let file = work.join("doc.md");
+    std::fs::write(&file, "before").unwrap();
+    let mtime = std::fs::symlink_metadata(&file)
+        .unwrap()
+        .modified()
+        .unwrap()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+
+    let (server, mut client) = lico_os::unix::net::UnixStream::pair().unwrap();
+    let shared_bg = Arc::clone(&shared);
+    let handle = std::thread::spawn(move || crate::ipc::connection(server, shared_bg));
+    let mut reader = BufReader::new(client.try_clone().unwrap());
+    let mut send = |req: serde_json::Value| -> serde_json::Value {
+        writeln!(client, "{req}").unwrap();
+        let mut line = String::new();
+        reader.read_line(&mut line).unwrap();
+        serde_json::from_str(&line).unwrap()
+    };
+
+    let work_s = work.to_str().unwrap();
+    let remote = send(json!({"op": "folder.write", "folder": work_s, "name": "doc.md", "content": "x", "ssh_host": "box1", "id": "w1"}));
+    assert_eq!(remote, json!({"v": 1, "ok": 0, "error": "remote_write_unsupported", "id": "w1"}));
+
+    let stale = send(json!({"op": "folder.write", "folder": work_s, "name": "doc.md", "content": "x", "expected_mtime": mtime.saturating_add(77), "id": "w2"}));
+    assert_eq!(stale, json!({"v": 1, "ok": 0, "error": "modified_externally", "id": "w2"}));
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "before");
+
+    let ok = send(json!({"op": "folder.write", "folder": work_s, "name": "doc.md", "content": "after", "expected_mtime": mtime, "ssh_host": "", "id": "w3"}));
+    assert_eq!(ok["ok"], json!(1));
+    assert_eq!(ok["size"], json!(5));
+    assert!(ok["mtime"].as_u64().is_some());
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "after");
+
+    let big = "a".repeat(crate::fsview::MAX_PREVIEW_BYTES + 1);
+    let too_big = send(json!({"op": "folder.write", "folder": work_s, "name": "doc.md", "content": big, "id": "w4"}));
+    assert_eq!(too_big, json!({"v": 1, "ok": 0, "error": "too_large", "id": "w4"}));
+
+    let secret_dir = shared.cfg.log_dir.to_str().unwrap();
+    let prot = send(json!({"op": "folder.write", "folder": secret_dir, "name": "x.md", "content": "y", "id": "w5"}));
+    assert_eq!(prot["ok"], json!(0));
+    assert_eq!(prot["error"], json!("folder_protected"));
+
+    drop(reader);
+    drop(client);
+    handle.join().unwrap();
+}

@@ -38,15 +38,19 @@ pub(crate) enum Word {
 #[derive(Default)]
 pub(crate) struct Links {
     pub list: Vec<String>,
+    index: HashMap<String, usize>,
     pub defined: HashMap<String, String>,
 }
 
 impl Links {
     fn number(&mut self, to: &str) -> usize {
-        self.list.iter().position(|l| l == to).unwrap_or_else(|| {
-            self.list.push(to.to_string());
-            self.list.len() - 1
-        })
+        if let Some(&at) = self.index.get(to) {
+            return at;
+        }
+        let at = self.list.len();
+        self.list.push(to.to_string());
+        self.index.insert(to.to_string(), at);
+        at
     }
 }
 
@@ -97,7 +101,7 @@ fn brackets(chars: &[char]) -> HashMap<usize, usize> {
 }
 
 /// The runs of backticks by their length, for the end of a piece of code.
-fn ticks(chars: &[char]) -> HashMap<usize, Vec<usize>> {
+fn tick_runs(chars: &[char]) -> HashMap<usize, Vec<usize>> {
     let (mut found, mut i): (HashMap<usize, Vec<usize>>, usize) = (HashMap::new(), 0);
     while i < chars.len() {
         let n = chars[i..].iter().take_while(|c| **c == '`').count();
@@ -110,7 +114,8 @@ fn ticks(chars: &[char]) -> HashMap<usize, Vec<usize>> {
 }
 
 fn run(chars: &[char], style: Style, links: &mut Links, deep: usize, out: &mut Vec<Word>) {
-    let (pairs, ticks) = (brackets(chars), ticks(chars));
+    let mut pairs: Option<HashMap<usize, usize>> = None;
+    let mut ticks: Option<HashMap<usize, Vec<usize>>> = None;
     let mut signs: Vec<Sign> = Vec::new();
     let mut text = String::new();
     let mut i = 0;
@@ -135,7 +140,8 @@ fn run(chars: &[char], style: Style, links: &mut Links, deep: usize, out: &mut V
             }
             '`' => {
                 let n = chars[i..].iter().take_while(|c| **c == '`').count();
-                let end = ticks.get(&n).and_then(|at| at.get(at.partition_point(|p| *p <= i)));
+                let map = ticks.get_or_insert_with(|| tick_runs(chars));
+                let end = map.get(&n).and_then(|at| at.get(at.partition_point(|p| *p <= i)));
                 if let Some(end) = end {
                     flush!();
                     let inside: String = chars[i + n..*end].iter().map(|c| if *c == '\n' { ' ' } else { *c }).collect();
@@ -174,7 +180,8 @@ fn run(chars: &[char], style: Style, links: &mut Links, deep: usize, out: &mut V
             }
             '!' | '[' if deep < DEEP && (c == '[' || chars.get(i + 1) == Some(&'[')) => {
                 let from = i + usize::from(c == '!');
-                match pairs.get(&from).and_then(|to| target(chars, from, *to, links).map(|(url, end)| (*to, url, end))) {
+                let map = pairs.get_or_insert_with(|| brackets(chars));
+                match map.get(&from).and_then(|to| target(chars, from, *to, links).map(|(url, end)| (*to, url, end))) {
                     Some((to, url, end)) => {
                         flush!();
                         let link = links.number(&url);

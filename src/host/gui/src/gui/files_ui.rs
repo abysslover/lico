@@ -27,16 +27,21 @@ pub struct FileItem {
     pub modified: Option<i64>,
 }
 
-#[derive(Clone, Debug)]
 pub struct FilePreview {
     pub path: String,
+    pub cwd: String,
     pub name: String,
+    pub ssh_host: String,
     pub size: u64,
+    pub mtime: Option<u64>,
     pub binary: bool,
     pub truncated: bool,
     pub text: String,
+    pub saved_text: String,
     /// The person wants to see it as it is written, though it could be shown as a page.
     pub written: bool,
+    /// Cached Markdown AST so resize re-layouts without re-parsing (`M33-P101`).
+    pub(crate) parsed: Option<lico_markdown::Parsed>,
     /// The page (`files_page.rs`), when it is shown as one.
     pub shape: Option<lico_markdown::Page>,
     /// The rows as they are said, the line of the file each is of, and the cells they were laid out for.
@@ -44,6 +49,20 @@ pub struct FilePreview {
     pub from: Vec<usize>,
     pub cols: usize,
     pub top: usize,
+    /// In-place editing state (`M33-P101`); `edit_buf` is allocated lazily only when editing starts.
+    pub editing: bool,
+    pub dirty: bool,
+    pub saving: bool,
+    pub edit_top: usize,
+    pub edit_buf: Option<lico_gui_editor::Editor<()>>,
+    pub(crate) edit_warn_esc: bool,
+    pub(crate) edit_geom: super::files_edit::EditGeom,
+}
+
+impl FilePreview {
+    pub fn editable(&self) -> bool {
+        !self.binary && !self.truncated && self.ssh_host.is_empty()
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -266,6 +285,9 @@ impl App {
         }
         let in_preview = self.ui.panel.as_ref().and_then(|p| p.files.as_ref()).is_some_and(|ex| ex.preview.is_some());
         if in_preview {
+            if self.files_edit_wheel(lines) {
+                return true;
+            }
             self.files_scroll_preview(step);
         } else if let Some(ex) = self.ui.panel.as_mut().and_then(|p| p.files.as_mut()) {
             let ps = calc_page_size(self.ui.panel_rows);
@@ -591,6 +613,17 @@ impl App {
             }
             return true;
         }
+        if self.files_edit_active() {
+            return self.files_edit_key(event);
+        }
+        if self.ui.mods.control_key() && !self.ui.mods.alt_key() && !self.ui.mods.shift_key() && crate::gui::key_letter(event) == Some('s') {
+            if self.files_ref().and_then(|ex| ex.preview.as_ref()).is_some() {
+                if !event.repeat {
+                    self.files_edit_save();
+                }
+                return true;
+            }
+        }
         if self.ui.mods.control_key() && !self.ui.mods.alt_key() && !self.ui.mods.shift_key() && crate::gui::key_letter(event) == Some('h') {
             if !event.repeat {
                 self.toggle_hidden_files();
@@ -617,7 +650,11 @@ impl App {
         let in_preview = self.ui.panel.as_ref().and_then(|p| p.files.as_ref()).is_some_and(|ex| ex.preview.is_some());
         if in_preview {
             match &event.logical_key {
-                Key::Named(NamedKey::Escape | NamedKey::Backspace) if !event.repeat => self.files_leave_preview(),
+                Key::Named(NamedKey::Escape | NamedKey::Backspace) if !event.repeat => {
+                    if !self.files_edit_escape() {
+                        self.files_leave_preview();
+                    }
+                }
                 Key::Named(NamedKey::ArrowUp) => self.files_scroll_preview(-1),
                 Key::Named(NamedKey::ArrowDown) => self.files_scroll_preview(1),
                 Key::Named(NamedKey::PageUp) => self.files_step_page(-1),
@@ -627,6 +664,7 @@ impl App {
                 _ if !event.repeat => match (&event.logical_key, crate::gui::key_letter(event)) {
                     (Key::Character(c), _) if c.as_str() == "[" => self.files_step_page(-1),
                     (Key::Character(c), _) if c.as_str() == "]" => self.files_step_page(1),
+                    (_, Some('e')) => self.files_edit_toggle(),
                     (_, Some('h')) => self.toggle_files_host_popup(),
                     (_, Some('n')) => self.files_new_session_here(),
                     (_, Some('t')) => self.files_spot(FileSpot::Shape),

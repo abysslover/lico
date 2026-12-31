@@ -7,7 +7,7 @@ use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use lico_gui_filelist::is_markdown;
-use lico_markdown::{page, Ink};
+use lico_markdown::{lay as md_lay, parse as md_parse, Ink};
 use serde_json::{json, Value};
 
 use super::super::controls::FileSpot;
@@ -53,22 +53,44 @@ impl FilePreview {
     pub(crate) fn new(reply: &Value, path: &str, cols: usize) -> Self {
         let said = |key: &str, or: &str| reply[key].as_str().unwrap_or(or).to_string();
         let binary = reply["binary"] == json!(true);
+        let full_path = said("path", path);
+        let fallback_cwd = Path::new(&full_path).parent().map_or_else(|| "/".to_string(), |d| d.to_string_lossy().into_owned());
+        let text = if binary { String::new() } else { said("text", "") };
+        let name = said("name", path.rsplit('/').next().unwrap_or(path));
+        let parsed = (!binary && is_markdown(&name)).then(|| md_parse(&text));
         let mut pv = Self {
-            path: said("path", path),
-            name: said("name", path.rsplit('/').next().unwrap_or(path)),
+            path: full_path,
+            cwd: said("cwd", &fallback_cwd),
+            name,
+            ssh_host: String::new(),
             size: reply["size"].as_u64().unwrap_or(0),
+            mtime: reply["mtime"].as_u64(),
             binary,
             truncated: reply["truncated"] == json!(true),
-            text: if binary { String::new() } else { said("text", "") },
+            saved_text: text.clone(),
+            text,
             written: false,
+            parsed,
             shape: None,
             lines: Vec::new(),
             from: Vec::new(),
             cols,
             top: 0,
+            editing: false,
+            dirty: false,
+            saving: false,
+            edit_top: 0,
+            edit_buf: None,
+            edit_warn_esc: false,
+            edit_geom: Default::default(),
         };
         pv.lay(cols);
         pv
+    }
+
+    /// Re-parses the Markdown AST after `text` changes (never called on resize-only relayout).
+    pub(super) fn reparse(&mut self) {
+        self.parsed = self.is_page().then(|| md_parse(&self.text));
     }
 
     /// The file can be shown as a page.
@@ -81,7 +103,14 @@ impl FilePreview {
         let line = self.from.get(self.top).copied().unwrap_or(0);
         self.cols = cols;
         let room = if cols == 0 { WIDE } else { cols.saturating_sub(1).min(WIDEST) };
-        self.shape = (self.is_page() && !self.written).then(|| page(&self.text, room, cells));
+        self.shape = if self.is_page() && !self.written {
+            if self.parsed.is_none() {
+                self.parsed = Some(md_parse(&self.text));
+            }
+            self.parsed.as_ref().map(|ast| md_lay(ast, room, cells))
+        } else {
+            None
+        };
         (self.from, self.lines) = match &self.shape {
             _ if self.binary => (Vec::new(), Vec::new()),
             Some(shape) => shape.rows.iter().map(|r| (r.line, r.text(cells))).unzip(),
@@ -126,6 +155,7 @@ impl Explorer {
     /// The file the host sent is shown; the one that was shown already stays where it was, and one that was opened by a link begins where the link goes.
     pub(crate) fn take_preview(&mut self, reply: &Value, path: &str, cols: usize, page: usize) {
         let mut pv = FilePreview::new(reply, path, cols);
+        pv.ssh_host = self.ssh_host.clone().unwrap_or_default();
         let again = self.preview.take().filter(|old| old.path == pv.path).map(|old| Land::Row(old.top, old.written));
         match self.land.take().or(again) {
             Some(Land::Line(n)) => pv.top = pv.row_at(n.max(1) as usize - 1),
@@ -204,6 +234,19 @@ fn tidy(path: &Path) -> PathBuf {
 }
 
 impl App {
+    /// Body row stop index when `files_page_paint` or `files_edit_paint` covers the preview region opaquely.
+    pub(crate) fn covered_preview_rows(&self) -> Option<usize> {
+        let pv = self.files_ref()?.preview.as_ref()?;
+        let ps = calc_page_size(self.ui.panel_rows);
+        if pv.editing {
+            Some(2 + ps)
+        } else if pv.shape.is_some() {
+            Some(2 + pv.lines.len().saturating_sub(pv.top).min(ps))
+        } else {
+            None
+        }
+    }
+
     /// A file that is shown is laid out again when the window has become wider or narrower.
     pub(crate) fn files_fit(&mut self) {
         let (cols, page) = (self.files_row_cols(), calc_page_size(self.ui.panel_rows));
@@ -217,7 +260,11 @@ impl App {
     pub(super) fn files_page_spot(&mut self, spot: FileSpot) {
         let _ = self.files_hover(&None); // (what is under the pointer after it is another thing)
         match spot {
-            FileSpot::Back => self.files_leave_preview(),
+            FileSpot::Back => {
+                if !self.files_edit_escape() {
+                    self.files_leave_preview();
+                }
+            }
             FileSpot::Shape => {
                 let page = calc_page_size(self.ui.panel_rows);
                 if let Some(pv) = self.files_mut().and_then(|ex| ex.preview.as_mut()).filter(|pv| pv.is_page()) {
@@ -226,6 +273,8 @@ impl App {
                     pv.hold(page);
                 }
             }
+            FileSpot::Edit => self.files_edit_toggle(),
+            FileSpot::Save => self.files_edit_save(),
             FileSpot::Link(n) => self.files_link(n),
             _ => {}
         }

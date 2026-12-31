@@ -1,6 +1,6 @@
 //! The blocks laid out: each row is one line on the screen, with its words at the cell they stand on.
 
-use super::blocks::{Block, Kind, Side, Text};
+use super::blocks::{Block, Kind, Parsed, Side};
 use super::words::{Ink, Style, Word};
 
 /// What a row stands on.
@@ -99,7 +99,7 @@ impl Place {
     }
 }
 
-pub(crate) fn lay(text: &Text, cols: usize, cells: Cells) -> Page {
+pub(crate) fn lay(text: &Parsed, cols: usize, cells: Cells) -> Page {
     let mut lay = Lay { rows: Vec::new(), cells };
     lay.blocks(&text.blocks, &Place { from: 0, to: cols.max(LEAST), bars: Vec::new() }, Ink::Plain);
     Page { rows: lay.rows, links: text.links.clone() }
@@ -134,8 +134,13 @@ impl Lay {
             Kind::Heading(level, words) => {
                 let size = large(*level);
                 let wide = place.wide() * 100 / size as usize;
-                let said: Vec<Word> = words.iter().map(|w| restyle(w, |s| (s.bold, s.ink) = (true, if s.ink == Ink::Plain { Ink::Head(*level) } else { s.ink }))).collect();
-                let rows = self.wrap(&said, wide);
+                let rows = self.wrap(words, wide, |mut s| {
+                    s.bold = true;
+                    if s.ink == Ink::Plain {
+                        s.ink = Ink::Head(*level);
+                    }
+                    s
+                });
                 let last = rows.len().saturating_sub(1);
                 for (i, mut pieces) in rows.into_iter().enumerate() {
                     let from = place.from * 100 / size as usize;
@@ -144,8 +149,12 @@ impl Lay {
                 }
             }
             Kind::Text(words) => {
-                let said: Vec<Word> = words.iter().map(|w| restyle(w, |s| if s.ink == Ink::Plain { s.ink = ink })).collect();
-                for mut pieces in self.wrap(&said, place.wide()) {
+                for mut pieces in self.wrap(words, place.wide(), |mut s| {
+                    if s.ink == Ink::Plain {
+                        s.ink = ink;
+                    }
+                    s
+                }) {
                     pieces.iter_mut().for_each(|p| p.at += place.from);
                     self.rows.push(Row { pieces, ..place.row(line) });
                 }
@@ -196,19 +205,24 @@ impl Lay {
         }
         let whole = wide.iter().sum::<usize>() + (sides.len() - 1) * BETWEEN;
         for (n, (line, row)) in rows.iter().enumerate() {
-            let cells: Vec<Vec<Vec<Piece>>> = row
+            let mut cells: Vec<Vec<Vec<Piece>>> = row
                 .iter()
                 .zip(&wide)
                 .map(|(words, w)| {
-                    let said: Vec<Word> = words.iter().map(|x| restyle(x, |s| (s.bold, s.ink) = (s.bold || n == 0, if s.ink == Ink::Plain { ink } else { s.ink }))).collect();
-                    self.wrap(&said, *w)
+                    self.wrap(words, *w, |mut s| {
+                        s.bold = s.bold || n == 0;
+                        if s.ink == Ink::Plain {
+                            s.ink = ink;
+                        }
+                        s
+                    })
                 })
                 .collect();
             let tall = cells.iter().map(Vec::len).max().unwrap_or(1).max(1);
             for k in 0..tall {
                 let (mut pieces, mut from) = (Vec::new(), place.from);
-                for ((cell, w), side) in cells.iter().zip(&wide).zip(sides) {
-                    if let Some(row) = cell.get(k) {
+                for ((cell, w), side) in cells.iter_mut().zip(&wide).zip(sides) {
+                    if let Some(row) = cell.get_mut(k) {
                         let long = row.last().map_or(0, |p| p.at + self.width(&p.text));
                         let left = w.saturating_sub(long);
                         let shift = match side {
@@ -216,7 +230,11 @@ impl Lay {
                             Side::Middle => left / 2,
                             Side::Right => left,
                         };
-                        pieces.extend(row.iter().map(|p| Piece { at: p.at + from + shift, ..p.clone() }));
+                        let mut moved = std::mem::take(row);
+                        for p in &mut moved {
+                            p.at += from + shift;
+                        }
+                        pieces.append(&mut moved);
                     }
                     from += w + BETWEEN;
                 }
@@ -254,7 +272,7 @@ impl Lay {
     }
 
     /// The words in rows of `wide` cells: a row ends at a space, or between two wide characters, or anywhere in a word that is longer than a row.
-    fn wrap(&self, words: &[Word], wide: usize) -> Vec<Vec<Piece>> {
+    fn wrap(&self, words: &[Word], wide: usize, restyle: impl Fn(Style) -> Style) -> Vec<Vec<Piece>> {
         let wide = wide.max(2);
         let (mut rows, mut row, mut used): (Vec<Vec<Piece>>, Vec<Piece>, usize) = (Vec::new(), Vec::new(), 0);
         // what cannot be parted, with its styles; a word may go on over a change of its style
@@ -288,20 +306,21 @@ impl Lay {
                     used = 0;
                 }
                 Word::Text(text, style) => {
+                    let style = restyle(*style);
                     for c in text.chars() {
                         let w = (self.cells)(c);
                         if c.is_whitespace() {
                             place(&mut held, &mut rows, &mut row, &mut used);
                             if used > 0 && used < wide {
-                                put(&mut row, &mut used, ' ', *style, 1);
+                                put(&mut row, &mut used, ' ', style, 1);
                             }
                         } else if w == 2 {
                             if held.last().is_some_and(|h| h.2 == 2) {
                                 place(&mut held, &mut rows, &mut row, &mut used);
                             }
-                            held.push((c, *style, w));
+                            held.push((c, style, w));
                         } else if !c.is_control() {
-                            held.push((c, *style, w));
+                            held.push((c, style, w));
                         }
                     }
                 }
@@ -325,15 +344,4 @@ fn trim(mut row: Vec<Piece>) -> Vec<Piece> {
         row.pop();
     }
     row
-}
-
-fn restyle(word: &Word, change: impl Fn(&mut Style)) -> Word {
-    match word {
-        Word::Text(t, s) => {
-            let mut s = *s;
-            change(&mut s);
-            Word::Text(t.clone(), s)
-        }
-        Word::Break => Word::Break,
-    }
 }

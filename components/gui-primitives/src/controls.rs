@@ -157,6 +157,10 @@ pub enum FileSpot {
     Link(usize),
     /// Open the current folder (or reveal the selected file) in the system file manager (`M33-P95`).
     OpenExternal,
+    /// Enter or leave in-place editing of a local text or Markdown file (`M33-P101`).
+    Edit,
+    /// Save the edited file buffer to disk (`M33-P101`).
+    Save,
 }
 
 /// The letters of a text that is not in the window's own plain ones (`M33`).
@@ -173,13 +177,17 @@ pub struct Hit {
     pub action: Action,
 }
 
+const LABELS_CAP: usize = 600;
+const DRESSED_CAP: usize = 4096;
+
 #[derive(Default)]
 pub struct Controls {
     pub hits: Vec<Hit>,
     /// What a picture that is no button is, where it was drawn, and how many boxes there were then: one drawn later lies over it.
     notes: Vec<(usize, Rect, &'static str)>,
     labels: HashMap<String, (Buffer, f32)>,
-    dressed: HashMap<(String, Dress), (Buffer, f32)>,
+    dressed: HashMap<Dress, HashMap<String, (Buffer, f32)>>,
+    dressed_count: usize,
     pub scale: f32,
     pub font_px: f32,
     /// How many labels were shaped since the start (a label whose text and scale are unchanged is shaped once and reused).
@@ -195,12 +203,18 @@ impl Controls {
         self.notes.clear();
         self.dimmed = false;
         let fp = if font_px <= 0.0 { FONT_PX } else { font_px };
-        if (self.scale - scale).abs() > f32::EPSILON || (self.font_px - fp).abs() > f32::EPSILON || self.labels.len() > 600 {
+        if (self.scale - scale).abs() > f32::EPSILON || (self.font_px - fp).abs() > f32::EPSILON {
             self.labels.clear();
             self.dressed.clear();
-        }
-        if self.dressed.len() > 600 {
-            self.dressed.clear();
+            self.dressed_count = 0;
+        } else {
+            if self.labels.len() > LABELS_CAP {
+                self.labels.clear();
+            }
+            if self.dressed_count > DRESSED_CAP {
+                self.dressed.clear();
+                self.dressed_count = 0;
+            }
         }
         self.scale = scale;
         self.font_px = fp;
@@ -252,19 +266,22 @@ impl Controls {
     }
 
     fn dress(&mut self, fs: &mut FontSystem, text: &str, dress: Dress) -> &mut (Buffer, f32) {
-        let (s, shapes) = (self.scale * dress.large as f32 / 100.0, &mut self.shapes);
+        let s = self.scale * dress.large as f32 / 100.0;
         let fp = if self.font_px <= 0.0 { FONT_PX } else { self.font_px };
-        self.dressed.entry((text.to_string(), dress)).or_insert_with(|| {
+        let bucket = self.dressed.entry(dress).or_default();
+        if !bucket.contains_key(text) {
             let mut b = Buffer::new(fs, Metrics::new(fp * s, (fp + 4.0) * s));
             b.set_wrap(Wrap::None);
             b.set_size(Some(4000.0), Some((fp + 4.0) * s));
             let attrs = Attrs::new().family(Family::Monospace).weight(if dress.bold { Weight::BOLD } else { Weight::NORMAL }).style(if dress.italic { Style::Italic } else { Style::Normal });
             b.set_text(text, &attrs, Shaping::Advanced, None);
             b.shape_until_scroll(fs, true);
-            *shapes += 1;
+            self.shapes += 1;
             let width = b.layout_runs().map(|r| r.line_w).fold(0.0, f32::max);
-            (b, width)
-        })
+            bucket.insert(text.to_string(), (b, width));
+            self.dressed_count += 1;
+        }
+        bucket.get_mut(text).unwrap()
     }
 
     /// The width a text takes when it is drawn in these letters.
@@ -272,9 +289,17 @@ impl Controls {
         self.dress(fs, text, dress).1
     }
 
+    /// `text`, in other letters, clipped at `clip_x`; shapes/looks up once and returns its width.
+    pub fn draw_dressed(&mut self, fs: &mut FontSystem, swash: &mut SwashCache, buf: &mut [u32], width: usize, height: usize, x: f32, y: f32, clip_x: i32, text: &str, dress: Dress, ink: Color) -> f32 {
+        let entry = self.dress(fs, text, dress);
+        let w = entry.1;
+        blit(&mut entry.0, fs, swash, buf, width, height, x as i32, y as i32, clip_x, ink);
+        w
+    }
+
     /// `text`, in other letters.
     pub fn dressed(&mut self, fs: &mut FontSystem, swash: &mut SwashCache, buf: &mut [u32], width: usize, height: usize, x: f32, y: f32, clip_x: i32, text: &str, dress: Dress, ink: Color) {
-        blit(&mut self.dress(fs, text, dress).0, fs, swash, buf, width, height, x as i32, y as i32, clip_x, ink);
+        let _ = self.draw_dressed(fs, swash, buf, width, height, x, y, clip_x, text, dress, ink);
     }
 
     /// A filled box with its label inside, and the action a click on it means.
@@ -369,3 +394,7 @@ pub fn wrap_cols(text: &str, max_cols: usize) -> Vec<String> {
     }
     out
 }
+
+#[cfg(test)]
+#[path = "../../../tests/components/gui-primitives/unit/controls_tests.rs"]
+mod tests;

@@ -289,7 +289,7 @@ impl App {
                     max_cols,
                 ));
             }
-            return (format!("File{host_prefix}: {}  ({})", pv.path, format_bytes(pv.size)), body);
+            return (format!("File{host_prefix}: {}{}  ({})", pv.path, if pv.dirty { " *" } else { "" }, format_bytes(pv.size)), body);
         }
 
         let ps = calc_page_size(self.ui.panel_rows);
@@ -343,6 +343,8 @@ impl App {
                 "truncated": pv.truncated,
                 "lines_total": pv.lines.len(),
                 "page": pv.shape.is_some(),
+                "editing": pv.editing,
+                "dirty": pv.dirty,
                 "top": pv.top,
             })
         });

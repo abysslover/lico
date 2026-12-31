@@ -183,3 +183,74 @@ fn folder_list_returns_over_500_entries_without_truncating() {
     assert_eq!(res["truncated"], json!(false));
     assert_eq!(res["entries"].as_array().unwrap().len(), 620);
 }
+
+#[test]
+fn write_file_atomic_preserves_mode_and_checks_mtime() {
+    let tree = TempTree::new();
+    let work = tree.0.join("work");
+    std::fs::create_dir_all(&work).unwrap();
+    let file = work.join("note.md");
+    std::fs::write(&file, "# old\n").unwrap();
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o640)).unwrap();
+    let before_mtime = modified(&std::fs::symlink_metadata(&file).unwrap()).unwrap();
+
+    let body = "# new\n한글 내용\n";
+    let res = write_file(&work, "note.md", body, Some(before_mtime)).expect("atomic write");
+    assert_eq!(res["ok"], json!(true));
+    assert_eq!(res["size"], json!(body.len()));
+    assert_eq!(res["path"], json!(lico_os::real_path(&file).unwrap().to_str().unwrap()));
+    assert!(res["mtime"].as_u64().is_some());
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), body);
+    assert_eq!(std::fs::symlink_metadata(&file).unwrap().permissions().mode() & 0o7777, 0o640);
+
+    let leftover: Vec<_> = std::fs::read_dir(&work)
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .filter(|e| e.file_name().to_string_lossy().starts_with(".lico-write-"))
+        .collect();
+    assert!(leftover.is_empty(), "temp file leaked: {leftover:?}");
+
+    assert_eq!(write_file(&work, "note.md", "stale", Some(before_mtime.saturating_add(99))), Err("modified_externally"));
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), body);
+}
+
+#[test]
+fn write_file_refuses_symlinks_traversal_oversize_nul_and_protected_dirs() {
+    let tree = TempTree::new();
+    let state = tree.0.join("state");
+    let shared = dummy_shared(&state);
+    let work = tree.0.join("work");
+    std::fs::create_dir_all(work.join("sub")).unwrap();
+    let real = work.join("real.md");
+    std::fs::write(&real, "keep").unwrap();
+    let link = work.join("link.md");
+    lico_os::unix::fs::symlink(&real, &link).unwrap();
+    let secret = state.join("logs").join("secret.md");
+    std::fs::write(&secret, "secret").unwrap();
+
+    // Symlink target refused without touching link or target
+    assert_eq!(write_file(&work, "link.md", "hack", None), Err("file_not_regular"));
+    assert!(std::fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
+    assert_eq!(std::fs::read_to_string(&real).unwrap(), "keep");
+
+    // Traversal, separators, empty, dot, missing, directory
+    for bad in ["", ".", "..", "../escape.md", "sub/real.md", "/etc/passwd", "a\\b.md"] {
+        assert_eq!(write_file(&work, bad, "x", None), Err("bad_request"), "name={bad:?}");
+    }
+    assert_eq!(write_file(&work, "missing.md", "x", None), Err("file_missing"));
+    assert_eq!(write_file(&work, "sub", "x", None), Err("file_not_regular"));
+    assert_eq!(write_file(Path::new("relative"), "real.md", "x", None), Err("folder_not_absolute"));
+
+    // Oversize and NUL byte
+    let too_big = "a".repeat(MAX_PREVIEW_BYTES + 1);
+    assert_eq!(write_file(&work, "real.md", &too_big, None), Err("too_large"));
+    assert_eq!(write_file(&work, "real.md", "ab\0cd", None), Err("invalid_content"));
+    assert_eq!(std::fs::read_to_string(&real).unwrap(), "keep");
+
+    // Host-guarded folder_write refuses protected state dirs and strips "ok" from Reply map
+    assert_eq!(folder_write(&shared, state.join("logs").to_str().unwrap(), "secret.md", "x", None), Err("folder_protected"));
+    let rep = folder_write(&shared, work.to_str().unwrap(), "real.md", "updated", None).expect("folder_write");
+    assert!(!rep.contains_key("ok"), "must not overwrite ipc reply_fields ok: 1");
+    assert_eq!(rep["size"], json!(7));
+    assert_eq!(std::fs::read_to_string(&real).unwrap(), "updated");
+}

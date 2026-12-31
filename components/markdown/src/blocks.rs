@@ -31,9 +31,10 @@ pub(crate) struct Block {
     pub apart: bool,
 }
 
-pub(crate) struct Text {
-    pub blocks: Vec<Block>,
-    pub links: Vec<String>,
+/// Opaque parsed Markdown document (blocks and links) that can be laid out repeatedly via `lay`.
+pub struct Parsed {
+    pub(crate) blocks: Vec<Block>,
+    pub(crate) links: Vec<String>,
 }
 
 /// How deep lists and quotes stand in one another; what is deeper is text.
@@ -42,7 +43,7 @@ const MOST_COLUMNS: usize = 64;
 
 type Line = (usize, String);
 
-pub(crate) fn parse(text: &str) -> Text {
+pub(crate) fn parse(text: &str) -> Parsed {
     let mut lines: Vec<Line> = text.lines().enumerate().map(|(i, l)| (i, l.replace('\t', "    "))).collect();
     let mut links = Links::default();
     let mut blocks = Vec::new();
@@ -58,7 +59,7 @@ pub(crate) fn parse(text: &str) -> Text {
     }
     define(&mut lines, &mut links);
     split(&lines, &mut links, 0, &mut blocks);
-    Text { blocks, links: links.list }
+    Parsed { blocks, links: links.list }
 }
 
 /// Takes `[name]: address` out of the text, which is said nowhere, and `<!-- -->`. Not in code.
@@ -272,14 +273,18 @@ fn split(lines: &[Line], links: &mut Links, deep: usize, out: &mut Vec<Block>) {
             let mut blocks = Vec::new();
             split(&inside, links, deep + 1, &mut blocks);
             Kind::Item(said, blocks)
-        } else if let Some(sides) = lines.get(i + 1).filter(|_| l.contains('|')).and_then(|n| sides(&n.1)).filter(|s| s.len() == row(l).len()) {
-            let mut rows = Vec::new();
+        } else if let Some((sides, head)) = lines.get(i + 1).filter(|_| l.contains('|')).and_then(|n| sides(&n.1)).and_then(|s| {
+            let head = row(l);
+            (s.len() == head.len()).then_some((s, head))
+        }) {
+            let mut head_cells: Vec<Vec<Word>> = head.iter().take(sides.len()).map(|c| words(c, links)).collect();
+            head_cells.resize_with(sides.len(), Vec::new);
+            let mut rows = vec![(line, head_cells)];
+            i += 2;
             while i < lines.len() && lines[i].1.contains('|') {
-                if i != from + 1 {
-                    let mut cells: Vec<Vec<Word>> = row(&lines[i].1).iter().take(sides.len()).map(|c| words(c, links)).collect();
-                    cells.resize_with(sides.len(), Vec::new);
-                    rows.push((lines[i].0, cells));
-                }
+                let mut cells: Vec<Vec<Word>> = row(&lines[i].1).iter().take(sides.len()).map(|c| words(c, links)).collect();
+                cells.resize_with(sides.len(), Vec::new);
+                rows.push((lines[i].0, cells));
                 i += 1;
             }
             Kind::Table { sides, rows }
@@ -308,7 +313,10 @@ fn split(lines: &[Line], links: &mut Links, deep: usize, out: &mut Vec<Block>) {
                 i += 1;
             }
             let said = words(said.trim(), links);
-            level.map_or(Kind::Text(said.clone()), |n| Kind::Heading(n, said.clone()))
+            match level {
+                Some(n) => Kind::Heading(n, said),
+                None => Kind::Text(said),
+            }
         };
         let apart = out.last().is_some_and(|before| if listed(&before.kind) && listed(&kind) { gap } else { !(deep > 0 && !gap && (listed(&kind) || listed(&before.kind))) });
         out.push(Block { line, kind, apart });

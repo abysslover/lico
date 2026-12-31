@@ -4,14 +4,15 @@
 //! never installing `inotify` watchers or background polling timers. Reuses `folder_check::check_folder` so host state,
 //! credentials, logs, and scratch roots are refused, and opens regular files with `O_NOFOLLOW | O_NONBLOCK` plus `fstat`.
 
-use std::io::Read;
-use lico_os::unix::fs::OpenOptionsExt;
-use std::path::Path;
+use std::io::{Read, Write};
+use lico_os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::path::{Component, Path, PathBuf};
 
 use serde_json::{json, Value};
 
 use lico_core::core::{Reply, Shared};
 use lico_util::flags::{O_NOFOLLOW, O_NONBLOCK};
+use lico_util::random::random_hex;
 use lico_core::session::obj;
 
 pub const MAX_ENTRIES: usize = 10_000;
@@ -324,10 +325,148 @@ pub fn folder_read(shared: &Shared, path: &str) -> Reply {
         "cwd": canon_parent,
         "name": name,
         "size": fd_meta.len(),
+        "mtime": modified(&fd_meta),
         "binary": false,
         "truncated": truncated,
         "text": clean,
     })))
+}
+
+struct TempGuard(Option<PathBuf>);
+
+impl TempGuard {
+    fn disarm(&mut self) {
+        self.0 = None;
+    }
+}
+
+impl Drop for TempGuard {
+    fn drop(&mut self) {
+        if let Some(path) = self.0.take() {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+}
+
+fn valid_entry_name(name: &str) -> bool {
+    if name.is_empty()
+        || name == "."
+        || name == ".."
+        || name.chars().count() > 255
+        || name.contains('/')
+        || name.contains('\\')
+        || name.chars().any(lico_util::shape::refused_char)
+    {
+        return false;
+    }
+    let mut comps = Path::new(name).components();
+    matches!(comps.next(), Some(Component::Normal(_))) && comps.next().is_none()
+}
+
+fn create_temp_in(dir: &Path, mode: u32) -> Result<(PathBuf, std::fs::File), &'static str> {
+    let pid = std::process::id();
+    for _ in 0..16 {
+        let candidate = dir.join(format!(".lico-write-{pid}-{}.tmp", random_hex(6)));
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .custom_flags(O_NOFOLLOW | O_NONBLOCK)
+            .mode(mode)
+            .open(&candidate)
+        {
+            Ok(file) => return Ok((candidate, file)),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(_) => return Err("write_failed"),
+        }
+    }
+    Err("write_failed")
+}
+
+/// Atomically replaces an existing regular UTF-8 file inside `folder` (no symlinks, no traversal,
+/// bounded by `MAX_PREVIEW_BYTES`, NUL rejected, optional `expected_mtime` guard, preserves Unix mode).
+pub fn write_file(folder: &Path, name: &str, content: &str, expected_mtime: Option<u64>) -> Result<Value, &'static str> {
+    if !folder.to_str().is_some_and(lico_util::shape::valid_path_shape) {
+        return Err("bad_request");
+    }
+    if !folder.is_absolute() {
+        return Err("folder_not_absolute");
+    }
+    if !valid_entry_name(name) {
+        return Err("bad_request");
+    }
+    if content.len() > MAX_PREVIEW_BYTES {
+        return Err("too_large");
+    }
+    if content.as_bytes().contains(&0) {
+        return Err("invalid_content");
+    }
+    if !lico_reach::answers(folder, lico_reach::PATIENCE) {
+        return Err(lico_reach::SILENT);
+    }
+    let canon_folder = lico_os::real_path(folder).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            "folder_missing"
+        } else {
+            "folder_unreadable"
+        }
+    })?;
+    if !canon_folder.is_dir() {
+        return Err("folder_not_directory");
+    }
+    if std::fs::read_dir(&canon_folder).is_err() {
+        return Err("folder_unreadable");
+    }
+
+    let target = canon_folder.join(name);
+    let lmeta = std::fs::symlink_metadata(&target).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            "file_missing"
+        } else {
+            "file_unreadable"
+        }
+    })?;
+    if !lmeta.file_type().is_file() {
+        return Err("file_not_regular");
+    }
+    let resolved = lico_os::real_path(&target).map_err(|_| "file_unreadable")?;
+    if resolved.parent() != Some(canon_folder.as_path()) || resolved.file_name().and_then(|n| n.to_str()) != Some(name) {
+        return Err("file_not_regular");
+    }
+    let Some(resolved_str) = resolved.to_str().filter(|s| lico_util::shape::valid_path_shape(s)).map(str::to_string) else {
+        return Err("bad_request");
+    };
+    if let Some(exp) = expected_mtime {
+        if modified(&lmeta) != Some(exp) {
+            return Err("modified_externally");
+        }
+    }
+
+    let mode = lmeta.permissions().mode() & 0o7777;
+    let (tmp_path, mut tmp_file) = create_temp_in(&canon_folder, mode)?;
+    let mut guard = TempGuard(Some(tmp_path.clone()));
+    tmp_file.write_all(content.as_bytes()).map_err(|_| "write_failed")?;
+    tmp_file.set_permissions(std::fs::Permissions::from_mode(mode)).map_err(|_| "write_failed")?;
+    tmp_file.sync_all().map_err(|_| "write_failed")?;
+    let new_mtime = tmp_file.metadata().ok().as_ref().and_then(modified).unwrap_or(0);
+    drop(tmp_file);
+    std::fs::rename(&tmp_path, &target).map_err(|_| "write_failed")?;
+    guard.disarm();
+
+    Ok(json!({
+        "ok": true,
+        "path": resolved_str,
+        "size": content.len(),
+        "mtime": new_mtime,
+    }))
+}
+
+/// Host-guarded wrapper for `folder.write`: enforces `folder_check::check_folder` (rejecting protected
+/// host state roots) and strips `"ok"` so `ipc::reply_fields` preserves canonical integer `"ok": 1`.
+pub fn folder_write(shared: &Shared, folder: &str, name: &str, content: &str, expected_mtime: Option<u64>) -> Reply {
+    let canon = crate::folder_check::check_folder(shared, folder)?;
+    let mut map = obj(write_file(Path::new(&canon), name, content, expected_mtime)?);
+    map.remove("ok");
+    Ok(map)
 }
 
 #[cfg(test)]

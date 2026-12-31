@@ -1,6 +1,6 @@
 [package]
 name = "lico-markdown"
-version = "0.0.1"
+version = "0.0.2"
 edition = "2021"
 description = "Markdown as it is meant to be read: a text is taken apart into blocks and words with a style, and laid out into rows of cells, without pixels or a window."
 publish = false

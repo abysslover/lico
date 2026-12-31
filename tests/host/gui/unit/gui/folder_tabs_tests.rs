@@ -234,20 +234,11 @@ fn toolbar_new_terminal_while_files_panel_is_open_targets_files_dir_and_preview_
 
     let preview_req = capture(|a| {
         let mut ex = Explorer::new(None, Vec::new(), "/proj/A".into());
-        ex.preview = Some(FilePreview {
-            path: "/proj/A/sub/foo.rs".into(),
-            name: "foo.rs".into(),
-            size: 12,
-            binary: false,
-            truncated: false,
-            text: "fn main() {}\n".into(),
-            written: true,
-            shape: None,
-            lines: Vec::new(),
-            from: Vec::new(),
-            cols: 80,
-            top: 0,
-        });
+        ex.preview = Some(FilePreview::new(
+            &serde_json::json!({"path": "/proj/A/sub/foo.rs", "name": "foo.rs", "size": 12, "text": "fn main() {}\n"}),
+            "/proj/A/sub/foo.rs",
+            80,
+        ));
         a.panel_open(Step::Files);
         a.ui.panel.as_mut().unwrap().files = Some(ex);
     });

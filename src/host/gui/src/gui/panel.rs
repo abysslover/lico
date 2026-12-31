@@ -110,6 +110,7 @@ impl App {
     pub(crate) fn on_async_done(&mut self, done: AsyncDone) {
         match done.job {
             AsyncJob::FilesDir { .. } | AsyncJob::FilesPreview { .. } => self.on_files_async(done.job, done.reply),
+            AsyncJob::FolderWrite { req_id, path, content } => self.on_folder_write_done(req_id, &path, &content, done.reply),
             AsyncJob::AccountCheck { req_id, account } => {
                 if let Some(p) = self
                     .ui
@@ -764,6 +765,8 @@ pub(crate) mod choices_ui;
 pub(super) mod confirm;
 #[path = "ctxask.rs"]
 pub(super) mod ctxask;
+#[path = "files_edit.rs"]
+pub(super) mod files_edit;
 #[path = "files_host.rs"]
 mod files_host;
 #[path = "files_page.rs"]

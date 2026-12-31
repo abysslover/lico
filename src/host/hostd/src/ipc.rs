@@ -135,6 +135,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
         "settings.set" => &[],
         "folder.git" | "folder.list" => &["cwd"],
         "folder.read" | "preview.open" => &["path"],
+        "folder.write" => &["folder", "name", "content"],
         "files.place" => &["session", "paths"],
         "session.search" | "find.words" => &["query"],
         _ => &["view"], // view.detach
@@ -245,13 +246,19 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("settings.set", "dir_history_idx") => in_range(value, 0, crate::host_settings::MAX_DIR_NAV as i64 - 1),
             ("settings.set", "dir_bookmarks") => crate::host_settings::valid_dir_bookmarks_array(value),
             ("folder.git", "cwd") => valid_str(value, 1024),
-            ("folder.list", "cwd") | ("folder.read" | "preview.open", "path") => matches!(value, Value::String(s) if lico_util::shape::valid_path_shape(s)),
+            ("folder.list", "cwd") | ("folder.read" | "preview.open", "path") | ("folder.write", "folder") => matches!(value, Value::String(s) if lico_util::shape::valid_path_shape(s)),
+            ("folder.write", "name") => matches!(value, Value::String(s) if !s.is_empty() && s.chars().count() <= 255),
+            ("folder.write", "content") => value.is_string(),
+            ("folder.write", "expected_mtime") => value.is_null() || value.as_u64().is_some(),
             ("preview.open", "mode") => matches!(value, Value::String(s) if matches!(s.as_str(), "auto" | "raw")),
             ("folder.list", "show_hidden") => value.is_boolean(),
             ("files.place", "session") => valid_str(value, 64),
             ("files.place", "paths") => crate::file_place::valid_paths(value),
             ("folder.git" | "folder.list" | "folder.read" | "preview.open", "ssh_host") => {
                 matches!(value, Value::Null) || matches!(value, Value::String(s) if crate::ssh_port::valid_ssh_host(s))
+            }
+            ("folder.write", "ssh_host") => {
+                matches!(value, Value::Null) || matches!(value, Value::String(s) if s.is_empty() || crate::ssh_port::valid_ssh_host(s))
             }
             ("llm.discover", "ssh_host") => matches!(value, Value::String(s) if crate::ssh_port::valid_ssh_host(s)),
             ("llm.discover", "all_users") => value.is_boolean(),
@@ -581,6 +588,8 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
             Some(host) => crate::ssh_port::folder_read(shared, host, text(request, "path"), &crate::ssh_port::RemoteHostPort),
             None => crate::fsview::folder_read(shared, text(request, "path")),
         },
+        "folder.write" if request.get("ssh_host").and_then(Value::as_str).is_some_and(|s| !s.is_empty()) => Err("remote_write_unsupported"),
+        "folder.write" => crate::fsview::folder_write(shared, text(request, "folder"), text(request, "name"), text(request, "content"), request.get("expected_mtime").and_then(Value::as_u64)),
         "preview.open" => crate::preview_srv::open_op(shared, request),
         "files.place" => crate::file_place::place(shared, session, &request["paths"]),
         "ssh.hosts" => crate::ssh_port::ssh_hosts(shared),

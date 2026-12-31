@@ -1,22 +1,22 @@
 {
   "component": "lico-host-guard",
   "cost": {
-    "batch_compile_s": 0.1,
-    "batch_size": 12,
+    "batch_compile_s": 31.4,
+    "batch_size": 15,
     "budget": {
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 0.0,
-    "peak_mib": 15.1,
-    "wall_s": 1.31
+    "compile_s": 2.1,
+    "peak_mib": 14.2,
+    "wall_s": 1.32
   },
   "date": "2026-12-31",
-  "hash": "2a2571d31060d7bdefab409eaeb50732e88e9f85606419c65c2875932612c531",
+  "hash": "615a4405d9cfa9180eb774f87bb381896f02665e7bd065ce68c40acfb62308fc",
   "inputs": {
     "dependencies": [
       {
-        "hash": "a2ee752104f713e47c0c61928190cf7c518da4deba59657bd6e02e6a7863670c",
+        "hash": "03de8c5ebc273431e58ab7c7af52d011ece3dd3882baa2c0e766b3da822cd98e",
         "name": "lico-core"
       },
       {
@@ -191,7 +191,7 @@
     "ignored": 1,
     "passed": 112
   },
-  "surface_hash": "761a4afa9a851c1a43c198e93983201a13bb3690a1aa3cad1edf44efd5719af9",
+  "surface_hash": "2c7294b719ab7f760bd01d7aff1ebeb735c1ac8382ce7cf49836b3394fbadc20",
   "tool": "lico-xtask 0.1.0",
   "version": "0.0.23"
 }

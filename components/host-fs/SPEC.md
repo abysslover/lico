@@ -1,4 +1,4 @@
-# lico-host-fs 0.0.21: the specification
+# lico-host-fs 0.0.22: the specification
 
 **Purpose.** Encapsulate host-side filesystem primitives and persistence modules: safe descriptor-checked file I/O (`safe_open`), zero-decode PNG header parsing (`png_head`), the kind and size of a PNG, JPEG, GIF or WebP picture by its header (`picture_head`), protected host-state folder validation (`folder_check`), atomic owner-only `settings.json` management (`host_settings`), `sessions.json` settings serialization (`settings_record`), bounded capture temp directory/file lifecycle (`capture_files`), isolated git worktree session management (`worktree`), and on-demand bounded directory/file preview (`fsview`).
 
@@ -14,7 +14,7 @@
 | `settings_record` | `valid_model`, `valid_effort`, `valid_ssh_host`, `settings_record_fields`, `settings_from_record` |
 | `capture_files` | `MAX_FILES`, `Files`, `try_lock`, `captures_dir`, `prepare`, `busy`, `ensure_dir`, `clear`, `remove_entry` |
 | `worktree` | `MAX_BRANCH`, `valid_branch_shape`, `check_branch`, `git_toplevel`, `folder_git_op`, `worktree_dir`, `exists_in`, `exists`, `check_worktree_dir`, `create`, `is_dirty`, `check_before_remove`, `remove_checked`, `annotate` |
-| `fsview` | `MAX_ENTRIES`, `MAX_PREVIEW_BYTES`, `uses_system_opener`, `is_html_name`, `decode_utf8_preview`, `sanitize_preview_text`, `folder_list`, `folder_read` |
+| `fsview` | `MAX_ENTRIES`, `MAX_PREVIEW_BYTES`, `uses_system_opener`, `is_html_name`, `decode_utf8_preview`, `sanitize_preview_text`, `folder_list`, `folder_read`, `write_file`, `folder_write` |
 
 ## Invariants
 
@@ -36,6 +36,8 @@ Unit tests across all 9 modules plus `tests/contract.rs` covering public contrac
 `0.0.7` (`Cargo.toml` and `RECEIPT.json`): the setting `agent_talk`: `Patch::agent_talk` and `agent_talk_allowed` added, allowed when no settings file or no word is there and asked when the file cannot be read or the word is no boolean (M31-P07j).
 
 ## Changes
+
+0.0.22: added `fsview::write_file` and `fsview::folder_write` for atomic in-place regular UTF-8 file editing with `expected_mtime` concurrency guard, symlink/traversal refusal, permission preservation, NUL rejection, and `MAX_PREVIEW_BYTES` cap (M33-P101).
 
 0.0.21: `host_settings::agy_chrome` defaults to `true` (emitted in `settings.json` / `status.settings` only when explicitly `false`, matching `global_rules` and `goes_on`).
 

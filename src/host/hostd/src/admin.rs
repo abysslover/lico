@@ -28,6 +28,7 @@ pub const SOCKET_ONLY_OPS: &[&str] = &[
     "picture.slot",
     "files.place", // it reads files of the person and copies them to another computer (M29-P15)
     "preview.open", // opens loopback single-file preview listener; owner socket only (M33-P96)
+    "folder.write", // atomic local file edit; owner-only Unix socket, never HTTP or agents (M33-P101)
     "account.keys", // it reads the names of the entries of the keyring (M33-P28)
     "account.keys.set",
     "account.keys.entries",

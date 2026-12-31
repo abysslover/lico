@@ -21,6 +21,7 @@ pub(crate) struct InFlight {
 pub(crate) enum AsyncJob {
     FilesDir { req_id: u64, ssh_host: String, dir: String, keep_cursor: bool, fallback_tilde: bool, refreshed: bool },
     FilesPreview { req_id: u64, ssh_host: String, path: String, refreshed: bool },
+    FolderWrite { req_id: u64, path: String, content: String },
     AccountCheck { req_id: u64, account: String },
     /// The host's answer to `account.keys` for the screen of an account's keyring (`M33-P28`).
     Services { account: String },

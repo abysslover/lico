@@ -60,6 +60,7 @@ impl App {
         let status_said = status.as_deref().map(lang::say);
         self.ui.fill = (rows_avail, cols);
         let is_tx = panel_view.is_none(); let (link_ctx, marks) = (self.file_link_ctx(panel_view.is_some()), self.call_marks());
+        let covered_preview_rows = self.covered_preview_rows();
         let ed_hover_active = self.ui.panel.is_none() && self.ui.chatmenu.is_none() && self.ui.menu_open.is_none() && !self.page_active();
         let session_images_dir = ed_hover_active.then(|| self.session_images_dir()).flatten();
         let browser_rows = if panel_view.is_none() && self.page_active() { Some(rows_avail) } else { None }; let on_bar = self.browser_active(); // (the browser view has its bar at the top: M22-P05a)
@@ -158,6 +159,9 @@ impl App {
             let plain = |s| (0u8, 0u16, s, None, None, false);
             let mut wanted: Vec<(u8, u16, &str, Option<&Vec<filetitle::Title>>, Option<&[std::ops::Range<usize>]>, bool)> = if top_lines { text.split('\n').map(plain).collect() } else { Vec::new() };
             wanted.extend(lines[first..end].iter().enumerate().map(|(n, l)| {
+                if covered_preview_rows.is_some_and(|stop| l.0 == 0 || (l.0 >= 2 && l.0 < stop)) {
+                    return (0u8, 0u16, " ", None, None, false);
+                }
                 let titles = titles.get(&(first + n));
                 let tag = if is_tx { 1 + (l.3 & super::super::transcript::STYLE_MASK) as u8 + titles.map_or(0, |_| filetitle::TAG) + super::super::transcript::whose(l.3) } else { 0 };
                 (tag, l.3, l.2.as_str(), titles, None, true)

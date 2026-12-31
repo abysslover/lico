@@ -46,7 +46,7 @@ fn a_panel_is_said_in_the_language_but_not_the_text_of_a_file() {
     let list = a.panel_said(&body);
     assert_eq!((list[2].as_str(), list[5].as_str()), ("새 대화", "1/1쪽  (2줄 중 1~2)"));
     let mut files = Explorer::new(None, Vec::new(), "/work".into());
-    files.preview = Some(FilePreview { path: "/work/a".into(), name: "a".into(), size: 2, binary: false, truncated: false, text: String::new(), written: true, shape: None, lines: Vec::new(), from: Vec::new(), cols: 0, top: 0 });
+    files.preview = Some(FilePreview::new(&serde_json::json!({"path": "/work/a", "name": "a", "size": 2, "text": ""}), "/work/a", 0));
     a.ui.panel.as_mut().unwrap().files = Some(files);
     let shown = a.panel_said(&body);
     assert_eq!((shown[2].as_str(), shown[3].as_str(), &shown[5]), ("New session", "New session", &list[5]), "the two lines of the file stay");

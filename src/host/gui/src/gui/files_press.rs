@@ -102,7 +102,7 @@ impl App {
         };
         match spot {
             FileSpot::Entry(i) => self.files_press_entry(i),
-            FileSpot::Ground | FileSpot::Shape | FileSpot::Link(_) => {}
+            FileSpot::Ground | FileSpot::Shape | FileSpot::Link(_) | FileSpot::Edit | FileSpot::Save => {}
             FileSpot::OpenExternal => {
                 if ex.ssh_host.is_some() {
                     self.files_say(lico_gui_primitives::lang::say("this machine only").into_owned());
@@ -484,6 +484,8 @@ impl App {
                 FileSpot::Entry(i) => ("entry", ex.entries.get(*i).map(|e| e.name.clone()).unwrap_or_default()),
                 FileSpot::Ground => ("ground", String::new()),
                 FileSpot::Shape => ("shape", String::new()),
+                FileSpot::Edit => ("edit", String::new()),
+                FileSpot::Save => ("save", String::new()),
                 FileSpot::Link(n) => ("link", self.files_link_to(*n).unwrap_or_default().to_string()),
                 FileSpot::OpenExternal => ("open_external", String::new()),
             };

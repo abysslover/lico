@@ -127,3 +127,37 @@ fn a_text_that_is_made_to_be_slow_is_not() {
     }
     assert!(began.elapsed().as_secs() < 20, "{:?}", began.elapsed());
 }
+
+#[test]
+fn parse_and_lay_match_page_across_widths_and_constructs() {
+    let md = "\
+# 제목 Header
+
+Plain **bold** *italic* ~~struck~~ `code` and [link one](https://a.example/1) plus [link two](https://b.example/2) and [link one](https://a.example/1).
+
+| 항목 | 설명 | 수량 |
+|:---|:---:|---:|
+| 사과 | 빨간 **과일** | 12 |
+| 배 | 시원하고 달콤한 계절 과일입니다 | 3 |
+
+- 목록 하나
+  - 안쪽 [참조][r]
+- [x] 완료 항목
+
+> 인용문 **강조**
+> > 깊은 인용문
+
+```rust
+fn hello() {
+    println!(\"안녕하세요\");
+}
+```
+
+[r]: https://ref.example/item
+";
+    let parsed = parse(md);
+    for cols in [40, 80, 120] {
+        assert_eq!(lay(&parsed, cols, cells), page(md, cols, cells), "cols={cols}");
+    }
+    assert_eq!(lay(&parsed, 80, cells).links, ["https://a.example/1", "https://b.example/2", "https://ref.example/item"]);
+}

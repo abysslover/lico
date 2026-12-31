@@ -428,7 +428,7 @@ impl App {
                 self.dirty |= self.tab_drag_move();
                 self.browser_pointer();
                 self.dirty |= self.bars_hover(Some((position.x as f32, position.y as f32))) | self.hover_moved() | self.hover_tip_moved() | self.back_hover_moved() | self.path_hover_moved() | self.limits_hover_moved() | self.lang_box_hover_moved() | self.toolbar_hover_moved() | self.file_link_moved() | self.editor_token_moved() | self.numbers_hover_moved() | self.reports_hover_moved();
-                if self.bars_drag(position.y as f32) || self.ed_mouse_drag(position.x as f32, position.y as f32) {
+                if self.bars_drag(position.y as f32) || self.files_edit_mouse_drag(position.x as f32, position.y as f32) || self.ed_mouse_drag(position.x as f32, position.y as f32) {
                     return true;
                 }
                 self.main_mouse_drag(position.x as f32, position.y as f32);
@@ -486,14 +486,14 @@ impl App {
                             Some(Action::Item(..) | Action::HostItem(..) | Action::SidebarHostItem(..) | Action::SidebarTab(..) | Action::SidebarHost | Action::SidebarDotfiles | Action::SidebarRefresh | Action::SidebarNewHere | Action::SidebarFilter | Action::SidebarFilterClear | Action::SidebarParent | Action::SidebarEntry(..) | Action::SidebarChatEntry(..) | Action::SidebarPage(..) | Action::SidebarNavBack | Action::SidebarNavForward | Action::SidebarBookmarkToggle | Action::SidebarBookmarksBtn | Action::SidebarBookmarkItem(..) | Action::SidebarBookmarkRemove(..) | Action::DirMenuItem(..)) => {}
                             None if x < self.effective_list_w(self.ui.scale) as f32 => {}
                             None if self.browser_mouse_button(true) || self.terminal_mouse_button(true) => {}
-                            None if self.chat_bar_press(x, y) || self.newest_press(x, y) || self.helpers_press(x, y) || self.tasks_press(x, y) || self.goal_press(x, y) || self.ed_mouse_press(x, y) => {}
+                            None if self.chat_bar_press(x, y) || self.newest_press(x, y) || self.helpers_press(x, y) || self.tasks_press(x, y) || self.goal_press(x, y) || self.files_edit_mouse_press(x, y) || self.ed_mouse_press(x, y) => {}
                             None => self.main_mouse_press(x, y),
                         }
                     }
                     self.dirty = true;
                 } else {
                     self.tab_drag_drop();
-                    if !self.browser_mouse_button(false) && !self.terminal_mouse_button(false) { if !self.bars_release() { self.main_mouse_release(); } }
+                    if !self.browser_mouse_button(false) && !self.terminal_mouse_button(false) && !self.files_edit_mouse_release() { if !self.bars_release() { self.main_mouse_release(); } }
                 }
                 true
             }

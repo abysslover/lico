@@ -54,13 +54,13 @@ fn a_page_has_its_shape_and_any_other_text_is_as_it_is_written() {
     let text = "# Plan\n\nRead **this** and [the next](next.md).\n";
     let a = window(None, "/srv/work/plan.md", text);
     assert_eq!(pv(&a).lines, ["Plan", "", "Read this and the next."]);
-    assert_eq!(spots(&a), [FileSpot::Back, FileSpot::Shape, FileSpot::Link(0)]);
+    assert_eq!(spots(&a), [FileSpot::Back, FileSpot::Shape, FileSpot::Edit, FileSpot::Link(0)]);
     for (spot, r) in &a.ui.toolbar_geom.files {
         assert_eq!(a.ui.controls.hit_at((r[0] + r[2]) * 0.5, (r[1] + r[3]) * 0.5), Some(Action::Files(*spot)), "what is drawn is what a press there means");
     }
     let b = window(None, "/srv/work/plan.txt", text);
     assert_eq!(pv(&b).lines, text.lines().collect::<Vec<_>>());
-    assert_eq!(spots(&b), [FileSpot::Back]);
+    assert_eq!(spots(&b), [FileSpot::Back, FileSpot::Edit]);
 }
 
 #[test]
@@ -70,7 +70,7 @@ fn as_it_is_written_and_back_the_place_in_the_file_stays() {
     a.files_spot(FileSpot::Shape);
     assert_eq!(pv(&a).lines[pv(&a).top], "## Part 30");
     draw(&mut a);
-    assert_eq!(spots(&a), [FileSpot::Back, FileSpot::Shape], "what is written has no links");
+    assert_eq!(spots(&a), [FileSpot::Back, FileSpot::Shape, FileSpot::Edit], "what is written has no links");
     a.files_spot(FileSpot::Shape);
     assert_eq!(pv(&a).lines[pv(&a).top], "Part 30");
     // the same file read again stays where it is; another width too

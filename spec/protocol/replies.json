@@ -552,7 +552,7 @@
   "files.place": {"paths": {"type": "array", "items": {"type": "string", "max_length": 1024}}, "ssh_host?": {"type": "string", "min_length": 1, "max_length": 128, "charset": "model"}},
   "folder.read": {
     "path": {"type": "string", "max_length": 1024}, "cwd": {"type": "string", "max_length": 1024}, "name": {"type": "string", "min_length": 1, "max_length": 255},
-    "size": {"type": "integer", "minimum": 0}, "binary": {"type": "boolean"}, "truncated": {"type": "boolean"}, "text": {"type": "string", "max_bytes": 65536},
+    "size": {"type": "integer", "minimum": 0}, "mtime?": {"type": ["integer", "null"], "minimum": 0}, "binary": {"type": "boolean"}, "truncated": {"type": "boolean"}, "text": {"type": "string", "max_bytes": 65536},
     "ssh_host?": {"type": ["string", "null"], "min_length": 1, "max_length": 128, "charset": "model"}
   },
   "ssh.hosts": {
