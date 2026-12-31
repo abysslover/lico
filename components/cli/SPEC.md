@@ -1,4 +1,4 @@
-# lico-cli 0.0.45: the specification
+# lico-cli 0.0.46: the specification
 
 **Purpose.** Implement the `lico` CLI command dispatch and socket request builders (`cli`, `session_cli`, `board_cli`, `choices_cli`, `continue_cli`, `decision_cli`, `find_cli`, `login_cli`, `real_screen_cli`, `sandbox_cli`, `settings_cli`, `terminal_cli`, `archive_cli`, `wait_cli`) plus the `mcp-stdio` JSON-RPC relay (`mcp_stdio`), with `browser_cli` injected via `BrowserCliPort` and zero dependency on `lico-host`.
 
@@ -58,6 +58,8 @@ Request builders return `Result<Value, &'static str>` (`Err("usage")` or `Err("n
 Unit tests across `src/*.rs` and `src/mcp_stdio/tests.rs`, plus public contract tests (`tests/contract.rs`).
 
 ## Changes
+
+0.0.46: updated `skill/lico/SKILL.md` to present `repo-layout` as an optional Rust project layout reference and document optional `$XDG_CONFIG_HOME/lico/instructions.txt` alongside `catalog.json` for owner-configured session instructions (M33-P84).
 
 0.0.45: generalized `skill/lico/SKILL.md` local catalog wording (`local assets`, `restricted or sensitive`) so public docs carry no domain-specific terminology (M33-P83).
 

@@ -13,6 +13,10 @@ reason = "documents and their pictures"
 files = ".github/FUNDING.yml"
 reason = "GitHub reads it: the button of the project's page"
 
+[[apart]]
+files = ".pub-gate.toml"
+reason = "public release gate configuration"
+
 # The bytes of the released program come from these, or its build from a clean clone does: `cargo xtask accept` (80 s, 3.5 GiB) is due when one changes, and before a merge or a release.
 [release]
 files = ["Cargo.toml", "Cargo.lock", ".cargo/config.toml", "src/host/*/Cargo.toml", "src/host/hostd/build-release.sh", "src/host/hostd/build.rs", "src/host/hostd/NOTICES.txt", "LICENSE", ".gitignore"]

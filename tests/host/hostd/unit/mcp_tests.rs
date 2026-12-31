@@ -151,14 +151,14 @@ fn initialize_through_a_limited_key_says_what_it_has_and_the_shared_text_stays_f
         (got["result"]["instructions"].as_str().unwrap().to_string(), begun)
     };
     let (own, begun) = say(Reach::Limited);
-    assert!(own.contains("`sessions`") && own.contains("`send`") && own.contains("`broadcast`") && own.contains("`fleet`") && own.contains("`rename` names this session: call it at once") && own.contains("`create` opens a new session") && !own.contains("`bot`") && own.len() < 780 + WAIT_PART.len() + TERMINAL_PART.len() + WEB_PART.len() + REPO_LAYOUT_PART.len(), "{own}");
-    for word in ["Call Room", "mcp__lico__"] {
-        assert!(!own.contains(word), "{word}: it names nothing the program does not have: {own}");
+    assert!(own.contains("`sessions`") && own.contains("`send`") && own.contains("`broadcast`") && own.contains("`fleet`") && own.contains("`rename` names this session: call it at once") && own.contains("`create` opens a new session") && !own.contains("`bot`") && own.len() < 780 + WAIT_PART.len() + TERMINAL_PART.len() + WEB_PART.len(), "{own}");
+    for word in ["Call Room", "mcp__lico__", "Public Rust repository layout standard"] {
+        assert!(!own.contains(word), "{word}: it names nothing the program does not have or should not inject by default: {own}");
     }
-    assert!(own.contains(WAIT_PART) && own.contains(TERMINAL_PART) && own.contains(WEB_PART) && own.contains(REPO_LAYOUT_PART), "every agent is told how to wait, how an agent in a terminal is reached, what a browser is, and the public repo layout standard");
+    assert!(own.contains(WAIT_PART) && own.contains(TERMINAL_PART) && own.contains(WEB_PART), "every agent is told how to wait, how an agent in a terminal is reached, and what a browser is");
     assert_eq!(begun, 1, "the first initialize is still told to the host");
     let (shared, _) = say(Reach::Whole);
-    assert!(shared.contains("mcp__lico__send") && shared.contains(WAIT_PART) && shared.contains(TERMINAL_PART) && shared.contains(WEB_PART) && shared.contains(REPO_LAYOUT_PART) && !shared.contains("`bot`"), "{shared}");
+    assert!(shared.contains("mcp__lico__send") && shared.contains(WAIT_PART) && shared.contains(TERMINAL_PART) && shared.contains(WEB_PART) && !shared.contains("`bot`") && !shared.contains("Public Rust repository layout standard"), "{shared}");
 }
 
 #[test]
@@ -304,18 +304,20 @@ fn a_call_runs_a_known_tool_and_refuses_an_unknown_one_or_arguments_that_are_not
 }
 
 #[test]
-fn owner_configured_local_catalog_is_appended_to_initialize_and_refuses_symlinks_and_oversized_files() {
+fn owner_configured_local_catalog_and_instructions_are_appended_to_initialize_and_refuse_symlinks_oversized_and_empty_files() {
     struct TempDir(std::path::PathBuf);
     impl Drop for TempDir {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0);
         }
     }
-    let dir = TempDir(std::env::temp_dir().join(format!("lico_mcp_cat_{}_{}", std::process::id(), lico_util::random::random_hex(8))));
+    let dir = TempDir(std::env::temp_dir().join(format!("lico_mcp_optin_{}_{}", std::process::id(), lico_util::random::random_hex(8))));
     std::fs::create_dir_all(&dir.0).unwrap();
 
     let missing = dir.0.join("missing.json");
     assert_eq!(catalog_instruction_from(&missing), None);
+    let missing_note = dir.0.join("missing.txt");
+    assert_eq!(owner_note_from(&missing_note), None);
 
     let cfg = dir.0.join("catalog.json");
     std::fs::write(
@@ -335,27 +337,60 @@ fn owner_configured_local_catalog_is_appended_to_initialize_and_refuses_symlinks
     assert!(line.starts_with("Local catalog (use before recursive `find` or broad `ls`): "), "{line}");
     assert!(line.contains("`cat-tool find <kw> --json`") && line.contains("`lico skill show local-catalog`") && !line.contains('\n'), "{line}");
 
+    let note_path = dir.0.join("instructions.txt");
+    std::fs::write(&note_path, "  Follow repo-layout\tfor\r\nRust crates.\x07  ").unwrap();
+    let note = owner_note_from(&note_path).expect("valid owner note");
+    assert_eq!(note, "Follow repo-layout for Rust crates.");
+
+    let long_note_path = dir.0.join("long.txt");
+    std::fs::write(&long_note_path, "a".repeat(800)).unwrap();
+    let capped = owner_note_from(&long_note_path).expect("capped note within byte limit");
+    assert_eq!(capped.chars().count(), 600);
+
+    let empty_note = dir.0.join("empty.txt");
+    std::fs::write(&empty_note, " \t\r\n\x07 ").unwrap();
+    assert_eq!(owner_note_from(&empty_note), None, "whitespace/control-only note must be ignored");
+
     let init_body = json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}).to_string();
+    let extras = vec![line.clone(), note.clone()];
     for reach in [Reach::Limited, Reach::Whole] {
-        let with_cat = reply(handle_scoped_with_catalog(init_body.as_bytes(), sw(false), reach, Some(&line), &mut |_, _| Ok(Answer::Text(String::new())), &mut || {}));
-        let without_cat = reply(handle_scoped(init_body.as_bytes(), sw(false), reach, &mut |_, _| Ok(Answer::Text(String::new())), &mut || {}));
-        let got = with_cat["result"]["instructions"].as_str().unwrap();
-        let base = without_cat["result"]["instructions"].as_str().unwrap();
-        assert!(got.contains(&line) && !base.contains("Local catalog ("), "{reach:?}: {got}");
+        let with_extras = reply(handle_scoped_with_extras(init_body.as_bytes(), sw(false), reach, &extras, &mut |_, _| Ok(Answer::Text(String::new())), &mut || {}));
+        let without_extras = reply(handle_scoped(init_body.as_bytes(), sw(false), reach, &mut |_, _| Ok(Answer::Text(String::new())), &mut || {}));
+        let got = with_extras["result"]["instructions"].as_str().unwrap();
+        let base = without_extras["result"]["instructions"].as_str().unwrap();
+        assert!(!base.contains("Public Rust repository layout standard") && !base.contains("Local catalog (") && !base.contains(&note) && !base.contains(" (10) "), "{reach:?}: {base}");
+        if reach == Reach::Whole {
+            assert!(got.ends_with(&format!(" (10) {line} (11) {note}")), "{reach:?}: {got}");
+        } else {
+            assert!(got.ends_with(&format!(" {line} {note}")), "{reach:?}: {got}");
+        }
     }
 
-    let big = dir.0.join("big.json");
-    std::fs::write(&big, format!("{{\"note\":\"{}\"}}", "x".repeat(9000))).unwrap();
-    assert_eq!(catalog_instruction_from(&big), None, "oversized config must be ignored");
+    let big_cfg = dir.0.join("big.json");
+    std::fs::write(&big_cfg, format!("{{\"note\":\"{}\"}}", "x".repeat(9000))).unwrap();
+    assert_eq!(catalog_instruction_from(&big_cfg), None, "oversized catalog config must be ignored");
+
+    let big_note = dir.0.join("big.txt");
+    std::fs::write(&big_note, "x".repeat(4 * 1024 + 1)).unwrap();
+    assert_eq!(owner_note_from(&big_note), None, "oversized instructions.txt must be ignored");
 
     let bad = dir.0.join("bad.json");
     std::fs::write(&bad, "[]").unwrap();
     assert_eq!(catalog_instruction_from(&bad), None, "non-object config must be ignored");
+
+    let empty_extras = vec![String::new(), "   \n ".to_string()];
+    let ignored = reply(handle_scoped_with_extras(init_body.as_bytes(), sw(false), Reach::Whole, &empty_extras, &mut |_, _| Ok(Answer::Text(String::new())), &mut || {}));
+    let base = reply(handle_scoped(init_body.as_bytes(), sw(false), Reach::Whole, &mut |_, _| Ok(Answer::Text(String::new())), &mut || {}));
+    assert_eq!(ignored["result"]["instructions"], base["result"]["instructions"], "blank extras add no suffix");
 
     #[cfg(unix)]
     {
         let link = dir.0.join("link.json");
         std::os::unix::fs::symlink(&cfg, &link).unwrap();
         assert_eq!(catalog_instruction_from(&link), None, "symlinked catalog config must be refused");
+
+        let note_link = dir.0.join("link.txt");
+        std::os::unix::fs::symlink(&note_path, &note_link).unwrap();
+        assert_eq!(owner_note_from(&note_link), None, "symlinked instructions.txt must be refused");
     }
 }

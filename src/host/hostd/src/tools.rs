@@ -448,8 +448,8 @@ fn serve_one(mut stream: TcpStream, shared: &Arc<Shared>, port: u16, limits: &Li
     let mut switches = mcp::Switches::read(&shared.cfg.handoff_dir);
     switches.decision = crate::hooks::offers_tool(shared, &session, "decision"); // a session in a folder of this machine has a project to ask in (M27-P02)
     let reach = if state().table.limited(&credential) { mcp::Reach::Limited } else { mcp::Reach::Whole }; // read for each request from the key: a relay that is changed or replaced cannot widen it (M25-P40)
-    let catalog = if request.body.windows(10).any(|w| w == b"initialize") { mcp::read_catalog_instruction() } else { None };
-    let big = match mcp::handle_scoped_with_catalog(&request.body, switches, reach, catalog.as_deref(), &mut |name, arguments| run(shared, &session, name, arguments), &mut || begin(&credential)) {
+    let extras = if request.body.windows(10).any(|w| w == b"initialize") { mcp::read_owner_instructions() } else { Vec::new() };
+    let big = match mcp::handle_scoped_with_extras(&request.body, switches, reach, &extras, &mut |name, arguments| run(shared, &session, name, arguments), &mut || begin(&credential)) {
         Outcome::Accepted => {
             http::write_response(&mut stream, 202, "", "");
             false

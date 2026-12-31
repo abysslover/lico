@@ -225,15 +225,13 @@ const WEB_PART: &str = "When the person says browser, `/browser`, Chrome or `/cl
 /// How an agent in a terminal tab is reached (M31-P13).
 const TERMINAL_PART: &str = "Claude, Codex or agy that the person started in a terminal tab of Lico is no session, or its session is `disconnected`: look under `terminals` in the answer of `sessions`. `send` with `to` its tab id (`t2`) types the text there and presses Enter; its answer does not come to you: read the screen with `history` and `session` the same id. When `send` says `not_taken`, the program shows a question or still starts: read the screen first.";
 
-/// Standard public repository layout guidance shared across Lico-managed Rust projects (M33-P82).
-const REPO_LAYOUT_PART: &str = "Public Rust repository layout standard: keep `doc/` external-user-only (guides, translations, live assets), consolidate specs under `spec/` (`components.md` indexing `components/<name>/SPEC.md`), keep `components/` and `src/` implementation-only, organize all tests under `tests/{components/<name>,host|app,tools,stage,fixtures}/`, and keep internal dev logs in gitignored `private/`. Run `lico skill show repo-layout` for the full checklist.";
-
 const MAX_CATALOG_CONFIG_BYTES: u64 = 8 * 1024;
 const MAX_CATALOG_FIELD_CHARS: usize = 160;
 const MAX_CATALOG_LINE_CHARS: usize = 600;
+const MAX_OWNER_NOTE_BYTES: u64 = 4 * 1024;
+const MAX_OWNER_NOTE_CHARS: usize = 600;
 
-fn clean_catalog_field(value: Option<&Value>, max_chars: usize) -> Option<String> {
-    let raw = value?.as_str()?;
+fn normalize_text(raw: &str, max_chars: usize) -> Option<String> {
     let cleaned: String = raw
         .chars()
         .map(|c| if c.is_control() { ' ' } else { c })
@@ -245,6 +243,10 @@ fn clean_catalog_field(value: Option<&Value>, max_chars: usize) -> Option<String
         return None;
     }
     Some(cleaned.chars().take(max_chars).collect())
+}
+
+fn clean_catalog_field(value: Option<&Value>, max_chars: usize) -> Option<String> {
+    normalize_text(value?.as_str()?, max_chars)
 }
 
 /// Formats a compact, read-only local catalog instruction from an owner-authored JSON config file
@@ -291,20 +293,46 @@ pub fn catalog_instruction_from(path: &std::path::Path) -> Option<String> {
     Some(line.chars().take(MAX_CATALOG_LINE_CHARS).collect())
 }
 
-/// Reads the owner's optional local catalog pointer (`$XDG_CONFIG_HOME/lico/catalog.json` or
-/// `$HOME/.config/lico/catalog.json`). Returns `None` when not configured.
-pub fn read_catalog_instruction() -> Option<String> {
-    let config_root = std::env::var_os("XDG_CONFIG_HOME")
+/// Reads an optional plain-text instruction note from an owner-authored file
+/// (`$XDG_CONFIG_HOME/lico/instructions.txt` or `$HOME/.config/lico/instructions.txt`).
+/// Refuses symlinks, non-regular files, and files over 4 KiB; normalizes control characters
+/// to single spaces, trims whitespace, and caps output at 600 chars.
+pub fn owner_note_from(path: &std::path::Path) -> Option<String> {
+    let meta = std::fs::symlink_metadata(path).ok()?;
+    if !meta.file_type().is_file() || meta.len() > MAX_OWNER_NOTE_BYTES {
+        return None;
+    }
+    let text = std::fs::read_to_string(path).ok()?;
+    normalize_text(&text, MAX_OWNER_NOTE_CHARS)
+}
+
+fn owner_config_root() -> Option<std::path::PathBuf> {
+    std::env::var_os("XDG_CONFIG_HOME")
         .filter(|v| !v.is_empty())
         .map(std::path::PathBuf::from)
         .filter(|p| p.is_absolute())
-        .or_else(|| crate::account_skills::owner_home().map(|h| h.join(".config")))?;
-    catalog_instruction_from(&config_root.join("lico").join("catalog.json"))
+        .or_else(|| crate::account_skills::owner_home().map(|h| h.join(".config")))
+}
+
+/// Reads the owner's optional local instruction files under `$XDG_CONFIG_HOME/lico/`
+/// (or `$HOME/.config/lico/`): `catalog.json` and `instructions.txt`.
+/// Returns an empty list when neither is configured or valid.
+pub fn read_owner_instructions() -> Vec<String> {
+    let Some(config_root) = owner_config_root() else { return Vec::new() };
+    let dir = config_root.join("lico");
+    let mut extras = Vec::new();
+    if let Some(catalog) = catalog_instruction_from(&dir.join("catalog.json")) {
+        extras.push(catalog);
+    }
+    if let Some(note) = owner_note_from(&dir.join("instructions.txt")) {
+        extras.push(note);
+    }
+    extras
 }
 
 /// What a limited key is told, by the tools it reaches now.
 fn limited_instructions(on: Switches) -> String {
-    let parts = [on.decision.then_some(DECISION_PART), Some(TALK_PART), Some(TERMINAL_PART), Some(WAIT_PART), Some(WEB_PART), Some(REPO_LAYOUT_PART)];
+    let parts = [on.decision.then_some(DECISION_PART), Some(TALK_PART), Some(TERMINAL_PART), Some(WAIT_PART), Some(WEB_PART)];
     format!("Lico session host. {}", parts.into_iter().flatten().collect::<Vec<_>>().join(" "))
 }
 
@@ -429,14 +457,14 @@ pub fn handle_with(body: &[u8], on: Switches, run: &mut Run<'_>, begun: &mut dyn
 /// `reach` is the scope of the credential (M25-P40): a key that reaches `bot` only lists it and calls it, and every other name is an unknown tool, as if it did not exist.
 /// `run` performs a tool: its Ok answer is the result, its Err text an error result that the model sees (`isError`).
 /// `begun` is called for each `initialize` request, before it is answered.
-/// Handle one message without an external catalog instruction pointer.
+/// Handle one message without owner-configured extra instructions.
 #[cfg(test)]
 pub fn handle_scoped(body: &[u8], on: Switches, reach: Reach, run: &mut Run<'_>, begun: &mut dyn FnMut()) -> Outcome {
-    handle_scoped_with_catalog(body, on, reach, None, run, begun)
+    handle_scoped_with_extras(body, on, reach, &[], run, begun)
 }
 
-/// Handle one message, optionally appending an owner-configured local catalog sentence to `initialize` instructions.
-pub fn handle_scoped_with_catalog(body: &[u8], on: Switches, reach: Reach, catalog: Option<&str>, run: &mut Run<'_>, begun: &mut dyn FnMut()) -> Outcome {
+/// Handle one message, optionally appending owner-configured extra instructions to `initialize`.
+pub fn handle_scoped_with_extras(body: &[u8], on: Switches, reach: Reach, extras: &[String], run: &mut Run<'_>, begun: &mut dyn FnMut()) -> Outcome {
     let Ok(parsed) = serde_json::from_slice::<Value>(body) else {
         return Outcome::Malformed(failure(Value::Null, -32700, "parse error"));
     };
@@ -462,19 +490,18 @@ pub fn handle_scoped_with_catalog(body: &[u8], on: Switches, reach: Reach, catal
             begun();
             let asked = params.and_then(|p| p.get("protocolVersion")).and_then(Value::as_str).unwrap_or("");
             let version = VERSIONS.iter().find(|v| **v == asked).unwrap_or(&VERSIONS[0]);
-            let catalog_suffix = catalog.filter(|s| !s.trim().is_empty());
             let mut instructions = if reach == Reach::Limited {
                 limited_instructions(on)
             } else if on.decision {
-                format!("{DECISION_PART} {INSTRUCTIONS} (7) {WAIT_PART} (8) {TERMINAL_PART} (9) {WEB_PART} (10) {REPO_LAYOUT_PART}")
+                format!("{DECISION_PART} {INSTRUCTIONS} (7) {WAIT_PART} (8) {TERMINAL_PART} (9) {WEB_PART}")
             } else {
-                format!("{INSTRUCTIONS} (7) {WAIT_PART} (8) {TERMINAL_PART} (9) {WEB_PART} (10) {REPO_LAYOUT_PART}")
+                format!("{INSTRUCTIONS} (7) {WAIT_PART} (8) {TERMINAL_PART} (9) {WEB_PART}")
             };
-            if let Some(extra) = catalog_suffix {
+            for (i, extra) in extras.iter().map(|s| s.trim()).filter(|s| !s.is_empty()).enumerate() {
                 if reach == Reach::Limited {
                     instructions.push(' ');
                 } else {
-                    instructions.push_str(" (11) ");
+                    instructions.push_str(&format!(" ({}) ", 10 + i));
                 }
                 instructions.push_str(extra);
             }

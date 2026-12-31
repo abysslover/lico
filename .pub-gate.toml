@@ -1,0 +1,3 @@
+[release]
+platforms = ["linux"]
+platforms_reason = "Linux-first single-executable release for v0.11.0; Windows MSVC native release pipeline is tracked separately."
