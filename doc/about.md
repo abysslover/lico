@@ -53,18 +53,19 @@ full IDE, an embedded browser runtime, or an autonomous cloud scheduler.
   computer Lico makes the SSH tunnel itself, and the record of the conversation
   is kept on that computer. A server on another computer that asks for a key is
   not supported yet.
-- **Measured lightweight single executable.** Lico ships as one self-contained
-  Rust binary (`lico`) with a hand-drawn native client rather than a
-  bundled webview. Resource budgets are enforced by automated measurement: an
+- **Pure Rust, measured lightweight single executable.** Lico is written in **Pure Rust** (product, CLI, native GUI, MCP server, tooling, and tests — zero bundled webview, zero Python runtime) and ships as one self-contained binary (`lico`). Resource budgets are enforced by automated measurement: an
   idle window stays well under `50 MiB` RSS (`~26 MiB` window;
   `~11 MiB` host), scaling from `10` to `100` background sessions adds
   under `+1 MiB` (`<= +10 MiB` budget), and two clean clones build byte-for-byte
   identical release binaries.
 - **Human GUI, programmatic CLI / MCP / HTTP.** `lico gui` gives the human
-  administrator direct interactive control over sessions, Call Rooms, approvals,
-  permission modes, accounts, quotas (`5h` and weekly `7d`), and on-demand
-  local/SSH directory browsing, while scripts and agents use the exact same host
-  contract through the `lico` CLI, loopback HTTP (`/v1`), and loopback MCP tools.
+  administrator direct interactive control over sessions, Relay tabs, approvals,
+  permission modes, accounts, quotas (`5h` and weekly `7d`), on-demand local
+  Voice dictation (`[voice]` transcript class + hands-free `send`/`clear`/`undo`
+  commands with zero idle RSS), and on-demand local/SSH directory browsing, while
+  scripts and agents use the exact same host contract through the `lico` CLI
+  (including zero-config `lico catalog list` / `find`), loopback HTTP (`/v1`),
+  and loopback MCP tools.
 - **A word search of every conversation on the machine, on a local index.** The
   sixth icon of the toolbar (a magnifying glass) and `lico find WORDS` list the
   conversations of Claude, Codex and agy that hold every word typed, in their

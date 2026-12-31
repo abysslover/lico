@@ -2,7 +2,7 @@
 
 **English** | [简体中文](doc/readme/README.zh-CN.md) | [हिन्दी](doc/readme/README.hi.md) | [Español](doc/readme/README.es.md) | [العربية](doc/readme/README.ar.md) | [Français](doc/readme/README.fr.md) | [Português](doc/readme/README.pt.md) | [Bahasa Indonesia](doc/readme/README.id.md) | [Русский](doc/readme/README.ru.md) | [Deutsch](doc/readme/README.de.md) | [日本語](doc/readme/README.ja.md) | [Tiếng Việt](doc/readme/README.vi.md) | [한국어](doc/readme/README.ko.md)
 
-**Claude Code, Codex and agy in one small 100% Rust window.** Close it, and they keep working — on Linux and Windows 11.
+**Claude Code, Codex and agy in one small Pure Rust window.** Close it, and they keep working — on Linux and Windows 11.
 
 ![Lico](doc/assets/lico-demo.gif)
 
@@ -19,7 +19,7 @@ Press **+**, pick an agent, type. Missing a provider CLI? Lico installs it on de
 
 ## Let one agent ask another
 
-Type `@` and its name. The dedicated **Call** tab shows what they said, and user-approved **Broadcast** / **Fleet** controls let you pause, renew, or continue sessions together.
+Type `@` and its name. The dedicated **Relay** tab shows what they said, and user-approved **Broadcast** / **Fleet** controls let you pause, renew, or continue sessions together.
 
 ![Let one agent ask another](doc/assets/call.gif)
 
@@ -44,15 +44,18 @@ Track daily, weekly, and monthly tokens across Claude, Codex, and agy on one loc
 ## Built for long-running work
 
 - **Seamless new contexts**: long conversations roll over into a fresh context without compacting or losing background work, swarms, or queued messages.
+- **On-demand Voice dictation**: toggle the toolbar phone icon to stream local STT directly into the composer (`[voice]` transcript class + hands-free `send`/`clear`/`undo` commands, zero idle RSS).
+- **Built-in local catalog**: find registered projects and optional scan roots instantly via `lico catalog list` / `find` with zero setup (or plug in an external catalog via `~/.config/lico/catalog.json`).
 - **Verbatim images**: paste or drag PNG, JPEG, WebP, or GIF with inline tokens and hover thumbnails.
 - **Local models**: discover Ollama and OpenAI-compatible servers on this machine or over SSH.
-- **OS keyring only**: share selected keyring entries (such as `gh`) per account with zero plaintext tokens.
+- **OS keyring only**: share selected keyring entries (such as `gh`, with automatic host-side refresh) per account with zero plaintext tokens.
 
 ## Use it from a script
 
 ```sh
 lico session create --kind claude --cwd ~/shop --name web-app
 lico session send web-app "Run the tests and fix what fails" --wait
+lico catalog find shop
 lico find payment
 ```
 
