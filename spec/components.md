@@ -15,7 +15,7 @@ Each workspace component keeps its own `SPEC.md` beside its manifest and receipt
 | `cdp-fake` | `lico-cdp-fake` | `0.3.0` | [SPEC.md](../components/cdp-fake/SPEC.md) | Scripted fake CDP endpoint over local HTTP/WebSocket for tests |
 | `chats` | `lico-chats` | `0.0.29` | [SPEC.md](../components/chats/SPEC.md) | Chat indexing, external-process detection, transcript seeding/following, and record checks |
 | `claude-record` | `lico-claude-record` | `0.0.3` | [SPEC.md](../components/claude-record/SPEC.md) | Safe single-file reader for Claude Code session conversation records |
-| `cli` | `lico-cli` | `0.0.43` | [SPEC.md](../components/cli/SPEC.md) | `lico` command-line client, socket request builders, and `mcp-stdio` tool relay |
+| `cli` | `lico-cli` | `0.0.44` | [SPEC.md](../components/cli/SPEC.md) | `lico` command-line client, socket request builders, and `mcp-stdio` tool relay |
 | `convo` | `lico-convo` | `0.1.4` | [SPEC.md](../components/convo/SPEC.md) | Owner-only JSONL conversation log for local sessions and context-window fitting |
 | `core` | `lico-core` | `0.0.61` | [SPEC.md](../components/core/SPEC.md) | Host kernel: shared state, session lifecycle, log, and core operations |
 | `creds` | `lico-creds` | `0.0.6` | [SPEC.md](../components/creds/SPEC.md) | Secret Service D-Bus client, credential metadata store, and `lico-cred` command |

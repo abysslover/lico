@@ -302,3 +302,60 @@ fn a_call_runs_a_known_tool_and_refuses_an_unknown_one_or_arguments_that_are_not
     let refused = handle(json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "sessions"}}).to_string().as_bytes(), &mut |_, _| Err("no".into()), &mut || {});
     assert_eq!(reply(refused)["result"], json!({"content": [{"type": "text", "text": "no"}], "isError": true}), "a refusal of the tool is a result the model reads");
 }
+
+#[test]
+fn owner_configured_local_catalog_is_appended_to_initialize_and_refuses_symlinks_and_oversized_files() {
+    struct TempDir(std::path::PathBuf);
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+    let dir = TempDir(std::env::temp_dir().join(format!("lico_mcp_cat_{}_{}", std::process::id(), lico_util::random::random_hex(8))));
+    std::fs::create_dir_all(&dir.0).unwrap();
+
+    let missing = dir.0.join("missing.json");
+    assert_eq!(catalog_instruction_from(&missing), None);
+
+    let cfg = dir.0.join("catalog.json");
+    std::fs::write(
+        &cfg,
+        json!({
+            "search": "cat-tool find <kw> --json",
+            "list": "cat-tool list --kind model",
+            "index": "/srv/catalog/INDEX.md",
+            "json": "/srv/catalog/catalog.json",
+            "skill": "local-catalog",
+            "note": "Query catalog before recursive find;\nrestricted paths stay metadata-only."
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let line = catalog_instruction_from(&cfg).expect("valid catalog config");
+    assert!(line.starts_with("Local catalog (use before recursive `find` or broad `ls`): "), "{line}");
+    assert!(line.contains("`cat-tool find <kw> --json`") && line.contains("`lico skill show local-catalog`") && !line.contains('\n'), "{line}");
+
+    let init_body = json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}).to_string();
+    for reach in [Reach::Limited, Reach::Whole] {
+        let with_cat = reply(handle_scoped_with_catalog(init_body.as_bytes(), sw(false), reach, Some(&line), &mut |_, _| Ok(Answer::Text(String::new())), &mut || {}));
+        let without_cat = reply(handle_scoped(init_body.as_bytes(), sw(false), reach, &mut |_, _| Ok(Answer::Text(String::new())), &mut || {}));
+        let got = with_cat["result"]["instructions"].as_str().unwrap();
+        let base = without_cat["result"]["instructions"].as_str().unwrap();
+        assert!(got.contains(&line) && !base.contains("Local catalog ("), "{reach:?}: {got}");
+    }
+
+    let big = dir.0.join("big.json");
+    std::fs::write(&big, format!("{{\"note\":\"{}\"}}", "x".repeat(9000))).unwrap();
+    assert_eq!(catalog_instruction_from(&big), None, "oversized config must be ignored");
+
+    let bad = dir.0.join("bad.json");
+    std::fs::write(&bad, "[]").unwrap();
+    assert_eq!(catalog_instruction_from(&bad), None, "non-object config must be ignored");
+
+    #[cfg(unix)]
+    {
+        let link = dir.0.join("link.json");
+        std::os::unix::fs::symlink(&cfg, &link).unwrap();
+        assert_eq!(catalog_instruction_from(&link), None, "symlinked catalog config must be refused");
+    }
+}

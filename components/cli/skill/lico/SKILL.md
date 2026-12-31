@@ -28,6 +28,7 @@ Do the one thing, then say in one sentence that it is done. Do not search for a 
 | open an address in the person's own browser (a sign-in page) | `pane` with `action` `open`, `kind` `own`, `url` | `lico browser own URL` |
 | which skills there are, also those you do not load | (none) | `lico skill list` |
 | standard public repository layout for Rust projects (`doc/`, `spec/`, `components/`, `tests/`, `private/`) | (none) | `lico skill show repo-layout` |
+| locate projects, workspaces, datasets, models, or archives when a local catalog is configured | see MCP `initialize` `Local catalog` line | `lico skill list` / configured catalog CLI |
 
 A name has at most 60 characters, and an empty one clears it. If the one thing is refused, say what was answered and stop: do not try other ways round it.
 
@@ -134,5 +135,9 @@ For something you did not start, run one of these in the background. Each uses n
 A skill of the project is a folder `.lico/skills/NAME/` in the project folder with a `SKILL.md` (a head between two `---` lines with `description: ...`, then the text). A skill of the person lies in the settings folder of Lico under `skills/NAME/`. A skill of the project hides one of the person with the same name. The built-in skills `lico` and `repo-layout` belong to the program and are rewritten with it: do not edit them.
 
 Use `lico skill show repo-layout` when organizing or auditing any public Rust repository: keep `doc/` external-user-only, consolidate specs under `spec/`, keep `components/` and `src/` implementation-only, put all tests under `tests/{components/<name>,host|app,tools,stage,fixtures}/`, and keep internal dev logs in gitignored `private/`.
+
+## Local catalog
+
+When the person configured a local catalog pointer at `$XDG_CONFIG_HOME/lico/catalog.json` (or `~/.config/lico/catalog.json`), Lico includes a `Local catalog:` summary in MCP `initialize` instructions. Prefer that catalog CLI and index file over recursive `find` or broad `ls` across large storage roots, and check any catalog skill listed by `lico skill list`. Treat restricted or clinical entries in a catalog as metadata-only unless the person explicitly authorizes file access.
 
 Read the list once at the start of a task in a project you do not know.
