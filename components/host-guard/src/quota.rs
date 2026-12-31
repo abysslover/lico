@@ -26,7 +26,27 @@ pub struct QuotaEntry {
     pub weekly_resets_at: Option<u64>,
     pub short_remaining_pct: Option<u8>,
     pub short_resets_at: Option<u64>,
+    pub reset_credits_available: Option<u32>,
+    pub reset_credits_claimable: Option<u32>,
+    pub reset_credits_next_id: Option<String>,
+    pub reset_credits_expires_at: Option<u64>,
+    pub reset_credits_can_consume: bool,
     pub updated_at: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct ResetCredits {
+    available: u32,
+    claimable: Option<u32>,
+    next_id: Option<String>,
+    expires_at: Option<u64>,
+    can_consume: bool,
+}
+
+fn has_data(entry: &QuotaEntry) -> bool {
+    entry.weekly_remaining_pct.is_some()
+        || entry.short_remaining_pct.is_some()
+        || entry.reset_credits_available.is_some()
 }
 
 fn store() -> &'static Mutex<HashMap<String, QuotaEntry>> {
@@ -55,22 +75,22 @@ pub fn forget(account: &str) {
     }
 }
 
-/// Cloned quota telemetry snapshot for `key` (`None` when unreported or both windows are unknown).
+/// Cloned quota telemetry snapshot for `key` (`None` when unreported or no windows/credits are known).
 pub fn entry(key: &str) -> Option<QuotaEntry> {
     if key.is_empty() {
         return None;
     }
     let guard = store().lock().unwrap_or_else(|e| e.into_inner());
     let item = guard.get(key)?;
-    (item.weekly_remaining_pct.is_some() || item.short_remaining_pct.is_some()).then(|| item.clone())
+    has_data(item).then(|| item.clone())
 }
 
-/// Snapshot of all tracked quota entries (`key -> QuotaEntry`) that have at least one reported window.
+/// Snapshot of all tracked quota entries (`key -> QuotaEntry`) that have at least one reported window or reset credit count.
 pub fn entries_snapshot() -> HashMap<String, QuotaEntry> {
     let guard = store().lock().unwrap_or_else(|e| e.into_inner());
     guard
         .iter()
-        .filter(|(_, e)| e.weekly_remaining_pct.is_some() || e.short_remaining_pct.is_some())
+        .filter(|(_, e)| has_data(e))
         .map(|(k, v)| (k.clone(), v.clone()))
         .collect()
 }
@@ -82,7 +102,7 @@ pub fn usage_json(key: &str) -> Value {
     }
     let guard = store().lock().unwrap_or_else(|e| e.into_inner());
     let Some(entry) = guard.get(key) else { return Value::Null };
-    if entry.weekly_remaining_pct.is_none() && entry.short_remaining_pct.is_none() {
+    if !has_data(entry) {
         return Value::Null;
     }
     let mut map = Map::new();
@@ -99,6 +119,21 @@ pub fn usage_json(key: &str) -> Value {
     if let Some(r) = entry.short_resets_at {
         map.insert("short_resets_at".into(), json!(r));
     }
+    if entry.reset_credits_available.is_some() || entry.reset_credits_can_consume {
+        if let Some(a) = entry.reset_credits_available {
+            map.insert("reset_credits_available".into(), json!(a));
+        }
+        if let Some(c) = entry.reset_credits_claimable {
+            map.insert("reset_credits_claimable".into(), json!(c));
+        }
+        if let Some(id) = &entry.reset_credits_next_id {
+            map.insert("reset_credits_next_id".into(), json!(id));
+        }
+        if let Some(ts) = entry.reset_credits_expires_at {
+            map.insert("reset_credits_expires_at".into(), json!(ts));
+        }
+        map.insert("reset_credits_can_consume".into(), json!(entry.reset_credits_can_consume));
+    }
     Value::Object(map)
 }
 
@@ -106,8 +141,7 @@ fn remaining_from_used_pct(used: i64) -> u8 {
     (100_i64.saturating_sub(used)).clamp(0, 100) as u8
 }
 
-fn reset_ts(obj: &Value) -> Option<u64> {
-    let raw = obj.get("resetsAt").or_else(|| obj.get("resets_at"))?;
+fn parse_ts_value(raw: &Value) -> Option<u64> {
     if let Some(n) = raw.as_i64() {
         return (n > 0).then_some(n as u64);
     }
@@ -117,6 +151,60 @@ fn reset_ts(obj: &Value) -> Option<u64> {
         }
     }
     raw.as_str().and_then(parse_iso8601_ts)
+}
+
+fn reset_ts(obj: &Value) -> Option<u64> {
+    parse_ts_value(obj.get("resetsAt").or_else(|| obj.get("resets_at"))?)
+}
+
+fn parse_codex_reset_credits(payload: &Value) -> Option<ResetCredits> {
+    let obj = payload.get("rateLimitResetCredits")?.as_object()?;
+    let credits_arr = obj.get("credits").and_then(Value::as_array);
+    let available = if let Some(n) = obj.get("availableCount").and_then(Value::as_u64) {
+        n.min(u32::MAX as u64) as u32
+    } else if let Some(arr) = credits_arr {
+        arr.iter().filter(|c| c.get("status").and_then(Value::as_str) == Some("available")).count().min(u32::MAX as usize) as u32
+    } else {
+        return None;
+    };
+    let mut next_id = None;
+    let mut expires_at: Option<u64> = None;
+    if let Some(arr) = credits_arr {
+        for item in arr.iter().filter(|c| c.get("status").and_then(Value::as_str) == Some("available")) {
+            if next_id.is_none() {
+                next_id = item.get("id").and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_string);
+            }
+            if let Some(ts) = item.get("expiresAt").and_then(parse_ts_value) {
+                expires_at = Some(expires_at.map_or(ts, |prev| prev.min(ts)));
+            }
+        }
+    }
+    Some(ResetCredits { available, claimable: Some(available), next_id, expires_at, can_consume: true })
+}
+
+fn parse_agy_banked_resets(payload: &Value) -> Option<ResetCredits> {
+    let items = payload.get("command")?.get("data")?.get("banked_resets")?.as_array()?;
+    let available = items.len().min(u32::MAX as usize) as u32;
+    let mut claimable = 0_u32;
+    let mut next_id = None;
+    let mut claimable_expires: Option<u64> = None;
+    let mut any_expires: Option<u64> = None;
+    for item in items {
+        let exp = item.get("expire_time").and_then(parse_ts_value);
+        if let Some(ts) = exp {
+            any_expires = Some(any_expires.map_or(ts, |prev| prev.min(ts)));
+        }
+        if item.get("claimable").and_then(Value::as_bool) == Some(true) {
+            claimable = claimable.saturating_add(1);
+            if next_id.is_none() {
+                next_id = item.get("reset_id").and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_string);
+            }
+            if let Some(ts) = exp {
+                claimable_expires = Some(claimable_expires.map_or(ts, |prev| prev.min(ts)));
+            }
+        }
+    }
+    Some(ResetCredits { available, claimable: Some(claimable), next_id, expires_at: claimable_expires.or(any_expires), can_consume: false })
 }
 
 /// Record a Codex `GetAccountRateLimitsResponse` result or `AccountRateLimitsUpdatedNotification` params.
@@ -151,24 +239,8 @@ pub fn observe_codex(key: &str, payload: &Value) {
         }
     }
 
-    if weekly.is_none() && short.is_none() {
-        return;
-    }
-    let mut guard = store().lock().unwrap_or_else(|e| e.into_inner());
-    let entry = guard.entry(key.to_string()).or_default();
-    if let Some((rem, resets)) = weekly {
-        entry.weekly_remaining_pct = Some(rem);
-        if resets.is_some() {
-            entry.weekly_resets_at = resets;
-        }
-    }
-    if let Some((rem, resets)) = short {
-        entry.short_remaining_pct = Some(rem);
-        if resets.is_some() {
-            entry.short_resets_at = resets;
-        }
-    }
-    entry.updated_at = now_secs();
+    let credits = parse_codex_reset_credits(payload);
+    put_with_credits(key, weekly, short, credits);
 }
 
 fn claude_window_remaining(win: &Value) -> Option<u8> {
@@ -289,14 +361,27 @@ pub fn observe_claude_usage(key: &str, payload: &Value) {
         }
     }
 
-    put(key, weekly, short);
+    let credits = payload
+        .pointer("/cedar_ember/resets_left_total")
+        .or_else(|| limits.pointer("/cedar_ember/resets_left_total"))
+        .or_else(|| payload.get("resets_left_total"))
+        .or_else(|| limits.get("resets_left_total"))
+        .and_then(Value::as_u64)
+        .map(|n| ResetCredits { available: n.min(u32::MAX as u64) as u32, claimable: None, next_id: None, expires_at: None, can_consume: false });
+
+    put_with_credits(key, weekly, short, credits);
 }
 
 type Window = Option<(u8, Option<u64>)>;
 
 /// What a program said of its two windows; one it said nothing of stays as it was.
+#[cfg(test)]
 fn put(key: &str, weekly: Window, short: Window) {
-    if weekly.is_none() && short.is_none() {
+    put_with_credits(key, weekly, short, None);
+}
+
+fn put_with_credits(key: &str, weekly: Window, short: Window, credits: Option<ResetCredits>) {
+    if weekly.is_none() && short.is_none() && credits.is_none() {
         return;
     }
     let mut guard = store().lock().unwrap_or_else(|e| e.into_inner());
@@ -313,6 +398,13 @@ fn put(key: &str, weekly: Window, short: Window) {
             entry.short_resets_at = resets;
         }
     }
+    if let Some(c) = credits {
+        entry.reset_credits_available = Some(c.available);
+        entry.reset_credits_claimable = c.claimable;
+        entry.reset_credits_next_id = c.next_id;
+        entry.reset_credits_expires_at = c.expires_at;
+        entry.reset_credits_can_consume = c.can_consume;
+    }
     entry.updated_at = now_secs();
 }
 
@@ -325,8 +417,9 @@ pub fn observe_agy(key: &str, payload: &Value) {
         let left = bucket["remaining_fraction"].as_f64().filter(|f| f.is_finite())?;
         Some(((left * 100.0).round().clamp(0.0, 100.0) as u8, bucket["reset_time"].as_str().and_then(parse_iso8601_ts)))
     };
+    let credits = parse_agy_banked_resets(payload);
     if !key.is_empty() {
-        put(key, window("weekly"), window("5h"));
+        put_with_credits(key, window("weekly"), window("5h"), credits);
     }
 }
 
@@ -341,7 +434,19 @@ pub fn open(state: &Path) {
     let mut guard = store().lock().unwrap_or_else(|e| e.into_inner());
     for (key, said) in known {
         let pct = |name: &str| said[name].as_u64().map(|n| n.min(100) as u8);
-        let entry = QuotaEntry { weekly_remaining_pct: pct("weekly_remaining_pct"), weekly_resets_at: said["weekly_resets_at"].as_u64(), short_remaining_pct: pct("short_remaining_pct"), short_resets_at: said["short_resets_at"].as_u64(), updated_at: said["updated_at"].as_u64().unwrap_or(0) };
+        let u32_opt = |name: &str| said[name].as_u64().map(|n| n.min(u32::MAX as u64) as u32);
+        let entry = QuotaEntry {
+            weekly_remaining_pct: pct("weekly_remaining_pct"),
+            weekly_resets_at: said["weekly_resets_at"].as_u64(),
+            short_remaining_pct: pct("short_remaining_pct"),
+            short_resets_at: said["short_resets_at"].as_u64(),
+            reset_credits_available: u32_opt("reset_credits_available"),
+            reset_credits_claimable: u32_opt("reset_credits_claimable"),
+            reset_credits_next_id: said["reset_credits_next_id"].as_str().filter(|s| !s.is_empty()).map(str::to_string),
+            reset_credits_expires_at: said["reset_credits_expires_at"].as_u64(),
+            reset_credits_can_consume: said["reset_credits_can_consume"].as_bool().unwrap_or(false),
+            updated_at: said["updated_at"].as_u64().unwrap_or(0),
+        };
         guard.entry(key).or_insert(entry);
     }
     *KEPT.lock().unwrap_or_else(|e| e.into_inner()) = Some((path, text));

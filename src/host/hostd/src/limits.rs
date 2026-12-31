@@ -16,11 +16,14 @@ const PROGRAMS: [&str; 3] = ["claude", "codex", "agy"];
 /// The answer of agy is good for this long, and is waited for this long.
 const AGAIN: Duration = Duration::from_secs(300);
 const WAIT: Duration = Duration::from_secs(25);
+const REFRESH_WAIT: Duration = Duration::from_secs(12);
 
 static ASKED: Mutex<Option<HashMap<String, Instant>>> = Mutex::new(None);
+static REGISTERED_AGY: Mutex<Option<Arc<Agy>>> = Mutex::new(None);
 
 /// Asks agy for the limits of the account (none: the person's own sign-in), in the background, unless it was asked a short while ago.
 pub fn ask_agy(agy: &Arc<Agy>, account: Option<&str>, home: Option<PathBuf>) {
+    *REGISTERED_AGY.lock().unwrap_or_else(|e| e.into_inner()) = Some(agy.clone());
     let key = crate::quota::session_key("agy", account);
     {
         let mut asked = ASKED.lock().unwrap_or_else(|e| e.into_inner());
@@ -36,6 +39,33 @@ pub fn ask_agy(agy: &Arc<Agy>, account: Option<&str>, home: Option<PathBuf>) {
             crate::quota::observe_agy(&key, &said);
         }
     });
+}
+
+/// Synchronously asks `agy usage --json` for the given account (bypassing the 5-minute background throttle).
+pub fn ask_agy_sync(shared: &Shared, account: Option<&str>) -> bool {
+    let key = crate::quota::session_key("agy", account);
+    let home = match account {
+        Some(id) => match crate::accounts::of(shared).lock().unwrap().homes(id) {
+            Some(h) => Some(h.home),
+            None => return false,
+        },
+        None => None,
+    };
+    let agy = REGISTERED_AGY
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+        .unwrap_or_else(|| Arc::new(Agy::new(crate::signin::agy_program(), Vec::new())));
+    {
+        let mut asked = ASKED.lock().unwrap_or_else(|e| e.into_inner());
+        asked.get_or_insert_with(HashMap::new).insert(key.clone(), Instant::now());
+    }
+    if let Some(said) = agy.usage(home.as_deref(), REFRESH_WAIT) {
+        crate::quota::observe_agy(&key, &said);
+        true
+    } else {
+        false
+    }
 }
 
 /// The entries in the order of the programs: `provider`, `account` and `label` when it is an account, and `usage` (null until the program said its limits).

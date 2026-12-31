@@ -48,7 +48,7 @@ fn capabilities_matches_across_socket_cli_and_http() {
         "terminal.open", "terminal.list", "terminal.close", "terminal.input", "terminal.resize", "terminal.watch", "terminal.text",
         "project.show", "project.move", "project.migrate", "session.move",
         "board.show", "board.cards", "board.card.get", "board.card.put", "board.card.withdraw", "board.note.get", "board.note.put", "board.search", "board.check", "board.aside", "board.purge",
-        "decision.list", "decision.get", "decision.answer", "decision.change", "decision.auto", "reports.read",
+        "decision.list", "decision.get", "decision.answer", "decision.change", "decision.auto", "reports.read", "quota.refresh", "quota.reset",
         "sandbox.profiles", "sandbox.list", "sandbox.new", "sandbox.put", "sandbox.run", "sandbox.inspect", "sandbox.pull", "sandbox.clean", "sandbox.tui_cmd",
         "provider.install", "provider.install.status", "provider.install.cancel",
     ];
@@ -187,6 +187,8 @@ fn post_v1_rejects_socket_only_attachment_and_malformed_queries() {
         json!({"op": "fleet.status"}),
         json!({"op": "fleet.cancel"}),
         json!({"op": "reports.read"}),
+        json!({"op": "quota.refresh", "provider": "codex"}),
+        json!({"op": "quota.reset", "provider": "codex"}),
         json!({"op": "input", "session": sid, "generation": 1, "request_id": "att-1", "text": "hi", "attachment": "paste0001.png"}),
     ];
     for payload in socket_only {

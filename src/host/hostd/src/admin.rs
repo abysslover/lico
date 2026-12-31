@@ -71,6 +71,8 @@ pub const SOCKET_ONLY_OPS: &[&str] = &[
     "decision.change",
     "decision.auto",
     "reports.read",
+    "quota.refresh", // owner-only Unix socket (M33-P97)
+    "quota.reset", // consumes official provider reset credit; owner-only Unix socket (M33-P97)
     // generic owner-configured sandbox runner (M29-P03)
     "sandbox.profiles",
     "sandbox.list",

@@ -42,7 +42,7 @@ pub(super) fn over(s: &mut Session, status: &str) {
     for (request, _) in std::mem::take(&mut link.steered).into_iter().filter(|_| status != "completed") {
         lost(link, &request);
     }
-    let _ = rpc(link, "account/rateLimits/read", json!({"excludeResetCreditDetails": true}), Pending::RateLimits, None);
+    let _ = rpc(link, "account/rateLimits/read", json!({"excludeResetCreditDetails": false}), Pending::RateLimits, None);
     count(s);
 }
 

@@ -138,7 +138,7 @@ changes = 9
 
 [[solid]]
 file = "components/core/src/core.rs"
-source = "68680cf1afec6949e1cedfc6dc301e1c81caa5569bbba87b5c18df1fd9233bae"
+source = "b03e0ed838869d35ba402657ed237dbcec421d2c757f96bc2c46e92b11907e90"
 tests = "3df4fce2dd60ae8d4ffa40442cd5f6a85322ce9670d1092c2727c750e6b32d25"
 changes = 97
 
@@ -289,13 +289,13 @@ changes = 8
 [[solid]]
 file = "components/host-guard/src/account_issue.rs"
 source = "8e7b0b07d86f73e954b704848e301e5ed0c45480138c2d3428f050a5ad4e24c6"
-tests = "54f7763061940ab74c61ac53d669ca104c5ace322fdd6d4f3366fa9caa7a2e16"
+tests = "60bbe73a56fb2ec3173afb893d8d1bb1c546a61f3d6024a7133323820e0eb843"
 changes = 3
 
 [[solid]]
 file = "components/host-guard/src/project_file.rs"
 source = "9bbc2514c55fc26fc032f18fdb35430fccc60ee2b20119119e4215edba662d76"
-tests = "54f7763061940ab74c61ac53d669ca104c5ace322fdd6d4f3366fa9caa7a2e16"
+tests = "60bbe73a56fb2ec3173afb893d8d1bb1c546a61f3d6024a7133323820e0eb843"
 changes = 31
 
 [[solid]]

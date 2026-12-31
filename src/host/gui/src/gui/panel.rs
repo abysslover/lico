@@ -158,6 +158,8 @@ impl App {
             AsyncJob::SessionMove { .. } | AsyncJob::ProjectMigrate { .. } => self.on_migrate_async(done.job, done.reply),
             AsyncJob::Fleet { op } => self.on_fleet_done(op, done.reply),
             AsyncJob::PreviewOpen { name } => self.on_preview_open_done(&name, done.reply),
+            AsyncJob::QuotaRefresh { who } => self.on_quota_refresh_done(&who, done.reply),
+            AsyncJob::QuotaReset { who, account } => self.on_quota_reset_done(&who, account.as_deref(), done.reply),
             AsyncJob::CallGet { .. } | AsyncJob::CallSay { .. } | AsyncJob::CallAction | AsyncJob::CallStart { .. } => self.on_call_async(done.job, done.reply),
         }
     }

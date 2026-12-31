@@ -115,7 +115,7 @@ fn response(shared: &Shared, s: &mut Session, id: &Value, message: &Value, cwd: 
                 offers::opened(s, &message["result"]);
                 if let Some(link) = codex_mut(&mut s.codex) {
                     link.ready = true;
-                    let _ = rpc(link, "account/rateLimits/read", json!({"excludeResetCreditDetails": true}), Pending::RateLimits, None);
+                    let _ = rpc(link, "account/rateLimits/read", json!({"excludeResetCreditDetails": false}), Pending::RateLimits, None);
                     offers::ask(link, cwd);
                 }
                 goal::opened(shared, s, thread);

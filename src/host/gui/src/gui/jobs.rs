@@ -82,6 +82,9 @@ pub(crate) enum AsyncJob {
     Fleet { op: &'static str },
     /// On-demand loopback universal file preview reply (`M33-P96`).
     PreviewOpen { name: String },
+    /// Non-blocking quota/reset credit query and direct reset IPC replies (`M33-P97`).
+    QuotaRefresh { who: String },
+    QuotaReset { who: String, account: Option<String> },
 }
 
 pub(crate) struct AsyncDone {

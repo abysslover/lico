@@ -86,6 +86,7 @@ pub mod preview_srv;
 mod llm;
 mod lifecycle;
 mod limits; // what is left of the limits of every program, for the last line of the window (M31-P16)
+pub mod quota_ops; // official provider reset credit refresh and direct consume (`M33-P97`)
 pub mod local;
 mod login;
 mod mcp;

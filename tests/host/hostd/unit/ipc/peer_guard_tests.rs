@@ -73,6 +73,12 @@ fn socket_connection_blocks_host_renew_and_session_focus_from_agent_session_peer
     let preview_rep = send(json!({"op": "preview.open", "path": "/tmp/a.pdf", "id": "p1"}));
     assert_eq!(preview_rep, json!({"v": 1, "ok": 0, "error": "option_unavailable", "id": "p1"}));
 
+    let refresh_rep = send(json!({"op": "quota.refresh", "provider": "codex", "id": "qr1"}));
+    assert_eq!(refresh_rep, json!({"v": 1, "ok": 0, "error": "option_unavailable", "id": "qr1"}));
+
+    let reset_rep = send(json!({"op": "quota.reset", "provider": "codex", "id": "qs1"}));
+    assert_eq!(reset_rep, json!({"v": 1, "ok": 0, "error": "option_unavailable", "id": "qs1"}));
+
     // Read-only operations like status still work from inside an agent session
     let status_rep = send(json!({"op": "status", "id": "s1"}));
     assert_eq!(status_rep["ok"], json!(1));

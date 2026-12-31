@@ -1,4 +1,4 @@
-# lico-host-guard 0.0.22: the specification
+# lico-host-guard 0.0.23: the specification
 
 **Purpose.** Host guardrails, telemetry, handoff storage, and local client/probe helpers extracted from `hostd`: memory guard (`guard`), per-account quota (`quota`), per-session token telemetry (`tokens`), per-session call rate limits and refusal text (`call_limits`), Claude account issue classification (`account_issue`), abstract-socket credential key broker (`broker`), local host socket client (`client`), external conversation holder scanner (`held`), private handoff inbox storage and retention (`handoff`), bounded handoff reader (`inbox_read`), and isolated provider model probe (`offered_probe`).
 
@@ -41,6 +41,8 @@
 Unit tests live inside each module (`guard`, `quota`, `tokens`, `call_limits_tests`, `account_issue/tests`, `client_tests`, `held/tests`, `handoff`, `inbox_read/tests`, `offered_probe/tests`). Contract tests in `tests/contract.rs` verify public API surfaces across modules including `handoff::Scratch`, `call_limits`, `guard`, `quota`, `tokens`, `account_issue`, `inbox_read`, and `offered_probe`.
 
 ## Changes
+
+0.0.23: `quota`: added reset credit telemetry fields (`reset_credits_available`, `reset_credits_claimable`, `reset_credits_next_id`, `reset_credits_expires_at`, `reset_credits_can_consume`), parsing for Codex `rateLimitResetCredits`, Agy `banked_resets`, and Claude `cedar_ember.resets_left_total` / `resets_left_total`, backward-compatible `limits.json` restore, and credit-only entry visibility (M33-P97).
 
 0.0.22: `key_door::Credential::gate_command`: forwards owner config/profile and proxy/TLS environment variables only for `gate`, leaving non-gate credential commands bare (M33-P85).
 

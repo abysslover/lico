@@ -31,7 +31,7 @@ pub const OPS: &[&str] = &[
     "sandbox.profiles", "sandbox.list", "sandbox.new", "sandbox.put", "sandbox.run", "sandbox.inspect", "sandbox.pull", "sandbox.clean", "sandbox.tui_cmd",
     "provider.install", "provider.install.status", "provider.install.cancel",
     "session.move",
-    "reports.read",
+    "reports.read", "quota.refresh", "quota.reset",
     "fleet.pause", "fleet.renew", "fleet.continue_stopped", "fleet.status", "fleet.cancel",
 ];
 pub const REPLAY_CHUNK: usize = 256;

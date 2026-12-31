@@ -1,30 +1,30 @@
 {
   "component": "lico-screen-tools",
   "cost": {
-    "batch_compile_s": 60.0,
-    "batch_size": 14,
+    "batch_compile_s": 7.9,
+    "batch_size": 5,
     "budget": {
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 4.3,
-    "peak_mib": 8.1,
+    "compile_s": 1.6,
+    "peak_mib": 8.3,
     "wall_s": 3.01
   },
   "date": "2026-12-31",
-  "hash": "59e378f657e89aab792044304edece8601d2792d968c9046022925956fed9c4d",
+  "hash": "b454047aecf7f571ea75e23b1978bc75c6bb6dcf9bbd0ec45458de5bbb662272",
   "inputs": {
     "dependencies": [
       {
-        "hash": "bada9dccb13e6b834a0e567120b4c8040ff3da6b01da838c0f06daecac4686bd",
+        "hash": "ccb34785ec941ae3f2b27ac70772fcba90bd5c3a26bd32f19551b3325ff4b2df",
         "name": "lico-core"
       },
       {
-        "hash": "84cedf0b5fefd183826fbf1bab60d1576663c8da10cac74e7acb139037e5d3c8",
+        "hash": "1b5ac96b635207b914e00294cdfd7afa79a612b126fd7074196026a7bacce617",
         "name": "lico-host-fs"
       },
       {
-        "hash": "a6ef4add5f449c45e0a44032a85dc481c4361287ee636e5bb9cbdb22ce60ac0f",
+        "hash": "954f12292ac923dd047347f8ce81d7e061f943bfc5fdbc77f819d4bf646b49ca",
         "name": "lico-host-guard"
       },
       {
@@ -32,7 +32,7 @@
         "name": "lico-os"
       },
       {
-        "hash": "eba73cda72e3b63b2149078d25e26052642e63aaf713d97dd8f4bac147cfaff0",
+        "hash": "decb2d2d9675cf64789b9605d040862f45fe34ca38f184f2b5e0faedba70311d",
         "name": "lico-screen"
       },
       {
@@ -160,7 +160,7 @@
     "ignored": 0,
     "passed": 49
   },
-  "surface_hash": "75ae9341de5316a5f952389de9f2628307df3ef7ea48ded06b0b79e26f9dcb2d",
+  "surface_hash": "9c77160aabd85c4eecda4a900ed4c32a6919ae98f8af71a50449a46dfab77747",
   "tool": "lico-xtask 0.1.0",
   "version": "0.0.5"
 }

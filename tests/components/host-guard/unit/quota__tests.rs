@@ -113,3 +113,171 @@ fn codex_and_claude_rate_limits_merge_cleanly_while_unreported_stays_null() {
     forget("ut-claude-1");
     forget("ut-claude-2");
 }
+
+#[test]
+fn codex_reset_credits_parse_preserve_and_update_cleanly() {
+    let key = "ut-codex-credits";
+    forget(key);
+
+    // Credits-only payload is reported as telemetry even without rate-limit windows.
+    observe_codex(
+        key,
+        &json!({
+            "rateLimitResetCredits": {
+                "availableCount": 2,
+                "credits": [
+                    {"id": "cr-used", "status": "redeemed", "expiresAt": 1_800_000_000},
+                    {"id": "cr-1", "status": "available", "expiresAt": 1_800_500_000},
+                    {"id": "cr-2", "status": "available", "expiresAt": "2026-12-01T00:00:00Z"},
+                    {"id": "cr-3", "status": "available", "expiresAt": null}
+                ]
+            }
+        }),
+    );
+    let e = entry(key).expect("credits-only entry must be stored");
+    assert_eq!(e.reset_credits_available, Some(2));
+    assert_eq!(e.reset_credits_claimable, Some(2));
+    assert_eq!(e.reset_credits_next_id.as_deref(), Some("cr-1"));
+    assert_eq!(e.reset_credits_expires_at, Some(1_796_083_200));
+    assert!(e.reset_credits_can_consume);
+    assert!(entries_snapshot().contains_key(key));
+
+    let u = usage_json(key);
+    assert_eq!(u["reset_credits_available"], json!(2));
+    assert_eq!(u["reset_credits_claimable"], json!(2));
+    assert_eq!(u["reset_credits_next_id"], json!("cr-1"));
+    assert_eq!(u["reset_credits_expires_at"], json!(1_796_083_200));
+    assert_eq!(u["reset_credits_can_consume"], json!(true));
+
+    // Update omitting rateLimitResetCredits preserves existing reset credit fields.
+    observe_codex(key, &json!({"rateLimits": {"primary": {"usedPercent": 40, "windowDurationMins": 300}}}));
+    let u2 = usage_json(key);
+    assert_eq!(u2["short_remaining_pct"], json!(60));
+    assert_eq!(u2["reset_credits_available"], json!(2));
+    assert_eq!(u2["reset_credits_next_id"], json!("cr-1"));
+    assert_eq!(u2["reset_credits_can_consume"], json!(true));
+
+    // Post-consume payload with 0 available clears next_id and expires_at.
+    observe_codex(key, &json!({"rateLimitResetCredits": {"availableCount": 0, "credits": []}}));
+    let u3 = usage_json(key);
+    assert_eq!(u3["reset_credits_available"], json!(0));
+    assert_eq!(u3["reset_credits_claimable"], json!(0));
+    assert!(u3.get("reset_credits_next_id").is_none());
+    assert!(u3.get("reset_credits_expires_at").is_none());
+    assert_eq!(u3["reset_credits_can_consume"], json!(true));
+    forget(key);
+}
+
+#[test]
+fn agy_banked_resets_and_absent_key_semantics() {
+    let key = "ut-agy-credits";
+    forget(key);
+
+    // Absent banked_resets leaves reset_credits_* untouched/None.
+    observe_agy(
+        key,
+        &json!({
+            "command": {"data": {"groups": [{"name": "Gemini", "buckets": [{"window": "5h", "remaining_fraction": 0.5}]}]}}
+        }),
+    );
+    let u0 = usage_json(key);
+    assert_eq!(u0["short_remaining_pct"], json!(50));
+    assert!(u0.get("reset_credits_available").is_none());
+    assert!(u0.get("reset_credits_can_consume").is_none());
+
+    // Present banked_resets array populates count, claimable count, next_id, earliest expire_time, and can_consume=false.
+    observe_agy(
+        key,
+        &json!({
+            "command": {"data": {"banked_resets": [
+                {"reset_id": "locked-1", "claimable": false, "expire_time": 1_790_000_000},
+                {"reset_id": "agy-r1", "claimable": true, "expire_time": "2026-12-10T00:00:00Z"},
+                {"reset_id": "agy-r2", "claimable": true, "expire_time": 1_796_000_000}
+            ]}}
+        }),
+    );
+    let u1 = usage_json(key);
+    assert_eq!(u1["reset_credits_available"], json!(3));
+    assert_eq!(u1["reset_credits_claimable"], json!(2));
+    assert_eq!(u1["reset_credits_next_id"], json!("agy-r1"));
+    assert_eq!(u1["reset_credits_expires_at"], json!(1_796_000_000));
+    assert_eq!(u1["reset_credits_can_consume"], json!(false));
+
+    // Subsequent update without banked_resets preserves previously observed banked_resets.
+    observe_agy(
+        key,
+        &json!({"command": {"data": {"groups": [{"name": "Gemini", "buckets": [{"window": "5h", "remaining_fraction": 0.8}]}]}}}),
+    );
+    let u2 = usage_json(key);
+    assert_eq!(u2["short_remaining_pct"], json!(80));
+    assert_eq!(u2["reset_credits_available"], json!(3));
+    assert_eq!(u2["reset_credits_claimable"], json!(2));
+    assert_eq!(u2["reset_credits_can_consume"], json!(false));
+
+    // Credits-only agy entry is also surfaced even before any bucket is observed.
+    let only_key = "ut-agy-credits-only";
+    forget(only_key);
+    observe_agy(only_key, &json!({"command": {"data": {"banked_resets": []}}}));
+    assert_eq!(usage_json(only_key)["reset_credits_available"], json!(0));
+    assert_eq!(usage_json(only_key)["reset_credits_claimable"], json!(0));
+    assert_eq!(usage_json(only_key)["reset_credits_can_consume"], json!(false));
+    forget(key);
+    forget(only_key);
+}
+
+#[test]
+fn claude_usage_parses_resets_left_total_and_limits_json_restores_credits() {
+    let k1 = "ut-claude-credits-nested";
+    let k2 = "ut-claude-credits-flat";
+    forget(k1);
+    forget(k2);
+
+    observe_claude_usage(k1, &json!({"cedar_ember": {"resets_left_total": 4}}));
+    assert_eq!(usage_json(k1)["reset_credits_available"], json!(4));
+    assert_eq!(usage_json(k1)["reset_credits_can_consume"], json!(false));
+
+    observe_claude_usage(k2, &json!({"rate_limits": {"five_hour": {"utilization": 20}}, "resets_left_total": 1}));
+    assert_eq!(usage_json(k2)["short_remaining_pct"], json!(80));
+    assert_eq!(usage_json(k2)["reset_credits_available"], json!(1));
+    assert_eq!(usage_json(k2)["reset_credits_can_consume"], json!(false));
+
+    let state = std::env::temp_dir().join(format!("lico_limits_cr_{}", lico_util::random::random_hex(6)));
+    std::fs::create_dir_all(&state).unwrap();
+    let file = state.join("limits.json");
+    std::fs::write(
+        &file,
+        json!({
+            "ut-old-fmt": {"updated_at": 10, "weekly_remaining_pct": 55},
+            "ut-new-fmt": {
+                "updated_at": 11,
+                "short_remaining_pct": 30,
+                "reset_credits_available": 2,
+                "reset_credits_claimable": 1,
+                "reset_credits_next_id": "cr-99",
+                "reset_credits_expires_at": 1_800_000_000,
+                "reset_credits_can_consume": true
+            }
+        })
+        .to_string(),
+    )
+    .unwrap();
+    forget("ut-old-fmt");
+    forget("ut-new-fmt");
+    open(&state);
+    let old_u = usage_json("ut-old-fmt");
+    assert_eq!(old_u["weekly_remaining_pct"], json!(55));
+    assert!(old_u.get("reset_credits_available").is_none());
+    let new_u = usage_json("ut-new-fmt");
+    assert_eq!(new_u["short_remaining_pct"], json!(30));
+    assert_eq!(new_u["reset_credits_available"], json!(2));
+    assert_eq!(new_u["reset_credits_claimable"], json!(1));
+    assert_eq!(new_u["reset_credits_next_id"], json!("cr-99"));
+    assert_eq!(new_u["reset_credits_expires_at"], json!(1_800_000_000));
+    assert_eq!(new_u["reset_credits_can_consume"], json!(true));
+
+    *KEPT.lock().unwrap() = None;
+    for k in [k1, k2, "ut-old-fmt", "ut-new-fmt"] {
+        forget(k);
+    }
+    std::fs::remove_dir_all(&state).unwrap();
+}

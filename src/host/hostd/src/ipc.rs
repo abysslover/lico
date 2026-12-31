@@ -88,6 +88,9 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
     if op.starts_with("fleet.") {
         return fleet::valid(op, request);
     }
+    if op == "quota.refresh" || op == "quota.reset" {
+        return crate::quota_ops::valid(op, request);
+    }
     if let Some(served) = lico_driver::ops_valid(op, request) {
         return served; // an operation of an adapter (the browser): its own check, for both doors
     }
@@ -507,6 +510,8 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
         "session.choose" => choices::choose(shared, session, generation.unwrap_or(0), request.get("model").and_then(Value::as_str), request.get("effort").and_then(Value::as_str), request.get("ultracode").and_then(Value::as_bool)),
         "numbers.read" => numbers::read(shared, request.get("after_rev").and_then(Value::as_u64), Duration::from_millis(request.get("hold_ms").and_then(Value::as_u64).unwrap_or(0))),
         "reports.read" => reports::read(shared, request),
+        "quota.refresh" => crate::quota_ops::refresh_op(shared, request),
+        "quota.reset" => crate::quota_ops::reset_op(shared, request),
         "find.words" => match (request.get("ssh_host").and_then(Value::as_str), int(request, "limit").map(|n| n as usize), request.get("after").and_then(Value::as_str)) {
             (Some(host), limit, after) => find_words::there::find(shared, host, text(request, "query"), limit, after), // the chats kept on that computer (M30-P03)
             (None, limit, after) => find_words::sorts_of(request.get("sorts")).ok_or("bad_request").and_then(|sorts| find_words::find(shared, text(request, "query"), limit, after, sorts)),

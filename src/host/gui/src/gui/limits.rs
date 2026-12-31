@@ -6,6 +6,7 @@ use lico_gui_primitives::lang;
 use serde_json::{json, Value};
 
 use super::controls::{self, Action, Rect};
+use super::jobs::AsyncJob;
 use super::ui::back_at;
 use super::ui::telemetry::fmt_reset;
 use super::{clean, App};
@@ -34,19 +35,33 @@ pub(crate) struct Limit {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct LimitAccount {
     pub(crate) who: String,
+    pub(crate) provider_id: String,
     pub(crate) account: String,
+    pub(crate) account_id: Option<String>,
     pub(crate) label: String,
     pub(crate) short: Window,
     pub(crate) week: Window,
+    pub(crate) reset_available: Option<u32>,
+    pub(crate) reset_claimable: Option<u32>,
+    pub(crate) reset_next_id: Option<String>,
+    pub(crate) reset_expires_at: Option<u64>,
+    pub(crate) reset_can_consume: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct PopoverRow {
     label: String,
+    provider_id: String,
+    account_id: Option<String>,
     short_text: String,
     short_level: Level,
     week_text: String,
     week_level: Level,
+    resets_text: String,
+    resets_ink: Color,
+    reset_available: Option<u32>,
+    reset_expires_at: Option<u64>,
+    show_reset_btn: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -103,7 +118,7 @@ pub(crate) fn of(status: &Value) -> Vec<Limit> {
     newest.into_iter().map(|(provider, usage)| Limit { who: titled(&clean(provider)), short: parse_window(usage, "short"), week: parse_window(usage, "weekly") }).collect()
 }
 
-/// Per-account quota entries retained from `status["limits"]` for the interactive reset popover (`M33-P94`).
+/// Per-account quota entries retained from `status["limits"]` for the interactive reset popover (`M33-P94`, `M33-P97`).
 pub(crate) fn accounts_of(status: &Value) -> Vec<LimitAccount> {
     status["limits"]
         .as_array()
@@ -111,12 +126,34 @@ pub(crate) fn accounts_of(status: &Value) -> Vec<LimitAccount> {
         .flatten()
         .map(|entry| {
             let usage = &entry["usage"];
+            let provider_id = clean(entry["provider"].as_str().unwrap_or("")).to_ascii_lowercase();
+            let account = clean(entry["account"].as_str().unwrap_or(""));
+            let account_id = (!account.is_empty()).then(|| account.clone());
+            let reset_available = usage["reset_credits_available"]
+                .as_u64()
+                .map(|n| n.min(u32::MAX as u64) as u32);
+            let reset_claimable = usage["reset_credits_claimable"]
+                .as_u64()
+                .map(|n| n.min(u32::MAX as u64) as u32);
+            let reset_next_id = usage["reset_credits_next_id"]
+                .as_str()
+                .map(clean)
+                .filter(|s| !s.is_empty());
+            let reset_expires_at = usage["reset_credits_expires_at"].as_u64().filter(|&at| at > 0);
+            let reset_can_consume = usage["reset_credits_can_consume"].as_bool().unwrap_or(false);
             LimitAccount {
-                who: titled(&clean(entry["provider"].as_str().unwrap_or(""))),
-                account: clean(entry["account"].as_str().unwrap_or("")),
+                who: titled(&provider_id),
+                provider_id,
+                account,
+                account_id,
                 label: clean(entry["label"].as_str().unwrap_or("")),
                 short: parse_window(usage, "short"),
                 week: parse_window(usage, "weekly"),
+                reset_available,
+                reset_claimable,
+                reset_next_id,
+                reset_expires_at,
+                reset_can_consume,
             }
         })
         .collect()
@@ -163,6 +200,23 @@ fn fmt_window_detail(name: &str, window: Window, now: u64) -> (String, Level) {
     }
 }
 
+fn short_date(at: u64) -> String {
+    let c = lico_util::time::civil(at as i64, lico_util::time::utc_offset(at as i64));
+    format!("{}/{}", c.month, c.day)
+}
+
+fn fmt_reset_credits(available: Option<u32>, expires_at: Option<u64>) -> (String, Color) {
+    let prefix = lang::say("Resets:");
+    match available {
+        Some(n) if n > 0 => {
+            let exp = expires_at.map(|at| format!(" (exp {})", short_date(at))).unwrap_or_default();
+            (format!("{prefix} {n}{exp}"), Color::rgb(0x88, 0xD4, 0xFF))
+        }
+        Some(n) => (format!("{prefix} {n}"), Color::rgb(0x88, 0x94, 0xA4)),
+        None => (format!("{prefix} --"), Color::rgb(0x88, 0x94, 0xA4)),
+    }
+}
+
 fn popover_rows(limits: &Limits, who: &str, now: u64) -> Vec<PopoverRow> {
     let mut rows: Vec<PopoverRow> = limits
         .accounts
@@ -178,14 +232,43 @@ fn popover_rows(limits: &Limits, who: &str, now: u64) -> Vec<PopoverRow> {
             };
             let (short_text, short_level) = fmt_window_detail("5h", a.short, now);
             let (week_text, week_level) = fmt_window_detail("Wk", a.week, now);
-            PopoverRow { label, short_text, short_level, week_text, week_level }
+            let (resets_text, resets_ink) = fmt_reset_credits(a.reset_available, a.reset_expires_at);
+            let show_reset_btn = a.reset_can_consume && a.reset_available.unwrap_or(0) > 0;
+            PopoverRow {
+                label,
+                provider_id: a.provider_id.clone(),
+                account_id: a.account_id.clone(),
+                short_text,
+                short_level,
+                week_text,
+                week_level,
+                resets_text,
+                resets_ink,
+                reset_available: a.reset_available,
+                reset_expires_at: a.reset_expires_at,
+                show_reset_btn,
+            }
         })
         .collect();
     if rows.is_empty() {
         if let Some(l) = limits.list.iter().find(|l| l.who == who) {
             let (short_text, short_level) = fmt_window_detail("5h", l.short, now);
             let (week_text, week_level) = fmt_window_detail("Wk", l.week, now);
-            rows.push(PopoverRow { label: lang::say("Default").into_owned(), short_text, short_level, week_text, week_level });
+            let (resets_text, resets_ink) = fmt_reset_credits(None, None);
+            rows.push(PopoverRow {
+                label: lang::say("Default").into_owned(),
+                provider_id: who.to_ascii_lowercase(),
+                account_id: None,
+                short_text,
+                short_level,
+                week_text,
+                week_level,
+                resets_text,
+                resets_ink,
+                reset_available: None,
+                reset_expires_at: None,
+                show_reset_btn: false,
+            });
         }
     }
     rows
@@ -225,7 +308,7 @@ fn line(limits: &[Limit], now: u64, cols: usize) -> Vec<(String, Color)> {
     pieces
 }
 
-/// The limits as the window has them: the host's last word, the line as drawn last, and per-provider popover state (`M33-P94`).
+/// The limits as the window has them: the host's last word, the line as drawn last, and per-provider popover state (`M33-P94`, `M33-P97`).
 #[derive(Default)]
 pub(crate) struct Limits {
     list: Vec<Limit>,
@@ -237,6 +320,9 @@ pub(crate) struct Limits {
     popover_rect: Option<Rect>,
     seg_rects: Vec<(String, Rect)>,
     hover: Option<String>,
+    pub(crate) confirm_reset: Option<(String, Option<String>)>,
+    pub(crate) busy_refresh: bool,
+    pub(crate) busy_reset: bool,
 }
 
 impl Limits {
@@ -245,6 +331,8 @@ impl Limits {
     }
 
     pub(crate) fn close(&mut self) -> bool {
+        self.popover_rect = None;
+        self.confirm_reset = None;
         self.popover.take().is_some()
     }
 }
@@ -258,9 +346,85 @@ impl App {
         self.dirty |= list != self.ui.limits.list || accounts != self.ui.limits.accounts || (counts && minute != self.ui.limits.minute);
         (self.ui.limits.list, self.ui.limits.accounts, self.ui.limits.minute) = (list, accounts, minute);
         if self.ui.limits.popover.as_ref().is_some_and(|who| !self.ui.limits.list.iter().any(|l| &l.who == who)) {
-            self.ui.limits.popover = None;
-            self.ui.limits.popover_rect = None;
+            self.ui.limits.close();
         }
+    }
+
+    fn start_quota_refresh(&mut self, who: &str) {
+        if self.socket.is_empty() || self.ui.limits.busy_refresh {
+            return;
+        }
+        let provider = who.to_ascii_lowercase();
+        let label = who.to_string();
+        self.ui.limits.busy_refresh = true;
+        self.dirty = true;
+        let req = json!({"op": "quota.refresh", "provider": provider});
+        let _ = self.spawn_host_call(req, 15, move |_| AsyncJob::QuotaRefresh { who: label });
+    }
+
+    fn start_quota_reset(&mut self, provider_id: &str, account_id: Option<&str>) {
+        if self.socket.is_empty() || self.ui.limits.busy_reset {
+            return;
+        }
+        let credit_id = self
+            .ui
+            .limits
+            .accounts
+            .iter()
+            .find(|a| a.provider_id == provider_id && a.account_id.as_deref() == account_id)
+            .and_then(|a| a.reset_next_id.clone());
+        let mut req = json!({"op": "quota.reset", "provider": provider_id});
+        if let Some(acct) = account_id {
+            req["account"] = json!(acct);
+        }
+        if let Some(cid) = credit_id {
+            req["credit_id"] = json!(cid);
+        }
+        let who = provider_id.to_string();
+        let account = account_id.map(str::to_string);
+        self.ui.limits.busy_reset = true;
+        self.dirty = true;
+        let _ = self.spawn_host_call(req, 20, move |_| AsyncJob::QuotaReset { who, account });
+    }
+
+    pub(crate) fn on_quota_refresh_done(&mut self, _who: &str, reply: Value) {
+        self.ui.limits.busy_refresh = false;
+        if reply["ok"] == json!(1) {
+            if reply["limits"].is_array() {
+                self.limits_said(&json!({"limits": reply["limits"]}));
+            }
+            self.ui.flash = Some("Quota refreshed.".to_string());
+        } else {
+            self.ui.flash = Some("Quota refresh failed.".to_string());
+        }
+        self.dirty = true;
+    }
+
+    pub(crate) fn on_quota_reset_done(&mut self, _who: &str, _account: Option<&str>, reply: Value) {
+        self.ui.limits.busy_reset = false;
+        self.ui.limits.confirm_reset = None;
+        if reply["ok"] == json!(1) {
+            if reply["limits"].is_array() {
+                self.limits_said(&json!({"limits": reply["limits"]}));
+            }
+            let msg = match reply["outcome"].as_str().unwrap_or("") {
+                "reset" => "Reset applied.",
+                "alreadyRedeemed" => "Already redeemed.",
+                "nothingToReset" => "Nothing to reset right now.",
+                "noCredit" => "No reset credits available.",
+                _ => "Reset applied.",
+            };
+            self.ui.flash = Some(msg.to_string());
+        } else {
+            let err = reply["error"].as_str().unwrap_or("unknown");
+            let msg = if err == "provider_reset_unsupported" {
+                "Direct reset is not exposed by this provider CLI yet.".to_string()
+            } else {
+                format!("Reset failed: {err}")
+            };
+            self.ui.flash = Some(msg);
+        }
+        self.dirty = true;
     }
 
     pub(crate) fn limits_hover_moved(&mut self) -> bool {
@@ -274,11 +438,10 @@ impl App {
         changed
     }
 
-    /// Handles left-clicks on provider limit segments, clicks inside the open popover, and backdrop dismissal.
+    /// Handles left-clicks on provider limit segments, popover actions, and backdrop dismissal.
     pub(crate) fn limits_click(&mut self, hit: &Option<Action>) -> bool {
         if let Some(Action::LimitsOpenUrl(who)) = hit {
-            self.ui.limits.popover = None;
-            self.ui.limits.popover_rect = None;
+            self.ui.limits.close();
             if let Some(url) = provider_usage_url(who) {
                 self.open_external_target(url, who);
                 self.ui.flash = Some(format!("Opened {who} usage / reset page."));
@@ -286,12 +449,30 @@ impl App {
             self.dirty = true;
             return true;
         }
+        if let Some(Action::LimitsRefresh(who)) = hit {
+            self.start_quota_refresh(who);
+            return true;
+        }
+        if let Some(Action::LimitsReset(provider_id, account_id)) = hit {
+            if self.ui.limits.busy_reset {
+                return true;
+            }
+            let key = (provider_id.clone(), account_id.clone());
+            if self.ui.limits.confirm_reset.as_ref() == Some(&key) {
+                self.start_quota_reset(provider_id, account_id.as_deref());
+            } else {
+                self.ui.limits.confirm_reset = Some(key);
+                self.dirty = true;
+            }
+            return true;
+        }
         if let Some(Action::LimitsClick(who)) = hit {
             if self.ui.limits.popover.as_deref() == Some(who.as_str()) {
-                self.ui.limits.popover = None;
-                self.ui.limits.popover_rect = None;
+                self.ui.limits.close();
             } else {
+                self.ui.limits.confirm_reset = None;
                 self.ui.limits.popover = Some(who.clone());
+                self.start_quota_refresh(who);
             }
             self.dirty = true;
             return true;
@@ -300,8 +481,7 @@ impl App {
             if matches!(hit, Some(Action::LimitsPopover)) {
                 return true;
             }
-            self.ui.limits.popover = None;
-            self.ui.limits.popover_rect = None;
+            self.ui.limits.close();
             self.dirty = true;
             return true;
         }
@@ -362,7 +542,7 @@ impl App {
         left
     }
 
-    /// Draws the floating per-account quota/reset popover above the clicked provider segment (`M33-P94`).
+    /// Draws the floating per-account quota/reset popover above the clicked provider segment (`M33-P94`, `M33-P97`).
     pub(crate) fn draw_limits_popover(&mut self, buf: &mut [u32], width: usize, height: usize, s: f32) {
         self.ui.limits.popover_rect = None;
         if !self.ui.workbench || !self.ui.menu {
@@ -375,7 +555,13 @@ impl App {
         let rows = popover_rows(&self.ui.limits, &who, now);
         let title = lang::say(&format!("{who} quota / reset")).into_owned();
         let empty = lang::say("No quota reported yet").into_owned();
+        let refresh_label = lang::say(if self.ui.limits.busy_refresh { "Refreshing..." } else { "Refresh" }).into_owned();
         let usage_btn = provider_usage_url(&who).map(|_| lang::say("Open usage / reset page").into_owned());
+        let reset_idle = lang::say("Reset now").into_owned();
+        let reset_confirm = lang::say("Confirm reset?").into_owned();
+        let reset_busy = lang::say("Resetting...").into_owned();
+        let confirm_state = self.ui.limits.confirm_reset.clone();
+        let busy_reset = self.ui.limits.busy_reset;
         let lh = self.line_h() * s;
         let Some(fs) = self.font_system.as_mut() else { return };
         let swash = self.ui.list_swash.get_or_insert_with(super::SwashCache::new);
@@ -384,10 +570,12 @@ impl App {
         let pad_x = (10.0 * s).round();
         let pad_y = (6.0 * s).round();
         let row_gap = (4.0 * s).round();
-        let mut widest = controls.width(fs, &title);
-        if let Some(ref btn) = usage_btn {
-            widest = widest.max(controls.width(fs, btn) + 12.0 * s);
-        }
+        let btn_gap = (6.0 * s).round();
+        let btn_h = (lh + 2.0 * s).ceil();
+        let refresh_w = controls.width(fs, &refresh_label) + 12.0 * s;
+        let usage_w = usage_btn.as_ref().map_or(0.0, |b| controls.width(fs, b) + 12.0 * s);
+        let footer_side_by_side_w = if usage_btn.is_some() { refresh_w + btn_gap + usage_w } else { refresh_w };
+        let mut widest = controls.width(fs, &title).max(footer_side_by_side_w);
         if rows.is_empty() {
             widest = widest.max(controls.width(fs, &empty));
         } else {
@@ -395,22 +583,35 @@ impl App {
                 widest = widest.max(controls.width(fs, &r.label));
                 widest = widest.max(controls.width(fs, &format!("  {}", r.short_text)));
                 widest = widest.max(controls.width(fs, &format!("  {}", r.week_text)));
+                widest = widest.max(controls.width(fs, &format!("  {}", r.resets_text)));
+                if r.show_reset_btn {
+                    let is_conf = confirm_state.as_ref().is_some_and(|(p, a)| p == &r.provider_id && a == &r.account_id);
+                    let rlabel = if is_conf && busy_reset { &reset_busy } else if is_conf { &reset_confirm } else { &reset_idle };
+                    widest = widest.max(controls.width(fs, rlabel) + 16.0 * s);
+                }
             }
         }
-        let card_w = (widest + 2.0 * pad_x).ceil().min((width as f32 - 8.0 * s).max(40.0));
+        let margin = 4.0 * s;
+        let card_w = (widest + 2.0 * pad_x).ceil().min((width as f32 - 2.0 * margin).max(40.0));
+        let inner_w = (card_w - 2.0 * pad_x).max(20.0);
+        let stack_footer = usage_btn.is_some() && inner_w < footer_side_by_side_w;
         let body_h = if rows.is_empty() {
             lh
         } else {
-            rows.len() as f32 * (3.0 * lh) + rows.len().saturating_sub(1) as f32 * row_gap
+            rows.iter()
+                .map(|r| 4.0 * lh + if r.show_reset_btn { 2.0 * s + btn_h } else { 0.0 })
+                .sum::<f32>()
+                + rows.len().saturating_sub(1) as f32 * row_gap
         };
-        let footer_h = if usage_btn.is_some() { row_gap + 1.0 + row_gap + lh + 2.0 * s } else { 0.0 };
+        let footer_btns_h = if stack_footer { btn_h * 2.0 + row_gap } else { btn_h };
+        let footer_h = row_gap + 1.0 + row_gap + footer_btns_h;
         let card_h = (pad_y * 2.0 + lh + row_gap + 1.0 + body_h + footer_h).ceil();
-        let margin = 4.0 * s;
         let x0 = (anchor[2] - card_w).min(width as f32 - margin - card_w).max(margin).floor();
         let y0 = (anchor[1] - margin - card_h).min(height as f32 - margin - card_h).max(margin).floor();
         let pop = [x0, y0, (x0 + card_w).min(width as f32 - margin), (y0 + card_h).min(height as f32 - margin)];
         controls::fill(buf, width, height, [pop[0] - 1.0, pop[1] - 1.0, pop[2] + 1.0, pop[3] + 1.0], POPOVER_BORDER);
         controls::fill(buf, width, height, pop, POPOVER_BG);
+        controls.target(pop, Action::LimitsPopover);
         let clip = (pop[2] - 2.0 * s) as i32;
         let mut y = pop[1] + pad_y;
         controls.text(fs, swash, buf, width, height, pop[0] + pad_x, y, clip, &title, Color::rgb(0xEC, 0xF2, 0xF8));
@@ -432,17 +633,60 @@ impl App {
                 y += lh;
                 controls.text(fs, swash, buf, width, height, pop[0] + pad_x, y, clip, &format!("  {}", r.week_text), r.week_level.ink());
                 y += lh;
+                controls.text(fs, swash, buf, width, height, pop[0] + pad_x, y, clip, &format!("  {}", r.resets_text), r.resets_ink);
+                y += lh;
+                if r.show_reset_btn {
+                    y += 2.0 * s;
+                    let is_conf = confirm_state.as_ref().is_some_and(|(p, a)| p == &r.provider_id && a == &r.account_id);
+                    let (rlabel, bg, ink, border) = if is_conf && busy_reset {
+                        (&reset_busy, 0xFF3A_3020, Color::rgb(0xF5, 0xBD, 0x58), Some(0xFFA8_7C32))
+                    } else if is_conf {
+                        (&reset_confirm, 0xFF5A_3816, Color::rgb(0xFF, 0xDE, 0x94), Some(0xFFF5_BD58))
+                    } else {
+                        (&reset_idle, 0xFF1F_3D58, Color::rgb(0xA8, 0xDA, 0xFF), None)
+                    };
+                    let rx0 = pop[0] + pad_x + 4.0 * s;
+                    let rw = (controls.width(fs, rlabel) + 12.0 * s).min((pop[2] - pad_x - rx0).max(20.0));
+                    let rrect = [rx0, y, (rx0 + rw).min(pop[2] - pad_x), (y + btn_h).min(pop[3] - 2.0 * s)];
+                    if let Some(bc) = border {
+                        controls::fill(buf, width, height, [rrect[0] - 1.0, rrect[1] - 1.0, rrect[2] + 1.0, rrect[3] + 1.0], bc);
+                    }
+                    controls::fill(buf, width, height, rrect, bg);
+                    controls.text(fs, swash, buf, width, height, rrect[0] + 6.0 * s, rrect[1] + s, rrect[2] as i32, rlabel, ink);
+                    controls.target(rrect, Action::LimitsReset(r.provider_id.clone(), r.account_id.clone()));
+                    y += btn_h;
+                }
             }
         }
-        controls.target(pop, Action::LimitsPopover);
-        if let Some(btn) = usage_btn {
-            y += row_gap;
-            controls::fill(buf, width, height, [pop[0] + pad_x, y, pop[2] - pad_x, y + 1.0], POPOVER_RULE);
-            y += 1.0 + row_gap;
-            let btn_rect = [pop[0] + pad_x, y, pop[2] - pad_x, (y + lh + 2.0 * s).min(pop[3] - 2.0 * s)];
-            controls::fill(buf, width, height, btn_rect, 0xFF22_3348);
-            controls.text(fs, swash, buf, width, height, btn_rect[0] + 6.0 * s, btn_rect[1] + s, clip, &btn, Color::rgb(0x9E, 0xD0, 0xFF));
-            controls.target(btn_rect, Action::LimitsOpenUrl(who));
+        y += row_gap;
+        controls::fill(buf, width, height, [pop[0] + pad_x, y, pop[2] - pad_x, y + 1.0], POPOVER_RULE);
+        y += 1.0 + row_gap;
+        let max_y = pop[3] - 2.0 * s;
+        if stack_footer {
+            let ref_rect = [pop[0] + pad_x, y, pop[2] - pad_x, (y + btn_h).min(max_y)];
+            controls::fill(buf, width, height, ref_rect, 0xFF22_3348);
+            controls.text(fs, swash, buf, width, height, ref_rect[0] + 6.0 * s, ref_rect[1] + s, ref_rect[2] as i32, &refresh_label, Color::rgb(0x9E, 0xD0, 0xFF));
+            controls.target(ref_rect, Action::LimitsRefresh(who.clone()));
+            if let Some(btn) = usage_btn {
+                let uy = ref_rect[3] + row_gap;
+                let url_rect = [pop[0] + pad_x, uy, pop[2] - pad_x, (uy + btn_h).min(max_y)];
+                controls::fill(buf, width, height, url_rect, 0xFF22_3348);
+                controls.text(fs, swash, buf, width, height, url_rect[0] + 6.0 * s, url_rect[1] + s, url_rect[2] as i32, &btn, Color::rgb(0x9E, 0xD0, 0xFF));
+                controls.target(url_rect, Action::LimitsOpenUrl(who));
+            }
+        } else {
+            let ref_x1 = if usage_btn.is_some() { (pop[0] + pad_x + refresh_w).min(pop[2] - pad_x) } else { pop[2] - pad_x };
+            let ref_rect = [pop[0] + pad_x, y, ref_x1, (y + btn_h).min(max_y)];
+            controls::fill(buf, width, height, ref_rect, 0xFF22_3348);
+            controls.text(fs, swash, buf, width, height, ref_rect[0] + 6.0 * s, ref_rect[1] + s, ref_rect[2] as i32, &refresh_label, Color::rgb(0x9E, 0xD0, 0xFF));
+            controls.target(ref_rect, Action::LimitsRefresh(who.clone()));
+            if let Some(btn) = usage_btn {
+                let ux0 = ref_rect[2] + btn_gap;
+                let url_rect = [ux0, y, pop[2] - pad_x, (y + btn_h).min(max_y)];
+                controls::fill(buf, width, height, url_rect, 0xFF22_3348);
+                controls.text(fs, swash, buf, width, height, url_rect[0] + 6.0 * s, url_rect[1] + s, url_rect[2] as i32, &btn, Color::rgb(0x9E, 0xD0, 0xFF));
+                controls.target(url_rect, Action::LimitsOpenUrl(who));
+            }
         }
         self.ui.limits.popover_rect = Some(pop);
     }
@@ -464,7 +708,7 @@ impl App {
             Some(who) => {
                 let rows: Vec<Value> = popover_rows(&self.ui.limits, who, now)
                     .into_iter()
-                    .map(|r| json!({"label": r.label, "short": r.short_text, "short_level": r.short_level.word(), "week": r.week_text, "week_level": r.week_level.word()}))
+                    .map(|r| json!({"label": r.label, "short": r.short_text, "short_level": r.short_level.word(), "week": r.week_text, "week_level": r.week_level.word(), "resets": r.resets_text, "reset_credits_available": r.reset_available, "reset_credits_expires_at": r.reset_expires_at, "can_reset": r.show_reset_btn}))
                     .collect();
                 json!({"open": true, "who": who, "rect": self.ui.limits.popover_rect, "rows": rows})
             }

@@ -75,6 +75,10 @@ pub enum Action {
     LimitsPopover,
     /// Click on the usage/reset page button inside the quota popover (`M33-P94`).
     LimitsOpenUrl(String),
+    /// Click on the Refresh button inside the quota/reset popover (`M33-P97`).
+    LimitsRefresh(String),
+    /// Click on a per-account direct reset button inside the quota/reset popover (`M33-P97`).
+    LimitsReset(String, Option<String>),
     /// The box of the language at the right end of the menu row, and line `.0` of the list it opens (`M33-P61`).
     LanguageBox,
     LanguageItem(usize),
