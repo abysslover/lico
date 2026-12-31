@@ -148,6 +148,8 @@ impl App {
             spot.peer = Some(self.session.chars().take(7).collect()); // the line names whom it was sent to; in the call it is a message of this session
         }
         self.ui.sel = None;
+        self.ui.tx_sel = None;
+        self.ui.tx_drag_anchor = None;
         self.open_call_tab(&id);
         self.ui.calls.go_to = Some(spot);
         self.go_to_message();
@@ -172,6 +174,8 @@ impl App {
             end -= 1; // (the last one would push the head of the message off the screen)
         }
         (self.ui.scroll, self.ui.scroll_cut) = (len - end, 0);
+        self.ui.tx_sel = None;
+        self.ui.tx_drag_anchor = None;
         self.ui.sel = Some((first, last));
         self.ui.composed = None;
         self.dirty = true;

@@ -212,6 +212,8 @@ impl App {
         if chat_detail != self.ui.chat_detail {
             self.ui.chat_detail = chat_detail;
             self.ui.sel = None;
+            self.ui.tx_sel = None;
+            self.ui.tx_drag_anchor = None;
             self.ui.composed = None;
             self.dirty = true;
         }

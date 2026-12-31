@@ -166,7 +166,7 @@ impl App {
             }
         }
         (self.ui.scroll, self.ui.scroll_cut) = (0, 0);
-        self.ui.sel = None;
+        self.ui.sel = None; self.ui.tx_sel = None; self.ui.tx_drag_anchor = None;
         self.ui.composed = None;
         self.load_fonts();
         let (fp, lh) = (self.font_px(), self.line_h());

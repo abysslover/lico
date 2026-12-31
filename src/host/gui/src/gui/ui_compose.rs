@@ -93,6 +93,24 @@ impl App {
         } else {
             Vec::new()
         };
+        let shorten_titles = is_tx && browser_rows.is_none() && link_ctx.as_ref().is_some_and(|ctx| !ctx.elsewhere);
+        let tx_whole_map: HashMap<usize, String> = if is_tx && browser_rows.is_none() && !lines.is_empty() {
+            let needed: std::collections::HashSet<usize> = lines.iter().map(|e| e.0).collect();
+            self.whole_transcript_lines(raw_end)
+                .into_iter()
+                .filter(|e| needed.contains(&e.0))
+                .map(|(raw, _, text, role)| {
+                    let shown = if shorten_titles && role & super::super::transcript::STYLE_MASK == super::super::transcript::STYLE_AGENT && role & super::super::transcript::ROLE_BLOCK_FOLDED == 0 {
+                        filetitle::shown(&text).map(|(s, _)| s).unwrap_or(text)
+                    } else {
+                        text
+                    };
+                    (raw, shown)
+                })
+                .collect()
+        } else {
+            HashMap::new()
+        };
         let fs = self.font_system.as_mut()?;
         let (mut first, mut end, mut used) = if is_tx { (lines.len(), lines.len(), 0) } else { (0, 0, 0) };
         if is_tx {
@@ -246,6 +264,16 @@ impl App {
         }
         // the scroll step: what the frame is made of, and whether the last one can be kept in part
         let (ox, oy) = (chat_l as i32 + (4.0 * s) as i32, chat_top as i32); self.ui.links.marks = marks; self.ui.links.frame(link_ctx, (ox as f32, oy as f32), &view.buffer, &self.ui.hit_lines, self.ui.mouse);
+        self.ui.tx_shorten = shorten_titles;
+        if is_tx && browser_rows.is_none() {
+            let bases = super::super::tx_sel::piece_bases(&lines, first..end, |raw, _, _| tx_whole_map.get(&raw).map(String::as_str));
+            let geom = super::super::tx_sel::TxLayoutGeom { first, end, base, ox: ox as f32, oy: oy as f32, text_w: text_w as f32 };
+            self.ui.tx_rows = super::super::tx_sel::build_rows(&view.buffer, &lines, geom, &bases);
+            self.ui.tx_text_x = (ox as f32, ox as f32 + text_w as f32);
+        } else {
+            self.ui.tx_rows.clear();
+            self.ui.tx_text_x = (0.0, 0.0);
+        }
         let line_count = view.buffer.lines.len();
         self.ed.place(&view.buffer, (if on_bar { usize::MAX } else { line_count - n_prompt }, pv.rows.len(), pv.caret), [ox as f32, oy as f32, text_w as f32, s]);
         self.ui.peek.sync_editor_hover(ed_hover_active, &self.ed, session_images_dir.as_deref(), self.ui.mouse);
@@ -282,6 +310,7 @@ impl App {
         let last_row_y = height as f32 - lh; // `M22-P04`: the hint line is the last row, the path bar the one above it (`hint_y_f`), the telemetry strip above that
         let hint_y_f = last_row_y - lh;
         let telem_y_f = hint_y_f - lh;
+        self.ui.tx_bounds = (chat_top, if show_telem { telem_y_f } else { hint_y_f });
         let hint_row = (if show_telem { telem_y_f } else { hint_y_f }) as i32;
         let mut frame = Composed {
             width,
@@ -294,7 +323,7 @@ impl App {
             corner: if self.ui.markers { 16 } else { 0 },
             overlay: Overlay {
                 menu: overlay_menu,
-                selection: self.ui.sel.is_some() || !self.ed.sel_rects.is_empty() || self.ui.links.hover.is_some() || self.ui.peek.editor_hover.is_some(), search: self.ui.search.open || search_bar.is_some() || !search_terms.is_empty(),
+                selection: self.ui.sel.is_some() || self.ui.tx_sel.is_some_and(|r| !r.is_empty()) || !self.ed.sel_rects.is_empty() || self.ui.links.hover.is_some() || self.ui.peek.editor_hover.is_some(), search: self.ui.search.open || search_bar.is_some() || !search_terms.is_empty(),
                 panel: panel_view.is_some() || over_chat, // a question over the conversation dims it: rows kept from the last frame would be dimmed again
                 approval: bar.is_some(),
                 preedit: !self.preedit.is_empty(),
@@ -368,7 +397,15 @@ impl App {
                 }
             }
         }
-        if let Some((a, b)) = self.ui.sel {
+        if let Some(range) = self.ui.tx_sel.filter(|r| !r.is_empty() && is_tx && browser_rows.is_none()) {
+            for (rx, ry, rw, rh) in super::super::tx_sel::highlight_rects(&view.buffer, &self.ui.tx_rows, range, s) {
+                let x0 = rx.floor() as i32;
+                let y0 = ry.floor() as i32;
+                let x1 = (rx + rw).ceil() as i32;
+                let y1 = (ry + rh).ceil() as i32;
+                rect(&mut buf, width, height, x0, y0, (x1 - x0).max(1), (y1 - y0).max(1), 0xFF2A_4A7A);
+            }
+        } else if let Some((a, b)) = self.ui.sel {
             let (lo, hi) = (a.min(b), a.max(b));
             for (y0, y1, idx, _) in &self.ui.hit_lines {
                 if *idx >= lo && *idx <= hi {

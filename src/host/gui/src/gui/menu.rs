@@ -254,7 +254,7 @@ impl App {
                 v.push(Self::entry("Migrate project...", "", Cmd::MigrateProject, panel_reason.or(self.migrate_project_reason())));
                 v.push(Self::entry("Allow approval", "Y", Cmd::Allow, pending));
                 v.push(Self::entry("Deny approval", "N", Cmd::Deny, pending));
-                let copy_label = if self.ui.sel.is_none() && self.ui.panel.is_none() && self.ed.has_selection() { "Copy selected text" } else { "Copy selected lines" };
+                let copy_label = if self.ui.sel.is_none() && self.ui.tx_sel.is_none() && self.ui.panel.is_none() && self.ed.has_selection() { "Copy selected text" } else { "Copy selected lines" };
                 v.push(Self::entry(copy_label, "Ctrl+C", Cmd::Copy, if self.can_copy() { None } else { Some("nothing is selected") }));
                 v.push(Self::entry("Cut selection", "Ctrl+X", Cmd::Cut, if self.can_cut() { None } else { Some("no prompt text is selected") }));
                 v.push(Self::entry("Paste", "Ctrl+V", Cmd::Paste, if self.paste_allowed() { None } else { Some("no text line to paste into") }));

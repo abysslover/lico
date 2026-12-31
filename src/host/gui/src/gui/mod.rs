@@ -48,7 +48,7 @@ mod native_prompt;
 mod chatcard; mod sidebar_chats; mod terminal_host; pub(crate) use lico_gui_terminal as terminal; // the Chats tab: the list and its fetch, and what a card says and draws
 mod sidebar_render;
 pub(crate) use lico_gui_transcript::{block_fold, blocks, times, tool_fold, transcript}; mod theme_host; mod lang_host; // when each line was written (`M24-P11a`), the blocks and the gutter (`M24-P11b`), a click selects a whole block and a second one folds it (`M24-P11c`)
-mod transcript_host;
+mod transcript_host; mod tx_sel; #[cfg(test)] #[path = "../../../../../tests/host/gui/unit/gui/tx_sel_tests.rs"] mod tx_sel_tests;
 mod ui;
 mod update; pub use update::open_apart;
 mod wire; mod state_line;
@@ -280,8 +280,8 @@ impl App {
         if self.view.take().is_some() && !self.ui.enabled {
             self.present_neutral(); // the dropped view released its surface, glyph cache and lines
         }
-        self.ui.composed = None;
-        self.ui.hit_lines = Vec::new();
+        self.ui.composed = None; self.ui.hit_lines = Vec::new();
+        self.ui.tx_rows.clear(); self.ui.tx_sel = None; self.ui.tx_drag_anchor = None;
         self.session.clear(); // nothing typed while no view is shown can be sent anywhere
         if self.ui.enabled {
             self.refresh_list();

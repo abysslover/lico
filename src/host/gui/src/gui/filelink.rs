@@ -235,6 +235,7 @@ pub(crate) struct State {
     known: HashMap<PathBuf, (Instant, Option<Kind>)>,
     waiting: HashMap<PathBuf, mpsc::Receiver<Option<Kind>>>,
     pub(crate) hand: bool,
+    pub(crate) text_cursor: bool,
     drawn: Vec<[f32; 4]>,
     /// The titles on the screen that stand for a file, by the line of the layout, and the file of the one under the pointer when it is not there.
     pub(crate) titles: HashMap<usize, Vec<filetitle::Title>>,
@@ -499,13 +500,37 @@ impl App {
         changed
     }
 
-    /// The pointer is a hand while a name or inline image token is under it and the window's own elsewhere (it is told to the window when it changes).
+    /// The pointer is a hand over a link or inline image token, an I-beam over selectable transcript text, and default elsewhere.
     pub(crate) fn file_link_pointer(&mut self) {
-        let on = self.ui.links.hover.is_some() || self.ui.peek.editor_hover.is_some();
-        if on != self.ui.links.hand {
-            self.ui.links.hand = on;
+        let on_link = self.ui.links.hover.is_some() || self.ui.peek.editor_hover.is_some();
+        let (x, y) = (self.ui.mouse.0 as f32, self.ui.mouse.1 as f32);
+        let in_tx_text = !on_link
+            && self.full_panel_view().is_none()
+            && !self.page_active()
+            && self.ui.menu_open.is_none()
+            && self.ui.chatmenu.is_none()
+            && self.ui.sandbox.is_none()
+            && self.ui.sidebar.dirmenu.is_none()
+            && self.ui.sidebar.llm.is_none()
+            && !self.ui.tx_rows.is_empty()
+            && x >= self.ui.tx_text_x.0
+            && x < self.ui.tx_text_x.1
+            && y >= self.ui.tx_bounds.0
+            && y < self.ui.tx_bounds.1
+            && self.ui.controls.hit_at(x, y).is_none()
+            && !self.ed.contains(x, y);
+        if on_link != self.ui.links.hand || in_tx_text != self.ui.links.text_cursor {
+            self.ui.links.hand = on_link;
+            self.ui.links.text_cursor = in_tx_text;
             if let Some(window) = &self.window {
-                window.set_cursor(if on { winit::window::CursorIcon::Pointer } else { winit::window::CursorIcon::Default });
+                let icon = if on_link {
+                    winit::window::CursorIcon::Pointer
+                } else if in_tx_text {
+                    winit::window::CursorIcon::Text
+                } else {
+                    winit::window::CursorIcon::Default
+                };
+                window.set_cursor(icon);
             }
         }
     }
@@ -542,6 +567,8 @@ impl App {
         ];
         let at = (self.ui.mouse.0 as f32, self.ui.mouse.1 as f32);
         self.ui.sel = None;
+        self.ui.tx_sel = None;
+        self.ui.tx_drag_anchor = None;
         self.ui.chatmenu = Some(ChatMenu { at, items, file: Some((path, None)), ..ChatMenu::default() });
         self.dirty = true;
     }
@@ -573,6 +600,8 @@ impl App {
         }
         let at = (self.ui.mouse.0 as f32, self.ui.mouse.1 as f32);
         self.ui.sel = None; // (the press selected the line the name is on)
+        self.ui.tx_sel = None;
+        self.ui.tx_drag_anchor = None;
         self.ui.chatmenu = Some(ChatMenu { at, items, file: Some((path, line)), since: runs.then(Instant::now), ..ChatMenu::default() });
         self.dirty = true;
     }

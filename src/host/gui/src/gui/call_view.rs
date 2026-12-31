@@ -238,6 +238,8 @@ impl App {
         self.ui.calls.go_to = None;
         (self.ui.scroll, self.ui.scroll_cut) = (0, 0);
         self.ui.sel = None;
+        self.ui.tx_sel = None;
+        self.ui.tx_drag_anchor = None;
         self.ui.behind = false;
         self.ui.history_pending = false;
         self.ui.composed = None;

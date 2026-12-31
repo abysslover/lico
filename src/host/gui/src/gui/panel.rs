@@ -187,6 +187,7 @@ impl App {
         self.ui.files_back = None;
         self.panel_close(); // one panel at a time: the one that was open gives back the draft it took and ends its sign-in
         (self.ui.sel, self.ui.dragging, self.ui.drag_origin, self.ui.drag_moved) = (None, false, None, false);
+        (self.ui.tx_sel, self.ui.tx_drag_anchor) = (None, None);
         let stash = self.ed.take();
         self.preedit.clear();
         self.ui.panel = Some(Panel { step, provider: String::new(), account: String::new(), notice: String::new(), accounts: Vec::new(), new_ssh_host: None, ssh_hosts: Vec::new(), pending_check_req: 0, login: Value::Null, confirm: None, last_error: String::new(), mode: "auto", opened: false, stash, form: None, ask: None, send: None, card: None, files: None, agy: false, choices: None, cont: None, back: None, services: None, dashboard: None, migrate: None });
@@ -200,6 +201,7 @@ impl App {
     pub(crate) fn panel_close(&mut self) {
         let closed = self.ui.panel.is_some();
         (self.ui.sel, self.ui.dragging, self.ui.drag_origin, self.ui.drag_moved) = (None, false, None, false);
+        (self.ui.tx_sel, self.ui.tx_drag_anchor) = (None, None);
         if let Some(mut p) = self.ui.panel.take() {
             if p.step == Step::Words {
                 self.words_save_draft();

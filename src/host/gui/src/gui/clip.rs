@@ -474,23 +474,49 @@ impl super::super::App {
         }
     }
 
-    /// Selected lines in either an open right-pane panel (`Send`, `Files`, `Accounts`, `Start`, etc.) or the active conversation transcript.
+    /// Selected text in either an open right-pane panel (`Send`, `Files`, `Accounts`, `Start`, etc.) or the active conversation transcript.
     pub(crate) fn selection_text(&self) -> Option<String> {
+        self.selection_with_meta().map(|(text, _)| text)
+    }
+
+    /// Selected text plus whether a folded block pill was expanded to extract it.
+    pub(crate) fn selection_with_meta(&self) -> Option<(String, bool)> {
+        if let Some(range) = self.ui.tx_sel.filter(|r| !r.is_empty()) {
+            if self.full_panel_view().is_none() {
+                let view = self.view.as_ref()?;
+                let vis = self.whole_transcript_lines(view.lines.len());
+                let shorten = self.ui.tx_shorten;
+                return super::super::tx_sel::extract_text(
+                    &vis,
+                    range,
+                    |_, text, role| {
+                        if shorten && role & crate::gui::transcript::STYLE_MASK == crate::gui::transcript::STYLE_AGENT && role & crate::gui::transcript::ROLE_BLOCK_FOLDED == 0 {
+                            super::filelink::filetitle::shown(text).map(|(s, _)| s).unwrap_or_else(|| text.to_string())
+                        } else {
+                            text.to_string()
+                        }
+                    },
+                    |raw| self.open_block_lines(raw, view.lines.len()),
+                );
+            }
+        }
         let (a, b) = self.ui.sel?;
         let (lo, hi) = (a.min(b), a.max(b));
         if let Some((_, body)) = self.full_panel_view() {
             let lines: Vec<&str> = (lo..=hi).filter_map(|i| body.get(i).map(String::as_str)).collect();
-            return if lines.is_empty() { None } else { Some(lines.join("\n")) };
+            return if lines.is_empty() { None } else { Some((lines.join("\n"), false)) };
         }
         let view = self.view.as_ref()?;
         let vis = self.whole_transcript_lines(view.lines.len());
         let picked: Vec<&(usize, i64, String, u16)> = vis.iter().filter(|(raw_idx, _, _, _)| *raw_idx >= lo && *raw_idx <= hi).collect();
         let has_unfolded = picked.iter().any(|(_, _, _, r)| r & crate::gui::transcript::ROLE_TOOL_FOLDED == 0);
+        let mut expanded_block = false;
         let lines: Vec<String> = picked
             .into_iter()
             .filter(|(_, _, _, r)| !has_unfolded || (r & crate::gui::transcript::ROLE_TOOL_FOLDED == 0))
             .flat_map(|(raw, _, text, r)| {
                 if r & crate::gui::transcript::ROLE_BLOCK_FOLDED != 0 {
+                    expanded_block = true;
                     return self.open_block_lines(*raw, view.lines.len()); // a folded block is selected whole: its text, not the one line that stands for it
                 }
                 if r & crate::gui::transcript::ROLE_TOOL_HEAD != 0 {
@@ -500,7 +526,7 @@ impl super::super::App {
                 }
             })
             .collect();
-        if lines.is_empty() { None } else { Some(lines.join("\n")) }
+        if lines.is_empty() { None } else { Some((lines.join("\n"), expanded_block)) }
     }
 
     /// Left-button press inside the right-hand main area (`x >= list_w`, outside controls and editor).
@@ -509,6 +535,8 @@ impl super::super::App {
         let in_panel = self.full_panel_view().is_some();
         let shift = self.ui.mods.shift_key();
         if in_panel {
+            self.ui.tx_sel = None;
+            self.ui.tx_drag_anchor = None;
             if shift {
                 if let Some(i) = idx {
                     let a = self.ui.sel.map_or(i, |(a, _)| a);
@@ -523,39 +551,59 @@ impl super::super::App {
                 self.ui.dragging = false;
             }
         } else {
-            self.ui.block_fold.before = self.ui.sel.map(|(a, b)| (a.min(b), a.max(b))); // (the press puts the pressed line in its place; a second click on a block is told by this)
+            // Only an existing whole-block selection counts for fold toggle; char selections never fold on click.
+            self.ui.block_fold.before = self.ui.sel.map(|(a, b)| (a.min(b), a.max(b)));
+            let pos = self.view.as_ref().and_then(|v| super::super::tx_sel::hit_pos(&v.buffer, &self.ui.tx_rows, x, y));
             self.ui.drag_origin = Some((x, y, idx, false));
             self.ui.drag_moved = shift;
-            match idx {
-                Some(i) => {
-                    let a = if shift { self.ui.sel.map_or(i, |(a, _)| a) } else { i };
-                    self.ui.sel = Some((a, i));
-                    self.ui.dragging = true;
-                }
-                None => {
+            if shift {
+                if let Some(head) = pos {
+                    let anchor = self
+                        .ui
+                        .tx_sel
+                        .map(|r| r.anchor)
+                        .or_else(|| self.ui.sel.map(|(a, _)| super::super::tx_sel::SelPos { raw: a, byte: 0 }))
+                        .unwrap_or(head);
                     self.ui.sel = None;
+                    self.ui.tx_sel = Some(super::super::tx_sel::TextRange { anchor, head });
+                    self.ui.tx_drag_anchor = Some(anchor);
+                    self.ui.dragging = true;
+                } else {
+                    self.ui.tx_drag_anchor = None;
                     self.ui.dragging = false;
                 }
+            } else {
+                self.ui.tx_drag_anchor = pos;
+                self.ui.dragging = pos.is_some() || idx.is_some();
             }
         }
     }
 
     /// Cursor movement during a potential or active right-pane drag selection.
     pub(crate) fn main_mouse_drag(&mut self, x: f32, y: f32) {
-        let thresh = 4.0 * self.ui.scale.max(1.0);
+        let thresh = 3.0 * self.ui.scale.max(1.0);
         if let Some((ox, oy, orig_idx, in_panel)) = self.ui.drag_origin {
             if !self.ui.drag_moved && (x - ox).hypot(y - oy) >= thresh {
                 self.ui.drag_moved = true;
-                if in_panel && !self.ui.dragging {
-                    if let Some(start) = orig_idx.or_else(|| self.line_at(y)) {
-                        self.ui.sel = Some((start, start));
-                        self.ui.dragging = true;
-                        self.dirty = true;
+                if in_panel {
+                    if !self.ui.dragging {
+                        if let Some(start) = orig_idx.or_else(|| self.line_at(y)) {
+                            self.ui.sel = Some((start, start));
+                            self.ui.dragging = true;
+                            self.dirty = true;
+                        }
                     }
+                } else {
+                    self.ui.sel = None;
+                    self.ui.block_fold.before = None;
                 }
             }
         }
-        if self.ui.dragging {
+        if !self.ui.dragging || !self.ui.drag_moved {
+            return;
+        }
+        let in_panel = self.ui.drag_origin.map_or_else(|| self.full_panel_view().is_some(), |o| o.3);
+        if in_panel {
             if let Some(idx) = self.line_at(y) {
                 if let Some((a, cur_b)) = self.ui.sel {
                     if cur_b != idx {
@@ -564,34 +612,84 @@ impl super::super::App {
                     }
                 }
             }
+        } else {
+            let (chat_top, chat_bottom) = self.ui.tx_bounds;
+            let lh = self.line_h() * self.ui.scale.max(1.0);
+            if chat_bottom > chat_top && lh > 0.0 {
+                let now = Instant::now();
+                let ready = self.ui.tx_last_autoscroll.is_none_or(|t| now.duration_since(t) >= Duration::from_millis(60));
+                if ready && y < chat_top + lh * 0.5 {
+                    self.scroll_rows(1);
+                    self.ui.tx_last_autoscroll = Some(now);
+                } else if ready && y > chat_bottom - lh * 0.5 {
+                    self.scroll_rows(-1);
+                    self.ui.tx_last_autoscroll = Some(now);
+                }
+            }
+            let head = self.view.as_ref().and_then(|v| super::super::tx_sel::hit_pos(&v.buffer, &self.ui.tx_rows, x, y));
+            if let (Some(anchor), Some(head)) = (self.ui.tx_drag_anchor, head) {
+                let next = Some(super::super::tx_sel::TextRange { anchor, head });
+                if self.ui.tx_sel != next {
+                    self.ui.tx_sel = next;
+                    self.dirty = true;
+                }
+            }
         }
     }
 
-    /// Left-button release: activates a stationary single click in panels, or auto-copies a finished mouse selection onto `CLIPBOARD`.
+    /// Left-button release: activates a stationary single click in panels/transcript, or auto-copies a finished mouse selection onto `CLIPBOARD`.
     pub(crate) fn main_mouse_release(&mut self) {
         let origin = self.ui.drag_origin.take();
         let moved = std::mem::take(&mut self.ui.drag_moved);
         let was_line_drag = std::mem::take(&mut self.ui.dragging);
+        let _anchor = self.ui.tx_drag_anchor.take();
         let was_ed_drag = self.ed.selecting;
         self.ed.finish_drag();
         if let Some((_, _, orig_idx, true)) = origin {
             if !moved {
                 self.ui.sel = None;
+                self.ui.tx_sel = None;
                 if let Some(idx) = orig_idx {
                     let _ = self.form_click(idx) || self.panel_click(idx);
                 }
                 self.dirty = true;
                 return;
             }
-        } else if let Some((_, _, Some(idx), false)) = origin {
-            if !moved && !self.ui.mods.shift_key() && (self.file_link_click() || self.try_toggle_tool_card(idx) || self.try_jump_call_from_line(idx) || self.try_block_click(idx)) {
+            let multi_line = self.ui.sel.is_some_and(|(a, b)| a != b);
+            if was_line_drag && (moved || multi_line) && self.selection_text().is_some() {
+                self.copy_selection();
+            } else if was_line_drag {
+                self.dirty = true;
+            }
+            return;
+        }
+        if let Some((_, _, orig_idx, false)) = origin {
+            if moved {
+                if self.ui.tx_sel.is_some_and(|r| !r.is_empty()) && self.selection_text().is_some() {
+                    self.copy_selection();
+                } else {
+                    self.ui.tx_sel = None;
+                    self.dirty = true;
+                }
+                return;
+            }
+            if !self.ui.mods.shift_key() {
+                self.ui.tx_sel = None;
+                if let Some(idx) = orig_idx {
+                    if self.file_link_click() || self.try_toggle_tool_card(idx) || self.try_jump_call_from_line(idx) || self.try_block_click(idx) {
+                        return;
+                    }
+                    self.ui.sel = Some((idx, idx));
+                } else {
+                    self.ui.sel = None;
+                }
+                self.dirty = true;
                 return;
             }
         }
-        let multi_line = self.ui.sel.is_some_and(|(a, b)| a != b);
-        if was_line_drag && (moved || multi_line) && self.selection_text().is_some() {
-            self.copy_selection();
-        } else if was_ed_drag && self.ed.has_selection() {
+        let copy_tx = was_line_drag && self.ui.tx_sel.is_some_and(|r| !r.is_empty()) && self.selection_text().is_some();
+        let copy_ed = was_ed_drag && self.ed.has_selection();
+        if copy_tx || copy_ed {
             self.copy_selection();
         } else if was_line_drag || was_ed_drag {
             self.dirty = true;

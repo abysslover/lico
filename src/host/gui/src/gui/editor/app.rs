@@ -94,13 +94,18 @@ impl App {
         self.edits_a_line() && self.ed.has_selection()
     }
 
-    /// Copies conversation lines when selected; otherwise copies an active prompt editor selection.
+    /// Copies conversation text/lines when selected; otherwise copies an active prompt editor selection.
     pub(crate) fn copy_selection(&mut self) {
-        if let Some(text) = self.selection_text() {
-            let (n, before) = (text.bytes().filter(|&b| b == b'\n').count() + 1, self.ui.copied);
+        if let Some((text, expanded_block)) = self.selection_with_meta() {
+            let before = self.ui.copied;
+            let flash = if self.ui.copied < u64::MAX {
+                crate::gui::tx_sel::format_copy_flash(&text, expanded_block)
+            } else {
+                "Copy refused: more than 64 KiB selected.".into()
+            };
             self.copy_text(text);
             self.ui.flash = Some(if self.ui.copied > before {
-                format!("Copied {n} {}.", if n == 1 { "line" } else { "lines" })
+                flash
             } else {
                 "Copy refused: more than 64 KiB selected.".into()
             });
@@ -147,6 +152,8 @@ impl App {
             return false;
         }
         self.ui.sel = None;
+        self.ui.tx_sel = None;
+        self.ui.tx_drag_anchor = None;
         self.ui.dragging = false;
         self.ui.drag_origin = None;
         self.ui.drag_moved = false;

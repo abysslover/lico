@@ -192,9 +192,10 @@ fn only_selected_text_reaches_the_clipboard_and_only_on_a_user_action() {
     assert!(desk.display.selection_owner("CLIPBOARD") == 0 && desk.display.selection_owner("PRIMARY") == 0);
 
     let line_boxes = state["layout"]["lines"].as_array().unwrap();
+    let chat_l = state["layout"]["list_w"].as_f64().unwrap();
     let y0 = (line_boxes[5][0].as_f64().unwrap() + line_boxes[5][1].as_f64().unwrap()) / 2.0;
     let y1 = (line_boxes[7][0].as_f64().unwrap() + line_boxes[7][1].as_f64().unwrap()) / 2.0;
-    client.drag((500.0, y0), (500.0, y1), 1);
+    client.drag((chat_l + 4.0, y0), (chat_l + 500.0, y1), 1);
     let state = client.until(|u| u["selection"].is_string());
     let sel = state["selection"].as_str().unwrap();
     assert!(sel.matches('\n').count() == 2 && sel.split('\n').all(|part| part.starts_with("line ")), "{sel:?}");

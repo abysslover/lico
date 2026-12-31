@@ -194,6 +194,8 @@ impl App {
         }
         let at = (self.ui.mouse.0 as f32, self.ui.mouse.1 as f32);
         self.ui.sel = None; // (the press selected the line the address is on)
+        self.ui.tx_sel = None;
+        self.ui.tx_drag_anchor = None;
         self.ui.chatmenu = Some(ChatMenu { at, items, web: Some(url), ..ChatMenu::default() });
         self.dirty = true;
     }

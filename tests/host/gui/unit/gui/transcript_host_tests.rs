@@ -107,16 +107,19 @@ mod block_fold_click {
     }
 
     #[test]
-    fn the_press_alone_remembers_what_was_selected_and_a_drag_still_goes_line_by_line() {
+    fn the_press_alone_remembers_what_was_selected_and_a_drag_selects_char_range() {
         let mut w = Window::new(&CONVERSATION);
         w.click(2);
         let (x, y) = w.at(2);
         w.app.main_mouse_press(x, y);
         assert_eq!(w.app.ui.block_fold.before, Some((1, 3)), "the selection before the button went down");
-        assert_eq!(w.app.ui.sel, Some((2, 2)), "the pressed line, so that a drag starts there");
+        assert_eq!(w.app.ui.sel, Some((1, 3)), "press alone must not flash a premature single-line selection");
+        assert!(w.app.ui.tx_sel.is_none());
         let (x3, y3) = w.at(3);
         w.app.main_mouse_drag(x3, y3);
-        assert_eq!(w.app.ui.sel, Some((2, 3)), "a drag selects line by line");
+        assert_eq!(w.app.ui.sel, None, "drag replaces whole-block selection with character selection");
+        assert_eq!(w.app.ui.block_fold.before, None, "drag disarms block fold");
+        assert_eq!(w.app.ui.tx_sel.map(|r| r.raw_span()), Some((2, 3)), "a drag selects the spanned lines by character");
         assert!(w.app.ui.block_fold.folded.is_empty());
     }
 

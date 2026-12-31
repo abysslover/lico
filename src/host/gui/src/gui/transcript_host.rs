@@ -66,6 +66,8 @@ impl App {
     pub(crate) fn toggle_show_events(&mut self) {
         self.ui.show_events = !self.ui.show_events;
         self.ui.sel = None; // a line marked among the events would stay marked where nobody sees it, and take the next Esc
+        self.ui.tx_sel = None;
+        self.ui.tx_drag_anchor = None;
         self.ui.composed = None;
         let says = if self.ui.show_events { "Click the lit bubble at the top right to hide the internal events." } else { "Internal events: hidden." };
         self.ui.flash = Some(says.into());
@@ -83,6 +85,8 @@ impl App {
             self.ui.chat_detail = next;
         }
         self.ui.sel = None;
+        self.ui.tx_sel = None;
+        self.ui.tx_drag_anchor = None;
         self.ui.composed = None;
         let desc = if self.ui.chat_detail { "Chat view: detail (tools shown)" } else { "Chat view: chat only (tools hidden)" };
         self.ui.flash = Some(if ok { format!("{desc}.") } else { format!("{desc} (not kept: the host did not answer).") });
@@ -155,6 +159,8 @@ impl App {
             self.ui.expanded_tools.insert(key);
         }
         self.ui.sel = None;
+        self.ui.tx_sel = None;
+        self.ui.tx_drag_anchor = None;
         self.ui.composed = None;
         self.dirty = true;
         true
@@ -182,6 +188,8 @@ impl App {
                 range = (now[a].0, now[b].0); // the block as it shows now
             }
         }
+        self.ui.tx_sel = None;
+        self.ui.tx_drag_anchor = None;
         self.ui.sel = Some(range);
         self.ui.composed = None;
         self.dirty = true;

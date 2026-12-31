@@ -103,6 +103,13 @@ pub struct UiState {
     pub history_requests: u64,
     pub history_lines: u64,
     pub sel: Option<(usize, usize)>,
+    pub tx_sel: Option<super::tx_sel::TextRange>,
+    pub tx_rows: Vec<super::tx_sel::TxRowMeta>,
+    pub tx_drag_anchor: Option<super::tx_sel::SelPos>,
+    pub tx_bounds: (f32, f32),
+    pub tx_text_x: (f32, f32),
+    pub tx_shorten: bool,
+    pub tx_last_autoscroll: Option<Instant>,
     pub dragging: bool,
     pub drag_origin: Option<(f32, f32, Option<usize>, bool)>,
     pub drag_moved: bool,
@@ -403,7 +410,14 @@ impl App {
                 false // the window's own handling still runs
             }
             WindowEvent::CursorLeft { .. } => { self.dirty |= self.hover_tip_gone() | self.lang_box_left() | self.editor_token_left() | self.bars_hover(None); false }
-            WindowEvent::Focused(false) => { self.dirty |= self.ui.tab_drag.take().is_some_and(|d| d.moving); false } // the release of a held tab may go to the window that took the focus: the drag ends here
+            WindowEvent::Focused(false) => {
+                self.dirty |= self.ui.tab_drag.take().is_some_and(|d| d.moving);
+                self.ui.dragging = false;
+                self.ui.drag_origin = None;
+                self.ui.drag_moved = false;
+                self.ui.tx_drag_anchor = None;
+                false
+            } // the release of a held tab may go to the window that took the focus: the drag ends here
             WindowEvent::ModifiersChanged(m) => {
                 self.ui.mods = m.state();
                 true
@@ -533,6 +547,8 @@ impl App {
         self.tab_opened_again(id);
         (self.ui.scroll, self.ui.scroll_cut) = (0, 0);
         self.ui.sel = None;
+        self.ui.tx_sel = None;
+        self.ui.tx_drag_anchor = None;
         self.ui.behind = false;
         self.ui.history_pending = false;
         self.ui.chat_bar.want = None;
@@ -547,8 +563,10 @@ impl App {
     }
 
     pub(crate) fn on_escape(&mut self, repeat: bool) {
-        if self.ui.sel.is_some() {
+        if self.ui.sel.is_some() || self.ui.tx_sel.is_some() {
             self.ui.sel = None; // Esc with a selection only drops the selection
+            self.ui.tx_sel = None;
+            self.ui.tx_drag_anchor = None;
         } else if self.ed.clear_selection() {
         } else if self.drop_chip() || !self.preedit.is_empty() || repeat { // a picture waiting in the box goes first; a key held down does one thing
         } else if self.ui.limits.close() {
@@ -570,6 +588,8 @@ impl App {
         self.park_active_call_draft();
         (self.ui.scroll, self.ui.scroll_cut) = (0, 0);
         self.ui.sel = None;
+        self.ui.tx_sel = None;
+        self.ui.tx_drag_anchor = None;
         self.ui.behind = false;
         self.ui.history_pending = false;
         self.hide();
