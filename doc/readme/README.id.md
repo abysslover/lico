@@ -2,7 +2,7 @@
 
 [English](../../README.md) | [简体中文](README.zh-CN.md) | [हिन्दी](README.hi.md) | [Español](README.es.md) | [العربية](README.ar.md) | [Français](README.fr.md) | [Português](README.pt.md) | **Bahasa Indonesia** | [Русский](README.ru.md) | [Deutsch](README.de.md) | [日本語](README.ja.md) | [Tiếng Việt](README.vi.md) | [한국어](README.ko.md)
 
-**Claude Code, Codex, dan agy dalam satu jendela kecil 100% Rust.** Tutup jendelanya, mereka tetap bekerja — di Linux dan Windows 11.
+**Claude Code, Codex, dan agy dalam satu jendela kecil Pure Rust.** Tutup jendelanya, mereka tetap bekerja — di Linux dan Windows 11.
 
 ![Lico](../assets/lico-demo.gif)
 
@@ -19,7 +19,7 @@ Tekan **+**, pilih agen, lalu ketik. CLI penyedia belum terpasang? Lico memasang
 
 ## Biarkan satu agen bertanya kepada agen lain
 
-Ketik `@` dan namanya. Tab khusus **Call** menampilkan percakapan mereka, dan kontrol **Broadcast** / **Fleet** yang Anda setujui dapat menjeda, memperbarui, atau melanjutkan sesi bersama.
+Ketik `@` dan namanya. Tab khusus **Relay** menampilkan percakapan mereka, dan kontrol **Broadcast** / **Fleet** yang Anda setujui dapat menjeda, memperbarui, atau melanjutkan sesi bersama.
 
 ![Biarkan satu agen bertanya kepada agen lain](../assets/call.gif)
 
@@ -31,7 +31,7 @@ Agen yang memerlukan pilihan Anda menaruh kartu di **Dashboard** berisi pro, kon
 
 ## Temukan percakapan lama seketika
 
-Buka tab **Search** dan ketik satu kata. Indeks lokal langsung mencari di obrolan utama, panggilan antar-agen, dan sub-agen — bahkan setelah log penyedia kedaluwarsa.
+Buka tab **Search** dan ketik satu kata. Indeks lokal langsung mencari di obrolan utama, relay antar-agen, dan sub-agen — bahkan setelah log penyedia kedaluwarsa.
 
 ![Temukan percakapan lama seketika](../assets/search.gif)
 
@@ -44,15 +44,18 @@ Pantau token harian, mingguan, dan bulanan untuk Claude, Codex, dan agy di satu 
 ## Dirancang untuk pekerjaan panjang
 
 - **Konteks baru mulus**: percakapan panjang berpindah ke konteks segar tanpa kompresi dan tanpa kehilangan tugas latar belakang, swarm, atau antrean pesan.
+- **Dikte suara sesuai permintaan (Voice)**: aktifkan ikon telepon untuk streaming STT lokal ke editor (kelas `[voice]` + perintah bebas genggam `send`/`clear`/`undo`, nol RSS diam).
+- **Katalog lokal bawaan**: cari proyek terdaftar dan akar pindai secara instan lewat `lico catalog list` / `find` tanpa pengaturan (atau hubungkan `~/.config/lico/catalog.json`).
 - **Gambar asli**: tempel atau seret PNG, JPEG, WebP, atau GIF dengan token inline dan pratinjau hover.
 - **Model lokal**: temukan server kompatibel Ollama dan OpenAI di komputer ini atau lewat SSH.
-- **Khusus keyring OS**: bagikan entri keyring pilihan (seperti `gh`) per akun tanpa token teks biasa.
+- **Khusus keyring OS**: bagikan entri keyring pilihan (seperti `gh`, dengan pembaruan otomatis di sisi host) per akun tanpa token teks biasa.
 
 ## Gunakan dari skrip
 
 ```sh
 lico session create --kind claude --cwd ~/shop --name web-app
 lico session send web-app "Run the tests and fix what fails" --wait
+lico catalog find shop
 lico find payment
 ```
 

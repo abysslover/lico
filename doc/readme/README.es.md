@@ -2,7 +2,7 @@
 
 [English](../../README.md) | [简体中文](README.zh-CN.md) | [हिन्दी](README.hi.md) | **Español** | [العربية](README.ar.md) | [Français](README.fr.md) | [Português](README.pt.md) | [Bahasa Indonesia](README.id.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [日本語](README.ja.md) | [Tiếng Việt](README.vi.md) | [한국어](README.ko.md)
 
-**Claude Code, Codex y agy en una pequeña ventana 100 % Rust.** Ciérrala y siguen trabajando — en Linux y Windows 11.
+**Claude Code, Codex y agy en una pequeña ventana Pure Rust.** Ciérrala y siguen trabajando — en Linux y Windows 11.
 
 ![Lico](../assets/lico-demo.gif)
 
@@ -19,7 +19,7 @@ Pulsa **+**, elige un agente y escribe. ¿Falta el CLI de un proveedor? Lico lo 
 
 ## Deja que un agente pregunte a otro
 
-Escribe `@` y su nombre. La pestaña dedicada **Call** muestra lo que dijeron, y los controles aprobados **Broadcast** / **Fleet** permiten pausar, renovar o continuar varias sesiones juntas.
+Escribe `@` y su nombre. La pestaña dedicada **Relay** muestra lo que dijeron, y los controles aprobados **Broadcast** / **Fleet** permiten pausar, renovar o continuar varias sesiones juntas.
 
 ![Deja que un agente pregunte a otro](../assets/call.gif)
 
@@ -31,7 +31,7 @@ Un agente que necesita tu decisión coloca una tarjeta en **Dashboard** con pros
 
 ## Encuentra al instante cualquier conversación antigua
 
-Abre la pestaña **Search** y escribe una palabra. Un índice local en vivo busca en chats principales, llamadas entre agentes y subagentes — incluso cuando expiran los registros.
+Abre la pestaña **Search** y escribe una palabra. Un índice local en vivo busca en chats principales, relevos entre agentes y subagentes — incluso cuando expiran los registros.
 
 ![Encuentra al instante cualquier conversación antigua](../assets/search.gif)
 
@@ -44,15 +44,18 @@ Consulta los tokens diarios, semanales y mensuales de Claude, Codex y agy en una
 ## Pensado para trabajos largos
 
 - **Nuevos contextos sin cortes**: las conversaciones largas pasan a un contexto limpio sin compactar ni perder trabajo en segundo plano, enjambres o mensajes en cola.
+- **Dictado por voz bajo demanda (Voice)**: activa el icono de teléfono para transmitir STT local al editor (clase `[voice]` + comandos manos libres `send`/`clear`/`undo`, cero RSS inactivo).
+- **Catálogo local integrado**: busca proyectos registrados y carpetas raíz con `lico catalog list` / `find` sin configuración (o conecta `~/.config/lico/catalog.json`).
 - **Imágenes originales**: pega o arrastra PNG, JPEG, WebP o GIF con tokens integrados y miniaturas al pasar el ratón.
 - **Modelos locales**: detecta servidores compatibles con Ollama y OpenAI en este equipo o por SSH.
-- **Solo llavero del sistema**: comparte entradas concretas (como `gh`) por cuenta sin tokens en texto plano.
+- **Solo llavero del sistema**: comparte entradas concretas (como `gh`, con renovación automática en el host) por cuenta sin tokens en texto plano.
 
 ## Úsalo desde un script
 
 ```sh
 lico session create --kind claude --cwd ~/shop --name web-app
 lico session send web-app "Run the tests and fix what fails" --wait
+lico catalog find shop
 lico find payment
 ```
 

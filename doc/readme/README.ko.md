@@ -2,7 +2,7 @@
 
 [English](../../README.md) | [简体中文](README.zh-CN.md) | [हिन्दी](README.hi.md) | [Español](README.es.md) | [العربية](README.ar.md) | [Français](README.fr.md) | [Português](README.pt.md) | [Bahasa Indonesia](README.id.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [日本語](README.ja.md) | [Tiếng Việt](README.vi.md) | **한국어**
 
-**Claude Code, Codex, agy를 100% 순수 Rust 작은 창 하나에서.** 창을 닫아도 일은 계속됩니다 — Linux와 Windows 11 지원.
+**Claude Code, Codex, agy를 Pure Rust 작은 창 하나에서.** 창을 닫아도 일은 계속됩니다 — Linux와 Windows 11 지원.
 
 ![Lico](../assets/lico-demo.gif)
 
@@ -19,7 +19,7 @@ tar -xzf lico-v*-linux-x86_64.tar.gz
 
 ## 에이전트끼리 묻고 협업하기
 
-`@` 뒤에 이름을 쓰세요. 전용 **Call** 탭에서 주고받은 대화를 바로 볼 수 있고, 사용자 승인 기반 **Broadcast** / **Fleet** 제어로 여러 세션을 한 번에 일시정지, 갱신, 재개할 수 있습니다.
+`@` 뒤에 이름을 쓰세요. 전용 **Relay** 탭에서 주고받은 대화를 바로 볼 수 있고, 사용자 승인 기반 **Broadcast** / **Fleet** 제어로 여러 세션을 한 번에 일시정지, 갱신, 재개할 수 있습니다.
 
 ![에이전트끼리 묻고 협업하기](../assets/call.gif)
 
@@ -44,15 +44,18 @@ Claude, Codex, agy의 일/주/월 토큰 사용량과 캐시 비율을 로컬 �
 ## 장기 작업을 위한 핵심 기능
 
 - **무손실 새 컨텍스트 전환**: 대화가 길어져도 압축 없이 새 컨텍스트로 이어가며 백그라운드 작업, 스웜, 대기 메시지를 유지합니다.
+- **온디맨드 음성 받아쓰기(Voice)**: 툴바 전화기 아이콘을 켜 로컬 STT를 입력창에 실시간 스트리밍합니다(`[voice]` 발화 클래스 + 핸즈프리 `send`/`clear`/`undo` 명령, 유휴 RSS 0).
+- **내장 로컬 카탈로그**: 별도 설정 없이 `lico catalog list` / `find`로 등록 프로젝트와 선택 스캔 루트를 즉시 검색합니다(`~/.config/lico/catalog.json` 외부 연동 지원).
 - **원본 이미지 첨부**: PNG, JPEG, WebP, GIF를 붙여넣기/드래그하면 인라인 토큰과 호버 썸네일로 바로 전달됩니다.
 - **로컬 모델**: 이 컴퓨터나 SSH 원격 서버의 Ollama/OpenAI 호환 서버를 자동으로 찾아 연결합니다.
-- **OS 키링 전용 보안**: 평문 토큰 저장 없이 계정별로 선택한 키링 항목(`gh` 등)만 안전하게 공유합니다.
+- **OS 키링 전용 보안**: 평문 토큰 저장 없이 계정별로 선택한 키링 항목(`gh` 호스트 측 자동 갱신 포함)만 안전하게 공유합니다.
 
 ## 스크립트에서 쓰기
 
 ```sh
 lico session create --kind claude --cwd ~/shop --name web-app
 lico session send web-app "Run the tests and fix what fails" --wait
+lico catalog find shop
 lico find payment
 ```
 
