@@ -705,7 +705,7 @@ dependencies = [
 
 [[package]]
 name = "lico-board"
-version = "0.0.17"
+version = "0.0.18"
 dependencies = [
  "lico-board",
  "lico-os",
@@ -809,7 +809,7 @@ dependencies = [
 
 [[package]]
 name = "lico-cli"
-version = "0.0.47"
+version = "0.0.48"
 dependencies = [
  "lico-archive",
  "lico-core",
@@ -832,7 +832,7 @@ dependencies = [
 
 [[package]]
 name = "lico-core"
-version = "0.0.66"
+version = "0.0.67"
 dependencies = [
  "lico-agy-store",
  "lico-driver",

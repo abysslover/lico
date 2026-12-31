@@ -387,7 +387,12 @@ impl PeerTurn {
     pub fn rests(&mut self, self_id: &str, self_label: String) -> Option<PeerDone> {
         for turn in &mut self.turns { turn.own &= turn.person; } // (a shortening of the person's is a turn of its own in any case)
         let owes = self.active.is_some() && !self.fresh || self.turns.front().is_some_and(|turn| turn.carried.is_some());
-        if !owes || self.turns.is_empty() { return None; }
+        if !owes || self.turns.is_empty() {
+            if self.active.is_none() && !self.last_words.is_empty() {
+                self.said = Some(std::mem::take(&mut self.last_words));
+            }
+            return None;
+        }
         self.turns.insert(1, Turn::default()); // the running one from here on: `finish` takes the one before it away
         self.finish(self_id, self_label)
     }

@@ -384,6 +384,18 @@ fn what_the_person_was_told_last_is_there_once_and_an_answer_to_a_session_is_not
 }
 
 #[test]
+fn resting_person_turn_moves_last_words_into_said_once_for_dashboard_check() {
+    let mut turn = PeerTurn::default();
+    turn.on_record_input(true);
+    turn.push_line("어떻게 진행할까요?");
+    assert!(turn.rests("s1", "S1".into()).is_none());
+    assert_eq!(turn.take_said().as_deref(), Some("\n어떻게 진행할까요?"));
+    assert!(turn.take_said().is_none(), "consumed once");
+    assert!(turn.rests("s1", "S1".into()).is_none());
+    assert!(turn.take_said().is_none(), "no duplicate capture without new output");
+}
+
+#[test]
 fn of_a_long_turn_the_end_is_kept_and_nothing_goes_while_it_fits() {
     let mut turn = PeerTurn::default();
     turn.push_line(&"a".repeat(MAX_LAST_WORDS / 2 - 1));

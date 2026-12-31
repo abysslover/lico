@@ -19,6 +19,8 @@ fn a_question_that_waits_for_the_person_is_found_in_both_languages() {
         "정리했습니다. 원하시면 바로 통합 작업에 착수하겠습니다.",
         "필요하시면 이어서 배포까지 진행할 수 있습니다.",
         "두 모델의 통합 여부 등 다음 지시를 기다리겠습니다.",
+        "원하시면 바로 `v0.0.2` 품질 고도화에 착수해 연동까지 마무리하겠습니다.",
+        "원하시면 바로 `v0.0.2` 품질 고도화에 착수해 연동까지 마무리하겠습니다. 어떻게 진행할까요?",
         "If you want, I can start on the second part now.",
         "The plan is written. If you'd like, I'll implement it.",
     ] {

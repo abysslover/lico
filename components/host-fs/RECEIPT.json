@@ -1,22 +1,22 @@
 {
   "component": "lico-host-fs",
   "cost": {
-    "batch_compile_s": 31.4,
-    "batch_size": 15,
+    "batch_compile_s": 45.2,
+    "batch_size": 13,
     "budget": {
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 2.1,
-    "peak_mib": 9.3,
-    "wall_s": 0.12
+    "compile_s": 3.5,
+    "peak_mib": 9.1,
+    "wall_s": 0.13
   },
   "date": "2026-12-31",
-  "hash": "f7c491273b8f75fe5ddedebbe93dcdf88b34e9969edcdf5ee0b03dbfc993a2a6",
+  "hash": "923aef0cd6b9e1118710af4f663229388953229c75463eb33a0d163bf6ce462d",
   "inputs": {
     "dependencies": [
       {
-        "hash": "03de8c5ebc273431e58ab7c7af52d011ece3dd3882baa2c0e766b3da822cd98e",
+        "hash": "c766c5ee4802018557891eab443fc0e6a6316866c5325cc3df546fe409bfe134",
         "name": "lico-core"
       },
       {
@@ -174,7 +174,7 @@
     "ignored": 0,
     "passed": 74
   },
-  "surface_hash": "54e94f1585f493f837ae885154d5b33acdcd5a0778852aebf9fcd131f7b6a2c0",
+  "surface_hash": "54ea8be56b657fd560fe58b1733bc23da9ba82378b210c2b80900f66c7fefb83",
   "tool": "lico-xtask 0.1.0",
   "version": "0.0.22"
 }

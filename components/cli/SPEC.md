@@ -60,6 +60,8 @@ Unit tests across `src/*.rs` and `src/mcp_stdio/tests.rs`, plus public contract 
 
 ## Changes
 
+0.0.48: strengthened `skill/lico/SKILL.md` Dashboard section to explicitly require `decision` (`action: "ask"`) before ending or parking any turn (including `/swarm`, post-compaction `[new context]`, and milestone/phase summary endings) instead of closing with a plain-text next-step question (M33-P102).
+
 0.0.47: added built-in read-only `catalog_cli` (`lico catalog list [--json]` and `lico catalog find <keyword...> [--json]`) reading registered projects (`projects.json`) and optional owner-configured scan roots (`catalog_roots.txt`) with no host or daemon, updated `bare::GUIDE`, `cli::USAGE`, and `skill/lico/SKILL.md` (M33-P86).
 
 0.0.46: updated `skill/lico/SKILL.md` to present `repo-layout` as an optional Rust project layout reference and document optional `$XDG_CONFIG_HOME/lico/instructions.txt` alongside `catalog.json` for owner-configured session instructions (M33-P84).

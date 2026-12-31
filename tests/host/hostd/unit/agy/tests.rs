@@ -607,3 +607,54 @@ fn swarm_rests_sets_resting_without_background_finishes_peer_turn_and_flushes_de
     host.apply(&wire.wire, 100, false, vec![Effect::SwarmRests(false)]);
     assert!(!session.lock().unwrap().resting, "SwarmRests(false) clears resting when background == 0");
 }
+
+#[test]
+fn swarm_rests_sends_dashboard_reminder_once_for_person_question() {
+    let shared = world("swarm_rest_dash");
+    let project = shared.cfg.workspace_root.join("proj");
+    std::fs::create_dir_all(&project).unwrap();
+    let session = session_of(&shared, "s7777777", 102);
+    let host = surface(&shared, &session);
+    let wire = loose(2);
+    let recorder = JoinRecorder::default();
+    let seen = || recorder.0.lock().unwrap().clone();
+    {
+        let mut s = session.lock().unwrap();
+        s.driver = Some(Box::new(recorder.clone()));
+        s.settings.cwd = Some(project.to_string_lossy().into_owned());
+        s.set_busy(true);
+        s.peer_turn.on_record_input(true);
+    }
+    host.apply(
+        &wire.wire,
+        102,
+        false,
+        vec![
+            Effect::Rec(Rec::Agent {
+                raw: "원하시면 바로 v0.0.2 품질 고도화에 착수해 마무리하겠습니다. 어떻게 진행할까요?".into(),
+                text: "원하시면 바로 v0.0.2 품질 고도화에 착수해 마무리하겠습니다. 어떻게 진행할까요?".into(),
+            }),
+            Effect::SwarmRests(true),
+        ],
+    );
+    crate::ipc::dashboard_words::turn_over_with(&shared, "s7777777", true);
+    {
+        let s = session.lock().unwrap();
+        assert!(s.busy && s.resting, "swarm resting turn stays busy while resting");
+        assert!(s.peer_turn.told_of_dashboard, "resting swarm question must trigger the dashboard reminder once");
+    }
+    assert_eq!(seen().len(), 1, "one dashboard reminder sent via join_input: {:?}", seen());
+    assert!(seen()[0].starts_with("join:n-"), "reminder delivered immediately via join_input: {:?}", seen());
+
+    host.apply(
+        &wire.wire,
+        102,
+        false,
+        vec![
+            Effect::Rec(Rec::Agent { raw: "다시 물을까요?".into(), text: "다시 물을까요?".into() }),
+            Effect::SwarmRests(true),
+        ],
+    );
+    crate::ipc::dashboard_words::turn_over_with(&shared, "s7777777", true);
+    assert_eq!(seen().len(), 1, "dashboard reminder is at-most-once until person writes or card is created");
+}

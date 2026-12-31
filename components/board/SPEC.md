@@ -57,6 +57,8 @@ Adding a name is a patch. Changing the schema version, a file the component writ
 
 ## Changes
 
+0.0.18: `asked_in_text`: expanded Korean work-offer verb roots/endings (`착수해`, `고도화`, `개선하`, `연동하`, `마무리하`, `드릴게요`/`할게요`) and updated `start_words`/`reminder` to explicitly cover `/swarm` and milestone-summary endings (M33-P102).
+
 0.0.17: `PRAGMA cache_size = -512` (512 KiB per open board) and non-blocking `Boards::shrink_memory` / `shrink_all_memory` (`try_lock` + `PRAGMA shrink_memory`) (M33-P77).
 
 0.0.16: `testing::Scratch`, `testing::TestBoard`, and `testing::test_board`: RAII `Drop` cleanup guards with recursive writability restore for decision board test directories (M33-P76).

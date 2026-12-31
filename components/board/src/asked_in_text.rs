@@ -22,7 +22,7 @@ const KO_THEN: &[&str] = &["진행하", "시작하", "작업하", "이어가", "
 const KO_OFFER: &[&str] = &["필요하시면", "필요하면", "필요하신", "원하시면", "원하면", "궁금하", "있으시면", "있으면말씀", "더필요"];
 
 /// The work itself, in an offer: it begins only with the person's yes.
-const KO_BEGINS: &[&str] = &["착수하", "진행하", "시작하", "작업하", "이어가", "이어서", "반영하", "적용하", "통합하", "구현하", "배포하", "커밋하", "올리겠", "고치겠", "수정하"];
+const KO_BEGINS: &[&str] = &["착수하", "착수해", "진행하", "진행해", "진행드리", "시작하", "시작해", "작업하", "이어가", "이어서", "반영하", "반영해", "적용하", "적용해", "통합하", "통합해", "구현하", "구현해", "배포하", "커밋하", "올리겠", "올려드리", "고치겠", "수정하", "수정해", "고도화", "개선하", "개선해", "연동하", "연동해", "마무리하", "마무리해"];
 /// Something open that the answer says it waits for ("whether to join the two").
 const KO_OPEN: &[&str] = &["여부", "방향", "승인", "결정", "선택"];
 const KO_STANDS: &[&str] = &["기다리", "대기하"];
@@ -41,7 +41,7 @@ fn sentence_asks(sentence: &str, question: bool) -> bool {
     let bare: String = sentence.chars().filter(|c| !c.is_whitespace() && !matches!(c, '*' | '`' | '_')).collect();
     let lower = format!("{}{}", sentence.trim().replace(['*', '`'], "").replace('\u{2019}', "'").to_lowercase(), if question { "?" } else { "" });
     if has(&bare, KO_OFFER) || has(&lower, EN_OFFER) {
-        let says_it_would = has(&bare, KO_BEGINS) && (bare.ends_with("겠습니다") || bare.ends_with("수있습니다") || question);
+        let says_it_would = has(&bare, KO_BEGINS) && (bare.ends_with("겠습니다") || bare.ends_with("수있습니다") || bare.ends_with("드릴게요") || bare.ends_with("할게요") || question);
         return says_it_would || (has(&lower, EN_OFFER) && ["i can ", "i will ", "i'll ", "i could "].iter().any(|i| lower.split_once(i).is_some_and(|(_, rest)| has(rest, EN_BEGINS))));
     }
     if has(&bare, KO_OPEN) && has(&bare, KO_STANDS) {
@@ -82,7 +82,7 @@ pub fn asks(answer: &str) -> bool {
 
 /// What an agent is told when its program starts; `tool` is the name the program shows the tool under. One line.
 pub fn start_words(tool: &str) -> String {
-    format!("Lico has a Dashboard (in Korean: 대시보드): the one place where the person decides. When your work needs their choice (a direction, a yes, one of several ways), put it there with {tool} (action `ask`), one card for each question, before you end your turn, and never leave it only in the text of your answer: they do not read the end of every conversation. `If you like, I will start on X` is such a question too, and so is one that another session of the project may know of: ask your own. A command or a skill (`/grill-me`) that tells you to use a question tool of your program (`ask_question`, `AskUserQuestion`, `request_user_input`) means this too: Lico shows no such window, so put each of its questions there as a card. The answer comes to you as a message. When the person says Dashboard or 대시보드, they mean this.")
+    format!("Lico has a Dashboard (in Korean: 대시보드): the one place where the person decides. When your work needs their choice (a direction, a yes, one of several ways), put it there with {tool} (action `ask`), one card for each question, before you end your turn, and never leave it only in the text of your answer: they do not read the end of every conversation. This holds in `/swarm`, after compaction, and at the end of a milestone summary too. `If you like, I will start on X` is such a question too, and so is one that another session of the project may know of: ask your own. A command or a skill (`/grill-me`) that tells you to use a question tool of your program (`ask_question`, `AskUserQuestion`, `request_user_input`) means this too: Lico shows no such window, so put each of its questions there as a card. The answer comes to you as a message. When the person says Dashboard or 대시보드, they mean this.")
 }
 
 /// What an agent is told after a turn that ended with such a question.

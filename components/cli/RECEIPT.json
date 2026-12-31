@@ -1,18 +1,18 @@
 {
   "component": "lico-cli",
   "cost": {
-    "batch_compile_s": 31.4,
-    "batch_size": 15,
+    "batch_compile_s": 45.2,
+    "batch_size": 13,
     "budget": {
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 2.1,
-    "peak_mib": 7.6,
+    "compile_s": 3.5,
+    "peak_mib": 7.3,
     "wall_s": 0.46
   },
   "date": "2026-12-31",
-  "hash": "4b02fd3b5cba6e87243016d5f73f6b99ec1b731e343ee4e3adff25db9f9b186e",
+  "hash": "263a99d910eac885c3addf6839401355058d8e2b0b393efe724fba2e83f31298",
   "inputs": {
     "dependencies": [
       {
@@ -20,11 +20,11 @@
         "name": "lico-archive"
       },
       {
-        "hash": "03de8c5ebc273431e58ab7c7af52d011ece3dd3882baa2c0e766b3da822cd98e",
+        "hash": "c766c5ee4802018557891eab443fc0e6a6316866c5325cc3df546fe409bfe134",
         "name": "lico-core"
       },
       {
-        "hash": "2c7294b719ab7f760bd01d7aff1ebeb735c1ac8382ce7cf49836b3394fbadc20",
+        "hash": "169ec66ae2a9537b0ae311ef0da80f24d33fd4f60134fb0fd132eea05ab9fa31",
         "name": "lico-host-guard"
       },
       {
@@ -32,7 +32,7 @@
         "name": "lico-os"
       },
       {
-        "hash": "bad398b88faca454c5575ab538e91dfe2fd34fd0276e185101b5e8ccfbb70962",
+        "hash": "f82d56bc90bb720babc6b1480785b9c325f3d6f67f450190011f13a12b93464c",
         "name": "lico-screen"
       },
       {
@@ -50,15 +50,15 @@
     "files": [
       [
         "Cargo.toml",
-        "0a07b05990acc7a669c960d0b9022222812106e41a658a3fb0a91bb8eedc862c"
+        "7202008a2d3a20ae286f6add0289b5b3b5417e988a67d43ccbdcbcc1f26f0d05"
       ],
       [
         "SPEC.md",
-        "5825ff4963bb7b04db01cb55a3d5bc5f02e4afa8ce47e78c935066efd9456ab6"
+        "de262334db299c2832778261103a70136bec2d3ed291caee6aeae3b8e26e038d"
       ],
       [
         "skill/lico/SKILL.md",
-        "81cd719d146c33eda62cd7088786bc3f0dee3378e7f9b13646ac7431514210db"
+        "944d407a2e3bb38ae5ef7c8cbc08986b2c3c662da50f6b065ed6482e180c90d3"
       ],
       [
         "skill/repo-layout/SKILL.md",
@@ -274,7 +274,7 @@
     "ignored": 0,
     "passed": 72
   },
-  "surface_hash": "e69ec805fd4bc9d708ddab0f1ea46879e4e9e6f559a48bbd17e8566f4a258c1b",
+  "surface_hash": "950fde41edc6ee35b935b4f73b40673bab86c24bf22d59cc162139d457a85e2d",
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.47"
+  "version": "0.0.48"
 }

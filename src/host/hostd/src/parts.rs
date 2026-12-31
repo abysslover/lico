@@ -157,6 +157,7 @@ impl Part for Ipc {
     }
     fn turn_rests(&self, shared: &Shared, session: &str) {
         crate::ipc::smooth::turn_over(shared, session); // agy that only waits for its work can go on in a short context (M36-P08)
+        crate::ipc::dashboard_words::turn_over(shared, session); // a question left in the text of a resting/swarm turn belongs on the Dashboard (M33-P102)
     }
     fn tool(&self, shared: &Arc<Shared>, caller: &str, name: &str, arguments: &Map<String, Value>) -> Option<Result<String, String>> {
         (name == "decision").then(|| crate::ipc::decision_tool(shared, caller, arguments))

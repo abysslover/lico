@@ -36,9 +36,9 @@ A name has at most 60 characters, and an empty one clears it. If the one thing i
 
 The Dashboard (대시보드) is the one place where the person decides. When your work needs their choice (a direction, a yes, one of several ways), ask it with the tool `decision` (`action` `ask`) before you end your turn: one card for each question, with `title`, `body` (the background), `options` (each with `pro` and `con`) and `recommend`. A file or a picture the person is to look at stands in `body` by its whole path, one on a line and near the top: with the pointer on the path they see the picture. Do not leave the question only in the text of your answer: the person does not read the end of every conversation, and your work would stand still.
 
-An offer to begin work is such a question too, whatever its shape: "If you like, I will start on X", "원하시면 착수하겠습니다", "다음 지시를 기다리겠습니다" with something still open. If the next step needs the person's yes, it is a card. Ask your own even when another session works on the same project.
+An offer to begin work is such a question too, whatever its shape: "If you like, I will start on X", "원하시면 착수하겠습니다", "다음 진행 제안 / 어떻게 진행할까요?", "다음 지시를 기다리겠습니다" with something still open. This rule applies equally inside `/swarm`, after context compaction (`[new context]`), and at the end of a milestone or phase summary: if the next step needs the person's yes, raise the card BEFORE ending or parking the turn, and never close with a plain-text question. Ask your own even when another session works on the same project.
 
-The answer comes to you as a message; do not poll for it. Reply to it with `ack` (`seen`, `started`, `done`). When a turn ends with such a question in the text and no card, Lico reminds you once: `[from lico | ... | dashboard]`.
+The answer comes to you as a message; do not poll for it. Reply to it with `ack` (`seen`, `started`, `done`). When a turn (including a resting `/swarm` turn) ends with such a question in the text and no open card, Lico reminds you once: `[from lico | ... | dashboard]`.
 
 No other question reaches the person: a question window of your own program (`AskUserQuestion`) is refused with the words above, and so is a removal whose target is not certain before it runs. Write each full path in an `rm`, with no variable, no `$(...)` and no `sh -c`.
 

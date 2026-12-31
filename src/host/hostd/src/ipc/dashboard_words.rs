@@ -14,14 +14,19 @@ use std::path::Path;
 
 /// A turn of `session` is over.
 pub(crate) fn turn_over(shared: &Shared, session: &str) {
+    let offered = crate::hooks::offers_tool(shared, session, "decision");
+    turn_over_with(shared, session, offered);
+}
+
+pub(crate) fn turn_over_with(shared: &Shared, session: &str, offered: bool) {
     let Some(found) = core::find(shared, session) else { return };
     let asked = {
         let mut s = found.lock().unwrap();
         let said = s.peer_turn.take_said();
-        let rests = s.state == State::Running && !s.busy && s.approvals.is_empty() && !s.purged && !s.peer_turn.told_of_dashboard;
+        let rests = s.state == State::Running && (!s.busy || s.resting) && s.approvals.is_empty() && !s.purged && !s.peer_turn.told_of_dashboard;
         rests && said.is_some_and(|text| asked_in_text::asks(&text))
     };
-    if !asked || !crate::hooks::offers_tool(shared, session, "decision") {
+    if !asked || !offered {
         return;
     }
     let Ok(state) = state_dir(shared) else { return };

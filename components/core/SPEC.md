@@ -51,6 +51,8 @@ Unit tests (215: the numbers of the contexts (`contexts_tests`), the operations 
 
 ## Changes
 
+0.0.67: `PeerTurn::rests` captures `last_words` into `said` for person-facing resting turns (`active.is_none()`), enabling Dashboard reminder detection on resting `/swarm` and background turns (M33-P102).
+
 0.0.66: added `folder.write` to `core::OPS` (M33-P101).
 
 0.0.65: `Session::set_busy(true)` clears `resting` only when transitioning from `!busy`, preserving `resting == true` when already `busy` (M33-P99).
