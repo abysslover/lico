@@ -1,4 +1,4 @@
-# lico-cli 0.0.44: the specification
+# lico-cli 0.0.45: the specification
 
 **Purpose.** Implement the `lico` CLI command dispatch and socket request builders (`cli`, `session_cli`, `board_cli`, `choices_cli`, `continue_cli`, `decision_cli`, `find_cli`, `login_cli`, `real_screen_cli`, `sandbox_cli`, `settings_cli`, `terminal_cli`, `archive_cli`, `wait_cli`) plus the `mcp-stdio` JSON-RPC relay (`mcp_stdio`), with `browser_cli` injected via `BrowserCliPort` and zero dependency on `lico-host`.
 
@@ -59,7 +59,9 @@ Unit tests across `src/*.rs` and `src/mcp_stdio/tests.rs`, plus public contract 
 
 ## Changes
 
-0.0.44: added generic `Local catalog` guidance (`$XDG_CONFIG_HOME/lico/catalog.json`) to `skill/lico/SKILL.md` so sessions prefer an owner-configured local catalog over recursive directory scans while preserving restricted/clinical metadata-only boundaries (M33-P83).
+0.0.45: generalized `skill/lico/SKILL.md` local catalog wording (`local assets`, `restricted or sensitive`) so public docs carry no domain-specific terminology (M33-P83).
+
+0.0.44: added generic `Local catalog` guidance (`$XDG_CONFIG_HOME/lico/catalog.json`) to `skill/lico/SKILL.md` so sessions prefer an owner-configured local catalog over recursive directory scans while preserving restricted/sensitive metadata-only boundaries (M33-P83).
 
 0.0.43: added built-in `repo-layout` skill (`skill/repo-layout/SKILL.md`, `REPO_LAYOUT_NAME`, `REPO_LAYOUT`, `BUILTIN_SKILLS`) kept by `keep_basic`, and linked it from `skill/lico/SKILL.md` so other Rust projects follow the slim `doc/` + unified `spec/` + impl-only `components/`/`src/` + per-component `tests/` + gitignored `private/` standard (M33-P82).
 

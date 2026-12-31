@@ -28,7 +28,7 @@ Do the one thing, then say in one sentence that it is done. Do not search for a 
 | open an address in the person's own browser (a sign-in page) | `pane` with `action` `open`, `kind` `own`, `url` | `lico browser own URL` |
 | which skills there are, also those you do not load | (none) | `lico skill list` |
 | standard public repository layout for Rust projects (`doc/`, `spec/`, `components/`, `tests/`, `private/`) | (none) | `lico skill show repo-layout` |
-| locate projects, workspaces, datasets, models, or archives when a local catalog is configured | see MCP `initialize` `Local catalog` line | `lico skill list` / configured catalog CLI |
+| locate projects, workspaces, or local assets when a local catalog is configured | see MCP `initialize` `Local catalog` line | `lico skill list` / configured catalog CLI |
 
 A name has at most 60 characters, and an empty one clears it. If the one thing is refused, say what was answered and stop: do not try other ways round it.
 
@@ -138,6 +138,6 @@ Use `lico skill show repo-layout` when organizing or auditing any public Rust re
 
 ## Local catalog
 
-When the person configured a local catalog pointer at `$XDG_CONFIG_HOME/lico/catalog.json` (or `~/.config/lico/catalog.json`), Lico includes a `Local catalog:` summary in MCP `initialize` instructions. Prefer that catalog CLI and index file over recursive `find` or broad `ls` across large storage roots, and check any catalog skill listed by `lico skill list`. Treat restricted or clinical entries in a catalog as metadata-only unless the person explicitly authorizes file access.
+When the person configured a local catalog pointer at `$XDG_CONFIG_HOME/lico/catalog.json` (or `~/.config/lico/catalog.json`), Lico includes a `Local catalog:` summary in MCP `initialize` instructions. Prefer that catalog CLI and index file over recursive `find` or broad `ls` across large storage roots, and check any catalog skill listed by `lico skill list`. Treat restricted or sensitive entries in a catalog as metadata-only unless the person explicitly authorizes file access.
 
 Read the list once at the start of a task in a project you do not know.
