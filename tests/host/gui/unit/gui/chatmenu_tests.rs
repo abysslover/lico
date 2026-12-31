@@ -306,7 +306,7 @@ fn the_calls_of_the_session_are_a_line_of_the_menu_that_asks_which_when_there_ar
         let (x, y) = in_chat(&a);
         assert!(right_at(&mut a, x, y), "{state}: an ended session has its calls, too");
         let lines = labels(&a.ui.chatmenu.as_ref().expect("the menu").items);
-        assert_eq!((lines.len(), lines.last().map(String::as_str)), (before + 1, Some("Calls with other sessions")), "{state}");
+        assert_eq!((lines.len(), lines.last().map(String::as_str)), (before + 1, Some("Relays with other sessions")), "{state}");
         a.chatmenu_run(before);
         assert_eq!(labels(&a.ui.chatmenu.as_ref().expect("which one").items), ["\u{21c4} Cat", "\u{21c4} Bee"], "the newest first");
         a.chatmenu_run(1);

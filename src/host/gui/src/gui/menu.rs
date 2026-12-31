@@ -19,6 +19,8 @@ pub enum Cmd {
     NewSession,
     /// The Dashboard of the work directory (`M27-P04`).
     Dashboard,
+    /// Open the standalone `ncue` monitor beside Dashboard (`M33-P87`).
+    Ncue,
     NewBrowser,
     NewTerminal,
     NewLocalBrowser,
@@ -64,8 +66,10 @@ pub enum Cmd {
     CaptureToInput,
     ToggleGroupBy,
     ToggleChatVerbosity,
-    /// The Call tab stands in the tab row or not (`M33-P15`).
+    /// The Relay tab stands in the tab row or not (`M33-P15`, renamed in `M33-P87`).
     ToggleCallTab,
+    /// Toggle live voice STT dictation into the chat composer (`M33-P87`).
+    ToggleVoice,
     ToggleEvents,
     FontLarger,
     FontSmaller,
@@ -178,6 +182,8 @@ pub(crate) fn place_of(cmd: Cmd) -> Place {
         | Cmd::Words
         | Cmd::NewTerminal
         | Cmd::Dashboard
+        | Cmd::Ncue
+        | Cmd::ToggleVoice
         | Cmd::Older
         | Cmd::Newer
         | Cmd::Newest => Place::Key,
@@ -298,7 +304,7 @@ impl App {
                         cmd: Cmd::ToggleChatVerbosity,
                         reason: panel_reason,
                     },
-                    Entry { label: format!("Call tab: {}", if self.ui.calls.hidden { "hidden" } else { "shown" }), key: "", cmd: Cmd::ToggleCallTab, reason: panel_reason },
+                    Entry { label: format!("Relay tab: {}", if self.ui.calls.hidden { "hidden" } else { "shown" }), key: "", cmd: Cmd::ToggleCallTab, reason: panel_reason },
                     Entry {
                         label: format!("Internal events: {}", if self.ui.show_events { "shown" } else { "hidden" }),
                         key: "",
@@ -445,6 +451,8 @@ impl App {
             Cmd::CycleLanguage => self.cycle_language(),
             Cmd::Words => self.words_toggle(),
             Cmd::Dashboard => self.dashboard_toggle(),
+            Cmd::Ncue => self.open_ncue(),
+            Cmd::ToggleVoice => self.toggle_voice(),
             Cmd::ReopenTab => self.browser_reopen(),
             Cmd::ForgetPages => self.browser_forget_pages(),
             Cmd::Accounts => self.panel_open(Step::Accounts),

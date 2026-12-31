@@ -202,7 +202,7 @@ fn toolbar_send_to_session_copy_button_and_selection_invariants() {
     assert!(send0["enabled"] == false && send0["reason"] == "nothing to send: type in the input box or select lines", "{send0}");
     w.close_menu();
     let ids: Vec<&str> = ui0["toolbar"]["buttons"].as_array().unwrap().iter().map(|b| b["id"].as_str().unwrap()).collect();
-    assert_eq!(ids, ["accounts", "new_session", "new_browser", "new_terminal", "dashboard", "words", "call_tab", "fold_answers", "chat_verbosity", "theme"]);
+    assert_eq!(ids, ["accounts", "new_session", "new_browser", "new_terminal", "dashboard", "ncue", "words", "call_tab", "voice", "fold_answers", "chat_verbosity", "theme"]);
     assert!(desk.display.selection_owner("CLIPBOARD") == 0 && desk.display.selection_owner("PRIMARY") == 0);
 
     // Toggle `chat_verbosity` to `detail` so `payload` shows the command pill too (>= 5 lines for multi-line drag selection)

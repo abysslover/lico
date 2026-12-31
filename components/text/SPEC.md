@@ -1,4 +1,4 @@
-# lico-text 0.0.6: the specification
+# lico-text 0.0.7: the specification
 
 **Purpose.** The text of what the programs say, before it is shown or kept: clean untrusted text of escape sequences and control and hidden characters, cut it on a character boundary, read a program's output line by line with a bound that names what it cut, and tell a line of an agent from a record of the host. It owns no file, no session, no socket and no policy of any program. Written for the three adapters (Claude, Codex, agy), which all read their program's output and all write the same kind of record; the rules belong to none of them.
 
@@ -30,7 +30,7 @@ The code is four modules of the host library that were already independent (`lin
 
 ## Versioning
 
-A change of what is removed, cut or marked, or of a table, is a new version; the host and the window pin `=0.0.4` (the path dependency and the receipt). 0.0.6 (M36-P08): `not compacted` is a note of the host, so an agent's line that begins like it is tagged. 0.0.4 (M33-P14): `<<` is a lead of the host, of what a session sent to another one. 0.0.3 (M31-P07s): `auto-allowed` is a note of the host, so an agent's line that begins like it is tagged.
+A change of what is removed, cut or marked, or of a table, is a new version; the host and the window pin `=0.0.4` (the path dependency and the receipt). 0.0.7 (M33-P87): `voice` is a note of the host alongside `person`, so an agent's line that begins like `[voice]` is tagged. 0.0.6 (M36-P08): `not compacted` is a note of the host, so an agent's line that begins like it is tagged. 0.0.4 (M33-P14): `<<` is a lead of the host, of what a session sent to another one. 0.0.3 (M31-P07s): `auto-allowed` is a note of the host, so an agent's line that begins like it is tagged.
 
 ## Tests
 

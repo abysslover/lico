@@ -7,7 +7,7 @@ use crate::gui::sidebar_chats::calc_chats_ps;
 const TAB_LINE: u32 = 0xFF2B_3646;
 const BLOCK_LINE: u32 = 0xFF2B_3440;
 const BAND: u32 = 0xFF16_1D27;
-const W: usize = 1600;
+const W: usize = 1800;
 const H: usize = 900;
 
 #[test]
@@ -213,15 +213,16 @@ fn files_toolbar_keeps_theme_at_14px_and_fits_all_panel_buttons_at_20px() {
         assert!(app.ui.toolbar_geom.rect_of(btn.id).is_some(), "14px missing {}", btn.id);
     }
     let acc_14 = app.ui.toolbar_geom.rect_of("accounts").unwrap();
-    // 11 icons (including 4 right-edge icons) + 6 text buttons compress `icon_fit` to 30.0 px at 1200x800 (above 25.0 px at 20px)
-    assert!(acc_14[3] - acc_14[1] >= 30.0, "{acc_14:?}");
+    // 12 icons (including 6 right-edge icons) + 6 text buttons compress `icon_fit` to 27.0 px at 1200x800 (above 25.0 px at 20px)
+    assert!(acc_14[3] - acc_14[1] >= 27.0, "{acc_14:?}");
 
     app.apply_font_px(20);
     assert!(app.compose(&mut buf, 1200, 800, 0).is_some());
     assert_eq!(app.ui.toolbar_geom.rect_of("theme"), None, "20px drops right-edge icons first");
     assert_eq!(app.ui.toolbar_geom.rect_of("words"), None, "20px drops words with right-edge icons");
     assert_eq!(app.ui.toolbar_geom.rect_of("chat_verbosity"), None, "20px drops chat_verbosity with theme");
-    assert_eq!(app.ui.toolbar_geom.rect_of("call_tab"), None, "20px drops the telephone with theme");
+    assert_eq!(app.ui.toolbar_geom.rect_of("call_tab"), None, "20px drops relay tab with theme");
+    assert_eq!(app.ui.toolbar_geom.rect_of("voice"), None, "20px drops voice with theme");
     assert_eq!(app.ui.toolbar_geom.rect_of("fold_answers"), None, "20px drops fold_answers with theme");
     for btn in app.toolbar_entries().into_iter().filter(|b| !b.at_right) {
         let r = app.ui.toolbar_geom.rect_of(btn.id).unwrap_or_else(|| panic!("20px missing {}", btn.id));
@@ -238,23 +239,29 @@ fn search_sits_on_the_right_before_call_tab_with_a_group_gap_and_stays_aligned_a
         let mut buf = vec![0u32; width * H];
         assert!(app.compose(&mut buf, width, H, 0).is_some());
         let rect = |id: &str| app.ui.toolbar_geom.rect_of(id).unwrap_or_else(|| panic!("width {width} missing {id}"));
-        let (browser, terminal, dashboard, words, call_tab, fold, verbosity, theme) = (
+        let (browser, terminal, dashboard, ncue, words, call_tab, voice, fold, verbosity, theme) = (
             rect("new_browser"),
             rect("new_terminal"),
             rect("dashboard"),
+            rect("ncue"),
             rect("words"),
             rect("call_tab"),
+            rect("voice"),
             rect("fold_answers"),
             rect("chat_verbosity"),
             rect("theme"),
         );
-        // External tools stay on the left, Dashboard in the middle, Search right-aligned just before Call tab
-        assert!(browser[2] < terminal[0] && terminal[2] < dashboard[0], "w={width}: left order");
-        assert!(dashboard[2] < words[0], "w={width}: words right of dashboard ({dashboard:?} vs {words:?})");
-        assert!(words[2] < call_tab[0] && call_tab[2] < fold[0] && fold[2] < verbosity[0] && verbosity[2] < theme[0], "w={width}: right cluster order");
+        // External tools stay on the left, [Dashboard, ncue] pair in the middle, Search right-aligned just before Relay tab and Voice
+        assert!(browser[2] < terminal[0] && terminal[2] < dashboard[0] && dashboard[2] < ncue[0], "w={width}: left+center order");
+        assert!(ncue[2] < words[0], "w={width}: words right of ncue ({ncue:?} vs {words:?})");
+        assert!(words[2] < call_tab[0] && call_tab[2] < voice[0] && voice[2] < fold[0] && fold[2] < verbosity[0] && verbosity[2] < theme[0], "w={width}: right cluster order");
+        if width >= 1200 {
+            let pair_mid = (dashboard[0] + ncue[2]) * 0.5;
+            assert!((pair_mid - width as f32 * 0.5).abs() <= 2.0, "w={width}: [dashboard, ncue] centered ({pair_mid} vs {})", width as f32 * 0.5);
+        }
         // Clear visual gap separating words from call_tab (> normal intra-group spacing at normal widths; compresses cleanly without overlap when ultra-narrow)
         let search_to_call = call_tab[0] - words[2];
-        let intra_right = fold[0] - call_tab[2];
+        let intra_right = voice[0] - call_tab[2];
         let intra_tools = terminal[0] - browser[2];
         if width >= 900 {
             assert!(search_to_call > intra_right + 1.0 && search_to_call > intra_tools + 1.0, "w={width}: search_to_call={search_to_call} intra_right={intra_right} intra_tools={intra_tools}");

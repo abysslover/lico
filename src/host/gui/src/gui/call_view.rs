@@ -139,7 +139,7 @@ pub(super) fn format_call_lines(detail: &CallDetail, asks: bool) -> VecDeque<(i6
         (false, true) => "asks you first",
     };
     push(format!(
-        "[tool] \u{21c4} Call Room '{}' ({}) / {} ({}) \u{2194} {} ({}) / {auth_tag}",
+        "[tool] \u{21c4} Relay Room '{}' ({}) / {} ({}) \u{2194} {} ({}) / {auth_tag}",
         detail.title,
         &detail.call_id[..detail.call_id.len().min(7)],
         detail.label_a,
@@ -148,7 +148,7 @@ pub(super) fn format_call_lines(detail: &CallDetail, asks: bool) -> VecDeque<(i6
         detail.provider_b
     ));
     if detail.entries.is_empty() {
-        push("No messages in this Call Room yet. Type below (@AgentName or @all) to start talking.".into());
+        push("No messages in this Relay Room yet. Type below (@AgentName or @all) to start talking.".into());
         return lines;
     }
     for entry in &detail.entries {
@@ -396,7 +396,7 @@ impl App {
             Some(det) => format_call_lines(det, self.ui.agent_talk_asks),
             None => {
                 let mut v = VecDeque::new();
-                v.push_back((1, "[tool] Loading Call Room transcript...".to_string()));
+                v.push_back((1, "[tool] Loading Relay Room transcript...".to_string()));
                 v
             }
         };
@@ -412,7 +412,7 @@ impl App {
     pub(crate) fn active_call_header(&self) -> Option<String> {
         let cid = self.ui.calls.active_call.as_ref()?;
         if cid == HOME {
-            return Some("Calls between sessions".into());
+            return Some("Relays between sessions".into());
         }
         if let Some(det) = self.ui.calls.details.get(cid) {
             let state_txt = if det.paused {
@@ -423,13 +423,13 @@ impl App {
                 "idle".to_string()
             };
             Some(format!(
-                "\u{21c4} Call Room: {} ({}) / {} ({}) | {state_txt}",
+                "\u{21c4} Relay Room: {} ({}) / {} ({}) | {state_txt}",
                 det.label_a, det.provider_a, det.label_b, det.provider_b
             ))
         } else if let Some(sum) = self.ui.sidebar.calls.summaries.iter().find(|s| &s.call_id == cid) {
-            Some(format!("\u{21c4} Call Room: {} | {}", sum.title, sum.status))
+            Some(format!("\u{21c4} Relay Room: {} | {}", sum.title, sum.status))
         } else {
-            Some(format!("\u{21c4} Call Room {cid}"))
+            Some(format!("\u{21c4} Relay Room {cid}"))
         }
     }
 

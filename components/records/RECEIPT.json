@@ -1,18 +1,18 @@
 {
   "component": "lico-records",
   "cost": {
-    "batch_compile_s": 38.9,
-    "batch_size": 59,
+    "batch_compile_s": 7.7,
+    "batch_size": 18,
     "budget": {
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 0.7,
-    "peak_mib": 149.8,
-    "wall_s": 6.95
+    "compile_s": 0.4,
+    "peak_mib": 155.4,
+    "wall_s": 5.55
   },
-  "date": "2026-12-30",
-  "hash": "9ac8915eac2c1f59ef0df0ed2de6b344f67e36e276f4af31ad589b450fe6ffb4",
+  "date": "2026-12-31",
+  "hash": "501903855fa74f0573e6706cc274bc46b00c8e8791b742ca200d22632c783abb",
   "inputs": {
     "dependencies": [
       {
@@ -20,7 +20,7 @@
         "name": "lico-agy-store"
       },
       {
-        "hash": "4c4e37654b2f4e30a6744371a1c29bbb9cb1e2a602ce195ee6b08b00996bd1e4",
+        "hash": "433b048bafea3e7e30d44b1e87123827eca92601695febc1c520a18e278b441e",
         "name": "lico-claude-record"
       },
       {
@@ -32,7 +32,7 @@
         "name": "lico-sayings"
       },
       {
-        "hash": "036b80c2500dbca23faf3871d4e02de46efc17707b8a10ce1c006ed37b786621",
+        "hash": "115ec6b8219ed9834f5817d66d796720d5d66ab007867e273232686650583d75",
         "name": "lico-text"
       },
       {
@@ -128,7 +128,7 @@
     "ignored": 1,
     "passed": 66
   },
-  "surface_hash": "c1822386ee2a69292f60523f201bd347f4a3447711f1e65b7f514e2b1119e2e4",
+  "surface_hash": "74d82fed15d7054bceb28bf8fd3ab959130aaea18bca04559a1261acbcb31aff",
   "tool": "lico-xtask 0.1.0",
   "version": "0.0.3"
 }

@@ -203,6 +203,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("session.create", "history") => in_range(value, 0, 100_000),
             ("session.create", "payload") => in_range(value, 1, 4096),
             ("input" | "input.status", "request_id") => valid_request_id(value),
+            ("input", "source") => matches!(value.as_str(), Some("voice" | "person")),
             ("input", "attachment") => matches!(value, Value::String(s) if crate::pasted::valid_name(s)), // the NAME of a file in the pasted folder; the host builds the path
             ("input", "attachments") => matches!(value, Value::Array(arr) if !arr.is_empty() && arr.len() <= 4 && arr.iter().all(|v| matches!(v, Value::String(s) if crate::pasted::valid_name(s)))),
             ("input" | "transfer.send" | "transfer.broadcast", "text") => valid_text(value),
@@ -537,8 +538,13 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
             } else {
                 request.get("attachment").and_then(Value::as_str).map(str::to_string).into_iter().collect()
             };
+            let origin = if request.get("source").and_then(Value::as_str) == Some("voice") {
+                crate::session::Origin::Voice
+            } else {
+                crate::session::Origin::Person
+            };
             crate::pasted::with_cleanup_many(&shared.cfg.handoff_dir, &attachments, |atts| {
-                crate::input::send_with_attachments(shared, session, Some(generation.unwrap_or(0)), text(request, "request_id"), text(request, "text"), crate::session::Origin::Person, atts)
+                crate::input::send_with_attachments(shared, session, Some(generation.unwrap_or(0)), text(request, "request_id"), text(request, "text"), origin, atts)
             })
         }
         "transfer.send" if text(request, "kind") == "conversation" && request.get("full") == Some(&json!(true)) => crate::transfer::hand_over_full(shared, text(request, "from"), text(request, "to")),

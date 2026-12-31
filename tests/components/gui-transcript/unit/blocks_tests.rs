@@ -180,3 +180,19 @@ fn the_block_of_a_line_is_the_one_the_gutter_gives_a_time_to() {
         assert!(last + 1 == roles.len() || starts_block(Some(roles[last]), roles[last + 1]), "the line after it begins another block");
     }
 }
+
+#[test]
+fn voice_lines_are_their_own_block_kind_separate_from_typed_user_lines() {
+    let voice = STYLE_VOICE | ROLE_VOICE_BG;
+    let user = STYLE_USER | ROLE_USER_BG;
+    assert_eq!(kind_of(voice), Kind::Voice);
+    assert_eq!(kind_of(ROLE_VOICE_BG), Kind::Voice);
+    assert_eq!(kind_of(STYLE_VOICE), Kind::Voice);
+    assert_eq!(kind_of(ROLE_VOICE_BG | ROLE_USER_BG), Kind::Voice, "voice bit takes precedence over user bit");
+    assert!(starts_block(Some(voice), user));
+    assert!(starts_block(Some(user), voice));
+    assert!(!starts_block(Some(voice), voice));
+    let roles = [voice | ROLE_BOX_TOP, voice, user, user];
+    assert_eq!(block_span(&roles, 0), Some((0, 1)));
+    assert_eq!(block_span(&roles, 2), Some((2, 3)));
+}

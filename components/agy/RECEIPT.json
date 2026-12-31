@@ -1,18 +1,18 @@
 {
   "component": "lico-agy",
   "cost": {
-    "batch_compile_s": 38.9,
-    "batch_size": 59,
+    "batch_compile_s": 7.7,
+    "batch_size": 18,
     "budget": {
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 0.7,
-    "peak_mib": 34.7,
-    "wall_s": 0.57
+    "compile_s": 0.4,
+    "peak_mib": 36.7,
+    "wall_s": 0.56
   },
-  "date": "2026-12-30",
-  "hash": "1d50d831dd5b33fcf2109cc460cea31c2039414200b04a0388fc3fbdbc86ceb0",
+  "date": "2026-12-31",
+  "hash": "bb6053826d81c9e3c14c1afbe0bc1d6cfbf5298243d09921c218794d92cdb846",
   "inputs": {
     "dependencies": [
       {
@@ -36,7 +36,7 @@
         "name": "lico-procs"
       },
       {
-        "hash": "036b80c2500dbca23faf3871d4e02de46efc17707b8a10ce1c006ed37b786621",
+        "hash": "115ec6b8219ed9834f5817d66d796720d5d66ab007867e273232686650583d75",
         "name": "lico-text"
       },
       {
@@ -143,7 +143,7 @@
     "ignored": 0,
     "passed": 99
   },
-  "surface_hash": "1d50d831dd5b33fcf2109cc460cea31c2039414200b04a0388fc3fbdbc86ceb0",
+  "surface_hash": "bb6053826d81c9e3c14c1afbe0bc1d6cfbf5298243d09921c218794d92cdb846",
   "tool": "lico-xtask 0.1.0",
   "version": "0.0.26"
 }

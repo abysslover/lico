@@ -35,7 +35,7 @@ mod sidebar_calls;
 mod sidebar_heal; // a listing the host did not answer is asked again (M25-P33)
 mod sidebar_nav; mod dirmenu; use lico_gui_files::{archive, dirops, sidebar_tabs}; // the file operations of the Directories menu
 mod chatbar; mod scrollbar; mod chatmenu; mod runnable; mod imagepeek; mod continue_ui; mod words_ui; mod services_ui; mod dashboard_ui; mod dashboard_host; mod numbers_ui; mod numbers_view; mod reports_view; mod reports_ui; mod question; mod auto_decide; mod overchat; mod cardscroll; mod marktip; mod contextlines; mod talktip; mod hovertip; mod board_ui; mod sandbox_ui; mod sandbox_rows; // the right-click menu of the chat: Model and Effort (`M25-P14c`); the window's side of continuing a conversation in another program (`M25-P19b`)
-mod jobs;
+mod jobs; mod voice;
 mod llm_find;
 mod llm_rows;
 mod local_rows;
@@ -88,6 +88,7 @@ enum Ev {
     Peek(imagepeek::Peeked), // the picture of the name under the pointer (`M31-P07g`)
     Host(update::Update), // the worker that brings the host to this build reports
     SockEnded(u64), // the reader of the host connection with this serial ended: the host is gone, or was replaced
+    Voice(voice::VoiceEv),
 }
 
 struct View {
@@ -623,7 +624,7 @@ impl ApplicationHandler<Ev> for App {
         }
         match event {
             WindowEvent::CloseRequested => {
-                if self.ui.enabled { self.flush_workspace_state(); }
+                self.stop_voice(); if self.ui.enabled { self.flush_workspace_state(); }
                 event_loop.exit();
             }
             WindowEvent::RedrawRequested => self.draw(),
@@ -671,7 +672,7 @@ impl ApplicationHandler<Ev> for App {
         self.take_dropped_files();
         self.put_arrived();
         if self.quit {
-            if self.ui.enabled { self.flush_workspace_state(); }
+            self.stop_voice(); if self.ui.enabled { self.flush_workspace_state(); }
             event_loop.exit();
         }
         if let Some(until) = self.frame_held() {
@@ -708,8 +709,8 @@ impl ApplicationHandler<Ev> for App {
                 }
             }
             Ev::Host(update::Update::Replaced(line)) => self.reconnect(line),
-            Ev::SockEnded(serial) if serial == self.serial => self.on_sock_end(),
-            Ev::SockEnded(_) => {}
+            Ev::SockEnded(serial) if serial == self.serial => self.on_sock_end(), Ev::SockEnded(_) => {}
+            Ev::Voice(ev) => self.on_voice_event(ev),
         }
     }
 }

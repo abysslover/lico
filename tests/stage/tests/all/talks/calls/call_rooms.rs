@@ -148,19 +148,19 @@ fn a_name_after_an_at_calls_that_agent_with_what_was_said_before_and_the_call_ha
     window.click((x, y));
     let in_the_room = |u: &Value| u["calls"]["active_call"] == *id && !u["calls"]["detail"].is_null();
     let of_the_call = |list: &Value| list.as_array().unwrap().iter().any(|tab| tab["call_id"] == *id && tab["selected"] == true);
-    let headed = |u: &Value| shown(u).iter().any(|line| line.contains("Call Room"));
+    let headed = |u: &Value| shown(u).iter().any(|line| line.contains("Relay Room"));
     let room = window.until(|u| in_the_room(u) && of_the_call(&u["calls"]["tabs"]) && u["calls"]["detail"]["entry_count"].as_i64() >= Some(2) && headed(u));
     let tabs = room["tabs"]["call_items"].as_array().unwrap();
-    assert!(tabs.len() == 1 && tabs[0]["call_id"] == *id && text(&tabs[0]["label"]).split_whitespace().eq(["Call"]), "{tabs:?}");
+    assert!(tabs.len() == 1 && tabs[0]["call_id"] == *id && text(&tabs[0]["label"]).split_whitespace().eq(["Relay"]), "{tabs:?}");
     assert!(!room["calls"]["hangup_rect"].is_null());
 
     // what the mouse marks there is copied; the column of the calls is at the left
     let middle = |n: usize| (room["layout"]["lines"][n][0].as_f64().unwrap() + room["layout"]["lines"][n][1].as_f64().unwrap()) / 2.0;
     let last = room["layout"]["lines"].as_array().unwrap().len() - 1;
     window.drag((left(&room) + 320.0, middle(0)), (left(&room) + 320.0, middle(last.min(2))), 4);
-    let marked = window.until(|u| u["selection"].as_str().is_some_and(|marked| marked.contains("Call Room")));
+    let marked = window.until(|u| u["selection"].as_str().is_some_and(|marked| marked.contains("Relay Room")));
     assert_eq!(marked["calls"]["active_call"], *id);
-    wait_until(|| window.display.selection_text("CLIPBOARD").is_some_and(|copied| copied.contains("Call Room")));
+    wait_until(|| window.display.selection_text("CLIPBOARD").is_some_and(|copied| copied.contains("Relay Room")));
 
     // the person speaks in the call
     let before = marked["calls"]["detail"]["entry_count"].as_i64();

@@ -743,7 +743,7 @@ dependencies = [
 
 [[package]]
 name = "lico-calls"
-version = "0.0.40"
+version = "0.0.41"
 dependencies = [
  "lico-calls",
  "lico-chats",
@@ -832,7 +832,7 @@ dependencies = [
 
 [[package]]
 name = "lico-core"
-version = "0.0.61"
+version = "0.0.62"
 dependencies = [
  "lico-agy-store",
  "lico-driver",
@@ -964,7 +964,7 @@ dependencies = [
 
 [[package]]
 name = "lico-gui-primitives"
-version = "0.0.53"
+version = "0.0.54"
 dependencies = [
  "cosmic-text",
 ]
@@ -983,7 +983,7 @@ dependencies = [
 
 [[package]]
 name = "lico-gui-transcript"
-version = "0.0.13"
+version = "0.0.14"
 dependencies = [
  "cosmic-text",
  "lico-core",
@@ -1309,7 +1309,7 @@ dependencies = [
 
 [[package]]
 name = "lico-text"
-version = "0.0.6"
+version = "0.0.7"
 dependencies = [
  "lico-util",
  "serde_json",

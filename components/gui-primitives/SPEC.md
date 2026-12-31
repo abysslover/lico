@@ -1,4 +1,4 @@
-# lico-gui-primitives 0.0.53: the specification
+# lico-gui-primitives 0.0.54: the specification
 
 **Purpose.** Provide the Layer-0 rendering primitives for the Lico window: software pixel blitting and clipping, dark/light/system theme colour mapping, scroll-step shift planning, cached `cosmic-text` labels/buttons/hitboxes, and drawn pixel icons, with no dependency on the window state (`App`, `UiState`), host, or OS windowing crates.
 
@@ -14,7 +14,7 @@
 | `words` | `known(code) -> Option<&str>`, `clause(code)`, `sentence(code)`, `tail(line)` |
 | `scroll` | `Cause` (18 variants, `Cause::ALL`, `Cause::name`), `Extent`, `Key`, `LineRec`, `Overlay`, `Composed`, `Now`, `Shift`, `decide` |
 | `controls` | `Rect`, `Action`, `Dress`, `Hit`, `Controls` (`begin`, `label_buffer`, `glyph_spans`, `width`, `text`, `dressed_width`, `dressed`, `button`, `row`, `target`, `hit_at`, `hit_box_at`, `note(rect, text)`, `note_at(x, y)`: what a picture that is no button is, unless a box drawn later lies over it), `fill`, `wrap_cols` |
-| `icons` | `Icon` (42 variants, `Icon::ALL`, `Icon::name`, `Icon::of_agent`), `draw` |
+| `icons` | `Icon` (44 variants, `Icon::ALL`, `Icon::name`, `Icon::of_agent`), `draw` |
 
 ## Invariants
 
@@ -37,6 +37,8 @@
 - 0.0.6 (M31-P07r): `Action::StopTurn`.
 
 ## Changes
+
+0.0.54: Added `Icon::Ncue` (framed node/activity monitor pulse icon) and `Icon::Relay` (tab frame with bidirectional horizontal arrows) for the restructured Lico toolbar, keeping `Icon::Phone` for Voice STT dictation. Added Korean entries for `Relay`, `ncue`, and `Voice input`.
 
 0.0.53: `Action::{DashboardTab, CloseDashboardTab, SearchTab, CloseSearchTab}` for dedicated Dashboard and Search tabs at the end of the chat tab bar (M33-P78).
 

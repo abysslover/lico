@@ -103,6 +103,18 @@ impl App {
 
     /// `send_input`, with the NAME of a picture file that the host handed out (`picture.slot`) as the member `attachment`; gives back the request id.
     pub(crate) fn send_input_with(&mut self, session: &str, generation: i64, text: String, after_reconnect: bool, pictures: &[String]) -> String {
+        self.send_input_source(session, generation, text, after_reconnect, pictures, None)
+    }
+
+    pub(crate) fn send_input_source(
+        &mut self,
+        session: &str,
+        generation: i64,
+        text: String,
+        after_reconnect: bool,
+        pictures: &[String],
+        source: Option<&str>,
+    ) -> String {
         if session == self.session && self.looks_back() {
             self.scroll_by(-(self.ui.scroll as isize)); // the person wrote while looking up: the end comes back, where the words and the answer arrive
         }
@@ -113,8 +125,12 @@ impl App {
             [name] => format!(",\"attachment\":\"{name}\""),
             names => format!(",\"attachments\":{}", serde_json::json!(names)),
         };
+        let src_field = match source {
+            Some("voice") => ",\"source\":\"voice\"",
+            _ => "",
+        };
         let msg = format!(
-            "{{\"op\":\"input\",\"id\":\"{request_id}\",\"session\":\"{session}\",\"generation\":{generation},\"request_id\":\"{request_id}\",\"text\":\"{}\"{named}}}",
+            "{{\"op\":\"input\",\"id\":\"{request_id}\",\"session\":\"{session}\",\"generation\":{generation},\"request_id\":\"{request_id}\",\"text\":\"{}\"{named}{src_field}}}",
             json_escape(&text)
         );
         self.pending_inputs.insert(request_id.clone(), (session.to_string(), text));

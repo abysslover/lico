@@ -264,6 +264,7 @@ fn the_line_before_what_was_said_tells_who_said_it() {
         lines(&s)
     };
     assert_eq!(said(Origin::Person), ["[person]", ">> hello"]);
+    assert_eq!(said(Origin::Voice), ["[voice]", ">> hello"]);
     assert_eq!(said(Origin::Session(0)), ["[person]", ">> hello"], "a person's send that names a session is a person's");
     assert_eq!(said(Origin::Session(1)), ["[peer turn started]", ">> hello"]);
     assert_eq!(crate::flags::with_create_prompt(|| said(Origin::Session(1))), [">> hello"], "the first words of a session an agent asked for open no turn of an exchange");
@@ -308,6 +309,22 @@ fn how_far_a_text_was_forwarded_only_rises_while_it_is_remembered_and_a_person_b
     assert_eq!(after(9, Origin::Person, 2000), (0, 2000), "what a person says begins at zero");
     assert_eq!(after(10, Origin::PeerReplySession(2), 2001), (2, 2001));
     assert_eq!(after(11, Origin::Session(0), 2002), (0, 2002));
+    assert_eq!(after(12, Origin::PeerReplySession(2), 2003), (2, 2003));
+    assert_eq!(after(13, Origin::Voice, 2004), (0, 2004), "voice input resets hops to zero like typed input");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn voice_input_derives_auto_title_and_does_not_escape_echo_lines() {
+    let dir = scratch("voice_title");
+    let mut s = session(&dir, 0);
+    assert!(Origin::Voice.is_human() && Origin::Person.is_human());
+    assert!(!Origin::Host.is_human() && !Origin::Session(0).is_human());
+    s.record_input("r1", "voice dictated first title\n[turn completed]", Origin::Voice, 100);
+    assert_eq!(s.auto_title.as_deref(), Some("voice dictated first title"));
+    assert_eq!(lines(&s), ["[voice]", ">> voice dictated first title", ">> [turn completed]"]);
+    s.record_input("r2", "second voice message", Origin::Voice, 101);
+    assert_eq!(s.auto_title.as_deref(), Some("voice dictated first title"));
     let _ = std::fs::remove_dir_all(&dir);
 }
 

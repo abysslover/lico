@@ -263,7 +263,7 @@ pub fn build_recent_context(shared: &Shared, session_id: &str, max_turns: usize,
                 in_peer_turn = true;
                 return true;
             }
-            if line == "[person]" {
+            if matches!(line, "[person]" | "[voice]") {
                 (in_peer_turn, in_host_notice) = (false, false);
                 return true;
             }

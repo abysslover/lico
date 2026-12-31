@@ -18,7 +18,7 @@ pub fn send(shared: &Shared, session: &str, generation: Option<i64>, request_id:
 /// Dispatch an input at most once per `request_id` with zero or more pasted PNG attachment names.
 pub fn send_with_attachments(shared: &Shared, session: &str, generation: Option<i64>, request_id: &str, text: &str, origin: Origin, attachments: &[String]) -> Reply {
     let has_attachment = !attachments.is_empty();
-    let llm_buf = if origin == Origin::Person && !has_attachment {
+    let llm_buf = if origin.is_human() && !has_attachment {
         match lico_core::hooks::route_person_input(shared, &lico_core::hooks::PersonInput { session, generation, request_id, text }) {
             lico_core::hooks::PersonRoute::Handled(reply) => return reply,
             lico_core::hooks::PersonRoute::Augmented(llm_text) => Some(llm_text),
@@ -28,7 +28,7 @@ pub fn send_with_attachments(shared: &Shared, session: &str, generation: Option<
         None
     };
     let llm_buf = lico_core::hooks::input_text(shared, session, origin, text, llm_buf); // the answers that wait, once for each session (M27-P02)
-    let resolved_images = if origin == Origin::Person {
+    let resolved_images = if origin.is_human() {
         crate::port::host().resolve_image_tokens(shared, session, llm_buf.as_deref().unwrap_or(text))
     } else {
         crate::port::ResolvedImages::default()
@@ -76,7 +76,7 @@ pub fn send_with_attachments(shared: &Shared, session: &str, generation: Option<
                 return Ok(obj(json!({"session": s.id, "request_id": request_id, "state": state.name(), "duplicate": false, "held": true})));
             }
             // the person's words reach a turn that runs; those of another session do too, unless that turn already answers a session: each is owed an answer of its own (M31-P07u)
-            let joins = !compacts(text) && (origin == Origin::Person || !s.peer_turn.answers_a_session());
+            let joins = !compacts(text) && (origin.is_human() || !s.peer_turn.answers_a_session());
             let link = s.driver.as_mut().unwrap();
             if joins { link.join_input(request_id, send_text)?; } else { link.send_input(request_id, send_text)?; }
             if !behind_the_answer { s.set_busy(true); }
@@ -84,7 +84,7 @@ pub fn send_with_attachments(shared: &Shared, session: &str, generation: Option<
             if goes_past > 0 { s.peer_turn.goes_past(goes_past); }
             if !joins { s.peer_turn.last_waits(); }
         } else if attachments.is_empty() {
-            let joins = !compacts(text) && (origin == Origin::Person || !s.peer_turn.answers_a_session());
+            let joins = !compacts(text) && (origin.is_human() || !s.peer_turn.answers_a_session());
             let link = s.driver.as_mut().unwrap();
             if link.takes_images() {
                 link.send_input_with_images(request_id, send_text, local_images)?;
@@ -129,7 +129,7 @@ pub fn send_with_attachments(shared: &Shared, session: &str, generation: Option<
             return Ok(obj(json!({"session": s.id, "request_id": request_id, "state": state.name(), "duplicate": false, "held": true})));
         }
         program.send_input(&mut s, request_id, send_text, pictures)?; // `shown` is `text` unless pictures went with it (only Claude takes one)
-        if ran && origin == Origin::Person && !compacts(text) { program.make_way(&mut s); }
+        if ran && origin.is_human() && !compacts(text) { program.make_way(&mut s); }
         s.record_input(request_id, shown, origin, lico_core::session::now_secs());
     } else {
         if has_attachment {
@@ -155,12 +155,12 @@ pub fn send_with_attachments(shared: &Shared, session: &str, generation: Option<
     } else if compacts(text) {
         s.compacting = s.busy;
     }
-    let comes_back = origin == Origin::Person && s.tab_closed;
+    let comes_back = origin.is_human() && s.tab_closed;
     let state = s.input_state(request_id).unwrap_or(InputState::Accepted);
     let reply = obj(json!({"session": s.id, "request_id": request_id, "state": state.name(), "duplicate": false}));
     drop(s);
     if comes_back { lico_core::core::open_tab(shared, &found); } // the person wrote into a tab that was dismissed: it is a tab again, the last one (M29-P20)
-    if origin == Origin::Person && !has_attachment { lico_core::hooks::input_sent(shared, session, text); } // the listeners of slash commands hear what was sent, with no lock held, and change nothing of it (M25-P28c-3)
+    if origin.is_human() && !has_attachment { lico_core::hooks::input_sent(shared, session, text); } // the listeners of slash commands hear what was sent, with no lock held, and change nothing of it (M25-P28c-3)
     Ok(reply)
 }
 

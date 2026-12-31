@@ -1,22 +1,22 @@
 {
   "component": "lico-gui-terminal",
   "cost": {
-    "batch_compile_s": 38.9,
-    "batch_size": 59,
+    "batch_compile_s": 7.7,
+    "batch_size": 18,
     "budget": {
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 0.7,
+    "compile_s": 0.4,
     "peak_mib": 0.0,
     "wall_s": 0.01
   },
-  "date": "2026-12-30",
-  "hash": "a37ebcfe8d6c1892b6ebe91f023812bcfd5c04780158b7f37d67c8355ea03384",
+  "date": "2026-12-31",
+  "hash": "faf5eac99f23de7f41c5f36504048add551ef2d9086c680c8e04ff67f3388e7f",
   "inputs": {
     "dependencies": [
       {
-        "hash": "ccf0c2f92936c46d095c3be9e85661ffd98bfa388f6e891e806b0562a34d007c",
+        "hash": "77c903a3b5397d3fc26544d2b0576d01a84937fe451b391636152f040d8bb00d",
         "name": "lico-gui-primitives"
       },
       {
@@ -96,7 +96,7 @@
     "ignored": 0,
     "passed": 68
   },
-  "surface_hash": "22339e13b0c0b4beb0d9f7ebcf58cb31d5d4e964b991558c339efadd4518b1de",
+  "surface_hash": "bf29c6984b5b7395250edfad62f04f520c147e77bd0fd122eadbc2287fdb5230",
   "tool": "lico-xtask 0.1.0",
   "version": "0.0.8"
 }

@@ -150,3 +150,16 @@ fn session_archive_takes_optional_boolean_force_and_other_ops_reject_it() {
     assert!(crate::ipc::valid_request("fleet.cancel", &map(json!({"op": "fleet.cancel"}))));
     assert!(!crate::ipc::valid_request("fleet.status", &map(json!({"op": "fleet.status", "extra": 1}))));
 }
+
+#[test]
+fn input_source_accepts_voice_and_person_and_rejects_other_values_or_ops() {
+    let map = |v: Value| v.as_object().cloned().unwrap();
+    let ok = |v: Value| crate::ipc::valid_request("input", &map(v));
+    assert!(ok(json!({"op": "input", "session": "s1", "generation": 1, "request_id": "r1", "text": "hello"})));
+    assert!(ok(json!({"op": "input", "session": "s1", "generation": 1, "request_id": "r1", "text": "hello", "source": "person"})));
+    assert!(ok(json!({"op": "input", "session": "s1", "generation": 1, "request_id": "r1", "text": "hello", "source": "voice"})));
+    for bad in [json!(""), json!("Voice"), json!("mic"), json!("host"), json!(1), json!(true), json!(null), json!(["voice"])] {
+        assert!(!ok(json!({"op": "input", "session": "s1", "generation": 1, "request_id": "r1", "text": "hello", "source": bad.clone()})), "{bad}");
+    }
+    assert!(!crate::ipc::valid_request("session.close", &map(json!({"op": "session.close", "session": "s1", "generation": 1, "source": "voice"}))));
+}

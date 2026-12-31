@@ -93,3 +93,28 @@ fn a_name_that_two_sessions_have_names_neither_and_the_answer_says_so() {
     }
     assert_eq!(resolve_agent_target(&w.shared, ONE, "Bee"), Err("several_sessions"));
 }
+
+#[test]
+fn builds_recent_context_preserving_voice_turns_after_peer_turns_and_host_notices() {
+    let w = world(&[ONE, TWO]);
+    w.with(ONE, |s| {
+        s.provider = "claude";
+        s.text_mode = true;
+        s.append(b"[peer turn started]".to_vec());
+        s.append(b">> hidden peer question".to_vec());
+        s.append(b"hidden peer answer".to_vec());
+        s.append(b"[voice]".to_vec());
+        s.append(b">> dictated summary check".to_vec());
+        s.append(b"Checked the summary.".to_vec());
+        s.append(b"[host notice]".to_vec());
+        s.append(b">> [from lico | 10:00 | info]".to_vec());
+        s.append(b"[voice]".to_vec());
+        s.append(b">> follow up by voice".to_vec());
+        s.append(b"On it.".to_vec());
+    });
+    let ctx = build_recent_context(&w.shared, ONE, 8, 16 * 1024);
+    assert!(ctx.contains("User: dictated summary check"), "{ctx}");
+    assert!(ctx.contains("Assistant: Checked the summary."), "{ctx}");
+    assert!(ctx.contains("User: follow up by voice"), "{ctx}");
+    assert!(!ctx.contains("hidden peer question") && !ctx.contains("from lico"), "{ctx}");
+}

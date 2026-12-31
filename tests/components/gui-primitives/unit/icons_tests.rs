@@ -343,3 +343,28 @@ fn a_rectangle_too_small_to_hold_an_icon_gets_none() {
         assert!(buf.iter().all(|&c| c == BG), "{icon:?}");
     }
 }
+
+#[test]
+fn ncue_and_relay_icons_are_distinct_and_show_pulse_and_bidirectional_arrows() {
+    assert_eq!([Icon::Ncue.name(), Icon::Relay.name()], ["ncue", "relay"]);
+    let (ncue, _) = canvas_n(Icon::Ncue, 128);
+    let (dash, _) = canvas_n(Icon::Dashboard, 128);
+    let (term, _) = canvas_n(Icon::Terminal, 128);
+    assert_ne!(ncue, dash);
+    assert_ne!(ncue, term);
+    assert_eq!(pieces(&ncue, 128), 1, "frame and pulse line connect inside monitor");
+    let has_peak = (38..56).any(|y| (52..76).any(|x| ncue[y * 128 + x] == INK));
+    let has_ground = (42..86).any(|y| (42..86).any(|x| ncue[y * 128 + x] == BTN));
+    assert!(has_peak && has_ground, "ncue has hollow interior with high pulse peak");
+
+    let (relay, _) = canvas_n(Icon::Relay, 128);
+    let (phone, _) = canvas_n(Icon::Phone, 128);
+    assert_ne!(relay, phone);
+    assert_ne!(relay, canvas_n(Icon::Folder, 128).0);
+    // Raised tab ear on top-left shoulder: top rows have ink on left half only.
+    let min_y = inked_n(&relay, 128).iter().map(|p| p.1).min().unwrap();
+    let tab_row: Vec<usize> = (0..128).filter(|&x| relay[(min_y + 1) * 128 + x] == INK).collect();
+    assert!(!tab_row.is_empty() && tab_row.iter().all(|&x| x < 68), "relay has left tab ear: {tab_row:?}");
+    // Two separate horizontal arrow pieces inside the hollow tab body (plus outer frame = 3 pieces).
+    assert_eq!(pieces(&relay, 128), 3, "relay has outer tab frame and two horizontal arrows");
+}

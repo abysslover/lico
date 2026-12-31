@@ -217,7 +217,7 @@ impl App {
         let vis = self.whole_transcript_lines(total);
         let pos = vis.iter().position(|line| line.0 == raw_idx)?;
         let roles: Vec<u16> = vis.iter().map(|line| line.3).collect();
-        if !matches!(kind_of(roles[pos]), Kind::User | Kind::Peer | Kind::Sent | Kind::Response) {
+        if !matches!(kind_of(roles[pos]), Kind::User | Kind::Voice | Kind::Peer | Kind::Sent | Kind::Response) {
             return None;
         }
         let (first, last) = block_span(&roles, pos)?;

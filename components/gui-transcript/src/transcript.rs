@@ -18,6 +18,11 @@ use crate::TranscriptHost;
 // pale yellow; the person pale orange, which stands out most. The light look mirrors the lightness and keeps the hue.
 pub const USER_INK: Color = Color::rgb(0xFF, 0xD2, 0xAA);
 pub const USER_BG: u32 = 0xFF46_260F;
+pub const VOICE_INK: Color = Color::rgb(0xFF, 0xC8, 0xE2);
+pub const VOICE_LEAD_INK: Color = Color::rgb(0xE8, 0x6C, 0xA8);
+pub const VOICE_BG: u32 = 0xFF3A_1A2E;
+pub const VOICE_BORDER: u32 = 0xFF6B_3054;
+pub const VOICE_RAIL: u32 = 0xFFE8_6CA8;
 pub const SENT_INK: Color = Color::rgb(0xF3, 0xE4, 0xA6);
 pub const SENT_LEAD_INK: Color = Color::rgb(0xC9, 0xA2, 0x27);
 pub const SENT_BG: u32 = 0xFF2E_280A;
@@ -67,6 +72,7 @@ pub const STYLE_TOOL_FOLD: u16 = 7;
 pub const STYLE_TOOL_HEAD: u16 = 8;
 pub const STYLE_COMPACTED: u16 = 9;
 pub const STYLE_WENT_ON: u16 = 10;
+pub const STYLE_VOICE: u16 = 11;
 
 pub const ROLE_USER_BG: u16 = 1 << 4;
 pub const ROLE_PEER_BG: u16 = 1 << 5;
@@ -80,6 +86,8 @@ pub const ROLE_TOOL_HEAD: u16 = 1 << 11;
 pub const ROLE_BLOCK_FOLDED: u16 = 1 << 12;
 /// A line of what this session sent to another one (M33-P14).
 pub const ROLE_SENT_BG: u16 = 1 << 13;
+/// A line of what the person dictated by voice (`[voice]`).
+pub const ROLE_VOICE_BG: u16 = 1 << 14;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum LineKind {
@@ -121,6 +129,7 @@ pub fn classify(text: &str) -> LineKind {
                     | "peer reply"
                     | "host notice"
                     | "person"
+                    | "voice"
                     | "call summary"
                     | "continued yes"
                     | "continued no"
@@ -255,7 +264,7 @@ pub fn default_role(text: &str) -> u16 {
 fn sent_mention_end(view_lines: &VecDeque<(i64, String)>, at: usize, raw_end: usize) -> Option<usize> {
     let named = view_lines[at].1.strip_prefix('@')?.trim_start_matches(['"', '\'']);
     let rest = || view_lines.iter().enumerate().take(raw_end.min(at + 2000)).skip(at + 1).map(|(i, (_, text))| (i, text.as_str()));
-    let begins_input = |t: &str| matches!(t, "[turn started]" | "[peer turn started]" | "[peer reply]" | "[host notice]" | "[person]") || is_user_prompt(t);
+    let begins_input = |t: &str| matches!(t, "[turn started]" | "[peer turn started]" | "[peer reply]" | "[host notice]" | "[person]" | "[voice]") || is_user_prompt(t);
     rest().take_while(|(_, t)| !begins_input(t)).find(|(_, t)| matches!(header_look(t), Some(HeaderLook::Sent(name)) if named.starts_with(&t[name.clone()])))?;
     let ends = |t: &str| t.trim().is_empty() || t.starts_with('@') || t.starts_with("```") || t.starts_with("~~~") || classify(t) != LineKind::Agent;
     rest().find(|(_, t)| ends(t)).map(|(i, _)| i)
@@ -287,6 +296,7 @@ pub fn compute_visible_transcript_with(
     let mut in_peer_echo = false;
     let mut in_host_notice = false;
     let mut in_peer_card = false;
+    let mut in_voice = false;
     let mut persons_turn = false; // the turn that runs answers the person, whoever writes into it: what is said in it stays seen
     let starts_peer_card = |t: &str| matches!(header_look(t), Some(HeaderLook::Session(_)));
     let is_echo_line = |t: &str| {
@@ -304,7 +314,7 @@ pub fn compute_visible_transcript_with(
         }
         if matches!(classify(text), LineKind::Sent | LineKind::Compacted | LineKind::WentOn) {
             // also in the turn of a peer, whose own lines are hidden: to whom the session wrote, and that it was shortened, is always seen
-            (in_cmd, in_peer_card, in_peer_echo, in_host_notice) = (false, false, false, false);
+            (in_cmd, in_peer_card, in_peer_echo, in_host_notice, in_voice) = (false, false, false, false, false);
             in_peer_turn &= !persons_turn;
             out.push((i, *seq, text.clone(), default_role(text)));
             continue;
@@ -316,12 +326,19 @@ pub fn compute_visible_transcript_with(
                 in_host_notice = false;
                 in_peer_card = false;
                 in_cmd = false;
+                in_voice = false;
                 if !show_events {
                     continue;
                 }
             } else if text == "[person]" {
                 // the words of the person come next, right after those of another session or of the host
-                (in_peer_turn, in_peer_echo, in_host_notice, in_peer_card, in_cmd) = (false, false, false, false, false);
+                (in_peer_turn, in_peer_echo, in_host_notice, in_peer_card, in_cmd, in_voice) = (false, false, false, false, false, false);
+                if !show_events {
+                    continue;
+                }
+            } else if text == "[voice]" {
+                // voice-dictated words of the person come next, with their own durable transcript class
+                (in_peer_turn, in_peer_echo, in_host_notice, in_peer_card, in_cmd, in_voice) = (false, false, false, false, false, true);
                 if !show_events {
                     continue;
                 }
@@ -329,6 +346,7 @@ pub fn compute_visible_transcript_with(
                 in_host_notice = true;
                 in_peer_card = false;
                 in_cmd = false;
+                in_voice = false;
                 if !show_events {
                     continue;
                 }
@@ -336,6 +354,7 @@ pub fn compute_visible_transcript_with(
                 in_host_notice = false;
                 in_peer_card = false;
                 in_cmd = false;
+                in_voice = false;
                 if !show_events {
                     continue;
                 }
@@ -353,6 +372,7 @@ pub fn compute_visible_transcript_with(
         let ends_turn = ends_turn(text);
         if ends_turn {
             persons_turn = false;
+            in_voice = false;
         }
         if in_peer_turn {
             if in_peer_echo && !is_echo_line(text) {
@@ -384,6 +404,7 @@ pub fn compute_visible_transcript_with(
         if is_exit_note(text) {
             in_cmd = false;
             in_peer_card = false;
+            in_voice = false;
             if !show_events && kind == LineKind::ControlEvent {
                 continue;
             }
@@ -398,11 +419,13 @@ pub fn compute_visible_transcript_with(
         if !show_events && kind == LineKind::ControlEvent {
             in_cmd = false;
             in_peer_card = false;
+            in_voice = false;
             continue;
         }
         if starts_peer_card(text) {
             in_cmd = false;
             in_peer_card = true;
+            in_voice = false;
             out.push((i, *seq, text.clone(), STYLE_USER | ROLE_PEER_BG));
             continue;
         }
@@ -434,9 +457,11 @@ pub fn compute_visible_transcript_with(
         let role = if text == "$" || text.starts_with("$ ") {
             in_cmd = true;
             cmd_results = None;
+            in_voice = false;
             STYLE_CMD | ROLE_BOX
         } else if is_named_tool_refused(text) {
             in_cmd = false;
+            in_voice = false;
             STYLE_EXIT_ERR | ROLE_BOX | ROLE_ERR_ROW
         } else if kind == LineKind::Tool {
             if starts_new_card(text) {
@@ -444,15 +469,24 @@ pub fn compute_visible_transcript_with(
             } else if in_cmd && cmd_results.is_none() {
                 cmd_results = Some(text == ">" || text.starts_with("> "));
             }
+            in_voice = false;
             STYLE_TOOL | ROLE_BOX
         } else if is_tool_error_note(text) {
             in_cmd = false;
+            in_voice = false;
             STYLE_EXIT_ERR | ROLE_BOX | ROLE_ERR_ROW
         } else if in_cmd && kind == LineKind::Agent && cmd_results != Some(true) {
             cmd_results = Some(false);
+            in_voice = false;
             STYLE_CMD_OUT | ROLE_BOX
+        } else if in_voice && is_user_prompt(text) {
+            in_cmd = false;
+            STYLE_VOICE | ROLE_VOICE_BG
         } else {
             in_cmd = false;
+            if text != "[voice]" {
+                in_voice = false;
+            }
             default_role(text)
         };
         out.push((i, *seq, display_text, role));
@@ -475,6 +509,10 @@ fn assign_card_borders(out: &mut [(usize, i64, String, u16)], starts_peer_card: 
             let starts = |t: &str| header_look(t).is_some();
             let prev_same = idx > 0 && (out[idx - 1].3 & ROLE_SENT_BG != 0) && !starts(&out[idx].2);
             let next_same = idx + 1 < out.len() && (out[idx + 1].3 & ROLE_SENT_BG != 0) && !starts(&out[idx + 1].2);
+            set_border_bits(&mut out[idx].3, !prev_same, !next_same);
+        } else if out[idx].3 & ROLE_VOICE_BG != 0 {
+            let prev_same = idx > 0 && (out[idx - 1].3 & ROLE_VOICE_BG != 0);
+            let next_same = idx + 1 < out.len() && (out[idx + 1].3 & ROLE_VOICE_BG != 0);
             set_border_bits(&mut out[idx].3, !prev_same, !next_same);
         }
     }
@@ -516,6 +554,7 @@ pub fn tint(list: AttrsList, text: &str) -> AttrsList {
 fn badge_span(style: u16, is_peer: bool, text: &str) -> Option<(usize, Color)> {
     match style {
         STYLE_USER if is_peer && (text.starts_with(">> ") || text == ">>") => Some((2, PEER_LEAD_INK)),
+        STYLE_VOICE if text.starts_with(">> ") || text == ">>" => Some((2, VOICE_LEAD_INK)),
         STYLE_CMD if text.starts_with("$ ") || text == "$" => Some((1, CMD_BADGE_INK)),
         STYLE_TOOL if text.starts_with("[tool]") => Some((6, TOOL_BADGE_INK)),
         STYLE_TOOL if text.starts_with("[patch]") => Some((7, TOOL_BADGE_INK)),
@@ -561,6 +600,7 @@ pub fn tint_role(list: AttrsList, text: &str, role: u16) -> AttrsList {
         _ if role & ROLE_SENT_BG != 0 => SENT_INK,
         STYLE_USER if is_peer => PEER_INK,
         STYLE_USER => USER_INK,
+        STYLE_VOICE => VOICE_INK,
         STYLE_CMD => CMD_TEXT_INK,
         STYLE_TOOL => TOOL_INK,
         STYLE_CMD_OUT => CMD_OUT_INK,
@@ -601,7 +641,7 @@ pub struct Canvas<'a> {
     pub hint_y: i32,
 }
 
-/// Paint user prompt backgrounds (`USER_BG`), what another session wrote (`PEER_BG`) and what was sent to one (`SENT_BG`), and bordered command/tool execution cards (`CMD_BG`).
+/// Paint user prompt backgrounds (`USER_BG`), voice-dictated prompt cards (`VOICE_BG`), what another session wrote (`PEER_BG`) and what was sent to one (`SENT_BG`), and bordered command/tool execution cards (`CMD_BG`).
 /// During `scroll::Shift` (`cleared == Some(rows)`), only newly cleared pixel rows are painted and card borders test unclipped `raw_r0`/`raw_r1`
 /// so shifted pixels match full repaints pixel-for-pixel.
 pub fn paint_transcript_decorations(
@@ -629,7 +669,7 @@ pub fn paint_transcript_decorations(
             STYLE_WENT_ON => Some(WENT_ON_BG),
             _ => None,
         };
-        if role & (ROLE_USER_BG | ROLE_PEER_BG | ROLE_SENT_BG | ROLE_BOX) == 0 && !reply && shorter.is_none() {
+        if role & (ROLE_USER_BG | ROLE_VOICE_BG | ROLE_PEER_BG | ROLE_SENT_BG | ROLE_BOX) == 0 && !reply && shorter.is_none() {
             continue;
         }
         let raw_r0 = y0.floor() as i32;
@@ -649,8 +689,14 @@ pub fn paint_transcript_decorations(
                 buf[row_start + x0..row_start + edge].fill(tone(ground));
             } else if reply {
                 buf[row_start + x0..row_start + edge].fill(tone(RESPONSE_BG));
-            } else if role & (ROLE_PEER_BG | ROLE_SENT_BG) != 0 {
-                let (ground, border, rail) = if role & ROLE_SENT_BG != 0 { (SENT_BG, SENT_BORDER, SENT_RAIL) } else { (PEER_BG, PEER_BORDER, PEER_RAIL) };
+            } else if role & (ROLE_PEER_BG | ROLE_SENT_BG | ROLE_VOICE_BG) != 0 {
+                let (ground, border, rail) = if role & ROLE_SENT_BG != 0 {
+                    (SENT_BG, SENT_BORDER, SENT_RAIL)
+                } else if role & ROLE_VOICE_BG != 0 {
+                    (VOICE_BG, VOICE_BORDER, VOICE_RAIL)
+                } else {
+                    (PEER_BG, PEER_BORDER, PEER_RAIL)
+                };
                 if bx0 < bx1 {
                     let top_edge = (role & ROLE_BOX_TOP != 0) && py == raw_r0;
                     let bot_edge = (role & ROLE_BOX_BOT != 0) && py == raw_r1 - 1;

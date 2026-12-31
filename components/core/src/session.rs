@@ -273,10 +273,18 @@ pub const HOPS_MEMORY: u64 = 600;
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Origin {
     Person,
+    Voice,
     Session(u32),
     PeerReply,
     PeerReplySession(u32),
     Host,
+}
+
+impl Origin {
+    /// True when the input came directly from the human (typed or voice-dictated).
+    pub fn is_human(self) -> bool {
+        matches!(self, Origin::Person | Origin::Voice)
+    }
 }
 
 extern "C" {
@@ -621,13 +629,13 @@ impl Session {
     pub fn record_input(&mut self, request_id: &str, text: &str, origin: Origin, now: u64) {
         self.count_hops(origin, now);
         self.last_active_at = now.max(self.last_active_at);
-        if origin == Origin::Person && self.auto_title.is_none() {
+        if origin.is_human() && self.auto_title.is_none() {
             if let Some(title) = crate::wire::derive_auto_title(text) {
                 self.auto_title = Some(title);
                 crate::flags::mark_dirty();
             }
         }
-        let is_person = matches!(origin, Origin::Person | Origin::Session(0));
+        let is_person = matches!(origin, Origin::Person | Origin::Voice | Origin::Session(0));
         let question = matches!(origin, Origin::Session(hops) if hops >= 1) && !crate::flags::is_create_prompt();
         if question { self.peer_turn.on_record_question() } else { self.peer_turn.on_record_input(is_person) }
         if question {
@@ -636,17 +644,19 @@ impl Session {
             self.append(b"[peer reply]".to_vec());
         } else if origin == Origin::Host {
             self.append(b"[host notice]".to_vec());
+        } else if origin == Origin::Voice {
+            self.append(b"[voice]".to_vec());
         } else if is_person {
             self.append(b"[person]".to_vec()); // every text has the mark of who wrote it, so that no reader has to guess it from the text or from what stands before it
         }
-        for record in crate::echo::records_from(text, origin != Origin::Person) { self.append(record.into_bytes()); }
+        for record in crate::echo::records_from(text, !origin.is_human()) { self.append(record.into_bytes()); }
         self.track_input(request_id);
     }
 
-    /// Update `incoming_hops`: person inputs (`Person` / `Session(0)`) reset to 0; deeper or expired (`> HOPS_MEMORY`) session inputs replace it; host/implicit-reply inputs leave it unchanged.
+    /// Update `incoming_hops`: person inputs (`Person` / `Voice` / `Session(0)`) reset to 0; deeper or expired (`> HOPS_MEMORY`) session inputs replace it; host/implicit-reply inputs leave it unchanged.
     fn count_hops(&mut self, origin: Origin, now: u64) {
         let (hops, taken) = match origin {
-            Origin::Person | Origin::Session(0) | Origin::PeerReplySession(0) => (0, true), // zero is made only by a person's act that names a session; a session's own text carries 1 or more
+            Origin::Person | Origin::Voice | Origin::Session(0) | Origin::PeerReplySession(0) => (0, true), // zero is made only by a person's act that names a session; a session's own text carries 1 or more
             Origin::Session(hops) | Origin::PeerReplySession(hops) => (hops, hops > self.incoming_hops || self.hops_set_at == 0 || now.saturating_sub(self.hops_set_at) > HOPS_MEMORY),
             Origin::Host | Origin::PeerReply => return,
         };

@@ -14,7 +14,7 @@ const REST: &str = "| ";
 fn lead(role: u16) -> Option<&'static str> {
     match kind_of(role) {
         _ if role & ROLE_BLOCK_FOLDED != 0 => None, // (its own mark says that there is more)
-        Kind::User | Kind::Peer => Some(">>"),
+        Kind::User | Kind::Voice | Kind::Peer => Some(">>"),
         Kind::Sent => Some("<<"),
         _ => None,
     }

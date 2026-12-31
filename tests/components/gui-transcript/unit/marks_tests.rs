@@ -55,3 +55,11 @@ fn a_folded_block_and_what_the_agent_says_are_as_they_were() {
     assert_eq!(written("|  x", STYLE_USER | ROLE_PEER_BG), ">> x");
     assert_eq!(written("|x", USER), "|x", "no mark of this module");
 }
+
+#[test]
+fn voice_blocks_use_the_same_marks_as_typed_user_blocks() {
+    assert_eq!(texts(&["[voice]", ">> first voice", ">> second voice", ">> third voice"]), [">> first voice", "|  second voice", "|  third voice"]);
+    let role = crate::transcript::STYLE_VOICE | crate::transcript::ROLE_VOICE_BG;
+    assert_eq!(written("|  second voice", role), ">> second voice");
+    assert_eq!(texts(&["[voice]", ">> short voice"]), ["|  short voice"]);
+}

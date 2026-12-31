@@ -194,4 +194,6 @@ fn cleaning_is_done_once_what_is_clean_is_not_changed_and_an_all_hidden_text_is_
     }
     assert_eq!(cleaned("\u{200b}\u{e0041}\u{1b}[0m"), (String::new(), 6));
     assert_eq!(cleaned(""), (String::new(), 0));
+    assert!(reserved("[voice]"));
+    assert_eq!(agent_line("[voice]"), "[agent] [voice]");
 }

@@ -81,6 +81,9 @@ impl App {
             }
         };
         let titled = self.titled(lang::say(&header)).into_owned();
+        let voice_prompt = self.ui.panel.is_none()
+            && !self.ed.text().is_empty()
+            && self.ui.voice.has_draft(&self.prompt_target_id());
         let fs = self.font_system.as_mut()?;
         let (mut first, mut end, mut used) = if is_tx { (lines.len(), lines.len(), 0) } else { (0, 0, 0) };
         if is_tx {
@@ -113,6 +116,7 @@ impl App {
             Vec::new()
         };
         const PROMPT_TOKEN_TAG: u8 = 250;
+        const PROMPT_VOICE_TAG: u8 = 251;
         let mut prev_styles = std::mem::take(&mut self.ui.line_styles);
         let faces = &mut self.ui.faces;
         let mut build = |first: usize, end: usize, blank: usize, text: &mut String, buffer: &mut Buffer, fs: &mut FontSystem| {
@@ -132,8 +136,14 @@ impl App {
             wanted.extend(status_said.as_deref().map(plain));
             for (row_i, row_text) in pv.rows.iter().enumerate() {
                 let spans = prompt_tokens.get(row_i).filter(|s| !s.is_empty()).map(Vec::as_slice);
-                let tag = if spans.is_some() { PROMPT_TOKEN_TAG } else { 0 };
-                wanted.push((tag, 0, row_text.as_str(), None, spans));
+                let (tag, role) = if voice_prompt {
+                    (PROMPT_VOICE_TAG, super::super::transcript::STYLE_VOICE | super::super::transcript::ROLE_VOICE_BG)
+                } else if spans.is_some() {
+                    (PROMPT_TOKEN_TAG, 0)
+                } else {
+                    (0, 0)
+                };
+                wanted.push((tag, role, row_text.as_str(), None, spans));
             }
             if let Some(note) = &pv.note {
                 wanted.push(plain(note.as_str()));
@@ -145,10 +155,10 @@ impl App {
                 let kept = pool.get_mut(&(tag, line_text.to_string())).and_then(Vec::pop);
                 let kept = kept.or_else(|| buffer.lines.last().filter(|l| line_text == " " && l.text() == " ").cloned()); // (the blank rows are one line, many times)
                 let line = kept.unwrap_or_else(|| {
-                    let tx_line = tag > 0 && tag != PROMPT_TOKEN_TAG;
+                    let tx_line = tag > 0 && tag != PROMPT_TOKEN_TAG && tag != PROMPT_VOICE_TAG;
                     let written = if tx_line { lico_gui_transcript::marks::written(line_text, role) } else { line_text.into() };
                     let attrs = faces.line(fs, &written);
-                    let attrs = if tx_line { super::super::transcript::tint_role(attrs, &written, role) } else { attrs };
+                    let attrs = if tx_line || tag == PROMPT_VOICE_TAG { super::super::transcript::tint_role(attrs, &written, role) } else { attrs };
                     let attrs = if let Some(titles) = titles { filetitle::tint(attrs, titles) } else { attrs };
                     let attrs = if let Some(spans) = token_spans {
                         lico_gui_editor::tokens::tint_ranges(attrs, spans)

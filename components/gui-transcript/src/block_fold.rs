@@ -84,9 +84,9 @@ pub fn apply(entries: Vec<Entry>, turned: &HashSet<(String, i64)>, session: &str
         let block = &entries[at..=last];
         let kind = kind_of(block[0].3);
         key.1 = block[0].1;
-        if matches!(kind, Kind::User | Kind::Peer | Kind::Sent | Kind::Response) && foldable(block) && begins_folded(kind, start_open) != turned.contains(&key) {
+        if matches!(kind, Kind::User | Kind::Voice | Kind::Peer | Kind::Sent | Kind::Response) && foldable(block) && begins_folded(kind, start_open) != turned.contains(&key) {
             let (raw, seq, ref head, role) = block[0];
-            let borders = if matches!(kind, Kind::Peer | Kind::Sent) { ROLE_BOX_TOP | ROLE_BOX_BOT } else { 0 };
+            let borders = if matches!(kind, Kind::Voice | Kind::Peer | Kind::Sent) { ROLE_BOX_TOP | ROLE_BOX_BOT } else { 0 };
             out.push((raw, seq, pill(head, block.len()), role | ROLE_BLOCK_FOLDED | borders));
         } else {
             out.extend_from_slice(block);

@@ -58,7 +58,7 @@ fn the_tab_is_there_with_no_call_and_a_press_opens_the_page_that_says_how_to_cal
     let mut a = window();
     frame(&mut a, W);
     let tab = a.ui.calls.tab_items_geom.first().expect("the tab without any call").clone();
-    assert_eq!((a.ui.calls.tab_items_geom.len(), tab.label.as_str(), tab.selected), (1, "Call", false));
+    assert_eq!((a.ui.calls.tab_items_geom.len(), tab.label.as_str(), tab.selected), (1, "Relay", false));
     assert!(tab.rect[2] > W as f32 - 200.0, "at the right end of the row: {:?}", tab.rect);
     let [x, y] = [(tab.rect[0] + tab.rect[2]) / 2.0, (tab.rect[1] + tab.rect[3]) / 2.0];
     assert_eq!(a.ui.controls.hit_at(x, y), Some(Action::CallTab(String::new())));
@@ -82,7 +82,7 @@ fn a_press_on_the_tab_opens_the_call_of_the_conversation_in_front_and_the_column
     let mut a = window();
     a.ui.sidebar.calls.summaries = vec![call("c1", A, B, 5, true), call("c2", B, C, 9, false), call("c3", A, "sgone", 7, false)];
     frame(&mut a, W);
-    assert_eq!(a.ui.calls.tab_items_geom[0].label, "Call \u{25cf}", "one of the calls runs");
+    assert_eq!(a.ui.calls.tab_items_geom[0].label, "Relay \u{25cf}", "one of the calls runs");
     a.open_call_page();
     assert_eq!(a.ui.calls.active_call.as_deref(), Some("c1"));
     let lines = a.call_column_lines(40);
@@ -160,7 +160,7 @@ fn what_was_written_stays_in_the_box_when_nobody_is_named_or_the_call_is_refused
     a.ed.clear();
     a.call_begun("@Pri-Lico-Critique hello".into(), &json!({"ok": 0, "error": "not running"}));
     assert_eq!(a.ed.text(), "@Pri-Lico-Critique hello");
-    assert!(a.ui.flash.as_deref().unwrap().starts_with("Not sent to the Call Room"));
+    assert!(a.ui.flash.as_deref().unwrap().starts_with("Not sent to the Relay Room"));
 }
 
 #[test]
@@ -179,6 +179,7 @@ fn the_telephone_hides_the_tab_and_an_open_call_with_it_and_brings_it_back() {
     frame(&mut a, W);
     assert!(!a.ui.calls.hidden && a.ui.calls.tab_items_geom.len() == 1);
     let right: Vec<_> = a.toolbar_entries().into_iter().filter(|b| b.at_right).collect();
-    assert_eq!(right.iter().map(|b| b.id).collect::<Vec<_>>(), ["words", "call_tab", "fold_answers", "chat_verbosity", "theme"]);
-    assert_eq!((right[1].id, right[1].active, right[1].gap_before), ("call_tab", true, true), "call_tab follows words after a group gap");
+    assert_eq!(right.iter().map(|b| b.id).collect::<Vec<_>>(), ["words", "call_tab", "voice", "fold_answers", "chat_verbosity", "theme"]);
+    assert_eq!((right[1].id, right[1].active, right[1].gap_before, right[1].icon), ("call_tab", true, true, Some(crate::gui::ui::icons::Icon::Relay)), "call_tab uses Relay icon after a group gap");
+    assert_eq!((right[2].id, right[2].active, right[2].icon), ("voice", false, Some(crate::gui::ui::icons::Icon::Phone)), "voice uses Phone icon beside Relay");
 }

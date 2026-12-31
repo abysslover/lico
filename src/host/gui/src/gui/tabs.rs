@@ -257,7 +257,7 @@ impl App {
             let of = shown.and_then(|id| self.ui.sidebar.calls.summaries.iter().find(|c| c.call_id == id));
             super::super::call_view::CallTabGeom {
                 call_id: shown.unwrap_or_default().to_string(),
-                label: if self.ui.sidebar.calls.summaries.iter().any(|c| c.active) { "Call \u{25cf}".into() } else { "Call".into() },
+                label: if self.ui.sidebar.calls.summaries.iter().any(|c| c.active) { "Relay \u{25cf}".into() } else { "Relay".into() },
                 active: of.is_some_and(|c| c.active),
                 selected: shown.is_some(),
                 status: of.map_or("idle".into(), |c| c.status.clone()),
@@ -307,7 +307,7 @@ impl App {
             let fill = if tab.selected { 0xFF19_3338 } else { 0xFF16_232A };
             controls::fill(buf, width, height, r, fill);
             controls::fill(buf, width, height, [r[0], r[1], r[2], r[1] + 2.0 * s], if tab.selected { 0xFF38_B2AC } else { 0xFF1E_4A4C });
-            super::icons::draw(buf, width, height, Icon::Phone, [r[0] + 6.0 * s, by0 + s, r[0] + 6.0 * s + side, by0 + s + side], 0xFF64_E2CB, fill);
+            super::icons::draw(buf, width, height, Icon::Relay, [r[0] + 6.0 * s, by0 + s, r[0] + 6.0 * s + side, by0 + s + side], 0xFF64_E2CB, fill);
             controls.text(fs, swash, buf, width, height, r[0] + side + 11.0 * s, by0 + s, r[2] as i32, &tab.label, if tab.selected { ink } else { Color::rgb(0x64, 0xE2, 0xCB) });
             controls.target(r, Action::CallTab(String::new()));
             tabs_limit_x = r[0] - 6.0 * s;

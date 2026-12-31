@@ -94,7 +94,7 @@ fn scan_tail(records: &[(i64, Vec<u8>)], before: Interrupted) -> Interrupted {
         if text == "[peer reply]" || text == "[peer turn started]" {
             return Interrupted::Unanswered;
         }
-        if text == "[person]" && !is_host_command(records, i + 1) {
+        if matches!(text, "[person]" | "[voice]") && !is_host_command(records, i + 1) {
             return Interrupted::Unanswered;
         }
         if text == "[host notice]" && records.get(i + 1).is_some() && !opens_notice(records, i + 1) {
@@ -173,7 +173,7 @@ pub fn recent(records: &[(i64, Vec<u8>)], room: usize) -> Last {
 pub fn since_then(records: &[(i64, Vec<u8>)], room: usize) -> Last {
     const NOTICE: &[u8] = b"[host notice]";
     let opens = |line: &[u8]| String::from_utf8_lossy(line).trim_end().ends_with("| new context]");
-    let messages = records.chunk_by(|_, next| next.1 != b"[person]" && next.1 != NOTICE);
+    let messages = records.chunk_by(|_, next| next.1 != b"[person]" && next.1 != b"[voice]" && next.1 != NOTICE);
     let told = messages.map(|some| if some[0].1 == NOTICE && !some.get(1).is_some_and(|(_, line)| opens(line)) { &some[1..] } else { some });
     let mut out = Last { said: told.flat_map(|some| whole(some).said).collect(), tools: Vec::new() };
     let mut left = [room, room]; // (the person's, the program's)

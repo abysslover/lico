@@ -169,8 +169,9 @@ pub(super) fn ground(id: &str) -> u32 {
         "new_session" => 0xFF20_383A,
         "new_browser" | "new_terminal" => 0xFF30_2E48,
         "dashboard" => 0xFF42_3724,
+        "ncue" => 0xFF20_3846,
         "words" => 0xFF25_3545,
-        "call_tab" | "fold_answers" | "chat_verbosity" | "theme" => 0xFF2C_2F34,
+        "call_tab" | "voice" | "fold_answers" | "chat_verbosity" | "theme" => 0xFF2C_2F34,
         _ => 0xFF23_2E3E,
     }
 }
@@ -209,7 +210,28 @@ impl App {
         self.project_dir().is_none().then_some("open a session in a folder first")
     }
 
-    /// The toolbar: Accounts (light-green), New session (robot icon, adjacent with no gap), (Open browser, Open terminal), Dashboard in the middle, and Search words (spaced before Call tab) + view controls at the right edge.
+    pub(crate) fn open_ncue(&mut self) {
+        let Some(bin) = super::super::voice::find_program("ncue") else {
+            self.ui.flash = Some("ncue not found on PATH".into());
+            self.dirty = true;
+            return;
+        };
+        let spawned = std::process::Command::new(bin)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn();
+        match spawned {
+            Ok(mut child) => {
+                std::thread::spawn(move || { let _ = child.wait(); });
+                self.ui.flash = Some("Opened ncue.".into());
+            }
+            Err(e) => self.ui.flash = Some(format!("ncue failed to start: {e}")),
+        }
+        self.dirty = true;
+    }
+
+    /// The toolbar: Accounts (light-green), New session (robot icon, adjacent with no gap), (Open browser, Open terminal), centered [Dashboard, ncue], and Search words + Relay + Voice + view controls at the right edge.
     pub(crate) fn toolbar_entries(&self) -> Vec<ToolBtn> {
         let icon_btn = |label: &str, id: &'static str, cmd: Cmd, icon: Icon| ToolBtn { label: label.into(), id, cmd, active: false, reason: None, icon: Some(icon), gap_before: false, at_right: false };
         let none_yet = self.ui.account_kinds.as_ref().is_some_and(Vec::is_empty);
@@ -224,13 +246,14 @@ impl App {
         if let Some(word) = self.questions_word() {
             (dashboard.label, dashboard.active, dashboard.reason) = (word, true, None); // a question waits: the icon is lit, in every folder (`M31-P07m`)
         }
-        // Account + New session (robot icon, adjacent), (Open browser, Open terminal), Dashboard in the middle, and Search words (spaced before Call tab) + view controls at the right edge
+        // Account + New session (robot icon, adjacent), (Open browser, Open terminal), [Dashboard, ncue] in the middle, and Search words + Relay + Voice + view controls at the right edge
         let mut out = vec![
             accounts,
             icon_btn("New session", "new_session", Cmd::NewSession, Icon::Bot),
             after_gap(icon_btn("Open browser", "new_browser", Cmd::NewBrowser, Icon::Browser)),
             icon_btn("Open terminal", "new_terminal", Cmd::NewTerminal, Icon::Terminal),
             after_gap(dashboard),
+            icon_btn("Open ncue monitor", "ncue", Cmd::Ncue, Icon::Ncue),
         ];
         let in_files = self.ui.panel.as_ref().is_some_and(|p| p.step == super::super::panel::Step::Files);
         if in_files {
@@ -255,11 +278,16 @@ impl App {
         let mut words = icon_btn("Search words", "words", Cmd::Words, Icon::Search);
         words.at_right = true;
         out.push(words);
-        // the telephone, first of what says how the window looks (`M33-P15`): the Call tab is shown or not
-        let mut calls = after_gap(icon_btn(if self.ui.calls.hidden { "Call tab: hidden" } else { "Call tab: shown" }, "call_tab", Cmd::ToggleCallTab, Icon::Phone));
+        // the relay icon, first of what says how the window looks (`M33-P15`, renamed in `M33-P87`): the Relay tab is shown or not
+        let mut calls = after_gap(icon_btn(if self.ui.calls.hidden { "Relay tab: hidden" } else { "Relay tab: shown" }, "call_tab", Cmd::ToggleCallTab, Icon::Relay));
         calls.active = !self.ui.calls.hidden;
         calls.at_right = true;
         out.push(calls);
+        // the telephone icon (`M33-P87`): on-demand live voice STT dictation into the chat composer
+        let mut voice = icon_btn(self.ui.voice.label(), "voice", Cmd::ToggleVoice, Icon::Phone);
+        voice.active = self.ui.voice.is_active();
+        voice.at_right = true;
+        out.push(voice);
         let mut fold_btn = icon_btn(
             if self.ui.block_fold.start_open { "Answers: expanded (all open)" } else { "Answers: folded (click to open)" },
             "fold_answers",
@@ -311,9 +339,11 @@ impl App {
                 Cmd::NewSession
                     | Cmd::NewTerminal
                     | Cmd::Dashboard
+                    | Cmd::Ncue
                     | Cmd::Accounts
                     | Cmd::ToggleFoldAnswers
                     | Cmd::ToggleCallTab
+                    | Cmd::ToggleVoice
                     | Cmd::ToggleChatVerbosity
                     | Cmd::ToggleEvents
                     | Cmd::CycleTheme
@@ -475,14 +505,15 @@ impl App {
         let right_w = if theme_out || right_count == 0 { 0.0 } else { right_sum(gap, group_gap) - gap * s };
         let stop = edge - if theme_out || right_count == 0 { 0.0 } else { right_sum(gap, group_gap) + group_gap.min(right_sep) };
         let mut right_x = edge - right_w;
-        let wide = icon_w;
+        let center_pair = |b: &ToolBtn| matches!(b.id, "dashboard" | "ncue");
+        let wide = 2.0 * icon_w + gap * s;
         let ends = |keep: fn(&ToolBtn) -> bool| tool_entries.iter().zip(&widths).filter(move |(b, _)| !b.at_right && keep(b)).map(|(_, w)| *w);
-        let icons_end = tx + ends(|b| b.icon.is_some() && b.id != "dashboard").map(|w| w + gap * s).sum::<f32>() + left_groups * group_gap;
+        let icons_end = tx + ends(|b| b.icon.is_some() && !matches!(b.id, "dashboard" | "ncue")).map(|w| w + gap * s).sum::<f32>() + left_groups * group_gap;
         let after: Vec<f32> = ends(|b| b.icon.is_none()).map(|w| w + pad * s).collect();
         let middle = dashboard_at(width as f32, wide, icons_end, &after, gap * s, stop);
         self.ui.toolbar_geom.ids.extend(tool_entries.iter().map(|b| b.id));
         for (i, btn) in tool_entries.iter().enumerate() {
-            let centred = middle.filter(|_| btn.id == "dashboard");
+            let centred = middle.filter(|_| center_pair(btn)).map(|at| if btn.id == "ncue" { at + icon_w + gap * s } else { at });
             let bw = if btn.icon.is_some() { icon_w } else { widths[i] + pad * s };
             if btn.at_right && theme_out {
                 self.ui.toolbar_geom.rects.push([0.0; 4]);
@@ -509,6 +540,8 @@ impl App {
             let r = button_rect(btn.icon.is_some(), x, bw, by0, side, text_h);
             let (fill, col) = if btn.reason.is_some() {
                 (0xFF1B_222D, dim)
+            } else if btn.id == "voice" && btn.active {
+                (self.ui.voice.ground(), ink)
             } else if btn.active || (btn.icon.is_some() && hover == Some(btn.id)) {
                 (0xFF2C_4A78, ink)
             } else {

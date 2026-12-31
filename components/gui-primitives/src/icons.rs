@@ -66,8 +66,12 @@ pub enum Icon {
     Film,
     Sound,
     Box,
-    /// The receiver of a telephone: the Call tab (`M33-P15`).
+    /// The receiver of a telephone: live voice STT dictation toggle (`M33-P87`).
     Phone,
+    /// A framed node/activity monitor with a pulse line across it: opens `ncue` (`M33-P87`).
+    Ncue,
+    /// A folder-tab frame with bidirectional horizontal arrows inside it: the Relay tab (`M33-P87`).
+    Relay,
     /// A tick inside a ring whose end is an arrowhead: decisions that are made by themselves (`M33-P48`).
     Decides,
 }
@@ -117,6 +121,8 @@ impl Icon {
             Icon::Sound => "sound",
             Icon::Box => "box",
             Icon::Phone => "phone",
+            Icon::Ncue => "ncue",
+            Icon::Relay => "relay",
             Icon::Decides => "decides",
         }
     }
@@ -131,7 +137,7 @@ impl Icon {
         }
     }
 
-    pub const ALL: [Icon; 42] = [Icon::Phone, Icon::Decides, Icon::Up, Icon::Folder, Icon::Sheet, Icon::TextSheet, Icon::Picture, Icon::Film, Icon::Sound, Icon::Box, Icon::Plus, Icon::Bot, Icon::Browser, Icon::Account, Icon::Claude, Icon::Codex, Icon::Local, Icon::Terminal, Icon::Agy, Icon::Key, Icon::Pencil, Icon::Star, Icon::Trash, Icon::TrashX, Icon::Back, Icon::Forward, Icon::Reload, Icon::Moon, Icon::Sun, Icon::Auto, Icon::Check, Icon::Cross, Icon::Copy, Icon::Paste, Icon::Level(2, 4), Icon::Search, Icon::Dashboard, Icon::ChatOnly, Icon::ChatDetail, Icon::ChatEvents, Icon::Fold, Icon::Unfold];
+    pub const ALL: [Icon; 44] = [Icon::Phone, Icon::Ncue, Icon::Relay, Icon::Decides, Icon::Up, Icon::Folder, Icon::Sheet, Icon::TextSheet, Icon::Picture, Icon::Film, Icon::Sound, Icon::Box, Icon::Plus, Icon::Bot, Icon::Browser, Icon::Account, Icon::Claude, Icon::Codex, Icon::Local, Icon::Terminal, Icon::Agy, Icon::Key, Icon::Pencil, Icon::Star, Icon::Trash, Icon::TrashX, Icon::Back, Icon::Forward, Icon::Reload, Icon::Moon, Icon::Sun, Icon::Auto, Icon::Check, Icon::Cross, Icon::Copy, Icon::Paste, Icon::Level(2, 4), Icon::Search, Icon::Dashboard, Icon::ChatOnly, Icon::ChatDetail, Icon::ChatEvents, Icon::Fold, Icon::Unfold];
 }
 
 type Put<'a> = dyn FnMut(f32, f32, f32, f32, u32) + 'a;
@@ -562,6 +568,57 @@ pub fn draw(buf: &mut [u32], width: usize, height: usize, icon: Icon, r: Rect, i
             }
             polygon(&mut put, &[at(0.04, 0.16), at(0.26, 0.02), at(0.44, 0.28), at(0.24, 0.42)], ink);
             polygon(&mut put, &[at(0.58, 0.76), at(0.72, 0.56), at(0.98, 0.74), at(0.84, 0.96)], ink);
+        }
+        Icon::Ncue => {
+            // a framed monitor tile with a crisp ECG/pulse waveform running across its interior
+            let (fy0, fy1) = ((y0 + side * 0.08).round(), (y1 - side * 0.08).round());
+            let ft = (side * 0.11).round().max(2.0);
+            put(x0, fy0, x1, fy1, ink);
+            put(x0 + ft, fy0 + ft, x1 - ft, fy1 - ft, ground);
+            let (ix0, ix1) = (x0 + ft, x1 - ft);
+            let (iy0, iy1) = (fy0 + ft, fy1 - ft);
+            let mid = (iy0 + iy1) * 0.5;
+            let amp = (iy1 - iy0) * 0.36;
+            let pt = (side * 0.09).round().max(1.5);
+            let ix = |f: f32| ix0 + (ix1 - ix0) * f;
+            let pts = [
+                (ix(0.0), mid),
+                (ix(0.22), mid),
+                (ix(0.33), mid + amp * 0.42),
+                (ix(0.48), mid - amp),
+                (ix(0.64), mid + amp * 0.82),
+                (ix(0.76), mid),
+                (ix(1.0), mid),
+            ];
+            for pair in pts.windows(2) {
+                stroke(&mut put, pair[0], pair[1], pt, ink);
+            }
+        }
+        Icon::Relay => {
+            // a folder-tab frame with bidirectional horizontal arrows going back and forth inside it
+            let (ty, by) = ((y0 + side * 0.08).round(), (y1 - side * 0.08).round());
+            let tab_h = (side * 0.16).round().max(2.0);
+            let ft = (side * 0.10).round().max(2.0);
+            put(x0, ty, (x0 + side * 0.44).round(), ty + tab_h, ink);
+            let body_top = ty + tab_h - 1.0;
+            put(x0, body_top, x1, by, ink);
+            let (ix0, iy0, ix1, iy1) = (x0 + ft, body_top + ft, x1 - ft, by - ft);
+            put(ix0, iy0, ix1, iy1, ground);
+            let ih = (iy1 - iy0).max(1.0);
+            let iw = (ix1 - ix0).max(1.0);
+            let pad = (iw * 0.16).max(2.0);
+            let st = (side * 0.08).round().max(1.5);
+            let at_l = ix0 + pad;
+            let at_r = ix1 - pad;
+            let head = (ih * 0.16).max(2.0);
+            let top_y = (iy0 + ih * 0.28).round();
+            let bot_y = (iy0 + ih * 0.72).round();
+            stroke(&mut put, (at_l, top_y), (at_r, top_y), st, ink);
+            stroke(&mut put, (at_r - head, top_y - head * 0.8), (at_r, top_y), st, ink);
+            stroke(&mut put, (at_r - head, top_y + head * 0.8), (at_r, top_y), st, ink);
+            stroke(&mut put, (at_l, bot_y), (at_r, bot_y), st, ink);
+            stroke(&mut put, (at_l + head, bot_y - head * 0.8), (at_l, bot_y), st, ink);
+            stroke(&mut put, (at_l + head, bot_y + head * 0.8), (at_l, bot_y), st, ink);
         }
         Icon::Decides => {
             // the ring is open at its upper right, where the arrowhead stands; the tick is thinner than the one of `Check`, which stands alone

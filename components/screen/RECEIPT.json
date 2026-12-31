@@ -1,18 +1,18 @@
 {
   "component": "lico-screen",
   "cost": {
-    "batch_compile_s": 38.9,
-    "batch_size": 59,
+    "batch_compile_s": 7.7,
+    "batch_size": 18,
     "budget": {
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 0.7,
-    "peak_mib": 181.0,
-    "wall_s": 11.75
+    "compile_s": 0.4,
+    "peak_mib": 224.2,
+    "wall_s": 10.51
   },
-  "date": "2026-12-30",
-  "hash": "ceb623e5c8d2b5c64e45990182d5157c02a5cae97ff6393cf2656179128beea3",
+  "date": "2026-12-31",
+  "hash": "b9bf8fd449f3dd11537b0261af15ca2d2ffb443e09c35085ab7bfa2511d0c514",
   "inputs": {
     "dependencies": [
       {
@@ -20,7 +20,7 @@
         "name": "lico-frame"
       },
       {
-        "hash": "fa73982001d4ce20438c1b4080168f9e8b64b8cb242498783f900f46aaad98f3",
+        "hash": "efeb9f5d1a56a06b467cc3a9e8f49434ead1b2143c00ebd2c47965dc02c258c8",
         "name": "lico-host-fs"
       },
       {
@@ -189,7 +189,7 @@
     "ignored": 0,
     "passed": 67
   },
-  "surface_hash": "ceb623e5c8d2b5c64e45990182d5157c02a5cae97ff6393cf2656179128beea3",
+  "surface_hash": "b9bf8fd449f3dd11537b0261af15ca2d2ffb443e09c35085ab7bfa2511d0c514",
   "tool": "lico-xtask 0.1.0",
   "version": "0.0.10"
 }

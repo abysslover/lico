@@ -126,3 +126,37 @@ fn where_the_program_shortened_the_conversation_is_sky_blue_and_where_lico_let_i
         assert!(!matches!(classify(other), LineKind::Compacted | LineKind::WentOn), "{other}");
     }
 }
+
+#[test]
+fn voice_messages_render_distinct_plum_rose_card_and_ink_in_dark_and_light_themes() {
+    use cosmic_text::{Attrs, AttrsList};
+    use lico_gui_primitives::theme::{scoped, tone, Mode};
+    let voice_card = [
+        STYLE_VOICE | ROLE_VOICE_BG | ROLE_BOX_TOP,
+        STYLE_VOICE | ROLE_VOICE_BG,
+        STYLE_VOICE | ROLE_VOICE_BG | ROLE_BOX_BOT,
+    ];
+    let edge = W - 60;
+    for mode in [Mode::Dark, Mode::Light] {
+        let _mode = scoped(mode);
+        let buf = paint(&voice_card, Look { gutter: 60, response: true }, None);
+        assert_eq!(
+            (px(&buf, LIST_W + 1, 1), px(&buf, 150, 1), px(&buf, edge - 3, 1), px(&buf, edge - 2, 1)),
+            (tone(VOICE_RAIL), tone(VOICE_BG), tone(VOICE_BORDER), MARK),
+            "voice card paints rail, ground, border in {mode:?}"
+        );
+        assert_eq!(buf[0 * 10 * W + 150], tone(VOICE_BORDER), "top border in {mode:?}");
+        assert_eq!(buf[(2 * 10 + 9) * W + 150], tone(VOICE_BORDER), "bottom border in {mode:?}");
+    }
+    let apart = |a: u32, b: u32| (0..3).map(|i| ((a >> (8 * i)) as u8).abs_diff((b >> (8 * i)) as u8) as u32).sum::<u32>();
+    for other in [USER_BG, PEER_BG, SENT_BG, CMD_BG, RESPONSE_BG] {
+        assert!(apart(VOICE_BG, other) >= 30, "VOICE_BG {VOICE_BG:08X} must stand apart from {other:08X}");
+    }
+    let base = AttrsList::new(&Attrs::new());
+    let voice_tinted = tint_role(base.clone(), ">> spoken text", STYLE_VOICE | ROLE_VOICE_BG);
+    let user_tinted = tint_role(base, ">> typed text", STYLE_USER | ROLE_USER_BG);
+    assert_eq!(voice_tinted.defaults().color_opt, Some(VOICE_INK));
+    assert_ne!(voice_tinted.defaults().color_opt, user_tinted.defaults().color_opt);
+    let lead_color = voice_tinted.spans_iter().find(|(range, _)| **range == (0..2)).and_then(|(_, attrs)| attrs.color_opt);
+    assert_eq!(lead_color, Some(VOICE_LEAD_INK));
+}

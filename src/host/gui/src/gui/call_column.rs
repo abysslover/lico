@@ -118,7 +118,7 @@ impl App {
         if let Some(id) = self.ui.calls.active_call.clone().filter(|_| !shown) {
             self.close_call_tab(&id);
         }
-        let said = if shown { "The Call tab is shown" } else { "The Call tab is hidden" };
+        let said = if shown { "The Relay tab is shown" } else { "The Relay tab is hidden" };
         self.ui.flash = Some(if kept { format!("{said}.") } else { format!("{said} (not kept: the host did not answer).") });
         self.dirty = true;
     }
@@ -144,10 +144,10 @@ impl App {
         let session = |r: &Row, inside: bool| Line::Session { id: r.session.clone(), name: r.name(), about: format!("{} / {}", r.provider, doing(r)), inside };
         let mut below = Vec::new();
         if home {
-            below.push(Line::Head("Who can be called"));
+            below.push(Line::Head("Who can be reached"));
             below.extend(self.callable().into_iter().map(|r| session(r, false)));
         } else if let Some(c) = calls.iter().find(|c| c.call_id == open) {
-            below.push(Line::Head("In this call"));
+            below.push(Line::Head("In this relay"));
             for (id, label, provider) in [(&c.session_a, &c.label_a, &c.provider_a), (&c.session_b, &c.label_b, &c.provider_b)] {
                 let gone = || Line::Session { id: id.clone(), name: label.clone(), about: format!("{provider} / not here any more"), inside: true };
                 below.push(self.ui.rows.iter().find(|r| &r.session == id).map_or_else(gone, |r| session(r, true)));
@@ -156,7 +156,7 @@ impl App {
         let rows = |l: &Line| if matches!(l, Line::Session { .. }) { 2 } else { 1 };
         let wanted: usize = below.iter().map(rows).sum::<usize>() + 1;
         let room = most.saturating_sub(2).saturating_sub(wanted.min(most / 2)); // (the heading, the way to a new one)
-        let mut out = vec![Line::Head("Calls"), Line::New { shown: home }];
+        let mut out = vec![Line::Head("Relays"), Line::New { shown: home }];
         let fit = if calls.len() > room { room.saturating_sub(1) } else { calls.len() };
         out.extend(calls.iter().take(fit).map(|c| Line::Call { id: c.call_id.clone(), title: c.title.clone(), active: c.active, shown: c.call_id == open }));
         if calls.len() > fit {
@@ -209,7 +209,7 @@ impl App {
                     }
                     controls.text(fs, swash, buf, width, height, r[0] + 4.0 * s, y, end, text, muted);
                 }
-                Line::New { shown } => controls.row(fs, swash, buf, width, height, r, "+ New call", *shown, teal, Action::CallTab(HOME.into())),
+                Line::New { shown } => controls.row(fs, swash, buf, width, height, r, "+ New relay", *shown, teal, Action::CallTab(HOME.into())),
                 Line::More(n) => {
                     controls.text(fs, swash, buf, width, height, r[0] + 4.0 * s, y, end, &format!("and {n} more"), muted);
                 }
@@ -252,10 +252,10 @@ impl App {
             [one] => {
                 let from = &self.ui.calls.came_from;
                 let there = from != one && sessions.iter().any(|(id, _)| id == from);
-                if there { Ok((from.clone(), one.clone())) } else { Err("Name a second session as well (@one @two ...): a call is between two.") }
+                if there { Ok((from.clone(), one.clone())) } else { Err("Name a second session as well (@one @two ...): a relay is between two.") }
             }
             [one, two] => Ok((one.clone(), two.clone())),
-            _ => Err("Name two sessions: a call is between two."),
+            _ => Err("Name two sessions: a relay is between two."),
         }
     }
 
@@ -281,7 +281,7 @@ impl App {
             if self.ui.calls.active_call.as_deref() == Some(HOME) && self.ed.is_empty() {
                 self.ed.put(&text);
             }
-            self.ui.flash = Some(format!("Not sent to the Call Room: {}.", lico_gui_primitives::words::clause(reply["error"].as_str().unwrap_or("refused"))));
+            self.ui.flash = Some(format!("Not sent to the Relay Room: {}.", lico_gui_primitives::words::clause(reply["error"].as_str().unwrap_or("refused"))));
             self.dirty = true;
             return;
         };

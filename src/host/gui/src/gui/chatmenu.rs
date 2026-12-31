@@ -208,7 +208,7 @@ impl App {
             Some(_) => Vec::new(),
         };
         if !self.calls_of(&row.session).is_empty() {
-            items.push(Item { kind: Kind::Calls, label: "Calls with other sessions".into() });
+            items.push(Item { kind: Kind::Calls, label: "Relays with other sessions".into() });
         }
         if items.is_empty() {
             return was;

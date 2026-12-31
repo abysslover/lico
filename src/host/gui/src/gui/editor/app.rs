@@ -48,6 +48,7 @@ impl App {
             self.preedit.clear();
         } else {
             emit_ime("commit", text);
+            self.voice_clear_span();
             self.words_focus(None); // the word search: the keys follow the text to the input line, as they do for a letter that comes as a key
             self.ed.put(text);
             self.preedit.clear();
@@ -168,6 +169,7 @@ impl App {
 
     /// What the selection's owner sent, for the input box of a session: all of it, normalised, or the reason it was not taken.
     pub(crate) fn box_paste(&mut self, result: Result<String, &'static str>) {
+        self.voice_clear_span();
         match result {
             Ok(text) => self.ed.paste(&text),
             Err("too_large") => self.ed.say(format!("Paste refused: more than {} KiB, or sent in pieces.", PASTE_FETCH / 1024)),
@@ -328,6 +330,7 @@ impl App {
             return false;
         }
         if self.ed.stamp() != stamp {
+            self.voice_clear_span();
             emit_ime("text", self.ed.text());
         }
         self.dirty = true;
@@ -354,17 +357,21 @@ impl App {
         }
         let key = &event.logical_key;
         if *key == Key::Named(NamedKey::Enter) {
+            self.voice_clear_span();
             self.send_draft();
         } else if *key == Key::Named(NamedKey::Backspace) {
             if self.preedit.is_empty() && self.ed.backspace() {
+                self.voice_clear_span();
                 emit_ime("text", self.ed.text());
                 self.dirty = true;
             }
         } else if self.ui_ctrl_u(event) {
+            self.voice_clear_span();
             emit_ime("text", self.ed.text());
             self.dirty = true;
         } else if let Some(text) = &event.text {
             if !text.chars().any(char::is_control) {
+                self.voice_clear_span();
                 self.ed.put(text);
                 emit_ime("text", self.ed.text());
                 self.dirty = true;
@@ -374,6 +381,7 @@ impl App {
 
     /// Send the draft of the visible session as one input with its own request id; `/exit` and `/quit` dismiss the tab locally instead of sending to the agent.
     pub(crate) fn send_draft(&mut self) {
+        self.voice_clear_span();
         if let Some(name) = self.read_only_by().map(str::to_string) {
             self.ed.say(format!("읽기 전용 ({name})")); // nothing is sent to a second program on one conversation (`M25-P30`)
             self.dirty = true;
@@ -462,7 +470,8 @@ impl App {
             return;
         };
         let (session, generation) = (self.session.clone(), self.generation);
-        self.send_input(&session, generation, text.clone(), false);
+        let voice_src = self.ui.voice.take_draft(&session).then_some("voice");
+        self.send_input_source(&session, generation, text.clone(), false, &[], voice_src);
         emit_ime("sent", &text);
         emit_ime("text", self.ed.text());
         self.dirty = true;

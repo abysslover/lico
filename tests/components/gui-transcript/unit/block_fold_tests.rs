@@ -226,4 +226,22 @@ mod look {
         assert_eq!(state.json("s1", Some((2, 5))), serde_json::json!({"folded": 2, "start_open": true, "sel": [2, 5]}));
         assert_eq!(state.json("s3", None), serde_json::json!({"folded": 0, "start_open": true, "sel": null}));
     }
+
+    #[test]
+    fn a_voice_block_folds_and_keeps_its_voice_kind_and_card_borders() {
+        use crate::transcript::{ROLE_VOICE_BG, STYLE_VOICE};
+        let voice = STYLE_VOICE | ROLE_VOICE_BG;
+        let entries = vec![
+            e(0, 20, ">> voice line one", voice | ROLE_BOX_TOP),
+            e(1, 21, ">> voice line two", voice | ROLE_BOX_BOT),
+            e(2, 22, ">> typed reply", USER),
+        ];
+        assert!(!begins_folded(Kind::Voice, false), "voice messages start open like typed user messages");
+        let out = apply(entries, &set(&[("s1", 20)]), "s1", true);
+        assert_eq!(out.len(), 2);
+        assert_eq!(out[0].2, "▸ >> voice line one  / 2 lines");
+        assert_eq!(kind_of(out[0].3), Kind::Voice);
+        assert_eq!((out[0].3 & ROLE_BOX_TOP != 0, out[0].3 & ROLE_BOX_BOT != 0, out[0].3 & ROLE_BLOCK_FOLDED != 0), (true, true, true));
+        assert_eq!(out[1].2, ">> typed reply");
+    }
 }

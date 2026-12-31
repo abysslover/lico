@@ -1,22 +1,22 @@
 {
   "component": "lico-ssh",
   "cost": {
-    "batch_compile_s": 38.9,
-    "batch_size": 59,
+    "batch_compile_s": 7.7,
+    "batch_size": 18,
     "budget": {
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 0.7,
-    "peak_mib": 32.8,
-    "wall_s": 5.82
+    "compile_s": 0.4,
+    "peak_mib": 81.9,
+    "wall_s": 5.85
   },
-  "date": "2026-12-30",
-  "hash": "aab06cf46fe4ae909c6f2b523d9ec85d6d8323097b3e4fe347a2c9b82a4886f5",
+  "date": "2026-12-31",
+  "hash": "14e9e86ee28bbcb7706a173952590aefacc88193a039d206591b629297eba8bd",
   "inputs": {
     "dependencies": [
       {
-        "hash": "25f255c4b56d6b0deb8f1a6b3601eecbe9c3b735a4fb5beddf55779518ce2ab4",
+        "hash": "f23e9a52449db72efcccdab7944a101ff8a1b4af289d5c528958ffa55394afa8",
         "name": "lico-core"
       },
       {
@@ -150,7 +150,7 @@
     "ignored": 0,
     "passed": 53
   },
-  "surface_hash": "aab06cf46fe4ae909c6f2b523d9ec85d6d8323097b3e4fe347a2c9b82a4886f5",
+  "surface_hash": "14e9e86ee28bbcb7706a173952590aefacc88193a039d206591b629297eba8bd",
   "tool": "lico-xtask 0.1.0",
   "version": "0.0.16"
 }

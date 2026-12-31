@@ -422,3 +422,43 @@ fn a_paragraph_that_was_sent_by_a_name_is_shown_once_as_what_was_sent() {
     let later = ["@api how long", "[turn completed]", ">> a word of the person", SENT_HEAD, "<< x"];
     assert_eq!(texts(&later)[0], "@api how long", "what was sent after the person wrote is another message");
 }
+
+#[test]
+fn voice_marker_is_hidden_control_event_and_styles_adjacent_voice_and_person_blocks_separately() {
+    assert_eq!(classify("[voice]"), LineKind::ControlEvent);
+    assert!(is_hidden_control("[voice]"));
+    assert_eq!(classify("[agent] [voice]"), LineKind::Agent);
+    let raw: VecDeque<(i64, String)> = [
+        "[voice]",
+        ">> first voice line",
+        ">> second voice line",
+        "[person]",
+        ">> typed follow up",
+        "agent answer",
+        "[agent] [voice]",
+        ">> typed after forged",
+        "[voice]",
+        ">> voice after answer",
+        "[turn started]",
+        ">> typed after control",
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(i, s)| (i as i64, s.to_string()))
+    .collect();
+    let vis = compute_visible_transcript(&raw, raw.len(), false);
+    let by_text = |needle: &str| vis.iter().find(|(_, _, t, _)| t == needle).expect(needle).3;
+    assert!(vis.iter().all(|(_, _, t, _)| t != "[voice]" && t != "[person]"));
+    assert_eq!(by_text(">> first voice line"), STYLE_VOICE | ROLE_VOICE_BG | ROLE_BOX_TOP);
+    assert_eq!(by_text(">> second voice line"), STYLE_VOICE | ROLE_VOICE_BG | ROLE_BOX_BOT);
+    assert_eq!(by_text(">> typed follow up"), STYLE_USER | ROLE_USER_BG);
+    assert_eq!(by_text(">> typed after forged"), STYLE_USER | ROLE_USER_BG);
+    assert_eq!(by_text(">> voice after answer"), STYLE_VOICE | ROLE_VOICE_BG | ROLE_BOX_TOP | ROLE_BOX_BOT);
+    assert_eq!(by_text(">> typed after control"), STYLE_USER | ROLE_USER_BG);
+    assert_eq!(filter_chat_only(vis.clone()).len(), vis.len(), "voice rows stay visible in chat-only view");
+    let shown = compute_visible_transcript(&raw, raw.len(), true);
+    assert!(shown.iter().any(|(_, _, t, _)| t == "[voice]"));
+    let shown_role = |needle: &str| shown.iter().find(|(_, _, t, _)| t == needle).expect(needle).3;
+    assert_eq!(shown_role(">> first voice line"), STYLE_VOICE | ROLE_VOICE_BG | ROLE_BOX_TOP);
+    assert_eq!(shown_role(">> typed follow up"), STYLE_USER | ROLE_USER_BG);
+}

@@ -119,7 +119,7 @@ fn each_group_of_more_holds_exactly_its_entries() {
     assert_eq!(held("Browser pages"), ["Reopen closed tab", "Clear remembered pages"]);
     assert_eq!(held("This session"), ["Resume session", "Rebind account...", "Rename session", "Move to folder...", "Delete session"]);
     assert_eq!(held("Tools"), ["Find Local LLM servers...", "Sandbox Runner...", "Migrate project...", "Virtual display: start", "Pause all sessions", "Renew all sessions", "Continue stopped sessions", "Fleet status", "Cancel fleet job"]);
-    assert_eq!(held("Show"), ["Group sessions: account", "Chat view: chat only", "Call tab: shown", "Internal events: hidden"]);
+    assert_eq!(held("Show"), ["Group sessions: account", "Chat view: chat only", "Relay tab: shown", "Internal events: hidden"]);
     assert_eq!(held("Text size"), ["Text size: larger", "Text size: smaller", "Text size: 14 px (reset)"]);
     assert_eq!(held("Settings").len(), 13, "the clipboard write, the pane control, the talk between sessions, the notifications, the start of the answers, the language, the Chrome of the person (Claude and agy), what claude.ai gives Claude, the global rules in accounts and the two native logins: {:?}", held("Settings"));
     assert!(held("Settings").iter().any(|l| l == "agy may use my Chrome: on"), "agy_chrome defaults to on: {:?}", held("Settings"));

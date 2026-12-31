@@ -1,29 +1,29 @@
 {
   "component": "lico-gui-primitives",
   "cost": {
-    "batch_compile_s": 38.9,
-    "batch_size": 59,
+    "batch_compile_s": 7.7,
+    "batch_size": 18,
     "budget": {
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 0.7,
+    "compile_s": 0.4,
     "peak_mib": 0.0,
     "wall_s": 0.01
   },
-  "date": "2026-12-30",
-  "hash": "144aa704f30014e00f07ac3c37a96646c02aead503e9cbc7ac63d289649f179a",
+  "date": "2026-12-31",
+  "hash": "d82a750dbb407d40b5c3895eef483e993734425e9cb74dd0852e211182d48aba",
   "inputs": {
     "dependencies": [],
     "externals": [],
     "files": [
       [
         "Cargo.toml",
-        "1ee09c8676d46e32b262234f0a1777b22077b684b64f4b9ada01b4a60a7d4c41"
+        "de3d19704a28a5bc9031dce81a73bfcdfae2262b21a4eddae3746dd3281b8578"
       ],
       [
         "SPEC.md",
-        "cf9470a6a0ac3331d90e1ed7af2be08afd6db10363cdfae5569366044e2a2fd1"
+        "0ce884921264aafdad4a0f86466c30847caec001f4886d64ea6ccc4dafbd6123"
       ],
       [
         "lang/en.txt",
@@ -31,7 +31,7 @@
       ],
       [
         "lang/ko.txt",
-        "b6d68bf37a88e517fef831954b692451c0b3f6faf0594f17348e51a871531c60"
+        "5fbabb6d4a059cd3625973f7bce783fc15e99278052f8e68decad50d93045215"
       ],
       [
         "src/controls.rs",
@@ -39,7 +39,7 @@
       ],
       [
         "src/icons.rs",
-        "2c1efd665529d7063df0cdc0bbcabd93d7869cbd12b3b226042f58617dc21b36"
+        "d3f264ad4d25379833db9bc0ca4aaa0a62204dff9843fb7fb0f1aedb6b7f8d1b"
       ],
       [
         "src/lang.rs",
@@ -71,11 +71,11 @@
       ],
       [
         "tests/components/gui-primitives/contract.rs",
-        "d84064d3e518657c2da323240bec2e08849831a9f231fd6229c2f4e20a016017"
+        "6b18db7249aef40deca2c46b93351ca44b1ee45899ce99e68a9fa7c935d02126"
       ],
       [
         "tests/components/gui-primitives/unit/icons_tests.rs",
-        "c3b5c358f8424cacb91aeedaaf0fdc7f9be35144e1fdc3ab1780f3b65a2b4a4b"
+        "7994f7055e13561672e187a81f2763b2e5373d886b8e5fe01059556c41cb3680"
       ],
       [
         "tests/components/gui-primitives/unit/lang_tests.rs",
@@ -102,12 +102,12 @@
     "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
   },
   "result": {
-    "count": 54,
+    "count": 55,
     "failed": 0,
     "ignored": 0,
-    "passed": 54
+    "passed": 55
   },
-  "surface_hash": "ccf0c2f92936c46d095c3be9e85661ffd98bfa388f6e891e806b0562a34d007c",
+  "surface_hash": "77c903a3b5397d3fc26544d2b0576d01a84937fe451b391636152f040d8bb00d",
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.53"
+  "version": "0.0.54"
 }

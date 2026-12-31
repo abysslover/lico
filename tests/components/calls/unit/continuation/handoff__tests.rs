@@ -278,3 +278,34 @@ fn repeated_billing_and_failure_notes_do_not_crowd_out_real_work_context() {
     assert!(prog.contains("REAL_WORK_SUMMARY"), "prior answer survived SAID_CHARS: {prog}");
     assert_eq!(prog.matches(billing).count(), 1, "repeated plain-text billing error collapsed: {prog}");
 }
+
+#[test]
+fn voice_marker_is_treated_like_person_in_unfinished_and_since_then() {
+    assert_eq!(unfinished(&records(&["[turn completed]", "[voice]", ">> dictated request"])), Interrupted::Unanswered);
+    assert_eq!(unfinished(&records(&["[voice]", ">> dictated request", "Done.", "[turn completed]"])), Interrupted::None);
+    assert_eq!(unfinished(&records(&["[turn completed]", "[voice]", ">> /compact"])), Interrupted::None);
+    let got = since_then(
+        &records(&[
+            "[person]",
+            ">> typed first",
+            "Answer one.",
+            "[voice]",
+            ">> voice second",
+            "Answer two.",
+            "[person]",
+            ">> typed third",
+        ]),
+        2_000,
+    );
+    let said: Vec<(Who, &str)> = got.said.iter().map(|(w, t)| (*w, t.as_str())).collect();
+    assert_eq!(
+        said,
+        [
+            (Who::Person, "typed first"),
+            (Who::Program, "Answer one."),
+            (Who::Person, "voice second"),
+            (Who::Program, "Answer two."),
+            (Who::Person, "typed third"),
+        ]
+    );
+}
