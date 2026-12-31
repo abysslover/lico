@@ -1,6 +1,6 @@
-# lico-cli 0.0.46: the specification
+# lico-cli 0.0.47: the specification
 
-**Purpose.** Implement the `lico` CLI command dispatch and socket request builders (`cli`, `session_cli`, `board_cli`, `choices_cli`, `continue_cli`, `decision_cli`, `find_cli`, `login_cli`, `real_screen_cli`, `sandbox_cli`, `settings_cli`, `terminal_cli`, `archive_cli`, `wait_cli`) plus the `mcp-stdio` JSON-RPC relay (`mcp_stdio`), with `browser_cli` injected via `BrowserCliPort` and zero dependency on `lico-host`.
+**Purpose.** Implement the `lico` CLI command dispatch and socket request builders (`cli`, `session_cli`, `board_cli`, `catalog_cli`, `choices_cli`, `continue_cli`, `decision_cli`, `find_cli`, `login_cli`, `real_screen_cli`, `sandbox_cli`, `settings_cli`, `terminal_cli`, `archive_cli`, `wait_cli`) plus the `mcp-stdio` JSON-RPC relay (`mcp_stdio`), with `browser_cli` injected via `BrowserCliPort` and zero dependency on `lico-host`.
 
 The code was extracted from `src/host/hostd/src/` without changing behaviour.
 
@@ -20,6 +20,7 @@ The code was extracted from `src/host/hostd/src/` without changing behaviour.
 | `bare` | `here()` and `choose(at_terminal, screen, agent)`: `Bare::Window` or `Bare::Guide` for `lico` with nothing after it; `window_asked(args, at_terminal)`: the words for the window and whether it opens apart from the terminal; `GUIDE`, `window_line_here()`, `AGENT_NAMES`. |
 | `archive_cli` | Re-exports `lico_archive::run`. |
 | `board_cli` | `project_request`, `board_request`, `confirmed_request`, `finish`, `typed_id`, `purge_target`. |
+| `catalog_cli` | `USAGE`, `MAX_ENTRIES`, `Entry`, `Command`, `default_state_dir()`, `default_roots_file()`, `read_projects(state_dir)`, `read_roots(path)`, `collect(state_dir, roots)`, `filter_entries(entries, keywords)`, `format_entries(entries, json_out, query)`, `parse(args)`, `answer(args, state_dir, roots_file)`, `run(args)`: on-demand read-only `catalog list|find <keyword...> [--json]` over `projects.json` and optional `catalog_roots.txt` (bounded depth `1..=2`, symlink/dot-dir/`node_modules`/`target` skip, cap 512), no host. |
 | `choices_cli` | `request(verb, session, args, generation)`. |
 | `continue_cli` | `request(session, args)`. |
 | `decision_cli` | `request`, `answer_target`, `typed_card`, `answer_request`. |
@@ -58,6 +59,8 @@ Request builders return `Result<Value, &'static str>` (`Err("usage")` or `Err("n
 Unit tests across `src/*.rs` and `src/mcp_stdio/tests.rs`, plus public contract tests (`tests/contract.rs`).
 
 ## Changes
+
+0.0.47: added built-in read-only `catalog_cli` (`lico catalog list [--json]` and `lico catalog find <keyword...> [--json]`) reading registered projects (`projects.json`) and optional owner-configured scan roots (`catalog_roots.txt`) with no host or daemon, updated `bare::GUIDE`, `cli::USAGE`, and `skill/lico/SKILL.md` (M33-P86).
 
 0.0.46: updated `skill/lico/SKILL.md` to present `repo-layout` as an optional Rust project layout reference and document optional `$XDG_CONFIG_HOME/lico/instructions.txt` alongside `catalog.json` for owner-configured session instructions (M33-P84).
 

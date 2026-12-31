@@ -314,20 +314,35 @@ fn owner_config_root() -> Option<std::path::PathBuf> {
         .or_else(|| crate::account_skills::owner_home().map(|h| h.join(".config")))
 }
 
-/// Reads the owner's optional local instruction files under `$XDG_CONFIG_HOME/lico/`
-/// (or `$HOME/.config/lico/`): `catalog.json` and `instructions.txt`.
-/// Returns an empty list when neither is configured or valid.
-pub fn read_owner_instructions() -> Vec<String> {
-    let Some(config_root) = owner_config_root() else { return Vec::new() };
-    let dir = config_root.join("lico");
+/// Compact built-in fallback appended to MCP `initialize` instructions when no valid
+/// owner-authored `catalog.json` exists (`M33-P86`).
+pub const BUILTIN_CATALOG_INSTRUCTION: &str =
+    "Local catalog (use before recursive find): run `lico catalog find <keyword>` or `lico catalog list`.";
+
+/// Reads owner-configured local instruction files from `dir` (`catalog.json` and `instructions.txt`).
+/// Preserves `catalog.json` priority (`M33-P83`); falls back to [`BUILTIN_CATALOG_INSTRUCTION`]
+/// when `catalog.json` is absent or invalid.
+pub fn read_owner_instructions_from(dir: &std::path::Path) -> Vec<String> {
     let mut extras = Vec::new();
     if let Some(catalog) = catalog_instruction_from(&dir.join("catalog.json")) {
         extras.push(catalog);
+    } else {
+        extras.push(BUILTIN_CATALOG_INSTRUCTION.to_string());
     }
     if let Some(note) = owner_note_from(&dir.join("instructions.txt")) {
         extras.push(note);
     }
     extras
+}
+
+/// Reads the owner's optional local instruction files under `$XDG_CONFIG_HOME/lico/`
+/// (or `$HOME/.config/lico/`): `catalog.json` and `instructions.txt`, falling back to
+/// [`BUILTIN_CATALOG_INSTRUCTION`] when `catalog.json` is absent or invalid.
+pub fn read_owner_instructions() -> Vec<String> {
+    let Some(config_root) = owner_config_root() else {
+        return vec![BUILTIN_CATALOG_INSTRUCTION.to_string()];
+    };
+    read_owner_instructions_from(&config_root.join("lico"))
 }
 
 /// What a limited key is told, by the tools it reaches now.

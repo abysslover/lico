@@ -126,6 +126,8 @@ pub const USAGE: &str = "usage: lico [--socket PATH] <command>\n\
   session watch ID [--after N] [--seconds S]\n\
   approval answer SESSION N allow|deny [--keep]   (--keep: with allow, a send of this agent to the same session needs no more questions while the session lives; a request to make a session is asked each time)\n\
   approval show SESSION N [OFFSET]   one page (16 KiB at most) of the whole text an agent's request waits with; `next` is the offset of the following page\n\
+  catalog list [--json] | find <keyword...> [--json]\n\
+          on-demand read-only local catalog of registered projects (projects.json) and optional scan roots (catalog_roots.txt); needs no host\n\
   skill list [--cwd DIR] | show NAME [--cwd DIR]   the skills an agent in Lico reads: the person's (the settings folder of Lico, skills/NAME/SKILL.md)\n\
           and the project's (.lico/skills/NAME/SKILL.md in DIR or the nearest folder above it; it hides the person's of the same name);\n\
           the skill `lico` is the program's own and is written again with it; the list ends with the skills on this computer that this session does not load; needs no host\n\
@@ -212,6 +214,11 @@ pub fn run_with(args: Vec<String>, browser: &dyn BrowserCliPort, display: &dyn D
     {
         println!("{USAGE}");
         return;
+    }
+    if args.first().map(String::as_str) == Some("catalog") {
+        // read-only local catalog read directly by this process, no host socket needed
+        let words: Vec<&str> = args[1..].iter().map(String::as_str).collect();
+        std::process::exit(crate::catalog_cli::run(&words));
     }
     if args.first().map(String::as_str) == Some("skill") {
         // the skills are files read by this process, not by the host: no socket is needed

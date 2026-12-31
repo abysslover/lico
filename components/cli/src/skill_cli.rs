@@ -40,7 +40,7 @@ pub fn project_skills(cwd: &Path) -> Option<PathBuf> {
 }
 
 /// The person's home: `HOME`, or for a session bound to an account, whose `HOME` is a folder of Lico's own, the home that folder lies in.
-fn person_home(home: &Path) -> PathBuf {
+pub(crate) fn person_home(home: &Path) -> PathBuf {
     let bound = home.ancestors().nth(6).filter(|top| {
         home.strip_prefix(top).is_ok_and(|rest| rest.starts_with(".local/state/lico/accounts") && rest.file_name() == Some("home".as_ref()))
     });

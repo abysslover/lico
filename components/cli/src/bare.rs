@@ -40,6 +40,7 @@ Common commands (they answer in JSON):
   lico terminal list                       the terminal tabs
   lico browser open ADDRESS                open a page in a browser tab
   lico wait file PATH                      end when a file is there
+  lico catalog list | find KEYWORD         search registered projects and local scan roots
   lico skill list                          what an agent in Lico can read about working here
 
   lico help            every command

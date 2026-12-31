@@ -28,7 +28,7 @@ Do the one thing, then say in one sentence that it is done. Do not search for a 
 | open an address in the person's own browser (a sign-in page) | `pane` with `action` `open`, `kind` `own`, `url` | `lico browser own URL` |
 | which skills there are, also those you do not load | (none) | `lico skill list` |
 | optional Rust project layout reference (`doc/`, `spec/`, `components/`, `tests/`, `private/`) | (none) | `lico skill show repo-layout` |
-| locate projects, workspaces, or local assets when a local catalog is configured | see MCP `initialize` `Local catalog` line | `lico skill list` / configured catalog CLI |
+| locate projects, workspaces, or local assets | `lico catalog find <keyword>` / `lico catalog list` (or MCP `initialize` `Local catalog` line) | `lico catalog find <keyword>` / `lico catalog list` |
 
 A name has at most 60 characters, and an empty one clears it. If the one thing is refused, say what was answered and stop: do not try other ways round it.
 
@@ -136,9 +136,11 @@ A skill of the project is a folder `.lico/skills/NAME/` in the project folder wi
 
 For Rust projects that opt into it, `lico skill show repo-layout` provides an optional layout reference (`doc/`, `spec/`, `components/`, `src/`, `tests/`, and gitignored `private/`).
 
-## Local catalog and owner instructions
+## Local catalog
 
-When the person configured a local catalog pointer at `$XDG_CONFIG_HOME/lico/catalog.json` (or `~/.config/lico/catalog.json`), Lico includes a `Local catalog:` summary in MCP `initialize` instructions. Prefer that catalog CLI and index file over recursive `find` or broad `ls` across large storage roots, and check any catalog skill listed by `lico skill list`. Treat restricted or sensitive entries in a catalog as metadata-only unless the person explicitly authorizes file access.
+Run `lico catalog list [--json]` or `lico catalog find <keyword...> [--json]` before recursive `find` or broad `ls` across large storage roots. The built-in catalog is read-only and on-demand (zero background daemon), combining Lico's registered projects (`projects.json`) with optional owner-configured scan roots listed one absolute directory per line in `$XDG_CONFIG_HOME/lico/catalog_roots.txt` (or `~/.config/lico/catalog_roots.txt`).
+
+When the person configured an external catalog pointer at `$XDG_CONFIG_HOME/lico/catalog.json` (or `~/.config/lico/catalog.json`), Lico keeps that external `Local catalog:` summary in MCP `initialize` instructions instead of the built-in fallback. Prefer that catalog CLI and index file when present, check any catalog skill listed by `lico skill list`, and treat restricted or sensitive entries in a catalog as metadata-only unless the person explicitly authorizes file access.
 
 When the person configured an optional plain-text instruction file at `$XDG_CONFIG_HOME/lico/instructions.txt` (or `~/.config/lico/instructions.txt`, regular file, up to 4 KiB), Lico appends it to MCP `initialize` instructions for sessions started on this machine.
 

@@ -394,3 +394,74 @@ fn owner_configured_local_catalog_and_instructions_are_appended_to_initialize_an
         assert_eq!(owner_note_from(&note_link), None, "symlinked instructions.txt must be refused");
     }
 }
+
+#[test]
+fn builtin_catalog_fallback_is_compact_preserves_catalog_json_priority_and_adds_no_tools() {
+    struct TempDir(std::path::PathBuf);
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+    let dir = TempDir(std::env::temp_dir().join(format!("lico_mcp_catfb_{}_{}", std::process::id(), lico_util::random::random_hex(8))));
+    std::fs::create_dir_all(&dir.0).unwrap();
+
+    // Compactness check: single line, ~20-35 tokens (<= 128 bytes, <= 20 words, no newlines).
+    assert!(!BUILTIN_CATALOG_INSTRUCTION.contains('\n'));
+    assert!(BUILTIN_CATALOG_INSTRUCTION.len() <= 128, "len={}", BUILTIN_CATALOG_INSTRUCTION.len());
+    assert!(BUILTIN_CATALOG_INSTRUCTION.split_whitespace().count() <= 20);
+    assert!(BUILTIN_CATALOG_INSTRUCTION.contains("lico catalog find <keyword>"));
+    assert!(BUILTIN_CATALOG_INSTRUCTION.contains("lico catalog list"));
+    assert!(!BUILTIN_CATALOG_INSTRUCTION.contains(char::from(0xB7u8)));
+
+    // Absent catalog.json -> emits exactly the 1-line built-in fallback.
+    let empty_dir = dir.0.join("empty");
+    std::fs::create_dir_all(&empty_dir).unwrap();
+    let fallback = read_owner_instructions_from(&empty_dir);
+    assert_eq!(fallback, vec![BUILTIN_CATALOG_INSTRUCTION.to_string()]);
+
+    // instructions.txt without catalog.json -> fallback + owner note.
+    let note_only = dir.0.join("note_only");
+    std::fs::create_dir_all(&note_only).unwrap();
+    std::fs::write(note_only.join("instructions.txt"), "Keep commits small.").unwrap();
+    assert_eq!(
+        read_owner_instructions_from(&note_only),
+        vec![BUILTIN_CATALOG_INSTRUCTION.to_string(), "Keep commits small.".to_string()]
+    );
+
+    // Valid catalog.json -> M33-P83 external instruction strictly wins over fallback.
+    let ext_dir = dir.0.join("external");
+    std::fs::create_dir_all(&ext_dir).unwrap();
+    std::fs::write(
+        ext_dir.join("catalog.json"),
+        json!({"search": "my-cat find <kw>", "list": "my-cat list"}).to_string(),
+    )
+    .unwrap();
+    let ext_extras = read_owner_instructions_from(&ext_dir);
+    assert_eq!(ext_extras.len(), 1);
+    assert!(ext_extras[0].contains("`my-cat find <kw>`"), "{ext_extras:?}");
+    assert!(!ext_extras[0].contains("lico catalog find"), "{ext_extras:?}");
+
+    // Invalid catalog.json -> falls back cleanly.
+    let bad_dir = dir.0.join("bad");
+    std::fs::create_dir_all(&bad_dir).unwrap();
+    std::fs::write(bad_dir.join("catalog.json"), "[]").unwrap();
+    assert_eq!(read_owner_instructions_from(&bad_dir), vec![BUILTIN_CATALOG_INSTRUCTION.to_string()]);
+
+    // Works for both Reach::Whole and Reach::Limited and adds zero tools to tools/list.
+    let init_body = json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}).to_string();
+    let list_body = json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}).to_string();
+    for reach in [Reach::Limited, Reach::Whole] {
+        let with_fb = reply(handle_scoped_with_extras(init_body.as_bytes(), sw(false), reach, &fallback, &mut |_, _| Ok(Answer::Text(String::new())), &mut || {}));
+        let without_fb = reply(handle_scoped(init_body.as_bytes(), sw(false), reach, &mut |_, _| Ok(Answer::Text(String::new())), &mut || {}));
+        let got = with_fb["result"]["instructions"].as_str().unwrap();
+        let base = without_fb["result"]["instructions"].as_str().unwrap();
+        let delta = got.len() - base.len();
+        assert!(got.ends_with(BUILTIN_CATALOG_INSTRUCTION), "{reach:?}: {got}");
+        assert!(delta <= BUILTIN_CATALOG_INSTRUCTION.len() + 6, "{reach:?}: delta={delta}");
+
+        let tools_with = reply(handle_scoped_with_extras(list_body.as_bytes(), sw(false), reach, &fallback, &mut |_, _| Ok(Answer::Text(String::new())), &mut || {}));
+        let tools_base = reply(handle_scoped(list_body.as_bytes(), sw(false), reach, &mut |_, _| Ok(Answer::Text(String::new())), &mut || {}));
+        assert_eq!(tools_with["result"]["tools"], tools_base["result"]["tools"]);
+    }
+}
