@@ -1,18 +1,18 @@
 {
   "component": "lico-agy",
   "cost": {
-    "batch_compile_s": 7.7,
-    "batch_size": 18,
+    "batch_compile_s": 28.2,
+    "batch_size": 13,
     "budget": {
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 0.4,
-    "peak_mib": 36.7,
-    "wall_s": 0.56
+    "compile_s": 2.2,
+    "peak_mib": 32.7,
+    "wall_s": 0.57
   },
   "date": "2026-12-31",
-  "hash": "bb6053826d81c9e3c14c1afbe0bc1d6cfbf5298243d09921c218794d92cdb846",
+  "hash": "2a80099f67e3ed05e208800c1f9c5469279698689ffa0786f3a69f7672450138",
   "inputs": {
     "dependencies": [
       {
@@ -55,19 +55,19 @@
     "files": [
       [
         "Cargo.toml",
-        "0096354eeaf0cb51a70b54f550389860cd948263fc59c3eb2e24496dd90495a6"
+        "dd5bb2e5057b2012116bfa452c41caff25cbd0210f63f41c406a001fe0a239bf"
       ],
       [
         "SPEC.md",
-        "e91fec1ada6e9af9724dafa29688da65f59b25da99682bfa98e4cf44b0d1023e"
+        "904c4d0bdbb1abb634b0f075841cc455a9702ba448d52727e738b7f1ddd274c9"
       ],
       [
         "src/conn.rs",
-        "28654a621d2601209cd7a628561cb6a47df6c6e27457cd44cb358282d4cc80ef"
+        "968b6bd696b1c35908c41351954347bf101396b1fffd2165054c942ca5615787"
       ],
       [
         "src/handed.rs",
-        "eaa9b4ee153002075ace557ffd1b557e9864f411667a38434b17b34d741b4045"
+        "ae3db63d7ba6a7e5c22f7ec74823977b74572b9a27ff60da3cbc3a9870f4bc53"
       ],
       [
         "src/lib.rs",
@@ -115,7 +115,7 @@
       ],
       [
         "tests/components/agy/unit/tests/joined.rs",
-        "822806d54a3e17a08ea5ae1d8826acf4e62d5e1db228b81653023b7b41a90fcc"
+        "6921b6174447603f6b587c7f8a0811703cb93ddd46a25f352ad52c77d517ef19"
       ],
       [
         "tests/components/agy/unit/tests/live.rs",
@@ -138,12 +138,12 @@
     "toolchain": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2"
   },
   "result": {
-    "count": 99,
+    "count": 102,
     "failed": 0,
     "ignored": 0,
-    "passed": 99
+    "passed": 102
   },
-  "surface_hash": "bb6053826d81c9e3c14c1afbe0bc1d6cfbf5298243d09921c218794d92cdb846",
+  "surface_hash": "2a80099f67e3ed05e208800c1f9c5469279698689ffa0786f3a69f7672450138",
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.26"
+  "version": "0.0.27"
 }

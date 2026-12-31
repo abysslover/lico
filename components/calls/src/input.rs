@@ -75,8 +75,8 @@ pub fn send_with_attachments(shared: &Shared, session: &str, generation: Option<
                 let state = s.input_state(request_id).unwrap_or(InputState::Accepted);
                 return Ok(obj(json!({"session": s.id, "request_id": request_id, "state": state.name(), "duplicate": false, "held": true})));
             }
-            // the person's words reach a turn that runs; those of another session do too, unless that turn already answers a session: each is owed an answer of its own (M31-P07u)
-            let joins = !compacts(text) && (origin.is_human() || !s.peer_turn.answers_a_session());
+            // the person's words reach a turn that runs; host notices owe no peer reply and join too; those of another session do unless that turn already answers a session (M31-P07u, M33-P99)
+            let joins = !compacts(text) && (origin.is_human() || origin == Origin::Host || !s.peer_turn.answers_a_session());
             let link = s.driver.as_mut().unwrap();
             if joins { link.join_input(request_id, send_text)?; } else { link.send_input(request_id, send_text)?; }
             if !behind_the_answer { s.set_busy(true); }
@@ -84,7 +84,7 @@ pub fn send_with_attachments(shared: &Shared, session: &str, generation: Option<
             if goes_past > 0 { s.peer_turn.goes_past(goes_past); }
             if !joins { s.peer_turn.last_waits(); }
         } else if attachments.is_empty() {
-            let joins = !compacts(text) && (origin.is_human() || !s.peer_turn.answers_a_session());
+            let joins = !compacts(text) && (origin.is_human() || origin == Origin::Host || !s.peer_turn.answers_a_session());
             let link = s.driver.as_mut().unwrap();
             if link.takes_images() {
                 link.send_input_with_images(request_id, send_text, local_images)?;
@@ -304,7 +304,8 @@ fn no_answers(s: &mut lico_core::session::Session, waiting: &[(String, String)])
 /// they write later goes past them. A `/compact` is a turn of its own, and so is all that is not the person's while another session is owed an answer: nothing that it wrote goes past what it asked before.
 fn gives(s: &mut lico_core::session::Session, at: usize, request_id: &str, text: &str) -> Result<(), &'static str> {
     let person = s.peer_turn.turns.get(at).is_some_and(|turn| turn.person) && crate::continuation::handoff::of_the_person(text); // (the turn of what the person let another session send counts as theirs)
-    let alone = compacts(text) || !person && s.peer_turn.answers_a_session();
+    let host_notice = text.starts_with("[from lico |");
+    let alone = compacts(text) || !(person || host_notice) && s.peer_turn.answers_a_session();
     let link = s.driver.as_mut().ok_or("session_disconnected")?;
     if alone { link.send_input(request_id, text)? } else { link.join_input(request_id, text)? }
     if let Some(turn) = s.peer_turn.turns.get_mut(at).filter(|_| alone && at > 0) { turn.own = true; } // (the first is the turn that runs)

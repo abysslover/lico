@@ -14,7 +14,7 @@ impl Conn {
     pub fn said(&self) -> Option<Value> {
         (self.phase == Phase::Ready).then(|| {
             json!({
-                "mapper": self.mapper.said(), "next": self.next_id, "cwd": self.cwd, "stored": self.stored, "note": self.note, "can_embed": self.can_embed, "refused": self.refused, "rests": self.rests,
+                "mapper": self.mapper.said(), "next": self.next_id, "cwd": self.cwd, "stored": self.stored, "note": self.note, "can_embed": self.can_embed, "refused": self.refused, "rests": self.rests, "settled_rest": self.settled_rest,
                 "queue": self.queue.iter().map(|w| (&w.request_id, &w.text, w.joins)).collect::<Vec<_>>(),
                 "flights": self.flights.iter().map(|f| (&f.id, &f.text, &f.request_id, f.observed, &f.note)).collect::<Vec<_>>(),
                 "held": self.held.iter().map(|a| (&a.request_id, &a.prompt, a.options.iter().map(|o| (&o.option_id, &o.kind, &o.name)).collect::<Vec<_>>())).collect::<Vec<_>>(),
@@ -33,6 +33,9 @@ impl Conn {
         conn.note = said["note"].as_str().map(str::to_string);
         (conn.can_embed, conn.refused) = (said["can_embed"].as_bool()?, said["refused"].as_bool()?);
         conn.rests = said["rests"].as_u64()? as usize;
+        let settled_rest = said["settled_rest"].as_bool().unwrap_or(false);
+        conn.settled_rest = settled_rest;
+        conn.swarm_rested = settled_rest;
         conn.can_see = said["can_see"].as_bool().unwrap_or(true); // a build before 0.10.94 says neither this nor a picture; agy 1.6.4 takes them
         type Kept = Vec<(String, Vec<(String, String, u64)>)>;
         let mut kept: HashMap<String, _> = serde_json::from_value::<Kept>(said["pictures"].clone()).unwrap_or_default().into_iter().collect();

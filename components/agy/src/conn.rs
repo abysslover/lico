@@ -27,6 +27,10 @@ pub const PROTOCOL: u64 = 1;
 /// How long `initialize` may take, and how long opening a conversation may take (a stored one is read from disk).
 pub const INIT_WAIT: Duration = Duration::from_secs(20);
 pub const OPEN_WAIT: Duration = Duration::from_secs(60);
+/// How long an idle swarm/helper turn stays quiet after an answer before being treated as resting (M33-P99).
+pub(crate) const SWARM_REST_SETTLE: Duration = Duration::from_secs(2);
+/// Maximum queued non-`/compact` inputs promoted to join per rest cycle, preventing unbounded replay bursts (M33-P99).
+pub(crate) const MAX_REST_PROMOTE: usize = 4;
 
 /// What is to be done; the shell applies the effects in order.
 #[derive(Debug, Clone, PartialEq)]
@@ -73,6 +77,8 @@ pub enum Effect {
     Chosen { token: String, what: String, value: String, result: Result<Value, String> },
     /// The turn is open and the agent works at nothing: it waits for these tool calls, which run in the background (M31-P10): the number of each and what it is. None: it works again, or the turn ends.
     Rests(Vec<(String, String)>),
+    /// The turn stays open while swarm/helpers live with zero open tool calls and the model has settled (M33-P99).
+    SwarmRests(bool),
     /// The connection cannot go on: the program is ended.
     Fatal,
 }
@@ -200,6 +206,12 @@ pub struct Conn {
     client_version: &'static str,
     /// What `Effect::Rests` said last.
     rests: usize,
+    /// When an idle swarm/helper turn finishes settling as resting (M33-P99).
+    rest_at: Option<Instant>,
+    /// Whether the swarm/helper turn is currently settled as resting.
+    settled_rest: bool,
+    /// What `Effect::SwarmRests` said last.
+    swarm_rested: bool,
     /// What would end with the program.
     lives: Lives,
     /// A `/compact` that is out, or to go out.
@@ -230,6 +242,9 @@ impl Conn {
             servers: Vec::new(),
             client_version: "",
             rests: 0,
+            rest_at: None,
+            settled_rest: false,
+            swarm_rested: false,
             lives: Lives::default(),
             shorter: Shorter::default(),
         }
@@ -313,12 +328,14 @@ impl Conn {
             [] if self.lives.asks() => self.queue.iter().position(|waiting| self.may_answer(waiting)), // (the next words are the answer to its question)
             [] => Some(0),
             [running] if running.observed && self.held.is_empty() && !self.refused => {
-                let rests = self.mapper.rests() > 0;
+                let rests = self.mapper.rests() > 0 || self.settled_rest;
                 self.queue.iter().position(|waiting| waiting.joins || rests && !waiting.compacts())
             }
             _ => None,
         };
         let Some(Waiting { request_id, text, pictures, .. }) = at.and_then(|at| self.queue.remove(at)) else { return };
+        self.rest_at = None;
+        self.settled_rest = false;
         self.shorter.behind.retain(|id| *id != request_id);
         let mut blocks = Vec::with_capacity(pictures.len() + 2);
         if self.can_see {
@@ -522,6 +539,16 @@ impl Conn {
             self.mapper.flush(); // words after the end of a turn are not held back for the next one
             self.drain_records(&mut out);
         }
+        if self.can_swarm_rest() {
+            if !self.settled_rest {
+                self.rest_at.get_or_insert(now + SWARM_REST_SETTLE);
+            }
+        } else {
+            self.rest_at = None;
+            if !self.mapper.has_answered() || self.flights.is_empty() || self.mapper.rests() > 0 || !self.held.is_empty() || self.lives.asks() {
+                self.settled_rest = false;
+            }
+        }
         self.say_rest(&mut out);
         out
     }
@@ -605,6 +632,8 @@ impl Conn {
         self.held.clear(); // a request the turn left unanswered is over with it: the program does not wait for it any more
         self.mapper.forget_pending();
         self.refused = false;
+        self.rest_at = None;
+        self.settled_rest = false;
         (self.shorter.failed, self.shorter.heard, self.shorter.stops) = (false, false, false);
         self.mapper.turn_over();
         self.say_rest(out);
@@ -613,20 +642,41 @@ impl Conn {
         self.pump(out);
     }
 
-    /// Says when the agent begins to wait for its own work and when it stops. Its turn may stay open for days then, so what waited for the end of it goes in now, in its order (M33-P47).
+    fn can_swarm_rest(&self) -> bool {
+        self.phase == Phase::Ready
+            && self.flights.len() == 1
+            && self.flights[0].observed
+            && self.held.is_empty()
+            && self.mapper.has_answered()
+            && self.mapper.rests() == 0
+            && self.lives.holds()
+            && !self.lives.asks()
+            && !self.shorter.out.as_ref().is_some_and(|s| s.ours)
+            && self.shorter.told.is_none()
+    }
+
+    /// Says when the agent begins to wait for its own work and when it stops. Its turn may stay open for days then, so what waited for the end of it joins now, paced to `MAX_REST_PROMOTE` per cycle (M33-P47, M33-P99).
     fn say_rest(&mut self, out: &mut Vec<Effect>) {
         if self.shorter.out.as_ref().is_some_and(|sent| sent.ours) || self.shorter.told.is_some() {
             return; // (the words of the host are no work, and what runs is as it was)
         }
         let rests = self.mapper.rests();
-        if std::mem::replace(&mut self.rests, rests) != rests {
+        let prev_rests = std::mem::replace(&mut self.rests, rests);
+        let prev_swarm = std::mem::replace(&mut self.swarm_rested, self.settled_rest);
+        if prev_rests != rests {
             out.push(Effect::Rests(self.mapper.running()));
-            if rests > 0 {
-                self.shorter.failed &= !std::mem::take(&mut self.shorter.heard); // (what was said since has its answer)
-                self.queue.iter_mut().filter(|waiting| !waiting.compacts()).for_each(|waiting| waiting.joins = true);
-                self.pump(out);
-                self.say_rest(out);
+        }
+        if prev_swarm != self.settled_rest {
+            out.push(Effect::SwarmRests(self.settled_rest));
+        }
+        let entered = (rests > 0 && prev_rests != rests) || (self.settled_rest && !prev_swarm);
+        if entered {
+            self.shorter.failed &= !std::mem::take(&mut self.shorter.heard); // (what was said since has its answer)
+            for waiting in self.queue.iter_mut().filter(|waiting| !waiting.compacts()).take(MAX_REST_PROMOTE) {
+                waiting.joins = true;
             }
+            self.pump(out);
+            self.say_rest(out);
         }
     }
 
@@ -671,7 +721,7 @@ impl Conn {
 
     /// The moment a request that must be answered runs out, if one is waiting.
     pub fn due(&self) -> Option<Instant> {
-        self.deadline.map(|(at, _)| at).into_iter().chain(self.settles()).chain(self.shorter.seen).min()
+        self.deadline.map(|(at, _)| at).into_iter().chain(self.settles()).chain(self.shorter.seen).chain(self.rest_at).min()
     }
 
     pub fn expired(&mut self, now: Instant) -> Vec<Effect> {
@@ -681,6 +731,13 @@ impl Conn {
         }
         if self.settles().is_some_and(|at| at <= now) {
             self.settled(&mut out, now);
+        }
+        if self.rest_at.is_some_and(|at| at <= now) {
+            self.rest_at = None;
+            if self.can_swarm_rest() {
+                self.settled_rest = true;
+                self.say_rest(&mut out);
+            }
         }
         out
     }
@@ -693,6 +750,8 @@ impl Conn {
         }
         self.phase = Phase::Dead;
         self.deadline = None;
+        self.rest_at = None;
+        self.settled_rest = false;
         self.mapper.flush();
         self.drain_records(&mut out);
         self.fail_queue(&mut out);

@@ -368,7 +368,8 @@ impl Session {
     /// Change the state and remember when (the last known state keeps its time after a disconnect).
     /// A turn opens or closes, as the provider says; opening stamps the start, closing forgets it.
     pub fn set_busy(&mut self, busy: bool) {
-        if busy && !self.busy {
+        let was_busy = self.busy;
+        if busy && !was_busy {
             self.busy_since = now_secs();
             self.last_event_at = self.busy_since;
             self.last_active_at = self.busy_since.max(self.last_active_at);
@@ -376,7 +377,9 @@ impl Session {
         self.busy = busy;
         self.stopping &= busy;
         self.compacting &= busy;
-        self.resting = false;
+        if !busy || !was_busy {
+            self.resting = false;
+        }
     }
 
     /// An input was handed to a program that is at work and has not taken it up yet (M31-P07x). It is kept until the program says so (`advance_input`), so that a program that is started again gets it once more.

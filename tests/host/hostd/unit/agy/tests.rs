@@ -558,3 +558,52 @@ fn a_reply_that_was_held_back_is_not_lost_with_the_program() {
     let said = lines(&session);
     assert!(said.contains(&"[peer reply]".to_string()) && said.contains(&">> what is shown".to_string()), "and the record shows it: {said:?}");
 }
+
+/// A program that records whether each input used `join_input` or `send_input`.
+#[derive(Clone, Default)]
+struct JoinRecorder(Arc<Mutex<Vec<String>>>);
+
+impl lico_driver::Link for JoinRecorder {
+    fn send_input(&mut self, request_id: &str, _text: &str) -> Result<(), &'static str> {
+        self.0.lock().unwrap().push(format!("send:{request_id}"));
+        Ok(())
+    }
+    fn join_input(&mut self, request_id: &str, _text: &str) -> Result<(), &'static str> {
+        self.0.lock().unwrap().push(format!("join:{request_id}"));
+        Ok(())
+    }
+    fn stop(&mut self) {}
+    fn purge(&mut self) {}
+}
+
+#[test]
+fn swarm_rests_sets_resting_without_background_finishes_peer_turn_and_flushes_deferred_with_join() {
+    let shared = world("swarm_rest");
+    let session = session_of(&shared, "s9999999", 100);
+    let asker = session_of(&shared, "s8888888", 101);
+    let host = surface(&shared, &session);
+    let wire = loose(2);
+    let recorder = JoinRecorder::default();
+    let seen = || recorder.0.lock().unwrap().clone();
+    {
+        let mut s = session.lock().unwrap();
+        s.driver = Some(Box::new(recorder.clone()));
+        s.set_busy(true);
+        s.peer_turn.begin_call(&asker.lock().unwrap().id, None, 1);
+        s.peer_turn.on_record_question();
+        assert!(s.peer_turn.answers_a_session());
+        for (id, text) in [("p1", "first"), ("p2", "second"), ("p3", "third")] {
+            assert!(crate::calls::try_defer_peer_reply(&mut s, id, text, text, Origin::PeerReply));
+        }
+    }
+    host.apply(&wire.wire, 100, false, vec![Effect::SwarmRests(true)]);
+    {
+        let s = session.lock().unwrap();
+        assert!(s.resting && s.background == 0, "SwarmRests(true) sets resting with background == 0");
+        assert!(s.peer_turn.deferred_replies.is_empty(), "deferred replies must be flushed");
+        assert!(!s.peer_turn.answers_a_session(), "peer_turn.rests() must release the waiting peer turn");
+    }
+    assert_eq!(seen(), ["join:p1", "join:p2", "join:p3"], "all deferred replies flushed on SwarmRests(true) must use join_input");
+    host.apply(&wire.wire, 100, false, vec![Effect::SwarmRests(false)]);
+    assert!(!session.lock().unwrap().resting, "SwarmRests(false) clears resting when background == 0");
+}

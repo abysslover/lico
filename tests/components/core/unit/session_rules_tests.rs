@@ -81,6 +81,22 @@ fn a_turn_that_is_open_is_not_opened_again_and_closing_one_stamps_nothing() {
 }
 
 #[test]
+fn set_busy_preserves_resting_only_when_already_busy() {
+    let dir = scratch("resting");
+    let mut s = session(&dir, 0);
+    s.busy = true;
+    s.resting = true;
+    s.set_busy(true);
+    assert!(s.busy && s.resting, "repeated set_busy(true) while already busy must keep resting");
+    s.set_busy(false);
+    assert!(!s.busy && !s.resting, "set_busy(false) clears resting");
+    s.resting = true;
+    s.set_busy(true);
+    assert!(s.busy && !s.resting, "transitioning from !busy to busy clears resting");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn a_session_that_stops_running_forgets_the_exchange_between_agents_and_only_its_end_forgets_what_the_person_allowed() {
     let dir = scratch("state");
     let mut s = session(&dir, 0);

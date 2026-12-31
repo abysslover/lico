@@ -1,4 +1,4 @@
-# lico-calls 0.0.41: the specification
+# lico-calls 0.0.42: the specification
 
 **Purpose.** Implement session transfers, handoff formatting, agent `send` and `history` tools, pending human approvals, session input and mention routing, persistent Call Rooms, and continuation file builders, decoupled from `lico-host` via `CallsHost`.
 
@@ -48,6 +48,8 @@ The code was extracted from `src/host/hostd/src/` (`transfer_words.rs`, `peer_re
 Unit tests across `transfer`, `continuation`, `call_room::ops`, `calls`, `pending`, `mention`, and `history`, plus public contract tests in `tests/contract.rs`.
 
 ## Changes
+
+0.0.42: `Origin::Host` notices (and waiting `[from lico |` notices in `gives`) join running turns even when `peer_turn.answers_a_session()` is true without setting `turn.own`, and `flush_deferred` hoists `s.resting` before its loop so every deferred reply flushed while resting uses `join_input` (M33-P99).
 
 0.0.40: `transfer::send` and `transfer_words::kind_word` accept `kind == "broadcast"` (`broadcast` header tag), skip `before_peer_deliver`/`after_peer_deliver` Call Room and `peer_turn` hooks, and queue cleanly (`held`) on busy recipients via `PeerReply`/`PeerReplySession` origin without triggering Call Rooms or inline-mention fan-out (M33-P74).
 

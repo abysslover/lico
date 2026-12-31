@@ -253,3 +253,59 @@ fn resolve_image_tokens_expands_wire_text_while_keeping_transcript_clean() {
         assert!(record.iter().any(|l| l == ">> Vision [image_00000001]"), "vision transcript must keep clean token: {record:?}");
     });
 }
+
+#[test]
+fn host_notice_joins_running_peer_turn_and_does_not_mark_turn_own() {
+    let w = world(&[ONE]);
+    let program = Program(Default::default());
+    let given = program.0.clone();
+    let taken = || std::mem::take(&mut given.lock().unwrap().0);
+    w.with(ONE, |s| {
+        s.state = State::Running;
+        s.driver = Some(Box::new(program));
+        s.set_busy(true);
+        s.peer_turn.begin_call("s1", None, 1);
+        s.peer_turn.on_record_question();
+        assert!(s.peer_turn.answers_a_session());
+    });
+    send(&w.shared, ONE, None, "h1", "[from lico | decision]\napproved", Origin::Host, None).unwrap();
+    assert_eq!(taken(), ["joins [from lico | decision]\napproved"], "Origin::Host must join even when answers_a_session() is true");
+    w.with(ONE, |s| {
+        assert!(!s.peer_turn.turns.back().is_some_and(|t| t.own), "host notice must not set turn.own = true");
+    });
+    // Also verify waiting host notice in `gives` joins when re-sent.
+    w.with(ONE, |s| {
+        s.waiting.clear();
+        s.peer_turn.on_record_input(true);
+        assert!(s.wait("h2", "[from lico | decision]\nsecond".into()));
+        changed_in_a_turn(s);
+    });
+    assert_eq!(taken(), ["joins [from lico | decision]\nsecond"], "waiting host notice must join in gives()");
+    w.with(ONE, |s| {
+        assert!(!s.peer_turn.turns.back().is_some_and(|t| t.own), "waiting host notice must not set turn.own = true");
+    });
+}
+
+#[test]
+fn flush_deferred_while_busy_and_resting_sends_all_items_with_join_input() {
+    let w = world(&[ONE]);
+    let program = Program(Default::default());
+    let given = program.0.clone();
+    w.with(ONE, |s| {
+        s.state = State::Running;
+        s.driver = Some(Box::new(program));
+        s.set_busy(true);
+        for (id, text) in [("d1", "first"), ("d2", "second"), ("d3", "third")] {
+            assert!(crate::peer_reply::try_defer_peer_reply(s, id, text, text, Origin::PeerReply));
+        }
+        s.resting = true;
+        crate::peer_reply::flush_deferred(s);
+        assert!(s.peer_turn.deferred_replies.is_empty());
+        assert!(s.busy && s.resting, "resting stays true while flushing");
+    });
+    assert_eq!(
+        *given.lock().unwrap().0,
+        ["joins first", "joins second", "joins third"],
+        "all 3 deferred replies must use join_input when busy && resting"
+    );
+}

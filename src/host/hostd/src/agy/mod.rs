@@ -272,12 +272,22 @@ impl Surface for HostSurface {
                         asked_of = Some((s.id.clone(), s.settings.name.clone(), s.settings.worktree_repo.clone().or_else(|| s.settings.cwd.clone())));
                     }
                     Effect::Rests(calls) => {
-                        (s.resting, s.background) = (!calls.is_empty(), calls.len() as u32);
+                        s.background = calls.len() as u32;
                         let one = |(id, what)| crate::session::tasks::Task { id, what, kind: "tool", since: 0 };
                         s.tasks.run_now(calls.into_iter().map(one).collect(), crate::session::now_secs());
+                        s.resting = s.background > 0;
                         if s.resting {
                             let (sid, label) = (s.id.clone(), crate::transfer::session_label(&s));
                             peer_done.push(s.peer_turn.rests(&sid, label)); // the turn may never end: who asked is answered now (M33-P47)
+                            crate::calls::flush_deferred(&mut s);
+                            rests = Some(sid);
+                        }
+                    }
+                    Effect::SwarmRests(resting) => {
+                        s.resting = resting || s.background > 0;
+                        if resting {
+                            let (sid, label) = (s.id.clone(), crate::transfer::session_label(&s));
+                            peer_done.push(s.peer_turn.rests(&sid, label)); // swarm/helper turn stays open: who asked is answered now (M33-P99)
                             crate::calls::flush_deferred(&mut s);
                             rests = Some(sid);
                         }

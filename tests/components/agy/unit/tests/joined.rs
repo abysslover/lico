@@ -3,6 +3,7 @@
 //! sent before the first was taken up reach the model in any order.
 
 use super::*;
+use crate::conn::{MAX_REST_PROMOTE, SWARM_REST_SETTLE};
 use lico_driver::InputImage;
 
 fn say(text: &str) -> Value {
@@ -165,4 +166,91 @@ fn what_waited_for_the_end_of_the_turn_goes_in_when_the_agent_only_waits_for_its
     let third = sent(&closed)[0]["id"].clone();
     conn.agent(now, &reply(&second, json!({"stopReason": "end_turn"})), false);
     assert_eq!(prompts(&conn.agent(now, &reply(&third, json!({"stopReason": "end_turn"})), false)), ["/compact"], "a turn of its own");
+}
+
+fn swarm_call_done(id: &str) -> Value {
+    json!({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "sess-1", "update": {"sessionUpdate": "tool_call", "toolCallId": id, "kind": "other", "title": "Run swarm", "status": "completed"}}})
+}
+
+fn usage_update() -> Value {
+    json!({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "sess-1", "update": {"sessionUpdate": "usage_update", "used": 13, "size": 100}}})
+}
+
+#[test]
+fn swarm_holding_turn_settles_after_two_seconds_and_normal_end_turn_cancels_timer() {
+    let now = Instant::now();
+    // Case 1: settle timer expires after SWARM_REST_SETTLE -> emits SwarmRests(true) before pumping queued peer input.
+    let (mut conn, _first) = running(now);
+    assert!(prompts(&conn.input("p1", "peer msg")).is_empty());
+    conn.agent(now, &swarm_call_done("sw-1"), false);
+    conn.agent(now, &say("waiting on swarm"), false);
+    let before = conn.agent(now, &usage_update(), false);
+    assert!(!before.iter().any(|e| matches!(e, Effect::SwarmRests(_))), "no SwarmRests before settle timer");
+    assert_eq!(conn.due(), Some(now + SWARM_REST_SETTLE));
+    assert!(conn.expired(now + SWARM_REST_SETTLE - Duration::from_millis(1)).is_empty(), "not yet expired");
+    let settled = conn.expired(now + SWARM_REST_SETTLE);
+    let swarm_at = settled.iter().position(|e| matches!(e, Effect::SwarmRests(true))).expect("must emit SwarmRests(true)");
+    let sub_at = settled.iter().position(|e| matches!(e, Effect::Submitted(id) if id == "p1")).expect("must submit queued p1");
+    assert!(swarm_at < sub_at, "SwarmRests(true) must precede pumped submission");
+    assert_eq!(prompts(&settled), ["peer msg"]);
+
+    // Case 2: end_turn before settle timer cancels it cleanly with zero SwarmRests.
+    let (mut conn2, first2) = running(now);
+    conn2.agent(now, &swarm_call_done("sw-2"), false);
+    conn2.agent(now, &say("done soon"), false);
+    conn2.agent(now, &usage_update(), false);
+    assert_eq!(conn2.due(), Some(now + SWARM_REST_SETTLE));
+    let ended = conn2.agent(now, &reply(&first2, json!({"stopReason": "end_turn"})), false);
+    assert!(!ended.iter().any(|e| matches!(e, Effect::SwarmRests(_))), "normal end_turn cancels pending timer");
+    assert_eq!(conn2.due(), None);
+    assert!(conn2.expired(now + SWARM_REST_SETTLE).is_empty());
+}
+
+#[test]
+fn rest_promotion_paces_queue_to_max_rest_promote_per_cycle() {
+    let now = Instant::now();
+    let (mut conn, first) = running(now);
+    for i in 1..=10 {
+        assert!(prompts(&conn.input(&format!("p{i}"), &format!("msg {i}"))).is_empty());
+    }
+    let bg = json!({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "sess-1", "update": {"sessionUpdate": "tool_call", "toolCallId": "b", "kind": "other", "title": "schedule", "status": "in_progress"}}});
+    conn.agent(now, &bg, false);
+    conn.agent(now, &say("working"), false);
+    let rested = conn.agent(now, &usage_update(), false);
+    assert_eq!(prompts(&rested), ["msg 1"], "first promoted item goes in immediately");
+    let mut prev_id = first;
+    let mut cur_id = sent(&rested)[0]["id"].clone();
+    // Close each earlier prompt so promoted items 2..=4 join one by one, while items 5..=10 stay joins=false.
+    for expected in 2..=MAX_REST_PROMOTE {
+        conn.agent(now, &say("ok\n"), false);
+        let joined = conn.agent(now, &reply(&prev_id, json!({"stopReason": "end_turn"})), false);
+        assert_eq!(prompts(&joined), [format!("msg {expected}")], "promoted item {expected} joins");
+        prev_id = cur_id;
+        cur_id = sent(&joined)[0]["id"].clone();
+    }
+    conn.agent(now, &say("ok\n"), false);
+    let after_cap = conn.agent(now, &reply(&prev_id, json!({"stopReason": "end_turn"})), false);
+    assert!(prompts(&after_cap).is_empty(), "items #5..#10 must stay joins=false until the next rest cycle");
+    // Ensure cur_id is still open and unused warning isn't raised.
+    assert!(!cur_id.is_null());
+}
+
+#[test]
+fn handed_round_trips_settled_rest_and_defaults_false_for_older_builds() {
+    let now = Instant::now();
+    let (mut conn, _first) = running(now);
+    conn.agent(now, &swarm_call_done("sw-1"), false);
+    conn.agent(now, &say("resting"), false);
+    conn.agent(now, &usage_update(), false);
+    let settled = conn.expired(now + SWARM_REST_SETTLE);
+    assert!(settled.contains(&Effect::SwarmRests(true)));
+
+    let mut words = conn.said().unwrap();
+    assert_eq!(words["settled_rest"], json!(true));
+    let restored = Conn::of(&words).unwrap();
+    assert_eq!(restored.said().unwrap()["settled_rest"], json!(true));
+
+    words.as_object_mut().unwrap().remove("settled_rest");
+    let older = Conn::of(&words).unwrap();
+    assert_eq!(older.said().unwrap()["settled_rest"], json!(false));
 }

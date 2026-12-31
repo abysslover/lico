@@ -42,9 +42,10 @@ pub fn one_at_a_time(s: &Session) -> bool {
 /// A turn of `s` is over: hand its program the peer replies that were held back. The program of a driver keeps inputs in line by itself, so it gets them also when another input is there
 /// already: that one was there at every end of a turn when a third session kept asking, and thirteen messages stood for hours (2026-12-28). The others get one when they rest.
 pub fn flush_deferred(s: &mut Session) {
+    let resting = s.resting;
     while (!s.busy || s.driver.is_some()) && !one_at_a_time(s) {
         let Some(mut item) = s.peer_turn.deferred_replies.pop_front() else { break };
-        let (behind, joins) = (s.busy, s.busy && s.resting); // (an agent that only waits for its own work takes it into the turn that is open, M33-P47)
+        let (behind, joins) = (s.busy, s.busy && resting); // (an agent that only waits for its own work takes it into the turn that is open, M33-P47)
         if !behind && s.waiting.is_empty() { s.peer_turn.at_rest(); }
         s.peer_turn.next_reply_slot = item.reply_slot.take();
         let sent = if let Some(link) = s.driver.as_mut() {
