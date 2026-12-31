@@ -70,6 +70,8 @@ pub enum Icon {
     Phone,
     /// A framed node/activity monitor with a pulse line across it: opens `ncue` (`M33-P87`).
     Ncue,
+    /// Three stacked storage/catalog tier layers: opens `dcue` beside `ncue` (`M33-P93`).
+    Dcue,
     /// A folder-tab frame with bidirectional horizontal arrows inside it: the Relay tab (`M33-P87`).
     Relay,
     /// A tick inside a ring whose end is an arrowhead: decisions that are made by themselves (`M33-P48`).
@@ -122,6 +124,7 @@ impl Icon {
             Icon::Box => "box",
             Icon::Phone => "phone",
             Icon::Ncue => "ncue",
+            Icon::Dcue => "dcue",
             Icon::Relay => "relay",
             Icon::Decides => "decides",
         }
@@ -137,7 +140,7 @@ impl Icon {
         }
     }
 
-    pub const ALL: [Icon; 44] = [Icon::Phone, Icon::Ncue, Icon::Relay, Icon::Decides, Icon::Up, Icon::Folder, Icon::Sheet, Icon::TextSheet, Icon::Picture, Icon::Film, Icon::Sound, Icon::Box, Icon::Plus, Icon::Bot, Icon::Browser, Icon::Account, Icon::Claude, Icon::Codex, Icon::Local, Icon::Terminal, Icon::Agy, Icon::Key, Icon::Pencil, Icon::Star, Icon::Trash, Icon::TrashX, Icon::Back, Icon::Forward, Icon::Reload, Icon::Moon, Icon::Sun, Icon::Auto, Icon::Check, Icon::Cross, Icon::Copy, Icon::Paste, Icon::Level(2, 4), Icon::Search, Icon::Dashboard, Icon::ChatOnly, Icon::ChatDetail, Icon::ChatEvents, Icon::Fold, Icon::Unfold];
+    pub const ALL: [Icon; 45] = [Icon::Phone, Icon::Ncue, Icon::Dcue, Icon::Relay, Icon::Decides, Icon::Up, Icon::Folder, Icon::Sheet, Icon::TextSheet, Icon::Picture, Icon::Film, Icon::Sound, Icon::Box, Icon::Plus, Icon::Bot, Icon::Browser, Icon::Account, Icon::Claude, Icon::Codex, Icon::Local, Icon::Terminal, Icon::Agy, Icon::Key, Icon::Pencil, Icon::Star, Icon::Trash, Icon::TrashX, Icon::Back, Icon::Forward, Icon::Reload, Icon::Moon, Icon::Sun, Icon::Auto, Icon::Check, Icon::Cross, Icon::Copy, Icon::Paste, Icon::Level(2, 4), Icon::Search, Icon::Dashboard, Icon::ChatOnly, Icon::ChatDetail, Icon::ChatEvents, Icon::Fold, Icon::Unfold];
 }
 
 type Put<'a> = dyn FnMut(f32, f32, f32, f32, u32) + 'a;
@@ -592,6 +595,27 @@ pub fn draw(buf: &mut [u32], width: usize, height: usize, icon: Icon, r: Rect, i
             ];
             for pair in pts.windows(2) {
                 stroke(&mut put, pair[0], pair[1], pt, ink);
+            }
+        }
+        Icon::Dcue => {
+            // three stacked storage/catalog tier layers (hot top tier + warm/cold hollow tiers below)
+            let (lx, rx) = ((x0 + side * 0.06).round(), (x1 - side * 0.06).round());
+            let th = (side * 0.22).round().max(3.0);
+            let t = (side * 0.08).round().max(1.0);
+            let y_top = (y0 + side * 0.08).round();
+            let y_mid = (y0 + side * 0.39).round();
+            let y_bot = (y1 - side * 0.08 - th).round();
+            // Top tier: solid bar with an indicator notch cut on the right
+            put(lx, y_top, rx, y_top + th, ink);
+            let dot = (th * 0.42).round().max(1.0);
+            let dy = (y_top + (th - dot) * 0.5).round();
+            put((rx - th * 0.85).round(), dy, (rx - th * 0.85 + dot).round(), dy + dot, ground);
+            // Middle and bottom tiers: framed hollow storage layers
+            for ty in [y_mid, y_bot] {
+                put(lx, ty, rx, ty + th, ink);
+                if th > 2.0 * t {
+                    put(lx + t, ty + t, rx - t, ty + th - t, ground);
+                }
             }
         }
         Icon::Relay => {

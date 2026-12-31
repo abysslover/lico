@@ -247,7 +247,7 @@ changes = 9
 [[solid]]
 file = "components/gui-primitives/src/theme.rs"
 source = "58ffb93b4cd594c614263026b64652749348c8329ba45a5c0b0dc6899c9a2559"
-tests = "83319c32e246faad89fc9ab4e1695d2b71acda4bbe2af429951de774f34044e7"
+tests = "b6bd99d03dee536d32758b800180cca0735d1199c9d5abe99411ce49733694bf"
 changes = 9
 
 [[solid]]

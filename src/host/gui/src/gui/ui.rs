@@ -118,7 +118,7 @@ pub struct UiState {
     pub menu_geom: MenuGeom,
     pub toolbar_geom: toolbar::ToolbarGeom,
     pub(crate) files_back: Option<Box<super::panel::files_ui::Explorer>>, // the files window that a question of its own stands over (`files_press.rs`)
-    pub tab_scroll: usize, pub tab_ensure_visible: bool, pub tab_drag: Option<tab_drag::TabDrag>, pub folder_tabs: folder_tabs::FolderTabs, pub tabs_geom: tabs::TabsGeom, pub telemetry_geom: telemetry::TelemetryGeom, pub sidebar: super::sidebar::SidebarState, pub calls: super::call_view::CallViewState, pub voice: super::voice::VoiceState, pub ncue: toolbar::NcueState, pub mention: super::mention_popup::MentionPopupState, pub sandbox: Option<super::sandbox_ui::SandboxUi>, pub expanded_tools: std::collections::HashSet<(String, i64)>, pub block_fold: super::block_fold::State, pub theme: super::theme_host::State, pub language: lico_gui_primitives::lang::Lang, pub(crate) lang_box: super::lang_box::LangBox, pub links: filelink::State,
+    pub tab_scroll: usize, pub tab_ensure_visible: bool, pub tab_drag: Option<tab_drag::TabDrag>, pub folder_tabs: folder_tabs::FolderTabs, pub tabs_geom: tabs::TabsGeom, pub telemetry_geom: telemetry::TelemetryGeom, pub sidebar: super::sidebar::SidebarState, pub calls: super::call_view::CallViewState, pub voice: super::voice::VoiceState, pub ncue: toolbar::CompanionState, pub dcue: toolbar::CompanionState, pub mention: super::mention_popup::MentionPopupState, pub sandbox: Option<super::sandbox_ui::SandboxUi>, pub expanded_tools: std::collections::HashSet<(String, i64)>, pub block_fold: super::block_fold::State, pub theme: super::theme_host::State, pub language: lico_gui_primitives::lang::Lang, pub(crate) lang_box: super::lang_box::LangBox, pub links: filelink::State,
     pub ticks: u64, pub said: super::state_line::Said, // the state line written last (`M30-P05`)
     pub copied: u64,
     pub clip_tx: Option<mpsc::Sender<clip::Job>>,
@@ -268,7 +268,7 @@ impl App {
 
     pub(crate) fn ui_tick(&mut self) {
         self.ui.ticks += 1;
-        if self.ui.ncue.poll_exited() {
+        if self.ui.ncue.poll_exited() || self.ui.dcue.poll_exited() {
             self.dirty = true;
         }
         self.panel_tick(); self.provider_install_tick(); self.words_tick(); self.host_notice_tick(); self.host_silence_tick();
@@ -551,8 +551,8 @@ impl App {
             self.ui.sel = None; // Esc with a selection only drops the selection
         } else if self.ed.clear_selection() {
         } else if self.drop_chip() || !self.preedit.is_empty() || repeat { // a picture waiting in the box goes first; a key held down does one thing
-        } else if self.close_ncue() {
-            // While ncue is open, Esc closes ncue first without interrupting a running turn or leaving the session (`M33-P90`)
+        } else if self.close_ncue() || self.close_dcue() {
+            // While a companion window (ncue/dcue) is open, Esc closes it first without interrupting a running turn or leaving the session (`M33-P90`, `M33-P93`)
         } else if !self.ed.is_empty() {
         } else if self.turn_runs() {
             self.turn_stop(); // the session works: Esc ends the turn and nothing else (`M31-P07r`)

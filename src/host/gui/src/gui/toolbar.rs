@@ -170,6 +170,7 @@ pub(super) fn ground(id: &str) -> u32 {
         "new_browser" | "new_terminal" => 0xFF30_2E48,
         "dashboard" => 0xFF42_3724,
         "ncue" => 0xFF20_3846,
+        "dcue" => 0xFF20_3D36,
         "words" => 0xFF25_3545,
         "call_tab" | "voice" | "fold_answers" | "chat_verbosity" | "theme" => 0xFF2C_2F34,
         _ => 0xFF23_2E3E,
@@ -192,60 +193,66 @@ fn around(x: f32, w: f32, at: f32, wide: f32, gap: f32) -> f32 {
     if x + w + gap > at && x < at + wide + gap { at + wide + gap } else { x }
 }
 
-/// Tracks the single `ncue` monitor window launched from the toolbar so clicking the icon again toggles it closed (`M33-P90`).
+/// Tracks a single companion GUI (`ncue` or `dcue`) launched from the toolbar so clicking again toggles it closed (`M33-P90`, `M33-P93`).
 #[derive(Default)]
-pub struct NcueState {
+pub struct CompanionState {
     pub(crate) child: Option<std::process::Child>,
 }
 
-impl NcueState {
-    pub(crate) fn is_open(&self) -> bool {
-        self.child.is_some()
-    }
+impl CompanionState {
+    pub(crate) fn is_open(&self) -> bool { self.child.is_some() }
 
-    /// Reaps an externally closed `ncue` process; returns `true` when the active state changed.
     pub(crate) fn poll_exited(&mut self) -> bool {
         let done = self.child.as_mut().is_some_and(|c| matches!(c.try_wait(), Ok(Some(_)) | Err(_)));
-        if done {
-            self.child = None;
-        }
+        if done { self.child = None; }
         done
     }
 
-    /// Closes the tracked `ncue` instance if still alive; returns `true` if a live instance was closed.
     pub(crate) fn close(&mut self) -> bool {
         self.poll_exited();
         let Some(child) = self.child.take() else { return false };
-        stop_ncue_child(child);
+        stop_companion_child(child);
         true
     }
 }
 
-impl Drop for NcueState {
+impl Drop for CompanionState {
     fn drop(&mut self) {
-        if let Some(child) = self.child.take() {
-            stop_ncue_child(child);
-        }
+        if let Some(child) = self.child.take() { stop_companion_child(child); }
     }
 }
 
-fn stop_ncue_child(mut child: std::process::Child) {
+#[cfg(windows)]
+fn hide_console(cmd: &mut std::process::Command) {
+    use std::os::windows::process::CommandExt;
+    cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+}
+
+#[cfg(not(windows))]
+fn hide_console(_cmd: &mut std::process::Command) {}
+
+fn stop_companion_child(mut child: std::process::Child) {
     std::thread::spawn(move || {
-        #[cfg(unix)]
-        {
-            let _ = std::process::Command::new("kill")
-                .args(["-TERM", &child.id().to_string()])
-                .stdin(std::process::Stdio::null())
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .status();
-            let deadline = std::time::Instant::now() + std::time::Duration::from_millis(400);
-            while std::time::Instant::now() < deadline {
-                if matches!(child.try_wait(), Ok(Some(_)) | Err(_)) {
-                    return;
-                }
-                std::thread::sleep(std::time::Duration::from_millis(20));
+        let mut grace = {
+            #[cfg(unix)]
+            {
+                let mut c = std::process::Command::new("kill");
+                c.args(["-TERM", &child.id().to_string()]);
+                c
             }
+            #[cfg(windows)]
+            {
+                let mut c = std::process::Command::new("taskkill");
+                c.args(["/PID", &child.id().to_string()]);
+                hide_console(&mut c);
+                c
+            }
+        };
+        let _ = grace.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(400);
+        while std::time::Instant::now() < deadline {
+            if matches!(child.try_wait(), Ok(Some(_)) | Err(_)) { return; }
+            std::thread::sleep(std::time::Duration::from_millis(20));
         }
         let _ = child.kill();
         let _ = child.wait();
@@ -270,59 +277,59 @@ impl App {
         self.project_dir().is_none().then_some("open a session in a folder first")
     }
 
-    fn ncue_caller_xy(&self) -> Option<String> {
+    fn caller_xy(&self) -> Option<String> {
         let w = self.window.as_ref()?;
         let pos = w.outer_position().ok()?;
         let size = w.outer_size();
-        let cx = i64::from(pos.x) + i64::from(size.width) / 2;
-        let cy = i64::from(pos.y) + i64::from(size.height) / 2;
-        Some(format!("{cx},{cy}"))
+        Some(format!("{},{}", i64::from(pos.x) + i64::from(size.width) / 2, i64::from(pos.y) + i64::from(size.height) / 2))
     }
 
-    pub(crate) fn close_ncue(&mut self) -> bool {
-        if self.ui.ncue.close() {
-            self.ui.flash = Some("Closed ncue.".into());
+    pub(crate) fn close_ncue(&mut self) -> bool { self.close_companion("ncue") }
+    pub(crate) fn close_dcue(&mut self) -> bool { self.close_companion("dcue") }
+
+    fn close_companion(&mut self, name: &str) -> bool {
+        let closed = if name == "dcue" { self.ui.dcue.close() } else { self.ui.ncue.close() };
+        if closed {
+            self.ui.flash = Some(format!("Closed {name}."));
             self.dirty = true;
-            return true;
         }
-        false
+        closed
     }
 
-    pub(crate) fn open_ncue(&mut self) {
-        if self.close_ncue() {
-            return;
-        }
-        let Some(bin) = super::super::voice::find_program("ncue") else {
-            self.ui.flash = Some("ncue not found on PATH".into());
+    pub(crate) fn open_ncue(&mut self) { self.open_companion("ncue", "NCUE_CALLER_XY"); }
+    pub(crate) fn open_dcue(&mut self) { self.open_companion("dcue", "DCUE_CALLER_XY"); }
+
+    fn open_companion(&mut self, name: &str, env_xy: &str) {
+        if self.close_companion(name) { return; }
+        let Some(bin) = super::super::voice::find_program(name) else {
+            self.ui.flash = Some(format!("{name} not found on PATH"));
             self.dirty = true;
             return;
         };
-        self.spawn_ncue_with(&bin);
+        self.spawn_companion_with(name, env_xy, &bin);
     }
 
     #[cfg(test)]
     pub(crate) fn toggle_ncue_with(&mut self, bin: &std::path::Path) {
-        if self.close_ncue() {
-            return;
-        }
-        self.spawn_ncue_with(bin);
+        if !self.close_ncue() { self.spawn_companion_with("ncue", "NCUE_CALLER_XY", bin); }
     }
 
-    fn spawn_ncue_with(&mut self, bin: &std::path::Path) {
+    #[cfg(test)]
+    pub(crate) fn toggle_dcue_with(&mut self, bin: &std::path::Path) {
+        if !self.close_dcue() { self.spawn_companion_with("dcue", "DCUE_CALLER_XY", bin); }
+    }
+
+    fn spawn_companion_with(&mut self, name: &str, env_xy: &str, bin: &std::path::Path) {
         let mut cmd = std::process::Command::new(bin);
-        cmd.arg("--fg")
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null());
-        if let Some(xy) = self.ncue_caller_xy() {
-            cmd.env("NCUE_CALLER_XY", xy);
-        }
+        cmd.arg("--fg").stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+        hide_console(&mut cmd);
+        if let Some(xy) = self.caller_xy() { cmd.env(env_xy, xy); }
         match cmd.spawn() {
             Ok(child) => {
-                self.ui.ncue.child = Some(child);
-                self.ui.flash = Some("Opened ncue.".into());
+                if name == "dcue" { self.ui.dcue.child = Some(child); } else { self.ui.ncue.child = Some(child); }
+                self.ui.flash = Some(format!("Opened {name}."));
             }
-            Err(e) => self.ui.flash = Some(format!("ncue failed to start: {e}")),
+            Err(e) => self.ui.flash = Some(format!("{name} failed to start: {e}")),
         }
         self.dirty = true;
     }
@@ -342,14 +349,11 @@ impl App {
         if let Some(word) = self.questions_word() {
             (dashboard.label, dashboard.active, dashboard.reason) = (word, true, None); // a question waits: the icon is lit, in every folder (`M31-P07m`)
         }
-        let mut ncue = icon_btn(
-            if self.ui.ncue.is_open() { "ncue monitor: open (click to close)" } else { "Open ncue monitor" },
-            "ncue",
-            Cmd::Ncue,
-            Icon::Ncue,
-        );
+        let mut ncue = icon_btn(if self.ui.ncue.is_open() { "ncue monitor: open (click to close)" } else { "Open ncue monitor" }, "ncue", Cmd::Ncue, Icon::Ncue);
         ncue.active = self.ui.ncue.is_open();
-        // Account + New session (robot icon, adjacent), (Open browser, Open terminal), [Dashboard, ncue] in the middle, and Search words + Relay + Voice + view controls at the right edge
+        let mut dcue = icon_btn(if self.ui.dcue.is_open() { "dcue catalog: open (click to close)" } else { "Open dcue catalog" }, "dcue", Cmd::Dcue, Icon::Dcue);
+        dcue.active = self.ui.dcue.is_open();
+        // Account + New session (robot icon, adjacent), (Open browser, Open terminal), [Dashboard, ncue, dcue] in the middle, and Search words + Relay + Voice + view controls at the right edge
         let mut out = vec![
             accounts,
             icon_btn("New session", "new_session", Cmd::NewSession, Icon::Bot),
@@ -357,6 +361,7 @@ impl App {
             icon_btn("Open terminal", "new_terminal", Cmd::NewTerminal, Icon::Terminal),
             after_gap(dashboard),
             ncue,
+            dcue,
         ];
         let in_files = self.ui.panel.as_ref().is_some_and(|p| p.step == super::super::panel::Step::Files);
         if in_files {
@@ -443,6 +448,7 @@ impl App {
                     | Cmd::NewTerminal
                     | Cmd::Dashboard
                     | Cmd::Ncue
+                    | Cmd::Dcue
                     | Cmd::Accounts
                     | Cmd::ToggleFoldAnswers
                     | Cmd::ToggleCallTab
@@ -608,15 +614,19 @@ impl App {
         let right_w = if theme_out || right_count == 0 { 0.0 } else { right_sum(gap, group_gap) - gap * s };
         let stop = edge - if theme_out || right_count == 0 { 0.0 } else { right_sum(gap, group_gap) + group_gap.min(right_sep) };
         let mut right_x = edge - right_w;
-        let center_pair = |b: &ToolBtn| matches!(b.id, "dashboard" | "ncue");
-        let wide = 2.0 * icon_w + gap * s;
+        let center_trio = |b: &ToolBtn| matches!(b.id, "dashboard" | "ncue" | "dcue");
+        let wide = 3.0 * icon_w + 2.0 * gap * s;
         let ends = |keep: fn(&ToolBtn) -> bool| tool_entries.iter().zip(&widths).filter(move |(b, _)| !b.at_right && keep(b)).map(|(_, w)| *w);
-        let icons_end = tx + ends(|b| b.icon.is_some() && !matches!(b.id, "dashboard" | "ncue")).map(|w| w + gap * s).sum::<f32>() + left_groups * group_gap;
+        let icons_end = tx + ends(|b| b.icon.is_some() && !matches!(b.id, "dashboard" | "ncue" | "dcue")).map(|w| w + gap * s).sum::<f32>() + left_groups * group_gap;
         let after: Vec<f32> = ends(|b| b.icon.is_none()).map(|w| w + pad * s).collect();
         let middle = dashboard_at(width as f32, wide, icons_end, &after, gap * s, stop);
         self.ui.toolbar_geom.ids.extend(tool_entries.iter().map(|b| b.id));
         for (i, btn) in tool_entries.iter().enumerate() {
-            let centred = middle.filter(|_| center_pair(btn)).map(|at| if btn.id == "ncue" { at + icon_w + gap * s } else { at });
+            let centred = middle.filter(|_| center_trio(btn)).map(|at| match btn.id {
+                "ncue" => at + icon_w + gap * s,
+                "dcue" => at + 2.0 * (icon_w + gap * s),
+                _ => at,
+            });
             let bw = if btn.icon.is_some() { icon_w } else { widths[i] + pad * s };
             if btn.at_right && theme_out {
                 self.ui.toolbar_geom.rects.push([0.0; 4]);

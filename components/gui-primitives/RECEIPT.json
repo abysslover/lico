@@ -1,29 +1,29 @@
 {
   "component": "lico-gui-primitives",
   "cost": {
-    "batch_compile_s": 7.7,
-    "batch_size": 18,
+    "batch_compile_s": 55.5,
+    "batch_size": 3,
     "budget": {
       "mib": 256,
       "seconds": 30
     },
-    "compile_s": 0.4,
+    "compile_s": 18.5,
     "peak_mib": 0.0,
     "wall_s": 0.01
   },
   "date": "2026-12-31",
-  "hash": "d82a750dbb407d40b5c3895eef483e993734425e9cb74dd0852e211182d48aba",
+  "hash": "2af75e5b317395be60267bfb3a54f9de65657b184937c05135b8923a61cb4a1f",
   "inputs": {
     "dependencies": [],
     "externals": [],
     "files": [
       [
         "Cargo.toml",
-        "de3d19704a28a5bc9031dce81a73bfcdfae2262b21a4eddae3746dd3281b8578"
+        "8c14bd1f0cd4a0157dcad72adf31e938ceb711231d819f4b2bd9c8f230c8ef82"
       ],
       [
         "SPEC.md",
-        "0ce884921264aafdad4a0f86466c30847caec001f4886d64ea6ccc4dafbd6123"
+        "d00d3107ae8b9517ca04fdd9ee318c50e8098b745a305241e02a9adbb922db8b"
       ],
       [
         "lang/en.txt",
@@ -31,7 +31,7 @@
       ],
       [
         "lang/ko.txt",
-        "5fbabb6d4a059cd3625973f7bce783fc15e99278052f8e68decad50d93045215"
+        "3c5b26639517adc1e1f403d710d9d9d51870bac7c1221cecde9d6c8f6576ec46"
       ],
       [
         "src/controls.rs",
@@ -39,7 +39,7 @@
       ],
       [
         "src/icons.rs",
-        "d3f264ad4d25379833db9bc0ca4aaa0a62204dff9843fb7fb0f1aedb6b7f8d1b"
+        "ce4bf3f3ec225a845d6c4f514c458025445eae745be1d56b142a86275e58309a"
       ],
       [
         "src/lang.rs",
@@ -71,11 +71,11 @@
       ],
       [
         "tests/components/gui-primitives/contract.rs",
-        "6b18db7249aef40deca2c46b93351ca44b1ee45899ce99e68a9fa7c935d02126"
+        "1f551c69a87729521864623d248e486e9787695e4401f8023cefe33e6ae35973"
       ],
       [
         "tests/components/gui-primitives/unit/icons_tests.rs",
-        "7994f7055e13561672e187a81f2763b2e5373d886b8e5fe01059556c41cb3680"
+        "a8c89b607b60381587052ffac0fb22817d1513af491bf58428b836747e5f0355"
       ],
       [
         "tests/components/gui-primitives/unit/lang_tests.rs",
@@ -107,7 +107,7 @@
     "ignored": 0,
     "passed": 55
   },
-  "surface_hash": "77c903a3b5397d3fc26544d2b0576d01a84937fe451b391636152f040d8bb00d",
+  "surface_hash": "d9126c775bedea14814948106c94b176d0eff5df19cef2223cbeda6a6943edcb",
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.54"
+  "version": "0.0.55"
 }

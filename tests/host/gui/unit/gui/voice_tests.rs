@@ -373,5 +373,25 @@ fn escape_closes_open_ncue_before_stopping_running_turn_or_leaving_session() {
     a.on_escape(false);
     assert!(a.session.is_empty());
 
+    // dcue toolbar toggle behaves identically: opens once with --fg, closes via Esc before stopping a turn, and closes on second click.
+    a.session = "s1".into();
+    a.ui.rows[0].activity = "working".into();
+    let btn = a.toolbar_entries().into_iter().find(|b| b.id == "dcue").unwrap();
+    assert!(!btn.active && btn.label == "Open dcue catalog");
+    a.toggle_dcue_with(&script);
+    assert!(a.ui.dcue.is_open() && a.ui.flash.as_deref() == Some("Opened dcue."));
+    let btn = a.toolbar_entries().into_iter().find(|b| b.id == "dcue").unwrap();
+    assert!(btn.active && btn.label == "dcue catalog: open (click to close)");
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while Instant::now() < deadline && fs::read_to_string(&log).unwrap_or_default().matches("ready").count() < 2 {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    a.on_escape(false);
+    assert!(!a.ui.dcue.is_open() && a.ui.flash.as_deref() == Some("Closed dcue.") && a.session == "s1");
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while Instant::now() < deadline && fs::read_to_string(&log).unwrap_or_default().matches("gone").count() < 2 {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+
     let _ = fs::remove_dir_all(&dir);
 }

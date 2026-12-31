@@ -213,8 +213,8 @@ fn files_toolbar_keeps_theme_at_14px_and_fits_all_panel_buttons_at_20px() {
         assert!(app.ui.toolbar_geom.rect_of(btn.id).is_some(), "14px missing {}", btn.id);
     }
     let acc_14 = app.ui.toolbar_geom.rect_of("accounts").unwrap();
-    // 12 icons (including 6 right-edge icons) + 6 text buttons compress `icon_fit` to 27.0 px at 1200x800 (above 25.0 px at 20px)
-    assert!(acc_14[3] - acc_14[1] >= 27.0, "{acc_14:?}");
+    // 13 icons (including 6 right-edge icons and 3 center icons) + 6 text buttons compress `icon_fit` to 24.0 px at 1200x800
+    assert!(acc_14[3] - acc_14[1] >= 24.0, "{acc_14:?}");
 
     app.apply_font_px(20);
     assert!(app.compose(&mut buf, 1200, 800, 0).is_some());
@@ -239,11 +239,12 @@ fn search_sits_on_the_right_before_call_tab_with_a_group_gap_and_stays_aligned_a
         let mut buf = vec![0u32; width * H];
         assert!(app.compose(&mut buf, width, H, 0).is_some());
         let rect = |id: &str| app.ui.toolbar_geom.rect_of(id).unwrap_or_else(|| panic!("width {width} missing {id}"));
-        let (browser, terminal, dashboard, ncue, words, call_tab, voice, fold, verbosity, theme) = (
+        let (browser, terminal, dashboard, ncue, dcue, words, call_tab, voice, fold, verbosity, theme) = (
             rect("new_browser"),
             rect("new_terminal"),
             rect("dashboard"),
             rect("ncue"),
+            rect("dcue"),
             rect("words"),
             rect("call_tab"),
             rect("voice"),
@@ -251,13 +252,16 @@ fn search_sits_on_the_right_before_call_tab_with_a_group_gap_and_stays_aligned_a
             rect("chat_verbosity"),
             rect("theme"),
         );
-        // External tools stay on the left, [Dashboard, ncue] pair in the middle, Search right-aligned just before Relay tab and Voice
-        assert!(browser[2] < terminal[0] && terminal[2] < dashboard[0] && dashboard[2] < ncue[0], "w={width}: left+center order");
-        assert!(ncue[2] < words[0], "w={width}: words right of ncue ({ncue:?} vs {words:?})");
+        // External tools stay on the left, [Dashboard, ncue, dcue] trio in the middle, Search right-aligned just before Relay tab and Voice
+        assert!(browser[2] < terminal[0] && terminal[2] < dashboard[0] && dashboard[2] < ncue[0] && ncue[2] < dcue[0], "w={width}: left+center order");
+        assert!(dcue[2] < words[0], "w={width}: words right of dcue ({dcue:?} vs {words:?})");
         assert!(words[2] < call_tab[0] && call_tab[2] < voice[0] && voice[2] < fold[0] && fold[2] < verbosity[0] && verbosity[2] < theme[0], "w={width}: right cluster order");
-        if width >= 1200 {
-            let pair_mid = (dashboard[0] + ncue[2]) * 0.5;
-            assert!((pair_mid - width as f32 * 0.5).abs() <= 2.0, "w={width}: [dashboard, ncue] centered ({pair_mid} vs {})", width as f32 * 0.5);
+        if width >= 1400 {
+            let trio_mid = (dashboard[0] + dcue[2]) * 0.5;
+            assert!((trio_mid - width as f32 * 0.5).abs() <= 2.0, "w={width}: [dashboard, ncue, dcue] centered ({trio_mid} vs {})", width as f32 * 0.5);
+        } else if width >= 1200 {
+            let trio_mid = (dashboard[0] + dcue[2]) * 0.5;
+            assert!((trio_mid - width as f32 * 0.5).abs() <= 10.0, "w={width}: [dashboard, ncue, dcue] near center without overlapping left tools ({trio_mid} vs {})", width as f32 * 0.5);
         }
         // Clear visual gap separating words from call_tab (> normal intra-group spacing at normal widths; compresses cleanly without overlap when ultra-narrow)
         let search_to_call = call_tab[0] - words[2];

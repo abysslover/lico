@@ -21,6 +21,8 @@ pub enum Cmd {
     Dashboard,
     /// Open the standalone `ncue` monitor beside Dashboard (`M33-P87`).
     Ncue,
+    /// Open the standalone `dcue` catalog beside `ncue` (`M33-P93`).
+    Dcue,
     NewBrowser,
     NewTerminal,
     NewLocalBrowser,
@@ -183,6 +185,7 @@ pub(crate) fn place_of(cmd: Cmd) -> Place {
         | Cmd::NewTerminal
         | Cmd::Dashboard
         | Cmd::Ncue
+        | Cmd::Dcue
         | Cmd::ToggleVoice
         | Cmd::Older
         | Cmd::Newer
@@ -452,6 +455,7 @@ impl App {
             Cmd::Words => self.words_toggle(),
             Cmd::Dashboard => self.dashboard_toggle(),
             Cmd::Ncue => self.open_ncue(),
+            Cmd::Dcue => self.open_dcue(),
             Cmd::ToggleVoice => self.toggle_voice(),
             Cmd::ReopenTab => self.browser_reopen(),
             Cmd::ForgetPages => self.browser_forget_pages(),

@@ -163,7 +163,7 @@ fn is_executable(path: &Path) -> bool {
     std::fs::metadata(path).is_ok_and(|m| m.is_file())
 }
 
-/// Resolves a binary name against `PATH` and then `$HOME/bin/<name>`.
+/// Resolves a binary name against `PATH`, sibling dir of `lico`, and `HOME`/`USERPROFILE` (`bin`, `.local/bin`, `.cargo/bin`).
 pub(super) fn find_program(name: &str) -> Option<PathBuf> {
     if name.is_empty() || name.contains('\0') || name.contains('\n') || name.contains('\r') {
         return None;
@@ -191,12 +191,26 @@ pub(super) fn find_program(name: &str) -> Option<PathBuf> {
             }
         }
     }
-    if let Some(home) = std::env::var_os("HOME") {
-        let bin = PathBuf::from(home).join("bin");
+    if let Some(exe_dir) = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)) {
         for cand in &file_candidates {
-            let full = bin.join(cand);
+            let full = exe_dir.join(cand);
             if is_executable(&full) {
                 return Some(full);
+            }
+        }
+    }
+    let homes: Vec<PathBuf> = [std::env::var_os("HOME"), std::env::var_os("USERPROFILE")]
+        .into_iter()
+        .flatten()
+        .map(PathBuf::from)
+        .collect();
+    for home in homes {
+        for bin in [home.join("bin"), home.join(".local").join("bin"), home.join(".cargo").join("bin")] {
+            for cand in &file_candidates {
+                let full = bin.join(cand);
+                if is_executable(&full) {
+                    return Some(full);
+                }
             }
         }
     }

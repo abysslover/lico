@@ -71,6 +71,7 @@ fn use_of(button: &ToolBtn) -> &'static str {
         "new_terminal" => "A shell in a tab",
         "dashboard" => "The questions that wait for your decision",
         "ncue" => "Open node and activity monitor",
+        "dcue" => "Open workspace and data catalog",
         "call_tab" => "What sessions relay to each other; a click shows or hides it",
         "voice" => "Live speech-to-text dictation into the chat box",
         "fold_answers" => "A click folds or opens the answers",

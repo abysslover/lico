@@ -125,17 +125,17 @@ fn the_account_icon_leads_the_toolbar_it_is_lit_while_there_is_no_account_and_th
         ids,
         vec![
             "accounts", "new_session", "new_browser", "new_terminal",
-            "dashboard", "ncue", "words", "call_tab", "voice", "fold_answers", "chat_verbosity", "theme",
+            "dashboard", "ncue", "dcue", "words", "call_tab", "voice", "fold_answers", "chat_verbosity", "theme",
         ]
     );
     let icons: Vec<&str> = buttons.iter().map(|b| b["icon"].as_str().unwrap()).collect();
     assert_eq!(
         icons,
-        vec!["account", "bot", "browser", "terminal", "dashboard", "ncue", "search", "relay", "phone", "unfold", "chat_only", "moon"]
+        vec!["account", "bot", "browser", "terminal", "dashboard", "ncue", "dcue", "search", "relay", "phone", "unfold", "chat_only", "moon"]
     );
     assert!(buttons[0]["label"].as_str().unwrap_or("").starts_with("Accounts: none yet"));
     let actives: Vec<bool> = buttons.iter().map(|b| b["active"].as_bool().unwrap()).collect();
-    assert_eq!(actives, vec![true, false, false, false, false, false, false, true, false, false, false, false]);
+    assert_eq!(actives, vec![true, false, false, false, false, false, false, false, true, false, false, false, false]);
 
     let sb = window.ui()["sidebar"].clone();
     let has_folder = !sb["cwd"].as_str().unwrap_or("").is_empty() && sb["global_scope"] != true;

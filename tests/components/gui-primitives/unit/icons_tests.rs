@@ -367,4 +367,11 @@ fn ncue_and_relay_icons_are_distinct_and_show_pulse_and_bidirectional_arrows() {
     assert!(!tab_row.is_empty() && tab_row.iter().all(|&x| x < 68), "relay has left tab ear: {tab_row:?}");
     // Two separate horizontal arrow pieces inside the hollow tab body (plus outer frame = 3 pieces).
     assert_eq!(pieces(&relay, 128), 3, "relay has outer tab frame and two horizontal arrows");
+
+    assert_eq!(Icon::Dcue.name(), "dcue");
+    let (dcue, _) = canvas_n(Icon::Dcue, 128);
+    assert_ne!(dcue, ncue);
+    assert_ne!(dcue, dash);
+    assert_ne!(dcue, canvas_n(Icon::Box, 128).0);
+    assert_eq!(pieces(&dcue, 128), 3, "dcue draws three separate stacked storage tier layers");
 }

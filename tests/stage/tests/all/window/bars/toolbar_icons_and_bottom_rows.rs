@@ -57,8 +57,8 @@ fn the_toolbar_has_its_icon_buttons_the_tab_row_has_none_and_no_word_says_global
     let icons: Vec<&str> = buttons.iter().map(|b| b["icon"].as_str().unwrap()).collect();
     let labels: Vec<&str> = buttons.iter().map(|b| b["label"].as_str().unwrap()).collect();
     let enabled: Vec<bool> = buttons.iter().map(|b| b["enabled"].as_bool().unwrap()).collect();
-    assert_eq!(ids, ["accounts", "new_session", "new_browser", "new_terminal", "dashboard", "ncue", "words", "call_tab", "voice", "fold_answers", "chat_verbosity", "theme"]);
-    assert_eq!(icons, ["account", "bot", "browser", "terminal", "dashboard", "ncue", "search", "relay", "phone", "unfold", "chat_only", "moon"]);
+    assert_eq!(ids, ["accounts", "new_session", "new_browser", "new_terminal", "dashboard", "ncue", "dcue", "words", "call_tab", "voice", "fold_answers", "chat_verbosity", "theme"]);
+    assert_eq!(icons, ["account", "bot", "browser", "terminal", "dashboard", "ncue", "dcue", "search", "relay", "phone", "unfold", "chat_only", "moon"]);
     assert_eq!(
         labels,
         [
@@ -68,6 +68,7 @@ fn the_toolbar_has_its_icon_buttons_the_tab_row_has_none_and_no_word_says_global
             "Open terminal",
             "Dashboard",
             "Open ncue monitor",
+            "Open dcue catalog",
             "Search words",
             "Relay tab: shown",
             "Voice input: off (click to dictate)",
@@ -76,7 +77,7 @@ fn the_toolbar_has_its_icon_buttons_the_tab_row_has_none_and_no_word_says_global
             "Theme: dark",
         ],
     );
-    assert_eq!(enabled, [true, true, true, true, has_folder, true, true, true, true, true, true, true]);
+    assert_eq!(enabled, [true, true, true, true, has_folder, true, true, true, true, true, true, true, true]);
     assert!(buttons.iter().all(|b| b["rect"].is_array()), "{buttons:?}");
 
     // M24-P09 / M24-P11g: square icons of 2 * (font + 5) * scale, placed below the menu bar.
@@ -93,17 +94,17 @@ fn the_toolbar_has_its_icon_buttons_the_tab_row_has_none_and_no_word_says_global
     }
     assert!(rects.windows(2).all(|pair| pair[0][2] <= pair[1][0]), "left to right, not overlapping: {rects:?}");
 
-    // Group gaps before Open browser (1), Dashboard (3), and Relay tab after Search words (6); tight inside groups; right-edge controls flush right.
+    // Group gaps before Open browser (1), Dashboard (3), and Relay tab after Search words (7); tight inside groups; right-edge controls flush right.
     let gap: Vec<f64> = rects.windows(2).map(|pair| pair[1][0] - pair[0][2]).collect();
     let half = want / 2.0;
-    assert!([1, 3, 6].into_iter().all(|i| gap[i] >= 0.45 * want), "group gaps: {gap:?} want={want}");
-    let inner = [0, 2, 4, 7, 8, 9, 10];
-    let group_min = [1, 3, 6].into_iter().map(|i| gap[i]).fold(f64::INFINITY, f64::min);
+    assert!([1, 3, 7].into_iter().all(|i| gap[i] >= 0.45 * want), "group gaps: {gap:?} want={want}");
+    let inner = [0, 2, 4, 5, 8, 9, 10, 11];
+    let group_min = [1, 3, 7].into_iter().map(|i| gap[i]).fold(f64::INFINITY, f64::min);
     let inner_max = inner.into_iter().map(|i| gap[i]).fold(f64::NEG_INFINITY, f64::max);
     assert!(inner.into_iter().all(|i| gap[i] < half) && group_min > inner_max, "no group gap inside a group: {gap:?} want={want}");
     let window_w = u["layout"]["window_size"][0].as_f64().unwrap();
     let last_right = rects.last().unwrap()[2];
-    assert!(gap[5] >= 0.45 * want && window_w - 12.0 * scale <= last_right && last_right <= window_w, "right-edge icons flush right: {rects:?} window_w={window_w}");
+    assert!(gap[6] >= 0.45 * want && window_w - 12.0 * scale <= last_right && last_right <= window_w, "right-edge icons flush right: {rects:?} window_w={window_w}");
 
     // The tab row holds tabs only; start screen has no "Global".
     let tabs = u["tabs"].as_object().unwrap();
@@ -132,7 +133,7 @@ fn the_toolbar_has_its_icon_buttons_the_tab_row_has_none_and_no_word_says_global
     window.key("Escape");
     window.until(|x| x["panel"].is_null());
 
-    window.click(centre(&buttons[6]["rect"]));
+    window.click(centre(&buttons[7]["rect"]));
     window.until(|x| x["panel"]["title"] == "Search words");
     window.key("Escape");
     window.until(|x| x["panel"].is_null());

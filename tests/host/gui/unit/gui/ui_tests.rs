@@ -93,7 +93,7 @@ fn local_exit_and_quit_slash_commands_dismiss_tab_without_sending_input_and_tool
     // the toolbar is the account icon and the four others, the sixth being the word search (and Copy while lines are selected); Send to session is the Session menu's entry (M22-P04)
     let send = |app: &super::super::App| app.menu_entries(1).into_iter().find(|e| e.cmd == super::super::menu::Cmd::SendTo).map(|e| e.reason);
     let btns = app.toolbar_entries();
-    assert_eq!(btns.iter().map(|b| b.id).collect::<Vec<_>>(), ["accounts", "new_session", "new_browser", "new_terminal", "dashboard", "ncue", "words", "call_tab", "voice", "fold_answers", "chat_verbosity", "theme"]);
+    assert_eq!(btns.iter().map(|b| b.id).collect::<Vec<_>>(), ["accounts", "new_session", "new_browser", "new_terminal", "dashboard", "ncue", "dcue", "words", "call_tab", "voice", "fold_answers", "chat_verbosity", "theme"]);
     let new_btn = btns.iter().find(|b| b.id == "new_session").unwrap();
     assert_eq!((new_btn.icon.map(super::icons::Icon::name), new_btn.label.as_str(), new_btn.reason, new_btn.gap_before, new_btn.at_right), (Some("bot"), "New session", None, false, false));
     let term_btn = btns.iter().find(|b| b.id == "new_terminal").unwrap();
@@ -190,7 +190,7 @@ fn the_dashboard_stands_in_the_middle_of_the_window_or_right_after_the_icons_and
     assert_eq!(dashboard_at(1920.0, 40.0, 640.0, &[200.0, 200.0, 200.0], 5.0, 1700.0), Some(940.0), "one before it, two behind it");
     assert_eq!(dashboard_at(1920.0, 40.0, 640.0, &[200.0, 200.0, 200.0], 5.0, 1390.0), Some(940.0));
     assert_eq!(dashboard_at(1920.0, 40.0, 640.0, &[200.0, 200.0, 200.0], 5.0, 1389.0), None, "a text button would fall off: it takes its place in the row");
-    let groups = [&["accounts"][..], &["new_session"], &["new_browser", "new_terminal"], &["dashboard"], &["ncue"], &["words"], &["call_tab", "voice", "fold_answers", "chat_verbosity", "theme"]];
+    let groups = [&["accounts"][..], &["new_session"], &["new_browser", "new_terminal"], &["dashboard"], &["ncue"], &["dcue"], &["words"], &["call_tab", "voice", "fold_answers", "chat_verbosity", "theme"]];
     let grounds: std::collections::HashSet<u32> = groups.iter().map(|g| { assert!(g.iter().all(|id| ground(id) == ground(g[0]))); ground(g[0]) }).collect();
     assert_eq!(grounds.len(), groups.len(), "each group has a ground of its own");
     assert_eq!(ground("accounts"), 0xFF2D_4220, "accounts has light-green ground in dark mode");
