@@ -157,6 +157,7 @@ impl App {
             AsyncJob::ProviderInstallStart { .. } | AsyncJob::ProviderInstallStatus { .. } | AsyncJob::ProviderInstallCancel { .. } => self.on_provider_install_async(done.job, done.reply),
             AsyncJob::SessionMove { .. } | AsyncJob::ProjectMigrate { .. } => self.on_migrate_async(done.job, done.reply),
             AsyncJob::Fleet { op } => self.on_fleet_done(op, done.reply),
+            AsyncJob::PreviewOpen { name } => self.on_preview_open_done(&name, done.reply),
             AsyncJob::CallGet { .. } | AsyncJob::CallSay { .. } | AsyncJob::CallAction | AsyncJob::CallStart { .. } => self.on_call_async(done.job, done.reply),
         }
     }

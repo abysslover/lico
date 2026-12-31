@@ -116,6 +116,8 @@ fn word_of(action: &Action) -> [&'static str; 2] {
         Action::Files(FileSpot::Back) => ["Back", ""],
         Action::Files(FileSpot::Forward) => ["Forward", ""],
         Action::Files(FileSpot::Up) => ["Up one folder", ""],
+        Action::Files(FileSpot::OpenExternal) | Action::PathReveal => ["Open in system file manager", ""],
+        Action::LimitsClick(_) => ["Quota / reset details", "Click to view per-account reset times"],
         _ => ["", ""],
     }
 }
@@ -225,6 +227,7 @@ impl App {
             Action::Context(id) => under(self.marks_and_contexts(id)), // the `Ctx` of the line at the bottom
             Action::Tab(_) | Action::BrowserTab(_) | Action::TerminalTab(_) | Action::DashboardTab | Action::SearchTab => under(self.lines_of_tab(&hit.action)),
             Action::LanguageBox if self.lang_box_open() => None, // (it would lie over the list)
+            Action::LimitsClick(_) if self.ui.limits.is_open() => None,
             action => under(words(&word_of(action))),
         };
         said.filter(|s| !s.lines.is_empty())

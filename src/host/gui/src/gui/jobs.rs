@@ -80,6 +80,8 @@ pub(crate) enum AsyncJob {
     ProjectMigrate { req_id: u64, dry_run: bool, from: String, dir: String },
     /// Non-blocking fleet control IPC replies (`M33-P75`).
     Fleet { op: &'static str },
+    /// On-demand loopback universal file preview reply (`M33-P96`).
+    PreviewOpen { name: String },
 }
 
 pub(crate) struct AsyncDone {

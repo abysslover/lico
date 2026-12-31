@@ -83,12 +83,30 @@ impl TermHost for App {
     }
     fn preedit(&self) -> &str { &self.preedit }
     fn on_activate(&mut self) {
+        if !self.session.is_empty() {
+            self.ui.terminal_return = Some(self.session.clone());
+        }
         self.browser_enter("terminal");
         self.ui.browser.active = None;
         self.ui.browser.prompt = None;
     }
     fn on_drop(&mut self, clear_view: bool) {
-        if clear_view { self.view = None; }
+        if clear_view {
+            self.view = None;
+            let back = self.ui.terminal_return.take()
+                .filter(|id| self.ui.rows.iter().any(|r| r.session == *id && !r.tab_closed))
+                .or_else(|| {
+                    let now = self.workspace_now();
+                    self.ui.rows.iter()
+                        .filter(|r| !r.tab_closed && self.row_is_here(r, now.as_deref()))
+                        .max_by_key(|r| r.last_active_at)
+                        .map(|r| r.session.clone())
+                });
+            if let Some(id) = back {
+                self.switch_to(&id);
+                return;
+            }
+        }
         self.ui.composed = None;
         self.dirty = true;
     }

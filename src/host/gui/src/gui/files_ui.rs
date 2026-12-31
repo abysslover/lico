@@ -438,7 +438,7 @@ impl App {
         true
     }
 
-    pub(super) fn files_load_preview(&mut self, path: &str, delegate_binary: bool) -> bool {
+    pub(crate) fn files_load_preview(&mut self, path: &str, delegate_binary: bool) -> bool {
         let ssh_host = self.ui.panel.as_ref().and_then(|p| p.files.as_ref()).and_then(|ex| ex.ssh_host.clone());
         if let Some(host) = ssh_host {
             self.files_start_remote_preview(&host, path, false);

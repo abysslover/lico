@@ -89,7 +89,7 @@ impl App {
         let count = format!("{total} {}{more}{hidden}", if total == 1 { "item" } else { "items" });
         let picked = ex.selected_entry().filter(|e| e.kind == "file").map_or_else(String::new, |e| format!("     {} ({})", clip_cols(&e.name, 40), format_bytes(e.size)));
         let can = [(FileSpot::Back, Icon::Back, ex.trail.can_back()), (FileSpot::Forward, Icon::Forward, ex.trail.can_forward()), (FileSpot::Up, Icon::Up, ex.parent.is_some())];
-        let (parts, order) = (ex.crumbs(), ex.order);
+        let (parts, order, local) = (ex.crumbs(), ex.order, ex.ssh_host.is_none());
         let hover = self.ui.toolbar_geom.file_hover;
         let Some(fs) = self.font_system.as_mut() else { return };
         let swash = self.ui.list_swash.get_or_insert_with(SwashCache::new);
@@ -118,24 +118,35 @@ impl App {
             x = r[2] + 3.0 * air;
         }
         x += pad;
+        let ext_label = "Open folder";
+        let ext_w = if local { controls.width(fs, ext_label) + 2.0 * pad } else { 0.0 };
+        let crumbs_end = if local { (x1 - ext_w - pad).max(x) } else { x1 };
         let widths: Vec<f32> = parts.iter().map(|c| controls.width(fs, &c.label) + 2.0 * pad).collect();
         let gap = 2.0 * air;
         let cut = controls.width(fs, "\u{2026}") + pad;
-        let mut first = fit(&widths, gap, x1 - x);
+        let mut first = fit(&widths, gap, crumbs_end - x);
         if first > 0 {
-            first = fit(&widths, gap, x1 - x - cut);
-            controls.text(fs, swash, buf, width, height, x, ty(bar), x1 as i32, "\u{2026}", Color(DIM));
+            first = fit(&widths, gap, crumbs_end - x - cut);
+            controls.text(fs, swash, buf, width, height, x, ty(bar), crumbs_end as i32, "\u{2026}", Color(DIM));
             x += cut;
         }
         for (i, part) in parts.iter().enumerate().skip(first) {
             let spot = FileSpot::Crumb(i);
-            let r = [x, bar.0, (x + widths[i]).min(x1), bar.1 - 2.0 * air];
+            let r = [x, bar.0, (x + widths[i]).min(crumbs_end), bar.1 - 2.0 * air];
             controls::fill(buf, width, height, r, if i + 1 == parts.len() || hover == Some(spot) { LIT } else { FILL });
             let own = lico_gui_primitives::lang::as_is();
             controls.text(fs, swash, buf, width, height, r[0] + pad, ty(bar) - air, r[2] as i32, &part.label, Color(INK));
             drop(own);
             spots.push((spot, r));
             x = r[2] + gap;
+        }
+        if local {
+            let spot = FileSpot::OpenExternal;
+            let r = [(x1 - ext_w).max(crumbs_end), bar.0, x1, bar.1 - 2.0 * air];
+            let fill = if hover == Some(spot) { LIT } else { FILL };
+            controls::fill(buf, width, height, r, fill);
+            controls.text(fs, swash, buf, width, height, r[0] + pad, ty(bar) - air, r[2] as i32, ext_label, Color(INK));
+            spots.push((spot, r));
         }
 
         // the headings: a press orders the list by the column

@@ -81,6 +81,8 @@ mod http_api; // the listener of the control API over loopback (M28-P07d): the t
 pub mod ident;
 pub mod image_store;
 pub mod ipc;
+pub mod preview_html;
+pub mod preview_srv;
 mod llm;
 mod lifecycle;
 mod limits; // what is left of the limits of every program, for the last line of the window (M31-P16)

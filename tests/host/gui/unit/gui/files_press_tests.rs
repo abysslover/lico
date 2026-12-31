@@ -44,11 +44,13 @@ fn three() -> Vec<FileItem> {
 #[test]
 fn what_is_drawn_is_what_a_press_there_means() {
     let app = window(None, three());
-    for spot in [FileSpot::Up, FileSpot::Crumb(0), FileSpot::Heading(0), FileSpot::Heading(1), FileSpot::Heading(2), FileSpot::Entry(0), FileSpot::Entry(1), FileSpot::Entry(2)] {
+    for spot in [FileSpot::Up, FileSpot::Crumb(0), FileSpot::OpenExternal, FileSpot::Heading(0), FileSpot::Heading(1), FileSpot::Heading(2), FileSpot::Entry(0), FileSpot::Entry(1), FileSpot::Entry(2)] {
         let (x, y) = middle(&app, spot);
         assert_eq!(app.ui.controls.hit_at(x, y), Some(Action::Files(spot)));
     }
     assert!(!app.ui.toolbar_geom.files.iter().any(|(s, _)| matches!(s, FileSpot::Back | FileSpot::Forward)), "there is no folder to go back to yet");
+    let far = window(Some("box"), three());
+    assert!(!far.ui.toolbar_geom.files.iter().any(|(s, _)| *s == FileSpot::OpenExternal), "SSH remote files hide Open folder button");
 }
 
 #[test]
@@ -69,17 +71,19 @@ fn the_menu_opens_over_an_entry_and_over_the_empty_ground() {
     let (x, y) = middle(&app, FileSpot::Entry(2));
     assert!(app.files_menu_at(x, y));
     assert_eq!(app.files_ref().unwrap().cursor, 2, "the entry under the pointer is the selected one");
-    assert_eq!(labels(&app)[..6].iter().map(|l| l.0).collect::<Vec<_>>(), ["Open", "Show as text", "Open terminal here", "Copy path", "Rename", "Delete"]);
+    assert_eq!(labels(&app)[..7].iter().map(|l| l.0).collect::<Vec<_>>(), ["Open", "Show as text", "Open terminal here", "Open in file manager", "Copy path", "Rename", "Delete"]);
 
     let mut empty = window(None, Vec::new());
     assert!(empty.files_menu_at(W as f32 * 0.6, H as f32 * 0.5), "far under the last line of an empty folder as well");
-    assert_eq!(labels(&empty), [("New folder", true), ("Open terminal here", true), ("Copy path", true)]);
+    assert_eq!(labels(&empty), [("New folder", true), ("Open terminal here", true), ("Open in file manager", true), ("Copy path", true)]);
 
     let mut far = window(Some("box"), three());
     let (x, y) = middle(&far, FileSpot::Entry(1));
     assert!(far.files_menu_at(x, y));
     let usable: Vec<_> = labels(&far).into_iter().filter(|l| l.1).map(|l| l.0).collect();
     assert_eq!(usable, ["Open", "Show as text", "Open terminal here", "Copy path"], "nothing is changed on another computer");
+    let reveal_item = far.ui.sidebar.dirmenu.as_ref().unwrap().items.iter().find(|i| i.kind == Kind::Reveal).unwrap();
+    assert_eq!(reveal_item.reason, Some("it is on another computer"));
 }
 
 #[test]

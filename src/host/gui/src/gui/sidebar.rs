@@ -549,13 +549,12 @@ impl App {
             }
             _ if host.is_none() && super::runnable::command(std::path::Path::new(&full)).is_some() => self.file_menu_open(full.into(), None),
             _ if item.external => {
-                if let Some(h) = host {
-                    self.ui.flash = Some(format!(
-                        "Remote non-text file on ssh:{h} ({}) — local opener applies to local files.",
-                        item.name
-                    ));
-                } else {
-                    self.sidebar_open_external(&full, &item.name);
+                if !self.open_file_smart(host.as_deref(), &full, &item.name) {
+                    if let Some(h) = host {
+                        self.ui.flash = Some(format!("Remote non-text file on ssh:{h} ({}) — local opener applies to local files.", item.name));
+                    } else {
+                        self.sidebar_open_external(&full, &item.name);
+                    }
                 }
                 self.dirty = true;
             }

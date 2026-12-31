@@ -10,7 +10,7 @@ use crate::core::Shared;
 use crate::session::State;
 
 /// Operations an agent session (or any descendant process it spawns) may never invoke over IPC.
-pub(super) const AGENT_DENIED_OPS: &[&str] = &["host.renew", "session.focus"];
+pub(super) const AGENT_DENIED_OPS: &[&str] = &["host.renew", "session.focus", "preview.open"];
 
 /// Maximum parent-PID hops walked when checking whether a socket peer belongs to a session tree.
 const MAX_HOPS: usize = 24;

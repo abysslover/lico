@@ -13,6 +13,7 @@ use super::{editor, App};
 
 /// The columns kept at the right edge of a cut path for `click: copy`.
 const MARK: &str = "click: copy";
+const REVEAL_LABEL: &str = "Open";
 
 #[derive(Default)]
 pub(crate) struct PathBar {
@@ -21,7 +22,25 @@ pub(crate) struct PathBar {
     rect: Option<Rect>,
     hint_rect: Option<Rect>,
     telem_rect: Option<Rect>,
+    reveal_rect: Option<Rect>,
     cols: usize,
+}
+
+/// Returns a local filesystem path suitable for OS file-manager reveal, or `None` for virtual/remote paths.
+pub(crate) fn local_reveal_path(text: &str) -> Option<String> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() || trimmed.starts_with("lico://") || trimmed.starts_with("local://") || trimmed.starts_with("ssh:") {
+        return None;
+    }
+    let candidate = trimmed.split(" (local://").next().unwrap_or(trimmed).trim();
+    if candidate.starts_with('/') {
+        return Some(candidate.to_string());
+    }
+    let bytes = candidate.as_bytes();
+    if bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && matches!(bytes[2], b'\\' | b'/') {
+        return Some(candidate.to_string());
+    }
+    None
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -154,50 +173,83 @@ impl App {
         changed
     }
 
-    /// A click on the bar copies the whole text.
+    /// A click on the bar copies the whole text; the right-edge button reveals a local path in the OS file manager.
     pub(crate) fn path_click(&mut self, action: &Action) -> bool {
-        if *action != Action::PathCopy {
-            return false;
+        match action {
+            Action::PathCopy => {
+                let (text, _) = self.path_now();
+                if !text.is_empty() {
+                    self.copy_text(text);
+                }
+                true
+            }
+            Action::PathReveal => {
+                let (text, _) = self.path_now();
+                if let Some(path) = local_reveal_path(&text) {
+                    let is_dir = std::path::Path::new(&path).is_dir();
+                    self.ui.flash = Some(super::reveal::reveal_status(&path, is_dir));
+                    self.dirty = true;
+                }
+                true
+            }
+            _ => false,
         }
-        let (text, _) = self.path_now();
-        if !text.is_empty() {
-            self.copy_text(text);
-        }
-        true
     }
 
     pub(super) fn path_bar_json(&self) -> Value {
         let (text, source) = self.path_now();
         let bar = &self.ui.path_bar;
         let (shown, cut) = fit(&text, bar.cols.max(20));
-        json!({"text": text, "shown": shown, "cut": cut, "source": source.name(), "cols": bar.cols, "rect": bar.rect, "hint_rect": bar.hint_rect, "telem_rect": bar.telem_rect})
+        json!({"text": text, "shown": shown, "cut": cut, "source": source.name(), "cols": bar.cols, "rect": bar.rect, "hint_rect": bar.hint_rect, "telem_rect": bar.telem_rect, "reveal_rect": bar.reveal_rect})
     }
 
     /// Draws the bar on the row `bar_y`; the hint row is the last row, below it.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn draw_path_bar(&mut self, buf: &mut [u32], width: usize, height: usize, bar_y: f32, lh: f32, s: f32, telem: Option<Rect>) {
         let (text, _) = self.path_now();
+        let reveal = local_reveal_path(&text);
         let char_w = (self.char_w() * s).max(1.0);
-        let cols = (((width as f32) - 8.0 * s) / char_w).max(10.0) as usize;
-        let (shown, cut) = fit(&text, cols);
         let bar = [0.0, bar_y, width as f32, (bar_y + lh).min(height as f32)];
         self.ui.path_bar.rect = Some(bar);
         self.ui.path_bar.hint_rect = Some([0.0, bar[3], width as f32, height as f32]);
         self.ui.path_bar.telem_rect = telem;
-        self.ui.path_bar.cols = cols;
-        let (Some(fs), swash) = (self.font_system.as_mut(), self.ui.list_swash.get_or_insert_with(cosmic_text::SwashCache::new)) else { return };
+        self.ui.path_bar.reveal_rect = None;
+        let (Some(fs), swash) = (self.font_system.as_mut(), self.ui.list_swash.get_or_insert_with(cosmic_text::SwashCache::new)) else {
+            self.ui.path_bar.cols = (((width as f32) - 8.0 * s) / char_w).max(10.0) as usize;
+            return;
+        };
         let controls = &mut self.ui.controls;
+        let pad_x = (6.0 * s).round();
+        let gap = (6.0 * s).round();
+        let btn_w = if reveal.is_some() { (controls.width(fs, REVEAL_LABEL) + 2.0 * pad_x).ceil() } else { 0.0 };
+        let usable_w = if reveal.is_some() { (width as f32 - 8.0 * s - btn_w - gap).max(10.0 * char_w) } else { width as f32 - 8.0 * s };
+        let cols = (usable_w / char_w).max(10.0) as usize;
+        self.ui.path_bar.cols = cols;
+        let (shown, cut) = fit(&text, cols);
+        let right_edge = if reveal.is_some() { width as f32 - btn_w - gap - 4.0 * s } else { width as f32 };
         super::controls::fill(buf, width, height, bar, 0xFF10_151C);
         super::controls::fill(buf, width, height, [0.0, bar_y, width as f32, bar_y + 1.0], 0xFF28_3444);
         let (ink, muted) = (cosmic_text::Color::rgb(0xC8, 0xD4, 0xE2), cosmic_text::Color::rgb(0x7C, 0x8C, 0xA0));
         let own = lico_gui_primitives::lang::as_is(); // an address
-        controls.text(fs, swash, buf, width, height, 4.0 * s, bar_y + s, i32::MAX, &shown, ink);
+        controls.text(fs, swash, buf, width, height, 4.0 * s, bar_y + s, right_edge as i32, &shown, ink);
         drop(own);
         if cut {
             let mw = controls.width(fs, MARK);
-            controls.text(fs, swash, buf, width, height, width as f32 - mw - 6.0 * s, bar_y + s, i32::MAX, MARK, muted);
+            let mx = (right_edge - mw - 6.0 * s).max(4.0 * s);
+            controls.text(fs, swash, buf, width, height, mx, bar_y + s, right_edge as i32, MARK, muted);
         }
         controls.target(bar, Action::PathCopy);
+        if reveal.is_some() {
+            let bx1 = width as f32 - 4.0 * s;
+            let bx0 = bx1 - btn_w;
+            let by0 = bar_y + s.max(1.0);
+            let by1 = (bar[3] - s.max(1.0)).max(by0 + 1.0);
+            let btn_rect = [bx0, by0, bx1, by1];
+            super::controls::fill(buf, width, height, btn_rect, 0xFF23_2E3E);
+            controls.text(fs, swash, buf, width, height, bx0 + pad_x, bar_y + s, bx1 as i32, REVEAL_LABEL, ink);
+            controls.target(btn_rect, Action::PathReveal);
+            self.ui.path_bar.reveal_rect = Some(btn_rect);
+        }
     }
 }
 

@@ -103,6 +103,17 @@ impl App {
         match spot {
             FileSpot::Entry(i) => self.files_press_entry(i),
             FileSpot::Ground | FileSpot::Shape | FileSpot::Link(_) => {}
+            FileSpot::OpenExternal => {
+                if ex.ssh_host.is_some() {
+                    self.files_say(lico_gui_primitives::lang::say("this machine only").into_owned());
+                    return;
+                }
+                let (path, is_dir) = match ex.selected_entry().filter(|e| e.kind == "file") {
+                    Some(file) => (child_path(&ex.cwd, &file.name), false),
+                    None => (ex.cwd.clone(), true),
+                };
+                self.files_say(super::super::reveal::reveal_status(&path, is_dir));
+            }
             FileSpot::Up => {
                 if let Some(up) = ex.parent.clone() {
                     self.files_go(&up, went);
@@ -175,7 +186,7 @@ impl App {
     }
 
     /// Hands a file to the program the system has for it (`LICO_OPEN_CMD` instead when it is set).
-    pub(super) fn open_external_target(&mut self, target: &str, display_name: &str) {
+    pub(crate) fn open_external_target(&mut self, target: &str, display_name: &str) {
         let custom = std::env::var("LICO_OPEN_CMD").ok().filter(|s| !s.trim().is_empty());
         if let Some(p) = self.ui.panel.as_mut() {
             p.last_error.clear();
@@ -243,8 +254,12 @@ impl App {
             return;
         }
         let Some(item) = ex.selected_entry().cloned() else { return };
+        let ssh = ex.ssh_host.clone();
         let full = child_path(&ex.cwd, &item.name);
-        match opening(&item.kind, &item.name, item.external, ex.ssh_host.is_some()) {
+        if item.kind == "file" && self.open_file_smart(ssh.as_deref(), &full, &item.name) {
+            return;
+        }
+        match opening(&item.kind, &item.name, item.external, ssh.is_some()) {
             Opening::Enter => self.files_go(&full, |ex, to| {
                 let from = ex.cwd.clone();
                 ex.trail.went(&from, to);
@@ -344,7 +359,12 @@ impl App {
         let here = far.then_some("it is on another computer");
         let work = here.or(self.ui.sidebar.archive_busy.then_some("an archive is being made"));
         let Some((name, kind)) = &target.row else {
-            return vec![line(Kind::NewFolder, "New folder", here), line(Kind::OpenTerminal, "Open terminal here", None), line(Kind::CopyPath, "Copy path", None)];
+            return vec![
+                line(Kind::NewFolder, "New folder", here),
+                line(Kind::OpenTerminal, "Open terminal here", None),
+                line(Kind::Reveal, "Open in file manager", here),
+                line(Kind::CopyPath, "Copy path", None),
+            ];
         };
         let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
         let held = here.or_else(|| target.entry().is_some_and(|e| dirops::protected(std::path::Path::new(&e), home.as_deref())).then_some("it is your home folder, or one above it"));
@@ -358,6 +378,7 @@ impl App {
         }
         if matches!(kind.as_str(), "dir" | "file") {
             lines.push(line(Kind::OpenTerminal, "Open terminal here", None));
+            lines.push(line(Kind::Reveal, "Open in file manager", here));
         }
         lines.extend([line(Kind::CopyPath, "Copy path", None), line(Kind::Rename, "Rename", held), line(Kind::Delete, "Delete", held)]);
         if let Some((format, _)) = archive::kind_of(name).filter(|_| kind == "file") {
@@ -374,6 +395,13 @@ impl App {
             Kind::Open => self.files_activate(),
             Kind::Look => self.files_show_here(),
             Kind::CopyPath => self.copy_text(target.entry().unwrap_or_else(|| target.folder.clone())),
+            Kind::Reveal => {
+                let (path, is_dir) = match &target.row {
+                    Some((_, kind)) if kind == "file" => (target.entry().unwrap_or_else(|| target.folder.clone()), false),
+                    _ => (target.folder.clone(), true),
+                };
+                self.files_say(super::super::reveal::reveal_status(&path, is_dir));
+            }
             Kind::OpenTerminal => match self.files_ref().and_then(|ex| ex.ssh_host.clone()) {
                 Some(host) => self.terminal_open_ssh(host, Some(target.folder.clone())),
                 None => self.terminal_open(Some(target.folder.clone())),
@@ -457,6 +485,7 @@ impl App {
                 FileSpot::Ground => ("ground", String::new()),
                 FileSpot::Shape => ("shape", String::new()),
                 FileSpot::Link(n) => ("link", self.files_link_to(*n).unwrap_or_default().to_string()),
+                FileSpot::OpenExternal => ("open_external", String::new()),
             };
             json!({"what": what, "name": name, "rect": rect})
         });

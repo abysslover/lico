@@ -26,6 +26,7 @@ pub(crate) enum Kind {
     Open,
     Look,
     CopyPath,
+    Reveal,
 }
 
 /// One line of the menu: what it does, its words, and why it cannot be used now (None: it can).
@@ -276,7 +277,7 @@ impl App {
             return self.files_menu_run(item.kind, &menu.target);
         }
         match item.kind {
-            Kind::Run | Kind::Open | Kind::Look | Kind::CopyPath => {}
+            Kind::Run | Kind::Open | Kind::Look | Kind::CopyPath | Kind::Reveal => {}
             Kind::OpenTerminal => match self.ui.sidebar.ssh_host.clone() {
                 Some(host) => self.terminal_open_ssh(host, Some(menu.target.folder)),
                 None => self.terminal_open(Some(menu.target.folder)),

@@ -131,7 +131,7 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
         "clipboard.done" => &["req", "ok"],
         "settings.set" => &[],
         "folder.git" | "folder.list" => &["cwd"],
-        "folder.read" => &["path"],
+        "folder.read" | "preview.open" => &["path"],
         "files.place" => &["session", "paths"],
         "session.search" | "find.words" => &["query"],
         _ => &["view"], // view.detach
@@ -242,11 +242,12 @@ pub fn valid_request(op: &str, request: &Map<String, Value>) -> bool {
             ("settings.set", "dir_history_idx") => in_range(value, 0, crate::host_settings::MAX_DIR_NAV as i64 - 1),
             ("settings.set", "dir_bookmarks") => crate::host_settings::valid_dir_bookmarks_array(value),
             ("folder.git", "cwd") => valid_str(value, 1024),
-            ("folder.list", "cwd") | ("folder.read", "path") => matches!(value, Value::String(s) if lico_util::shape::valid_path_shape(s)),
+            ("folder.list", "cwd") | ("folder.read" | "preview.open", "path") => matches!(value, Value::String(s) if lico_util::shape::valid_path_shape(s)),
+            ("preview.open", "mode") => matches!(value, Value::String(s) if matches!(s.as_str(), "auto" | "raw")),
             ("folder.list", "show_hidden") => value.is_boolean(),
             ("files.place", "session") => valid_str(value, 64),
             ("files.place", "paths") => crate::file_place::valid_paths(value),
-            ("folder.git" | "folder.list" | "folder.read", "ssh_host") => {
+            ("folder.git" | "folder.list" | "folder.read" | "preview.open", "ssh_host") => {
                 matches!(value, Value::Null) || matches!(value, Value::String(s) if crate::ssh_port::valid_ssh_host(s))
             }
             ("llm.discover", "ssh_host") => matches!(value, Value::String(s) if crate::ssh_port::valid_ssh_host(s)),
@@ -575,6 +576,7 @@ pub(crate) fn dispatch_request(shared: &Arc<Shared>, op: &str, request: &Map<Str
             Some(host) => crate::ssh_port::folder_read(shared, host, text(request, "path"), &crate::ssh_port::RemoteHostPort),
             None => crate::fsview::folder_read(shared, text(request, "path")),
         },
+        "preview.open" => crate::preview_srv::open_op(shared, request),
         "files.place" => crate::file_place::place(shared, session, &request["paths"]),
         "ssh.hosts" => crate::ssh_port::ssh_hosts(shared),
         "ssh.check" => crate::ssh_port::ssh_check(shared, text(request, "host")),

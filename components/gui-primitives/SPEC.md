@@ -1,4 +1,4 @@
-# lico-gui-primitives 0.0.55: the specification
+# lico-gui-primitives 0.0.56: the specification
 
 **Purpose.** Provide the Layer-0 rendering primitives for the Lico window: software pixel blitting and clipping, dark/light/system theme colour mapping, scroll-step shift planning, cached `cosmic-text` labels/buttons/hitboxes, and drawn pixel icons, with no dependency on the window state (`App`, `UiState`), host, or OS windowing crates.
 
@@ -37,6 +37,8 @@
 - 0.0.6 (M31-P07r): `Action::StopTurn`.
 
 ## Changes
+
+0.0.56: Added `Action::{LimitsClick, LimitsPopover, LimitsOpenUrl, PathReveal}` and `FileSpot::OpenExternal` plus Korean translations for the bottom-bar quota/reset popover (with official usage/reset page link) and OS file manager reveal actions (`M33-P94`, `M33-P95`).
 
 0.0.55: Added `Icon::Dcue` (3-tier stacked workspace/data catalog layers icon) for the centered `[Dashboard, ncue, dcue]` toolbar trio and Korean translations for `dcue` and companion toggle notices (`M33-P93`).
 

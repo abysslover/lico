@@ -67,6 +67,14 @@ pub enum Action {
     SandboxAct(u8),
     SandboxPick(usize),
     PathCopy,
+    /// Click on the right-edge reveal button of the bottom path bar (`M33-P95`).
+    PathReveal,
+    /// Left-click on a provider segment of the bottom status-bar limits line (`M33-P94`).
+    LimitsClick(String),
+    /// Click inside the floating quota/reset popover so it never passes through (`M33-P94`).
+    LimitsPopover,
+    /// Click on the usage/reset page button inside the quota popover (`M33-P94`).
+    LimitsOpenUrl(String),
     /// The box of the language at the right end of the menu row, and line `.0` of the list it opens (`M33-P61`).
     LanguageBox,
     LanguageItem(usize),
@@ -143,6 +151,8 @@ pub enum FileSpot {
     Shape,
     /// Link `.0` of the page that is shown.
     Link(usize),
+    /// Open the current folder (or reveal the selected file) in the system file manager (`M33-P95`).
+    OpenExternal,
 }
 
 /// The letters of a text that is not in the window's own plain ones (`M33`).

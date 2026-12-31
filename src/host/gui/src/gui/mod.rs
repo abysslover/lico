@@ -40,6 +40,8 @@ mod llm_find;
 mod llm_rows;
 mod local_rows;
 mod pathbar;
+mod openers;
+mod reveal;
 mod windowstate; mod lang_box; // the maximized start; the box of the language at the right end of the menu row
 mod native_prompt;
 

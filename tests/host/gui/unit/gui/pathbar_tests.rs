@@ -53,3 +53,38 @@ fn active_local_llm_and_ssh_terminal_show_their_own_place_over_sidebar_selection
     a.on_terminal_async(crate::gui::terminal::TermJob::Open, json!({"ok": 1, "tab": "t1", "cwd": "/remote/work", "ssh_host": "gpu-box", "cols": 80, "rows": 24}));
     assert_eq!(a.path_now(), ("ssh:gpu-box:/remote/work".into(), Source::Session));
 }
+
+#[test]
+fn local_reveal_path_accepts_local_paths_and_rejects_remote_or_virtual_places() {
+    assert_eq!(local_reveal_path("/work/app"), Some("/work/app".into()));
+    assert_eq!(local_reveal_path("/work/app (local://127.0.0.1:11434)"), Some("/work/app".into()));
+    assert_eq!(local_reveal_path("C:\\Users\\dev\\proj"), Some("C:\\Users\\dev\\proj".into()));
+    assert_eq!(local_reveal_path("D:/repo/app"), Some("D:/repo/app".into()));
+    assert_eq!(local_reveal_path("lico://home"), None);
+    assert_eq!(local_reveal_path("local://127.0.0.1:11434 (chat only, no folder)"), None);
+    assert_eq!(local_reveal_path("ssh:gpu-box:/srv/work"), None);
+    assert_eq!(local_reveal_path("gpu-box:/srv/work"), None);
+    assert_eq!(local_reveal_path(""), None);
+}
+
+#[test]
+fn draw_path_bar_places_reveal_button_only_for_local_paths_over_path_copy() {
+    let mut a = super::super::scroll_oracle::app(1.0, false);
+    let mut buf = vec![0u32; 1200 * 800];
+    a.ui.sidebar.cwd = "/srv/local_proj".into();
+    a.ui.sidebar.ssh_host = None;
+    a.ui.rows = vec![crate::gui::ui::Row { session: "s1".into(), cwd: "/srv/local_proj".into(), state: "idle".into(), ..Default::default() }];
+    a.session = "s1".into();
+    assert!(a.compose(&mut buf, 1200, 800, 0).is_some());
+    let btn = a.ui.path_bar.reveal_rect.expect("local path renders Open reveal button");
+    let bar = a.ui.path_bar.rect.unwrap();
+    assert!(btn[0] > bar[0] + 100.0 && btn[2] <= bar[2] && btn[1] >= bar[1] && btn[3] <= bar[3]);
+    assert_eq!(a.ui.controls.hit_at((btn[0] + btn[2]) * 0.5, (btn[1] + btn[3]) * 0.5), Some(Action::PathReveal));
+    assert_eq!(a.ui.controls.hit_at(bar[0] + 20.0, (bar[1] + bar[3]) * 0.5), Some(Action::PathCopy));
+
+    // Remote SSH path hides reveal button
+    a.ui.sidebar.ssh_host = Some("gpu-box".into());
+    a.ui.rows = vec![crate::gui::ui::Row { session: "s1".into(), ssh_host: "gpu-box".into(), cwd: "/srv/remote".into(), state: "idle".into(), ..Default::default() }];
+    assert!(a.compose(&mut buf, 1200, 800, 0).is_some());
+    assert!(a.ui.path_bar.reveal_rect.is_none());
+}
