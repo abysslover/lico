@@ -777,6 +777,8 @@ mod files_page_paint;
 pub(super) mod files_paint;
 #[path = "files_press.rs"]
 mod files_press;
+#[path = "files_rich.rs"]
+pub(super) mod files_rich;
 #[path = "files_render.rs"]
 mod files_render;
 #[path = "files_ui.rs"]

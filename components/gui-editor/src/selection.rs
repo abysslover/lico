@@ -284,6 +284,45 @@ impl<P> Editor<P> {
         }
     }
 
+    pub fn can_undo(&self) -> bool {
+        !self.undo.is_empty()
+    }
+
+    pub fn can_redo(&self) -> bool {
+        !self.redo.is_empty()
+    }
+
+    /// Atomically replaces byte range `start..end` with `insert` (single undo step, enforcing `MAX_TEXT`
+    /// and UTF-8 char boundaries) and selects `sel_start..sel_end` (or collapses the caret at `sel_end`
+    /// when `sel_start == sel_end`), bumping `stamp`.
+    pub fn replace_and_select(&mut self, start: usize, end: usize, insert: &str, sel_start: usize, sel_end: usize) -> bool {
+        if start > end || end > self.text.len() || !self.text.is_char_boundary(start) || !self.text.is_char_boundary(end) {
+            return false;
+        }
+        let new_len = self.text.len() - (end - start) + insert.len();
+        if new_len > crate::MAX_TEXT || sel_start > sel_end || sel_end > new_len {
+            return false;
+        }
+        let is_new_boundary = |pos: usize| {
+            if pos <= start {
+                self.text.is_char_boundary(pos)
+            } else if pos < start + insert.len() {
+                insert.is_char_boundary(pos - start)
+            } else {
+                self.text.is_char_boundary(end + (pos - start - insert.len()))
+            }
+        };
+        if !is_new_boundary(sel_start) || !is_new_boundary(sel_end) {
+            return false;
+        }
+        self.push_undo();
+        self.text.replace_range(start..end, insert);
+        self.cursor = sel_end;
+        self.edited();
+        self.anchor = (sel_start != sel_end).then_some(sel_start);
+        true
+    }
+
     pub fn undo(&mut self) -> bool {
         let Some(prev) = self.undo.pop_back() else { return false };
         if self.text.len() <= UNDO_BYTES {

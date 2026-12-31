@@ -66,3 +66,70 @@ fn draw_dressed_matches_dressed_width_and_pixels() {
     assert_eq!(buf1, buf2);
     assert_eq!(c2.shapes, 1, "draw_dressed should shape once");
 }
+
+#[test]
+fn md_fmt_all_ids_labels_and_file_spot_variant_are_unique_and_ordered() {
+    use std::collections::HashSet;
+    let expected = [
+        (MdFmt::H1, "h1", "H1"),
+        (MdFmt::H2, "h2", "H2"),
+        (MdFmt::H3, "h3", "H3"),
+        (MdFmt::Bold, "bold", "B"),
+        (MdFmt::Italic, "italic", "I"),
+        (MdFmt::Strike, "strike", "S"),
+        (MdFmt::Code, "code", "</>"),
+        (MdFmt::Quote, "quote", ">"),
+        (MdFmt::Bullet, "bullet", "-"),
+        (MdFmt::Ordered, "ordered", "1."),
+        (MdFmt::Check, "check", "[x]"),
+        (MdFmt::Link, "link", "Link"),
+        (MdFmt::Rule, "rule", "---"),
+        (MdFmt::Undo, "undo", "Undo"),
+        (MdFmt::Redo, "redo", "Redo"),
+    ];
+    let mut ids = HashSet::new();
+    let mut labels = HashSet::new();
+    assert_eq!(MdFmt::ALL.len(), expected.len());
+    for (got, (want, id, label)) in MdFmt::ALL.iter().copied().zip(expected) {
+        assert_eq!(got, want);
+        assert_eq!(got.id(), id);
+        assert_eq!(got.label(), label);
+        assert!(ids.insert(id), "duplicate id {id}");
+        assert!(labels.insert(label), "duplicate label {label}");
+        assert_eq!(FileSpot::Fmt(got), FileSpot::Fmt(want));
+    }
+    assert_ne!(FileSpot::Fmt(MdFmt::Bold), FileSpot::Fmt(MdFmt::Italic));
+    assert_ne!(FileSpot::Fmt(MdFmt::Undo), FileSpot::Edit);
+}
+
+#[test]
+fn switch_place_positions_knob_and_draw_switch_paints_track_and_knob() {
+    let off = switch_place(60.0, 10.0, 30.0, 1.0, false);
+    let on = switch_place(60.0, 10.0, 30.0, 1.0, true);
+    assert_eq!(off.track, on.track);
+    assert_eq!(off.hit, on.hit);
+    assert!(off.hit[0] <= off.track[0] && off.hit[2] >= off.track[2]);
+    assert!(off.hit[1] <= off.track[1] && off.hit[3] >= off.track[3]);
+    assert!(off.knob[0] > off.track[0] && off.knob[2] < off.track[2]);
+    assert!(on.knob[0] > off.knob[0] && on.knob[2] > off.knob[2]);
+    assert!(on.knob[2] < on.track[2]);
+
+    let (w, h) = (80, 40);
+    let bg = 0xFF10_1418;
+    let track = 0xFF3F_BF9F;
+    let knob = 0xFFEC_F1F8;
+    let mut buf = vec![bg; w * h];
+    draw_switch(&mut buf, w, h, on, track, knob);
+    let on_kc = ((on.knob[0] + on.knob[2]) * 0.5) as usize;
+    let on_tc = (on.track[0] + 6.0) as usize;
+    let cy = ((on.track[1] + on.track[3]) * 0.5) as usize;
+    assert_eq!(buf[cy * w + on_kc], crate::theme::tone(knob));
+    assert_eq!(buf[cy * w + on_tc], crate::theme::tone(track));
+    assert_eq!(buf[0], bg);
+
+    // Degenerate empty pill must be a no-op.
+    let before = buf.clone();
+    draw_pill(&mut buf, w, h, [10.0, 10.0, 10.0, 20.0], track);
+    draw_pill(&mut buf, w, h, [10.0, 10.0, 20.0, 10.0], track);
+    assert_eq!(buf, before);
+}

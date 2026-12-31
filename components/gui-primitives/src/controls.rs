@@ -137,6 +137,86 @@ pub enum Action {
     Files(FileSpot),
 }
 
+/// Formatting actions for the Markdown live-preview toolbar (`M33-P103`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum MdFmt {
+    H1,
+    H2,
+    H3,
+    Bold,
+    Italic,
+    Strike,
+    Code,
+    Quote,
+    Bullet,
+    Ordered,
+    Check,
+    Link,
+    Rule,
+    Undo,
+    Redo,
+}
+
+impl MdFmt {
+    pub const ALL: [MdFmt; 15] = [
+        MdFmt::H1,
+        MdFmt::H2,
+        MdFmt::H3,
+        MdFmt::Bold,
+        MdFmt::Italic,
+        MdFmt::Strike,
+        MdFmt::Code,
+        MdFmt::Quote,
+        MdFmt::Bullet,
+        MdFmt::Ordered,
+        MdFmt::Check,
+        MdFmt::Link,
+        MdFmt::Rule,
+        MdFmt::Undo,
+        MdFmt::Redo,
+    ];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            MdFmt::H1 => "h1",
+            MdFmt::H2 => "h2",
+            MdFmt::H3 => "h3",
+            MdFmt::Bold => "bold",
+            MdFmt::Italic => "italic",
+            MdFmt::Strike => "strike",
+            MdFmt::Code => "code",
+            MdFmt::Quote => "quote",
+            MdFmt::Bullet => "bullet",
+            MdFmt::Ordered => "ordered",
+            MdFmt::Check => "check",
+            MdFmt::Link => "link",
+            MdFmt::Rule => "rule",
+            MdFmt::Undo => "undo",
+            MdFmt::Redo => "redo",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            MdFmt::H1 => "H1",
+            MdFmt::H2 => "H2",
+            MdFmt::H3 => "H3",
+            MdFmt::Bold => "B",
+            MdFmt::Italic => "I",
+            MdFmt::Strike => "S",
+            MdFmt::Code => "</>",
+            MdFmt::Quote => ">",
+            MdFmt::Bullet => "-",
+            MdFmt::Ordered => "1.",
+            MdFmt::Check => "[x]",
+            MdFmt::Link => "Link",
+            MdFmt::Rule => "---",
+            MdFmt::Undo => "Undo",
+            MdFmt::Redo => "Redo",
+        }
+    }
+}
+
 /// What can be pressed in the files window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FileSpot {
@@ -161,6 +241,8 @@ pub enum FileSpot {
     Edit,
     /// Save the edited file buffer to disk (`M33-P101`).
     Save,
+    /// Markdown formatting toolbar button (`M33-P103`).
+    Fmt(MdFmt),
 }
 
 /// The letters of a text that is not in the window's own plain ones (`M33`).
@@ -352,6 +434,48 @@ impl Controls {
 /// Fill a box (used for backgrounds that belong to a control but carry no text).
 pub fn fill(buf: &mut [u32], width: usize, height: usize, r: Rect, color: u32) {
     rect(buf, width, height, r[0] as i32, r[1] as i32, (r[2] - r[0]) as i32, (r[3] - r[1]) as i32, color);
+}
+
+/// Geometry of a pill-shaped slide switch (right edge at `x_right` in `switch_place`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SwitchPlace {
+    pub hit: Rect,
+    pub track: Rect,
+    pub knob: Rect,
+}
+
+/// Compute pill slide switch geometry with its track right edge at `x_right` vertically centered in `y_top..y_bot`.
+pub fn switch_place(x_right: f32, y_top: f32, y_bot: f32, scale: f32, on: bool) -> SwitchPlace {
+    let h = (14.0 * scale).min((y_bot - y_top - 4.0 * scale).max(6.0));
+    let cy = (y_top + y_bot) / 2.0;
+    let track = [x_right - 26.0 * scale, cy - h / 2.0, x_right, cy + h / 2.0];
+    let pad = 2.0 * scale;
+    let d = h - 2.0 * pad;
+    let knob_x = if on { track[2] - pad - d } else { track[0] + pad };
+    let knob = [knob_x, track[1] + pad, knob_x + d, track[3] - pad];
+    SwitchPlace { hit: [track[0] - 2.0 * scale, y_top, track[2] + 2.0 * scale, y_bot], track, knob }
+}
+
+/// Draw a horizontal rounded pill filled with `color`, clipped to frame bounds.
+pub fn draw_pill(buf: &mut [u32], width: usize, height: usize, r: Rect, color: u32) {
+    let h = r[3] - r[1];
+    if h <= 0.0 || r[2] <= r[0] {
+        return;
+    }
+    let radius = h / 2.0;
+    let rows = h.ceil() as i32;
+    for i in 0..rows {
+        let y = r[1] + i as f32;
+        let dy = (i as f32 + 0.5 - radius).abs().min(radius);
+        let cut = radius - (radius * radius - dy * dy).sqrt();
+        fill(buf, width, height, [r[0] + cut, y, r[2] - cut, (y + 1.0).min(r[3])], color);
+    }
+}
+
+/// Draw a pill slide switch using caller-supplied track and knob colors.
+pub fn draw_switch(buf: &mut [u32], width: usize, height: usize, place: SwitchPlace, track_color: u32, knob_color: u32) {
+    draw_pill(buf, width, height, place.track, track_color);
+    draw_pill(buf, width, height, place.knob, knob_color);
 }
 
 /// Wrap `text` into lines of at most `max_cols` display columns (`2` for wide CJK/emoji, `1` otherwise),

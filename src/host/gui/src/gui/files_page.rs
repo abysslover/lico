@@ -83,6 +83,8 @@ impl FilePreview {
             edit_buf: None,
             edit_warn_esc: false,
             edit_geom: Default::default(),
+            rich_geom: Default::default(),
+            rich_stamp: 0,
         };
         pv.lay(cols);
         pv
@@ -247,6 +249,11 @@ impl App {
         }
     }
 
+    /// True when the preview renders the dedicated Markdown formatting toolbar in row 1 (`M33-P103`).
+    pub(crate) fn preview_toolbar_row(&self) -> bool {
+        self.files_ref().and_then(|ex| ex.preview.as_ref()).is_some_and(|pv| pv.is_page() && !pv.written)
+    }
+
     /// A file that is shown is laid out again when the window has become wider or narrower.
     pub(crate) fn files_fit(&mut self) {
         let (cols, page) = (self.files_row_cols(), calc_page_size(self.ui.panel_rows));
@@ -267,14 +274,30 @@ impl App {
             }
             FileSpot::Shape => {
                 let page = calc_page_size(self.ui.panel_rows);
-                if let Some(pv) = self.files_mut().and_then(|ex| ex.preview.as_mut()).filter(|pv| pv.is_page()) {
+                let sync_rich = if let Some(pv) = self.files_mut().and_then(|ex| ex.preview.as_mut()).filter(|pv| pv.is_page()) {
+                    if pv.editing {
+                        if let Some(ed) = pv.edit_buf.as_ref() {
+                            pv.text = ed.text().to_string();
+                            pv.rich_stamp = ed.stamp().wrapping_sub(1);
+                        }
+                    }
                     pv.written = !pv.written;
+                    if pv.editing && !pv.written {
+                        pv.reparse();
+                    }
                     pv.lay(pv.cols);
                     pv.hold(page);
+                    pv.editing && !pv.written
+                } else {
+                    false
+                };
+                if sync_rich {
+                    self.files_rich_sync();
                 }
             }
             FileSpot::Edit => self.files_edit_toggle(),
             FileSpot::Save => self.files_edit_save(),
+            FileSpot::Fmt(fmt) => self.files_rich_apply(fmt),
             FileSpot::Link(n) => self.files_link(n),
             _ => {}
         }

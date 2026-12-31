@@ -83,8 +83,11 @@ fn edit_toggle_typing_preview_and_save_reply_lifecycle() {
     assert!(!pv(&a).dirty);
     assert!(pv(&a).edit_buf.is_some());
     draw(&mut a);
-    assert_eq!(spots(&a), [FileSpot::Back, FileSpot::Edit, FileSpot::Save]);
+    let active_spots = spots(&a);
+    assert!(active_spots.starts_with(&[FileSpot::Back, FileSpot::Shape, FileSpot::Edit, FileSpot::Save]));
+    assert!(active_spots.iter().any(|s| matches!(s, FileSpot::Fmt(_))));
     assert_eq!(a.files_json()["preview"]["editing"], json!(true));
+    assert_eq!(a.files_json()["preview"]["rich_live"], json!(true));
     assert_eq!(a.files_json()["preview"]["dirty"], json!(false));
 
     // Type via IME commit path (newline + markdown line) and verify dirty state

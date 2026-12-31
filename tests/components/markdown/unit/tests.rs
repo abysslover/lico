@@ -161,3 +161,90 @@ fn hello() {
     }
     assert_eq!(lay(&parsed, 80, cells).links, ["https://a.example/1", "https://b.example/2", "https://ref.example/item"]);
 }
+
+#[test]
+fn block_span_at_reports_innermost_spans_tables_and_blanks() {
+    let md = "\
+---
+title: Demo
+---
+
+# Title
+
+first line
+second line
+
+```rust
+fn f() {}
+```
+
+> quote one
+>
+> quote two
+
+- item one
+
+  item part two
+
+| A | B |
+|---|---|
+| 1 | 2 |
+
+---
+";
+    let p = parse(md);
+    // Frontmatter 0..3, blank line 3
+    for l in 0..3 {
+        assert_eq!(p.block_span_at(l), Some((0, 3)), "frontmatter line {l}");
+    }
+    assert_eq!(p.block_span_at(3), None, "top-level blank after frontmatter");
+    // Heading 4..5, blank line 5
+    assert_eq!(p.block_span_at(4), Some((4, 5)));
+    assert_eq!(p.block_span_at(5), None);
+    // Multi-line paragraph 6..8, blank line 8
+    assert_eq!(p.block_span_at(6), Some((6, 8)));
+    assert_eq!(p.block_span_at(7), Some((6, 8)));
+    assert_eq!(p.block_span_at(8), None);
+    // Fenced code 9..12 (includes opening & closing fences), blank line 12
+    for l in 9..12 {
+        assert_eq!(p.block_span_at(l), Some((9, 12)), "fence line {l}");
+    }
+    assert_eq!(p.block_span_at(12), None);
+    // Quote 13..16: leaves 13..14 and 15..16, internal blank 14 falls back to 13..16
+    assert_eq!(p.block_span_at(13), Some((13, 14)));
+    assert_eq!(p.block_span_at(14), Some((13, 16)));
+    assert_eq!(p.block_span_at(15), Some((15, 16)));
+    assert_eq!(p.block_span_at(16), None);
+    // List item 17..20: leaves 17..18 and 19..20, internal blank 18 falls back to 17..20
+    assert_eq!(p.block_span_at(17), Some((17, 18)));
+    assert_eq!(p.block_span_at(18), Some((17, 20)));
+    assert_eq!(p.block_span_at(19), Some((19, 20)));
+    assert_eq!(p.block_span_at(20), None);
+    // Table 21..24: whole table span on header, separator, and body rows
+    for l in 21..24 {
+        assert_eq!(p.block_span_at(l), Some((21, 24)), "table line {l}");
+    }
+    assert_eq!(p.block_span_at(24), None);
+    // Rule 25..26, EOF beyond last block
+    assert_eq!(p.block_span_at(25), Some((25, 26)));
+    assert_eq!(p.block_span_at(26), None);
+    assert_eq!(p.block_span_at(99), None);
+
+    // Header-only table includes separator line; unclosed fence covers through EOF.
+    let edge = parse("| H |\n|---|\n\n```\nopen");
+    assert_eq!(edge.block_span_at(0), Some((0, 2)));
+    assert_eq!(edge.block_span_at(1), Some((0, 2)));
+    assert_eq!(edge.block_span_at(2), None);
+    assert_eq!(edge.block_span_at(3), Some((3, 5)));
+    assert_eq!(edge.block_span_at(4), Some((3, 5)));
+    assert_eq!(edge.block_span_at(5), None);
+
+    // Setext heading covers underline; indented code omits trailing blank line.
+    let edge2 = parse("Sub\n---\n\n    code\n\nend");
+    assert_eq!(edge2.block_span_at(0), Some((0, 2)));
+    assert_eq!(edge2.block_span_at(1), Some((0, 2)));
+    assert_eq!(edge2.block_span_at(2), None);
+    assert_eq!(edge2.block_span_at(3), Some((3, 4)));
+    assert_eq!(edge2.block_span_at(4), None);
+    assert_eq!(edge2.block_span_at(5), Some((5, 6)));
+}

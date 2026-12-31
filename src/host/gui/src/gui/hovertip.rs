@@ -188,9 +188,34 @@ fn word_of(action: &Action) -> [&'static str; 2] {
         Action::Files(FileSpot::Back) => ["Back", ""],
         Action::Files(FileSpot::Forward) => ["Forward", ""],
         Action::Files(FileSpot::Up) => ["Up one folder", ""],
+        Action::Files(FileSpot::Edit) => ["Edit", "Toggle live-preview editing (E)"],
+        Action::Files(FileSpot::Save) => ["Save", "Write changes to disk (Ctrl+S)"],
+        Action::Files(FileSpot::Shape) => ["Display mode", "Toggle rendered page or raw text (T)"],
+        Action::Files(FileSpot::Fmt(fmt)) => fmt_tip(*fmt),
         Action::Files(FileSpot::OpenExternal) | Action::PathReveal => ["Open in system file manager", ""],
         Action::LimitsClick(_) => ["Quota / reset details", "Click to view per-account reset times"],
         _ => ["", ""],
+    }
+}
+
+fn fmt_tip(fmt: lico_gui_primitives::controls::MdFmt) -> [&'static str; 2] {
+    use lico_gui_primitives::controls::MdFmt;
+    match fmt {
+        MdFmt::H1 => ["Heading 1", "Toggle # prefix on current line(s)"],
+        MdFmt::H2 => ["Heading 2", "Toggle ## prefix on current line(s)"],
+        MdFmt::H3 => ["Heading 3", "Toggle ### prefix on current line(s)"],
+        MdFmt::Bold => ["Bold", "Toggle **bold** (Ctrl+B)"],
+        MdFmt::Italic => ["Italic", "Toggle *italic* (Ctrl+I)"],
+        MdFmt::Strike => ["Strikethrough", "Toggle ~~strike~~ (Ctrl+Shift+S)"],
+        MdFmt::Code => ["Code", "Inline code or fenced block (Ctrl+Shift+C)"],
+        MdFmt::Quote => ["Quote", "Toggle > quote prefix"],
+        MdFmt::Bullet => ["Bullet list", "Toggle - list prefix"],
+        MdFmt::Ordered => ["Numbered list", "Toggle 1. list prefix"],
+        MdFmt::Check => ["Checklist", "Cycle [ ] / [x] / none"],
+        MdFmt::Link => ["Link", "Insert or wrap [text](url) (Ctrl+K)"],
+        MdFmt::Rule => ["Horizontal rule", "Insert --- divider"],
+        MdFmt::Undo => ["Undo", "Undo last edit (Ctrl+Z)"],
+        MdFmt::Redo => ["Redo", "Redo last edit (Ctrl+Y)"],
     }
 }
 

@@ -1,4 +1,4 @@
-# lico-gui-editor 0.0.3: the specification
+# lico-gui-editor 0.0.4: the specification
 
 **Purpose.** Hold the display-free text-editor engine of the input box: draft text, cursor, selection, grapheme-safe movement and wrapping, paste normalisation, per-session drafts, sent-input recall, bounded per-session undo/redo, and `cosmic-text` layout hit-testing, with no window, host, or clipboard dependency.
 
@@ -9,7 +9,7 @@ The code was extracted from `src/host/gui/src/gui/editor/` (`mod.rs`, `selection
 | Name | Meaning |
 |---|---|
 | `PictureStore` | Minimal port trait (`fn forget(&mut self, session: &str)`) for session-scoped attachment state; implemented for `()`. |
-| `Editor<P = ()>` | State machine for the input box: text, cursor, selection, wrap cache, per-session parked drafts, sent-input recall, bounded undo/redo, layout hit boxes, and `pictures: P`. |
+| `Editor<P = ()>` | State machine for the input box: text, cursor, selection, wrap cache, per-session parked drafts, sent-input recall, bounded undo/redo (`can_undo`, `can_redo`), atomic range-replace-and-select (`replace_and_select`), layout hit boxes, and `pictures: P`. |
 | `Parked` | Snapshot of a session's draft, cursor, recall state, and undo/redo stacks (`Parked::typed`, `Parked::text`). |
 | `Prompt` | Rendered prompt rows (`rows`, `note`, `caret`) returned by `Editor::prompt`. |
 | `Move` | Cursor/selection movement unit (`Left`, `Right`, `WordLeft`, `WordRight`, `Home`, `End`, `Up`, `Down`). |
@@ -39,6 +39,8 @@ Starts at `0.0.1`. Patch bumps for internal fixes; minor/major only on contract 
 - Contract tests (`tests/contract.rs`): exercises `Editor`, `PictureStore`, `Parked`, `Prompt`, `Move`, `wide`, `hidden`, `normalise`, and constants strictly through public crate items.
 
 ## Changes
+
+- 0.0.4: Added `Editor::{can_undo, can_redo, replace_and_select}` in `selection.rs` for atomic UTF-8-safe single-undo range replacement with explicit selection/caret placement (`M33-P103`).
 
 - 0.0.3: atomic inline `[image_NNNNNNNN]` tokens (`tokens` module, `Editor::{token_at_point, token_hit_at_point, prompt_token_spans}`, `Editor::token_rects`): exact 16-byte recognition, atomic Backspace/Delete/word-delete, cursor and selection snapping across token boundaries on Arrow, Word, Home, End, Up, Down, and mouse click & drag, wrapped-line hover hit-testing, and `#82CAFF` span tinting.
 

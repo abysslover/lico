@@ -424,3 +424,59 @@ fn select_all_selects_the_whole_text_with_the_cursor_at_its_end_and_nothing_for_
     ed.put("x"); // typing replaces the selection, as in every address bar
     assert_eq!(ed.text(), "x");
 }
+
+#[test]
+fn can_undo_can_redo_and_replace_and_select_behave_atomically() {
+    let mut e = ed("hello 한글 world");
+    e.cursor = 6;
+    assert!(!e.can_undo() && !e.can_redo());
+    let stamp0 = e.stamp();
+
+    // Replace "한글" (6..12) with "[text](url)" and select "url" (13..16).
+    assert!(e.replace_and_select(6, 12, "[text](url)", 13, 16));
+    assert_eq!(e.text(), "hello [text](url) world");
+    assert_eq!(e.selected_text().as_deref(), Some("url"));
+    assert_eq!(e.cursor(), 16);
+    assert_eq!(e.stamp(), stamp0 + 1);
+    assert!(e.can_undo() && !e.can_redo());
+
+    // Undo restores original text and caret in a single step.
+    assert!(e.undo());
+    assert_eq!(e.text(), "hello 한글 world");
+    assert_eq!(e.cursor(), 6);
+    assert!(!e.has_selection());
+    assert!(!e.can_undo() && e.can_redo());
+
+    assert!(e.redo());
+    assert_eq!(e.text(), "hello [text](url) world");
+    assert!(e.can_undo() && !e.can_redo());
+
+    // Collapsed selection places caret without anchor.
+    let s1 = e.stamp();
+    assert!(e.replace_and_select(6, 6, "**", 8, 8));
+    assert_eq!(e.text(), "hello **[text](url) world");
+    assert!(!e.has_selection());
+    assert_eq!(e.cursor(), 8);
+    assert_eq!(e.stamp(), s1 + 1);
+
+    // Invalid calls must fail cleanly without mutating text, stamp, or undo history.
+    let before_text = e.text().to_string();
+    let before_stamp = e.stamp();
+    let before_cursor = e.cursor();
+    assert!(!e.replace_and_select(5, 2, "x", 2, 2)); // start > end
+    assert!(!e.replace_and_select(0, 999, "x", 0, 0)); // end out of bounds
+    assert!(!e.replace_and_select(0, 1, "한", 1, 2)); // sel_end splits UTF-8 inside insert
+    assert!(!e.replace_and_select(0, 0, "x", 5, 3)); // sel_start > sel_end
+    assert!(!e.replace_and_select(0, 0, "x", 0, 999)); // sel_end > new_len
+    let too_big = "a".repeat(MAX_TEXT + 1);
+    assert!(!e.replace_and_select(0, 0, &too_big, 0, 0)); // exceeds MAX_TEXT
+    assert_eq!(e.text(), before_text);
+    assert_eq!(e.stamp(), before_stamp);
+    assert_eq!(e.cursor(), before_cursor);
+
+    // Non-char-boundary in existing text fails cleanly.
+    let mut k = ed("한");
+    assert!(!k.replace_and_select(1, 2, "x", 1, 1));
+    assert_eq!(k.text(), "한");
+    assert!(!k.can_undo());
+}

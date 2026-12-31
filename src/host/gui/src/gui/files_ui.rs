@@ -57,6 +57,8 @@ pub struct FilePreview {
     pub edit_buf: Option<lico_gui_editor::Editor<()>>,
     pub(crate) edit_warn_esc: bool,
     pub(crate) edit_geom: super::files_edit::EditGeom,
+    pub(crate) rich_geom: super::files_rich::RichGeom,
+    pub(crate) rich_stamp: u64,
 }
 
 impl FilePreview {

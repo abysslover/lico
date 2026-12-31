@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 use winit::event::KeyEvent;
 use winit::keyboard::{Key, NamedKey};
 
-use super::super::controls::{self, FileSpot};
+use super::super::controls::{self, FileSpot, MdFmt};
 use super::super::jobs::AsyncJob;
 use super::super::scrollbar::{Place, BAR};
 use super::super::{App, BACKGROUND};
@@ -16,19 +16,19 @@ use super::files_ui::FilePreview;
 
 const TAB_COLS: usize = 4;
 const GUTTER_BG: u32 = 0xFF1A_222D;
-const ACTIVE_LINE_BG: u32 = 0xFF20_2B3A;
-const SEL_BG: u32 = 0xFF2A_4A7A;
-const CARET_COLOR: u32 = 0xFFE6_EDF5;
-const INK: u32 = 0xFFE0_E0E0;
-const DIM: u32 = 0xFF7D_8B9C;
-const PREEDIT_BG: u32 = 0xFF2B_3B52;
-const PREEDIT_UNDER: u32 = 0xFF6F_A8E8;
-const RULE: u32 = 0xFF35_4356;
+pub(super) const ACTIVE_LINE_BG: u32 = 0xFF20_2B3A;
+pub(super) const SEL_BG: u32 = 0xFF2A_4A7A;
+pub(super) const CARET_COLOR: u32 = 0xFFE6_EDF5;
+pub(super) const INK: u32 = 0xFFE0_E0E0;
+pub(super) const DIM: u32 = 0xFF7D_8B9C;
+pub(super) const PREEDIT_BG: u32 = 0xFF2B_3B52;
+pub(super) const PREEDIT_UNDER: u32 = 0xFF6F_A8E8;
+pub(super) const RULE: u32 = 0xFF35_4356;
 
 /// Visual wrapped row of the file editor buffer: byte range `(start, end)` without trailing `\n`,
 /// plus 1-based source line number and whether this row starts that logical line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct EditRow {
+pub(crate) struct EditRow {
     pub start: usize,
     pub end: usize,
     pub line_no: usize,
@@ -47,7 +47,7 @@ pub(crate) struct EditGeom {
     pub dragging: bool,
 }
 
-fn cell_w(c: char) -> usize {
+pub(super) fn cell_w(c: char) -> usize {
     if c == '\t' {
         TAB_COLS
     } else if hidden(c) {
@@ -59,7 +59,7 @@ fn cell_w(c: char) -> usize {
     }
 }
 
-fn expand_tabs(text: &str) -> String {
+pub(super) fn expand_tabs(text: &str) -> String {
     if !text.contains('\t') {
         return text.to_string();
     }
@@ -93,11 +93,11 @@ pub(super) fn wrap_edit_rows(text: &str, cols: usize) -> Vec<EditRow> {
     rows
 }
 
-fn row_of_byte(rows: &[EditRow], byte: usize) -> usize {
+pub(super) fn row_of_byte(rows: &[EditRow], byte: usize) -> usize {
     rows.iter().rposition(|r| r.start <= byte).unwrap_or(0)
 }
 
-fn byte_at_cell(text: &str, row: EditRow, target_col: usize) -> usize {
+pub(super) fn byte_at_cell(text: &str, row: EditRow, target_col: usize) -> usize {
     let mut col = 0usize;
     for (rel, c) in text[row.start..row.end].char_indices() {
         let w = cell_w(c);
@@ -109,7 +109,7 @@ fn byte_at_cell(text: &str, row: EditRow, target_col: usize) -> usize {
     row.end
 }
 
-fn cell_of_byte(text: &str, row: EditRow, byte: usize) -> usize {
+pub(super) fn cell_of_byte(text: &str, row: EditRow, byte: usize) -> usize {
     let clamped = byte.clamp(row.start, row.end);
     text[row.start..clamped].chars().map(cell_w).sum()
 }
@@ -138,7 +138,7 @@ fn write_error_text(code: &str) -> String {
     }
 }
 
-fn sync_dirty(pv: &mut FilePreview) {
+pub(super) fn sync_dirty(pv: &mut FilePreview) {
     if let Some(ed) = pv.edit_buf.as_ref() {
         pv.dirty = ed.text() != pv.saved_text;
     } else {
@@ -154,7 +154,7 @@ fn move_visual_row(ed: &mut Editor<()>, rows: &[EditRow], delta: isize, shift: b
     step_to_byte(ed, target_byte, shift);
 }
 
-fn step_to_byte(ed: &mut Editor<()>, target: usize, shift: bool) {
+pub(super) fn step_to_byte(ed: &mut Editor<()>, target: usize, shift: bool) {
     let cur = ed.cursor();
     if target == cur {
         if !shift {
@@ -203,41 +203,55 @@ impl App {
 
     pub(crate) fn files_edit_toggle(&mut self) {
         let page = calc_page_size(self.ui.panel_rows);
-        let Some(pv) = self.files_mut().and_then(|ex| ex.preview.as_mut()) else { return };
-        if pv.editing {
-            if let Some(ed) = pv.edit_buf.as_ref() {
-                pv.text = ed.text().to_string();
+        let rich = {
+            let Some(pv) = self.files_mut().and_then(|ex| ex.preview.as_mut()) else { return };
+            if pv.editing {
+                if let Some(ed) = pv.edit_buf.as_ref() {
+                    pv.text = ed.text().to_string();
+                }
+                pv.editing = false;
+                pv.edit_warn_esc = false;
+                pv.edit_geom.dragging = false;
+                pv.rich_geom.dragging = false;
+                sync_dirty(pv);
+                pv.reparse();
+                pv.lay(pv.cols);
+                pv.hold(page);
+                let dirty = pv.dirty;
+                self.preedit.clear();
+                self.files_say(if dirty { "Unsaved edits kept in preview (Ctrl+S to save).".into() } else { String::new() });
+                return;
             }
-            pv.editing = false;
+            if !pv.editable() {
+                let msg = edit_refusal(pv).to_string();
+                self.files_say(msg);
+                return;
+            }
+            if pv.edit_buf.is_none() {
+                let mut ed = Editor::default();
+                ed.set(pv.text.clone());
+                ed.select_all();
+                ed.move_cursor(false, Move::Left);
+                pv.edit_buf = Some(ed);
+                pv.edit_top = 0;
+            }
+            pv.editing = true;
             pv.edit_warn_esc = false;
             pv.edit_geom.dragging = false;
+            pv.rich_geom.dragging = false;
+            if let Some(ed) = pv.edit_buf.as_ref() {
+                pv.rich_stamp = ed.stamp().wrapping_sub(1);
+            }
             sync_dirty(pv);
-            pv.reparse();
-            pv.lay(pv.cols);
-            pv.hold(page);
-            let dirty = pv.dirty;
-            self.preedit.clear();
-            self.files_say(if dirty { "Unsaved edits kept in preview (Ctrl+S to save).".into() } else { String::new() });
-            return;
+            let is_rich = pv.is_page() && !pv.written;
+            if !is_rich {
+                ensure_cursor_visible(pv);
+            }
+            is_rich
+        };
+        if rich {
+            self.files_rich_sync();
         }
-        if !pv.editable() {
-            let msg = edit_refusal(pv).to_string();
-            self.files_say(msg);
-            return;
-        }
-        if pv.edit_buf.is_none() {
-            let mut ed = Editor::default();
-            ed.set(pv.text.clone());
-            ed.select_all();
-            ed.move_cursor(false, Move::Left);
-            pv.edit_buf = Some(ed);
-            pv.edit_top = 0;
-        }
-        pv.editing = true;
-        pv.edit_warn_esc = false;
-        pv.edit_geom.dragging = false;
-        sync_dirty(pv);
-        ensure_cursor_visible(pv);
         self.preedit.clear();
         self.files_say(String::new());
     }
@@ -359,13 +373,20 @@ impl App {
         if clean.is_empty() {
             return true;
         }
+        let mut rich = false;
         if let Some(pv) = self.files_mut().and_then(|ex| ex.preview.as_mut()) {
             if let Some(ed) = pv.edit_buf.as_mut() {
                 ed.put(&clean);
             }
             sync_dirty(pv);
             pv.edit_warn_esc = false;
-            ensure_cursor_visible(pv);
+            rich = pv.is_page() && !pv.written;
+            if !rich {
+                ensure_cursor_visible(pv);
+            }
+        }
+        if rich {
+            self.files_rich_sync();
         }
         self.dirty = true;
         true
@@ -377,6 +398,7 @@ impl App {
         }
         match result {
             Ok(raw) => {
+                let mut rich = false;
                 if let Some(pv) = self.files_mut().and_then(|ex| ex.preview.as_mut()) {
                     let note = if let Some(ed) = pv.edit_buf.as_mut() {
                         ed.paste(raw);
@@ -386,10 +408,16 @@ impl App {
                     };
                     sync_dirty(pv);
                     pv.edit_warn_esc = false;
-                    ensure_cursor_visible(pv);
+                    rich = pv.is_page() && !pv.written;
+                    if !rich {
+                        ensure_cursor_visible(pv);
+                    }
                     if let Some(msg) = note {
                         self.files_say(msg);
                     }
+                }
+                if rich {
+                    self.files_rich_sync();
                 }
             }
             Err("too_large") => self.files_say("Paste refused: exceeds 64 KiB edit limit.".into()),
@@ -401,9 +429,8 @@ impl App {
     }
 
     pub(crate) fn files_edit_wheel(&mut self, lines: isize) -> bool {
-        let Some(pv) = self.files_mut().and_then(|ex| ex.preview.as_mut()).filter(|pv| pv.editing) else {
-            return false;
-        };
+        if self.files_rich_wheel(lines) { return true; }
+        let Some(pv) = self.files_mut().and_then(|ex| ex.preview.as_mut()).filter(|pv| pv.editing) else { return false; };
         let vis = pv.edit_geom.vis_rows.max(1);
         let max_top = pv.edit_geom.total_rows.saturating_sub(vis) as isize;
         pv.edit_top = (pv.edit_top as isize).saturating_add(-lines).clamp(0, max_top) as usize;
@@ -464,26 +491,42 @@ impl App {
                 let sel = self.files_ref().and_then(|ex| ex.preview.as_ref()).and_then(|pv| pv.edit_buf.as_ref()?.selected_text());
                 if let Some(txt) = sel {
                     self.copy_text(txt);
+                    let mut rich = false;
                     if let Some(pv) = self.files_mut().and_then(|ex| ex.preview.as_mut()) {
-                        if let Some(ed) = pv.edit_buf.as_mut() {
-                            ed.cut_selection();
-                        }
+                        if let Some(ed) = pv.edit_buf.as_mut() { ed.cut_selection(); }
                         sync_dirty(pv);
-                        ensure_cursor_visible(pv);
+                        rich = pv.is_page() && !pv.written;
+                        if !rich { ensure_cursor_visible(pv); }
                     }
+                    if rich { self.files_rich_sync(); }
                     self.files_say("Cut selection.".into());
                 }
             }
             return true;
         }
+        if ctrl && !alt && self.files_rich_live() && !event.repeat {
+            if let Some(fmt) = match (shift, letter) {
+                (false, Some('b')) => Some(MdFmt::Bold),
+                (false, Some('i')) => Some(MdFmt::Italic),
+                (true, Some('s')) => Some(MdFmt::Strike),
+                (true, Some('c')) => Some(MdFmt::Code),
+                (false, Some('k')) => Some(MdFmt::Link),
+                _ => None,
+            } {
+                self.files_rich_apply(fmt);
+                return true;
+            }
+        }
         if alt {
             return true;
         }
         let mut note = None;
+        let mut rich = false;
         let preedit_empty = self.preedit.is_empty();
         if let Some(pv) = self.files_mut().and_then(|ex| ex.preview.as_mut()) {
-            let cols = if pv.edit_geom.cols >= 16 { pv.edit_geom.cols } else { 80 };
-            let vis = pv.edit_geom.vis_rows.max(1) as isize;
+            rich = pv.is_page() && !pv.written;
+            let cols = if rich { pv.rich_geom.cols.max(16) } else if pv.edit_geom.cols >= 16 { pv.edit_geom.cols } else { 80 };
+            let vis = (if rich { pv.rich_geom.vis_rows } else { pv.edit_geom.vis_rows }).max(1) as isize;
             if let Some(ed) = pv.edit_buf.as_mut() {
                 match &event.logical_key {
                     _ if ctrl && !shift && letter == Some('a') => ed.select_all(),
@@ -542,7 +585,12 @@ impl App {
             }
             sync_dirty(pv);
             pv.edit_warn_esc = false;
-            ensure_cursor_visible(pv);
+            if !rich {
+                ensure_cursor_visible(pv);
+            }
+        }
+        if rich {
+            self.files_rich_sync();
         }
         if let Some(msg) = note {
             self.files_say(msg);
@@ -552,6 +600,7 @@ impl App {
     }
 
     pub(crate) fn files_edit_mouse_press(&mut self, x: f32, y: f32) -> bool {
+        if self.files_rich_mouse_press(x, y) { return true; }
         let shift = self.ui.mods.shift_key();
         let cw = (self.char_w() * self.ui.scale.max(1.0)).max(1.0);
         let Some(pv) = self.files_mut().and_then(|ex| ex.preview.as_mut()).filter(|pv| pv.editing) else {
@@ -579,6 +628,7 @@ impl App {
     }
 
     pub(crate) fn files_edit_mouse_drag(&mut self, x: f32, y: f32) -> bool {
+        if self.files_rich_mouse_drag(x, y) { return true; }
         let cw = (self.char_w() * self.ui.scale.max(1.0)).max(1.0);
         let Some(pv) = self.files_mut().and_then(|ex| ex.preview.as_mut()).filter(|pv| pv.editing && pv.edit_geom.dragging) else {
             return false;
@@ -602,10 +652,9 @@ impl App {
     }
 
     pub(crate) fn files_edit_mouse_release(&mut self) -> bool {
-        let Some(pv) = self.files_mut().and_then(|ex| ex.preview.as_mut()).filter(|pv| pv.editing && pv.edit_geom.dragging) else {
-            return false;
-        };
+        let Some(pv) = self.files_mut().and_then(|ex| ex.preview.as_mut()).filter(|pv| pv.editing && (pv.edit_geom.dragging || pv.rich_geom.dragging)) else { return false; };
         pv.edit_geom.dragging = false;
+        pv.rich_geom.dragging = false;
         true
     }
 

@@ -1,4 +1,4 @@
-# lico-markdown 0.0.2: the specification
+# lico-markdown 0.0.3: the specification
 
 **Purpose.** Take a Markdown text apart and lay it out for a window that shows rows of cells: headings, paragraphs, lists, quotes, tables, code and rules, with their bold, italic, struck, code and linked words. Written in M33 for the files window of Lico.
 
@@ -8,7 +8,7 @@ It is a model only: it draws nothing, reads no file and opens no link. The calle
 
 | Name | Meaning |
 |---|---|
-| `Parsed` | Opaque parsed document (blocks and links) produced by `parse` and reused by `lay` across width changes. |
+| `Parsed` | Opaque parsed document (blocks and links) produced by `parse` and reused by `lay` across width changes; exposes `block_span_at(line) -> Option<(usize, usize)>`. |
 | `parse(text) -> Parsed` | Parse Markdown into blocks and links without laying out rows. |
 | `lay(parsed, cols, cells) -> Page` | Lay out a `Parsed` document for `cols` cells. |
 | `page(text, cols, cells) -> Page` | Shorthand for `lay(&parse(text), cols, cells)`. `cells` says how many cells a character takes (0 for one that is not shown). |
@@ -40,6 +40,8 @@ None.
 `src/tests.rs` (each rule with its edges, and texts made to be slow) and `tests/contract.rs` (the public names).
 
 ## Changes
+
+0.0.3: Track `end_line` (exclusive 0-based source line) on every parsed `Block` and expose `Parsed::block_span_at(line) -> Option<(usize, usize)>` for innermost leaf block lookup with table full-span and container fallback (`M33-P103`).
 
 0.0.2: Export `Parsed`, `parse`, and `lay` so callers can cache parsed blocks across resize layouts (`page` stays as shorthand). Remove redundant allocations and scans: move `said` instead of cloning, parse table headers once, compute bracket/backtick maps lazily per run, index `Links::number` with a `HashMap`, and restyle words during wrapping without cloning `Word`/`Piece` strings (`M33-P101`).
 

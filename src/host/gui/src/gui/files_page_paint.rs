@@ -17,6 +17,12 @@ const SAVE_LIT: u32 = 0xFF2B_5B3E;
 const INK: u32 = 0xFFE0_E0E0;
 const DIM: u32 = 0xFF9A_A6B4;
 const OFF_INK: u32 = 0xFF60_6D7C;
+const SWITCH_ON: u32 = 0xFF3F_BF9F;
+const SWITCH_OFF: u32 = 0xFF3A_4656;
+const SWITCH_OFF_LOCKED: u32 = 0xFF28_3240;
+const SWITCH_KNOB: u32 = 0xFFEC_F1F8;
+const SWITCH_KNOB_LOCKED: u32 = 0xFF60_6D7C;
+const SWITCH_HOVER: u32 = 0xFF1F_2C3D;
 /// The bar beside a quotation.
 const BESIDE: u32 = 0xFF4A_5D78;
 /// Behind the lines the person selected, as in a conversation.
@@ -24,20 +30,10 @@ const CHOSEN: u32 = 0xFF2A_4A7A;
 const CODE: u32 = 0xFF1A_222D;
 const RULE: u32 = 0xFF35_4356;
 
-fn colour(ink: Ink) -> u32 {
-    match ink {
-        Ink::Plain => INK,
-        Ink::Head(_) => 0xFFF4_F6F8,
-        Ink::Code => 0xFFD9_B98C,
-        Ink::Link => 0xFF6F_A8E8,
-        Ink::Quote => 0xFFA9_B4C0,
-        Ink::Mark => 0xFF8F_B4D8,
-    }
-}
-
 impl App {
     pub(super) fn files_page_paint(&mut self, buf: &mut [u32], width: usize, height: usize, list_w: usize, s: f32) {
         let Some(bar) = self.line_range(0) else { return };
+        let bar1 = self.line_range(1);
         let cw = self.char_w() * s;
         let (x0, x1) = (list_w as f32 + 4.0 * s, width as f32 - 8.0 * s);
         let page = calc_page_size(self.ui.panel_rows);
@@ -46,6 +42,8 @@ impl App {
             let title = if pv.dirty { format!("{} *", pv.name) } else { pv.name.clone() };
             (pv.editing, pv.dirty, pv.saving, pv.editable(), pv.is_page(), pv.written, pv.top, pv.lines.len(), title)
         };
+        let rich_toolbar = is_md && !written;
+        let rich_live = editing && rich_toolbar;
         let shown = total.saturating_sub(top).min(page);
         let chosen = self.ui.sel.map(|(a, b)| a.min(b)..=a.max(b));
         let row_slots: Vec<(usize, (f32, f32), bool)> = if editing {
@@ -63,8 +61,7 @@ impl App {
                 .unwrap_or_default()
         };
         let reach = shown.checked_sub(1).and_then(|last| Some((self.line_range(HEAD)?.0, self.line_range(HEAD + last)?.1)));
-        let toggle = (is_md && !editing).then_some(if written { "Show as a page" } else { "Show as written" });
-        let edit_label = if editing { Some("Preview") } else if editable { Some("Edit") } else { None };
+        let toggle = is_md.then_some(if written { "Show as a page" } else { "Show as written" });
         let save_label = if editing || dirty { Some(if saving { "Saving..." } else { "Save" }) } else { None };
         let hover = self.ui.toolbar_geom.file_hover;
         let goes = match hover {
@@ -83,20 +80,60 @@ impl App {
             let line_h = bar.1 - bar.0;
             let veil = |buf: &mut [u32], y: (f32, f32)| controls::fill(buf, width, height, [list_w as f32 + 1.0, y.0, width as f32, y.1], BACKGROUND);
 
-            // the buttons over the file
+            // Row 0: [< Back] | Edit slide switch | [Save] | [Show as written/page] | <filename>[ *]
             veil(buf, bar);
             let picture = (line_h * 1.3).round();
+            let y_top = bar.0;
+            let y_bot = bar.1 - 2.0 * air;
             let mut x = x0;
-            let btns = [
-                (FileSpot::Back, Some(Icon::Back), Some("Back"), true),
-                (FileSpot::Shape, None, toggle, true),
-                (FileSpot::Edit, None, edit_label, editable || editing),
-                (FileSpot::Save, None, save_label, dirty && !saving),
-            ];
-            for (spot, icon, label, active) in btns {
+
+            let back_r = [x, y_top, x + picture + controls.width(fs, "Back") + pad, y_bot];
+            let back_fill = if hover == Some(FileSpot::Back) { LIT } else { FILL };
+            controls::fill(buf, width, height, back_r, back_fill);
+            icons::draw(buf, width, height, Icon::Back, [x, y_top, x + picture, y_bot], INK, back_fill);
+            controls.text(fs, swash, buf, width, height, x + picture, y_top + (y_bot - y_top - label_h) * 0.5, back_r[2] as i32, "Back", Color(INK));
+            spots.push((FileSpot::Back, back_r));
+            x = back_r[2] + pad;
+
+            // Edit pill slide switch (shared controls::switch_place / controls::draw_switch)
+            let can_edit = editable || editing;
+            let sw_label = "Edit";
+            let sw_label_w = controls.width(fs, sw_label);
+            let sw_gap = (6.0 * s).round();
+            let sw_track_w = 26.0 * s;
+            let sw_r = [x, y_top, x + pad + sw_label_w + sw_gap + sw_track_w + pad, y_bot];
+            let sw_bg = if !can_edit {
+                BACKGROUND
+            } else if hover == Some(FileSpot::Edit) {
+                SWITCH_HOVER
+            } else {
+                0xFF16_1F2A
+            };
+            controls::fill(buf, width, height, sw_r, sw_bg);
+            let sw_ink = if !can_edit { OFF_INK } else if editing || hover == Some(FileSpot::Edit) { INK } else { DIM };
+            controls.text(fs, swash, buf, width, height, x + pad, y_top + (y_bot - y_top - label_h) * 0.5, sw_r[2] as i32, sw_label, Color(sw_ink));
+            let place = controls::switch_place(sw_r[2] - pad, y_top, y_bot, s, editing);
+            let (track_col, knob_col) = if !can_edit {
+                (SWITCH_OFF_LOCKED, SWITCH_KNOB_LOCKED)
+            } else if editing {
+                (SWITCH_ON, SWITCH_KNOB)
+            } else {
+                (SWITCH_OFF, SWITCH_KNOB)
+            };
+            controls::draw_switch(buf, width, height, place, track_col, knob_col);
+            let mut edit_spot: Option<(FileSpot, Rect)> = None;
+            if can_edit {
+                edit_spot = Some((FileSpot::Edit, sw_r));
+            }
+            x = sw_r[2] + pad;
+
+            let mut save_spot: Option<(FileSpot, Rect)> = None;
+            for (spot, label, active) in [
+                (FileSpot::Save, save_label, dirty && !saving),
+                (FileSpot::Shape, toggle, true),
+            ] {
                 let Some(label) = label else { continue };
-                let lead = if icon.is_some() { picture } else { pad };
-                let r = [x, bar.0, x + lead + controls.width(fs, label) + pad, bar.1 - 2.0 * air];
+                let r = [x, y_top, x + pad + controls.width(fs, label) + pad, y_bot];
                 let fill = if spot == FileSpot::Save && active {
                     if hover == Some(spot) { LIT } else { SAVE_LIT }
                 } else if hover == Some(spot) && active {
@@ -106,15 +143,22 @@ impl App {
                 };
                 let ink = if active { INK } else { OFF_INK };
                 controls::fill(buf, width, height, r, fill);
-                if let Some(icon) = icon {
-                    icons::draw(buf, width, height, icon, [x, r[1], x + picture, r[3]], ink, fill);
+                controls.text(fs, swash, buf, width, height, x + pad, y_top + (y_bot - y_top - label_h) * 0.5, r[2] as i32, label, Color(ink));
+                if spot == FileSpot::Save {
+                    save_spot = Some((spot, r));
+                } else {
+                    spots.push((spot, r));
                 }
-                controls.text(fs, swash, buf, width, height, x + lead, r[1] + (r[3] - r[1] - label_h) * 0.5, r[2] as i32, label, Color(ink));
-                spots.push((spot, r));
                 x = r[2] + pad;
             }
+            if let Some(s) = edit_spot {
+                spots.push(s);
+            }
+            if let Some(s) = save_spot {
+                spots.push(s);
+            }
             if dirty || editing {
-                let ty = bar.0 + (bar.1 - 2.0 * air - bar.0 - label_h) * 0.5;
+                let ty = y_top + (y_bot - y_top - label_h) * 0.5;
                 controls.text(fs, swash, buf, width, height, x + pad, ty, x1 as i32, &file_title, Color(if dirty { INK } else { DIM }));
             }
 
@@ -148,7 +192,7 @@ impl App {
                         for p in &row.pieces {
                             let px = if cell > 0 && p.at == cell { pen } else { x0 + p.at as f32 * unit };
                             let dress = Dress { bold: p.style.bold, italic: p.style.italic, large: row.large };
-                            let ink = colour(p.style.ink);
+                            let ink = super::files_rich::md_ink_color(p.style.ink);
                             if p.style.ink == Ink::Code && row.ground == Ground::Bare && !is_chosen {
                                 let pw = controls.dressed_width(fs, &p.text, dress);
                                 let rx = (px + pw).min(x1);
@@ -175,9 +219,17 @@ impl App {
                 }
             }
         }
+        // Row 1: dedicated .md formatting toolbar (muted visual-only when Edit OFF; active spots when ON)
+        if let (true, Some(bar1)) = (rich_toolbar, bar1) {
+            self.files_rich_toolbar_paint(buf, (width, height, list_w), bar1, s, editing, hover, &mut spots);
+        }
         if editing {
             if let Some(body) = edit_body {
-                self.files_edit_paint(buf, (width, height, list_w), body, s, &mut spots);
+                if rich_live {
+                    self.files_rich_paint(buf, (width, height, list_w), body, s, &mut spots);
+                } else {
+                    self.files_edit_paint(buf, (width, height, list_w), body, s, &mut spots);
+                }
             }
         } else if let Some((from, to)) = reach {
             self.ui.files_bar.draw(buf, (width, height), [width as f32 - BAR * s, from, width as f32, to], Place::lines(top, page, total), s);

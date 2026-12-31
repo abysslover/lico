@@ -26,6 +26,8 @@ pub(crate) enum Kind {
 pub(crate) struct Block {
     /// The line of the text, the first is 0.
     pub line: usize,
+    /// Exclusive 0-based end source line (always `>= line + 1`).
+    pub end_line: usize,
     pub kind: Kind,
     /// An empty line stands before it, or it is of another kind than what was before.
     pub apart: bool,
@@ -35,6 +37,28 @@ pub(crate) struct Block {
 pub struct Parsed {
     pub(crate) blocks: Vec<Block>,
     pub(crate) links: Vec<String>,
+}
+
+impl Parsed {
+    /// Exclusive 0-based source line span `(start, end)` of the innermost block covering `line`.
+    /// Tables return the whole table span; internal blank lines inside a quote or list item
+    /// fall back to the enclosing container span; top-level blank lines and lines past EOF return `None`.
+    pub fn block_span_at(&self, line: usize) -> Option<(usize, usize)> {
+        span_in(&self.blocks, line)
+    }
+}
+
+fn span_in(blocks: &[Block], line: usize) -> Option<(usize, usize)> {
+    for block in blocks {
+        if line < block.line || line >= block.end_line {
+            continue;
+        }
+        return match &block.kind {
+            Kind::Quote(inner) | Kind::Item(_, inner) => span_in(inner, line).or(Some((block.line, block.end_line))),
+            _ => Some((block.line, block.end_line)),
+        };
+    }
+    None
 }
 
 /// How deep lists and quotes stand in one another; what is deeper is text.
@@ -52,7 +76,7 @@ pub(crate) fn parse(text: &str) -> Parsed {
         if let Some(end) = lines.iter().skip(1).take(200).position(|l| matches!(l.1.trim_end(), "---" | "...")) {
             let head: Vec<String> = lines[1..=end].iter().map(|l| l.1.clone()).collect();
             if head.iter().any(|l| l.contains(':')) {
-                blocks.push(Block { line: 0, kind: Kind::Code(head), apart: false });
+                blocks.push(Block { line: 0, end_line: end + 2, kind: Kind::Code(head), apart: false });
                 lines.drain(..end + 2);
             }
         }
@@ -202,7 +226,7 @@ fn split(lines: &[Line], links: &mut Links, deep: usize, out: &mut Vec<Block>) {
         }
         let listed = |k: &Kind| matches!(k, Kind::Item(..));
         let from = i;
-        let kind = if let Some((c, n, _)) = fence(l) {
+        let (end_line, kind) = if let Some((c, n, _)) = fence(l) {
             let left = indent(l);
             let mut code = Vec::new();
             i += 1;
@@ -211,7 +235,8 @@ fn split(lines: &[Line], links: &mut Links, deep: usize, out: &mut Vec<Block>) {
                 i += 1;
             }
             i += 1;
-            Kind::Code(code)
+            let last = (i - 1).min(lines.len() - 1);
+            (lines[last].0 + 1, Kind::Code(code))
         } else if indent(l) >= 4 && !out.last().is_some_and(|b| listed(&b.kind) && item(l).is_some()) {
             while i < lines.len() && (indent(&lines[i].1) >= 4 || lines[i].1.trim().is_empty()) {
                 i += 1;
@@ -220,13 +245,14 @@ fn split(lines: &[Line], links: &mut Links, deep: usize, out: &mut Vec<Block>) {
             while code.last().is_some_and(|l| l.trim().is_empty()) {
                 code.pop();
             }
-            Kind::Code(code)
+            let last_idx = lines[from..i].iter().rposition(|l| !l.1.trim().is_empty()).map_or(from, |off| from + off);
+            (lines[last_idx].0 + 1, Kind::Code(code))
         } else if let Some((level, said)) = heading(l) {
             i += 1;
-            Kind::Heading(level, words(said, links))
+            (line + 1, Kind::Heading(level, words(said, links)))
         } else if rule(l) {
             i += 1;
-            Kind::Rule
+            (line + 1, Kind::Rule)
         } else if deep < DEEP && l.trim_start().starts_with('>') {
             let mut inside = Vec::new();
             while i < lines.len() {
@@ -238,9 +264,10 @@ fn split(lines: &[Line], links: &mut Links, deep: usize, out: &mut Vec<Block>) {
                 }
                 i += 1;
             }
+            let end_line = inside.last().map_or(line + 1, |l| l.0 + 1);
             let mut blocks = Vec::new();
             split(&inside, links, deep + 1, &mut blocks);
-            Kind::Quote(blocks)
+            (end_line, Kind::Quote(blocks))
         } else if let Some((said, at)) = item(l).filter(|_| deep < DEEP) {
             let first = l.get(at..).unwrap_or("");
             let (said, first) = match first.get(..4) {
@@ -270,9 +297,10 @@ fn split(lines: &[Line], links: &mut Links, deep: usize, out: &mut Vec<Block>) {
                 inside.push((lines[i].0, cut(next, at).to_string()));
                 i += 1;
             }
+            let end_line = inside.last().map_or(line + 1, |l| l.0 + 1);
             let mut blocks = Vec::new();
             split(&inside, links, deep + 1, &mut blocks);
-            Kind::Item(said, blocks)
+            (end_line, Kind::Item(said, blocks))
         } else if let Some((sides, head)) = lines.get(i + 1).filter(|_| l.contains('|')).and_then(|n| sides(&n.1)).and_then(|s| {
             let head = row(l);
             (s.len() == head.len()).then_some((s, head))
@@ -287,7 +315,7 @@ fn split(lines: &[Line], links: &mut Links, deep: usize, out: &mut Vec<Block>) {
                 rows.push((lines[i].0, cells));
                 i += 1;
             }
-            Kind::Table { sides, rows }
+            (lines[i - 1].0 + 1, Kind::Table { sides, rows })
         } else {
             let mut said = String::new();
             let mut level = None;
@@ -313,13 +341,16 @@ fn split(lines: &[Line], links: &mut Links, deep: usize, out: &mut Vec<Block>) {
                 i += 1;
             }
             let said = words(said.trim(), links);
-            match level {
+            let end_line = lines[i - 1].0 + 1;
+            let kind = match level {
                 Some(n) => Kind::Heading(n, said),
                 None => Kind::Text(said),
-            }
+            };
+            (end_line, kind)
         };
+        let end_line = end_line.max(line + 1);
         let apart = out.last().is_some_and(|before| if listed(&before.kind) && listed(&kind) { gap } else { !(deep > 0 && !gap && (listed(&kind) || listed(&before.kind))) });
-        out.push(Block { line, kind, apart });
+        out.push(Block { line, end_line, kind, apart });
         gap = false;
     }
 }

@@ -344,6 +344,7 @@ impl App {
                 "lines_total": pv.lines.len(),
                 "page": pv.shape.is_some(),
                 "editing": pv.editing,
+                "rich_live": pv.editing && pv.is_page() && !pv.written,
                 "dirty": pv.dirty,
                 "top": pv.top,
             })
