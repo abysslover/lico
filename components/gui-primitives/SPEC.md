@@ -1,4 +1,4 @@
-# lico-gui-primitives 0.0.59: the specification
+# lico-gui-primitives 0.0.60: the specification
 
 **Purpose.** Provide the Layer-0 rendering primitives for the Lico window: software pixel blitting and clipping, dark/light/system theme colour mapping, scroll-step shift planning, cached `cosmic-text` labels/buttons/hitboxes, and drawn pixel icons, with no dependency on the window state (`App`, `UiState`), host, or OS windowing crates.
 
@@ -37,6 +37,8 @@
 - 0.0.6 (M31-P07r): `Action::StopTurn`.
 
 ## Changes
+
+0.0.60: Added Korean translation for `"3P (Claude / GPT)"` (`서드파티 (Claude / GPT)`) used in the AGY quota popover (`M33-P105`).
 
 0.0.59: Added `MdFmt` (15 toolbar variants with `ALL`, `id`, `label`), `FileSpot::Fmt(MdFmt)`, and shared pill slide switch geometry/rendering (`SwitchPlace`, `switch_place`, `draw_pill`, `draw_switch`) (`M33-P103`).
 

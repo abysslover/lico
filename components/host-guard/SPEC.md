@@ -1,4 +1,4 @@
-# lico-host-guard 0.0.23: the specification
+# lico-host-guard 0.0.24: the specification
 
 **Purpose.** Host guardrails, telemetry, handoff storage, and local client/probe helpers extracted from `hostd`: memory guard (`guard`), per-account quota (`quota`), per-session token telemetry (`tokens`), per-session call rate limits and refusal text (`call_limits`), Claude account issue classification (`account_issue`), abstract-socket credential key broker (`broker`), local host socket client (`client`), external conversation holder scanner (`held`), private handoff inbox storage and retention (`handoff`), bounded handoff reader (`inbox_read`), and isolated provider model probe (`offered_probe`).
 
@@ -41,6 +41,8 @@
 Unit tests live inside each module (`guard`, `quota`, `tokens`, `call_limits_tests`, `account_issue/tests`, `client_tests`, `held/tests`, `handoff`, `inbox_read/tests`, `offered_probe/tests`). Contract tests in `tests/contract.rs` verify public API surfaces across modules including `handoff::Scratch`, `call_limits`, `guard`, `quota`, `tokens`, `account_issue`, `inbox_read`, and `offered_probe`.
 
 ## Changes
+
+0.0.24: `quota`: added third-party model group telemetry (`third_party_weekly_remaining_pct`, `third_party_weekly_resets_at`, `third_party_short_remaining_pct`, `third_party_short_resets_at`), parsing both Gemini and Claude/GPT (`3p-*`) groups in `observe_agy`, clearing obsolete `resets_at` when a full `100%` bucket omits `reset_time`, and restoring the 4 fields in `open()` from `limits.json` (M33-P105).
 
 0.0.23: `quota`: added reset credit telemetry fields (`reset_credits_available`, `reset_credits_claimable`, `reset_credits_next_id`, `reset_credits_expires_at`, `reset_credits_can_consume`), parsing for Codex `rateLimitResetCredits`, Agy `banked_resets`, and Claude `cedar_ember.resets_left_total` / `resets_left_total`, backward-compatible `limits.json` restore, and credit-only entry visibility (M33-P97).
 

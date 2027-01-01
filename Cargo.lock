@@ -964,7 +964,7 @@ dependencies = [
 
 [[package]]
 name = "lico-gui-primitives"
-version = "0.0.59"
+version = "0.0.60"
 dependencies = [
  "cosmic-text",
 ]
@@ -1060,7 +1060,7 @@ dependencies = [
 
 [[package]]
 name = "lico-host-guard"
-version = "0.0.23"
+version = "0.0.24"
 dependencies = [
  "lico-core",
  "lico-host-guard",

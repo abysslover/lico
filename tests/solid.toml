@@ -289,13 +289,13 @@ changes = 8
 [[solid]]
 file = "components/host-guard/src/account_issue.rs"
 source = "8e7b0b07d86f73e954b704848e301e5ed0c45480138c2d3428f050a5ad4e24c6"
-tests = "60bbe73a56fb2ec3173afb893d8d1bb1c546a61f3d6024a7133323820e0eb843"
+tests = "47e8049149d9645fdc62349e2e4beec7e11f386a6b0659d274f2ad0c7a9881a7"
 changes = 3
 
 [[solid]]
 file = "components/host-guard/src/project_file.rs"
 source = "9bbc2514c55fc26fc032f18fdb35430fccc60ee2b20119119e4215edba662d76"
-tests = "60bbe73a56fb2ec3173afb893d8d1bb1c546a61f3d6024a7133323820e0eb843"
+tests = "47e8049149d9645fdc62349e2e4beec7e11f386a6b0659d274f2ad0c7a9881a7"
 changes = 31
 
 [[solid]]

@@ -26,6 +26,10 @@ pub struct QuotaEntry {
     pub weekly_resets_at: Option<u64>,
     pub short_remaining_pct: Option<u8>,
     pub short_resets_at: Option<u64>,
+    pub third_party_weekly_remaining_pct: Option<u8>,
+    pub third_party_weekly_resets_at: Option<u64>,
+    pub third_party_short_remaining_pct: Option<u8>,
+    pub third_party_short_resets_at: Option<u64>,
     pub reset_credits_available: Option<u32>,
     pub reset_credits_claimable: Option<u32>,
     pub reset_credits_next_id: Option<String>,
@@ -46,6 +50,8 @@ struct ResetCredits {
 fn has_data(entry: &QuotaEntry) -> bool {
     entry.weekly_remaining_pct.is_some()
         || entry.short_remaining_pct.is_some()
+        || entry.third_party_weekly_remaining_pct.is_some()
+        || entry.third_party_short_remaining_pct.is_some()
         || entry.reset_credits_available.is_some()
 }
 
@@ -118,6 +124,18 @@ pub fn usage_json(key: &str) -> Value {
     }
     if let Some(r) = entry.short_resets_at {
         map.insert("short_resets_at".into(), json!(r));
+    }
+    if let Some(w) = entry.third_party_weekly_remaining_pct {
+        map.insert("third_party_weekly_remaining_pct".into(), json!(w));
+    }
+    if let Some(r) = entry.third_party_weekly_resets_at {
+        map.insert("third_party_weekly_resets_at".into(), json!(r));
+    }
+    if let Some(s) = entry.third_party_short_remaining_pct {
+        map.insert("third_party_short_remaining_pct".into(), json!(s));
+    }
+    if let Some(r) = entry.third_party_short_resets_at {
+        map.insert("third_party_short_resets_at".into(), json!(r));
     }
     if entry.reset_credits_available.is_some() || entry.reset_credits_can_consume {
         if let Some(a) = entry.reset_credits_available {
@@ -380,6 +398,16 @@ fn put(key: &str, weekly: Window, short: Window) {
     put_with_credits(key, weekly, short, None);
 }
 
+fn apply_credits(entry: &mut QuotaEntry, credits: Option<ResetCredits>) {
+    if let Some(c) = credits {
+        entry.reset_credits_available = Some(c.available);
+        entry.reset_credits_claimable = c.claimable;
+        entry.reset_credits_next_id = c.next_id;
+        entry.reset_credits_expires_at = c.expires_at;
+        entry.reset_credits_can_consume = c.can_consume;
+    }
+}
+
 fn put_with_credits(key: &str, weekly: Window, short: Window, credits: Option<ResetCredits>) {
     if weekly.is_none() && short.is_none() && credits.is_none() {
         return;
@@ -398,29 +426,67 @@ fn put_with_credits(key: &str, weekly: Window, short: Window, credits: Option<Re
             entry.short_resets_at = resets;
         }
     }
-    if let Some(c) = credits {
-        entry.reset_credits_available = Some(c.available);
-        entry.reset_credits_claimable = c.claimable;
-        entry.reset_credits_next_id = c.next_id;
-        entry.reset_credits_expires_at = c.expires_at;
-        entry.reset_credits_can_consume = c.can_consume;
-    }
+    apply_credits(entry, credits);
     entry.updated_at = now_secs();
 }
 
-/// Record what `agy usage --json` said (M31-P16): groups of models with a window of a week and one of five hours each. The first group is agy's own models (Gemini), which a conversation
-/// uses unless the person chose another.
-pub fn observe_agy(key: &str, payload: &Value) {
-    let buckets = payload["command"]["data"]["groups"][0]["buckets"].as_array();
-    let window = |name: &str| {
-        let bucket = buckets?.iter().find(|b| b["window"] == name && b["disabled"] != true)?;
-        let left = bucket["remaining_fraction"].as_f64().filter(|f| f.is_finite())?;
-        Some(((left * 100.0).round().clamp(0.0, 100.0) as u8, bucket["reset_time"].as_str().and_then(parse_iso8601_ts)))
+fn extract_agy_group(group: &Value) -> (Window, Window) {
+    let buckets = group["buckets"].as_array();
+    let win = |name: &str| {
+        let b = buckets?.iter().find(|b| b["window"] == name && b["disabled"] != true)?;
+        let left = b["remaining_fraction"].as_f64().filter(|f| f.is_finite())?;
+        Some(((left * 100.0).round().clamp(0.0, 100.0) as u8, b["reset_time"].as_str().and_then(parse_iso8601_ts)))
     };
-    let credits = parse_agy_banked_resets(payload);
-    if !key.is_empty() {
-        put_with_credits(key, window("weekly"), window("5h"), credits);
+    (win("weekly"), win("5h"))
+}
+
+fn is_agy_third_party_group(group: &Value) -> bool {
+    let has_3p_id = group["buckets"].as_array().is_some_and(|bs| {
+        bs.iter().any(|b| b["id"].as_str().is_some_and(|id| id.starts_with("3p-")))
+    });
+    if has_3p_id {
+        return true;
     }
+    let name = group["name"].as_str().unwrap_or("").to_ascii_lowercase();
+    ["claude", "gpt", "third", "sonnet", "opus"].iter().any(|needle| name.contains(needle))
+}
+
+fn apply_agy_window(pct: &mut Option<u8>, resets_at: &mut Option<u64>, win: Window) {
+    if let Some((rem, resets)) = win {
+        *pct = Some(rem);
+        if resets.is_some() {
+            *resets_at = resets;
+        } else if rem == 100 {
+            *resets_at = None;
+        }
+    }
+}
+
+/// Record what `agy usage --json` said (M31-P16, M33-P105): both the primary Gemini group and the third-party (Claude / GPT / `3p-*`) group, each with weekly and 5h windows, plus banked resets.
+pub fn observe_agy(key: &str, payload: &Value) {
+    let (mut weekly, mut short, mut tp_weekly, mut tp_short) = (None, None, None, None);
+    if let Some(groups) = payload["command"]["data"]["groups"].as_array() {
+        let tp_idx = groups.iter().position(is_agy_third_party_group).or_else(|| (groups.len() > 1).then_some(1));
+        let primary_idx = (0..groups.len()).find(|&i| Some(i) != tp_idx).or_else(|| (!groups.is_empty()).then_some(0));
+        if let Some(i) = primary_idx {
+            (weekly, short) = extract_agy_group(&groups[i]);
+        }
+        if let Some(i) = tp_idx.filter(|&i| Some(i) != primary_idx) {
+            (tp_weekly, tp_short) = extract_agy_group(&groups[i]);
+        }
+    }
+    let credits = parse_agy_banked_resets(payload);
+    if key.is_empty() || (weekly.is_none() && short.is_none() && tp_weekly.is_none() && tp_short.is_none() && credits.is_none()) {
+        return;
+    }
+    let mut guard = store().lock().unwrap_or_else(|e| e.into_inner());
+    let entry = guard.entry(key.to_string()).or_default();
+    apply_agy_window(&mut entry.weekly_remaining_pct, &mut entry.weekly_resets_at, weekly);
+    apply_agy_window(&mut entry.short_remaining_pct, &mut entry.short_resets_at, short);
+    apply_agy_window(&mut entry.third_party_weekly_remaining_pct, &mut entry.third_party_weekly_resets_at, tp_weekly);
+    apply_agy_window(&mut entry.third_party_short_remaining_pct, &mut entry.third_party_short_resets_at, tp_short);
+    apply_credits(entry, credits);
+    entry.updated_at = now_secs();
 }
 
 /// Where the limits are kept over the end of the host, and what was last written there.
@@ -440,6 +506,10 @@ pub fn open(state: &Path) {
             weekly_resets_at: said["weekly_resets_at"].as_u64(),
             short_remaining_pct: pct("short_remaining_pct"),
             short_resets_at: said["short_resets_at"].as_u64(),
+            third_party_weekly_remaining_pct: pct("third_party_weekly_remaining_pct"),
+            third_party_weekly_resets_at: said["third_party_weekly_resets_at"].as_u64(),
+            third_party_short_remaining_pct: pct("third_party_short_remaining_pct"),
+            third_party_short_resets_at: said["third_party_short_resets_at"].as_u64(),
             reset_credits_available: u32_opt("reset_credits_available"),
             reset_credits_claimable: u32_opt("reset_credits_claimable"),
             reset_credits_next_id: said["reset_credits_next_id"].as_str().filter(|s| !s.is_empty()).map(str::to_string),

@@ -205,14 +205,18 @@
     "usage": {
       "fields": {
         "updated_at": {"type": "integer", "minimum": 0}, "weekly_remaining_pct?": {"type": "integer", "minimum": 0, "maximum": 100}, "weekly_resets_at?": {"type": "integer", "minimum": 0},
-        "short_remaining_pct?": {"type": "integer", "minimum": 0, "maximum": 100}, "short_resets_at?": {"type": "integer", "minimum": 0}
+        "short_remaining_pct?": {"type": "integer", "minimum": 0, "maximum": 100}, "short_resets_at?": {"type": "integer", "minimum": 0},
+        "third_party_weekly_remaining_pct?": {"type": "integer", "minimum": 0, "maximum": 100}, "third_party_weekly_resets_at?": {"type": "integer", "minimum": 0},
+        "third_party_short_remaining_pct?": {"type": "integer", "minimum": 0, "maximum": 100}, "third_party_short_resets_at?": {"type": "integer", "minimum": 0}
       }
     },
     "usage_or_null": {
       "type": ["object", "null"],
       "fields": {
         "updated_at": {"type": "integer", "minimum": 0}, "weekly_remaining_pct?": {"type": "integer", "minimum": 0, "maximum": 100}, "weekly_resets_at?": {"type": "integer", "minimum": 0},
-        "short_remaining_pct?": {"type": "integer", "minimum": 0, "maximum": 100}, "short_resets_at?": {"type": "integer", "minimum": 0}
+        "short_remaining_pct?": {"type": "integer", "minimum": 0, "maximum": 100}, "short_resets_at?": {"type": "integer", "minimum": 0},
+        "third_party_weekly_remaining_pct?": {"type": "integer", "minimum": 0, "maximum": 100}, "third_party_weekly_resets_at?": {"type": "integer", "minimum": 0},
+        "third_party_short_remaining_pct?": {"type": "integer", "minimum": 0, "maximum": 100}, "third_party_short_resets_at?": {"type": "integer", "minimum": 0}
       }
     },
     "call_entry_body": {

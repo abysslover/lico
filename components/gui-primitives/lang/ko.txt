@@ -2071,3 +2071,4 @@ No reset credits available. => 사용 가능한 초기화권이 없습니다.
 Direct reset is not exposed by this provider CLI yet. => 이 공급자 CLI는 직접 초기화를 아직 지원하지 않습니다.
 Quota refreshed. => 한도를 새로 고쳤습니다.
 Quota refresh failed. => 한도 새로 고침에 실패했습니다.
+3P (Claude / GPT) => 서드파티 (Claude / GPT)

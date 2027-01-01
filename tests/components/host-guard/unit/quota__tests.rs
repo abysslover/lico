@@ -281,3 +281,85 @@ fn claude_usage_parses_resets_left_total_and_limits_json_restores_credits() {
     }
     std::fs::remove_dir_all(&state).unwrap();
 }
+
+#[test]
+fn agy_parses_both_gemini_and_third_party_groups_clears_full_reset_and_roundtrips_limits_json() {
+    let key = "ut-agy-3p";
+    forget(key);
+
+    // Primary Gemini + third-party Claude/GPT in standard order, including 3p-* ids and ISO reset times.
+    observe_agy(
+        key,
+        &json!({
+            "command": {"data": {"groups": [
+                {"name": "Gemini Models", "buckets": [
+                    {"id": "gemini-weekly", "window": "weekly", "remaining_fraction": 0.113, "reset_time": "2027-01-04T23:12:31Z"},
+                    {"id": "gemini-5h", "window": "5h", "remaining_fraction": 0.939, "reset_time": "2027-01-01T04:28:05Z"}
+                ]},
+                {"name": "Claude and GPT models", "buckets": [
+                    {"id": "3p-weekly", "window": "weekly", "remaining_fraction": 0.704, "reset_time": "2027-01-05T10:00:00Z"},
+                    {"id": "3p-5h", "window": "5h", "remaining_fraction": 0.452, "reset_time": "2027-01-01T02:15:00Z"}
+                ]}
+            ]}}
+        }),
+    );
+    let u = usage_json(key);
+    assert_eq!(u["weekly_remaining_pct"], json!(11));
+    assert_eq!(u["short_remaining_pct"], json!(94));
+    assert_eq!(u["third_party_weekly_remaining_pct"], json!(70));
+    assert_eq!(u["third_party_weekly_resets_at"], json!(parse_iso8601_ts("2027-01-05T10:00:00Z").unwrap()));
+    assert_eq!(u["third_party_short_remaining_pct"], json!(45));
+    assert_eq!(u["third_party_short_resets_at"], json!(parse_iso8601_ts("2027-01-01T02:15:00Z").unwrap()));
+
+    // Round-trip through limits.json (keep -> forget -> open).
+    let state = std::env::temp_dir().join(format!("lico_limits_3p_{}", lico_util::random::random_hex(6)));
+    std::fs::create_dir_all(&state).unwrap();
+    open(&state);
+    keep();
+    let saved: Value = serde_json::from_str(&std::fs::read_to_string(state.join("limits.json")).unwrap()).unwrap();
+    assert_eq!(saved[key]["third_party_weekly_remaining_pct"], json!(70));
+    assert_eq!(saved[key]["third_party_short_remaining_pct"], json!(45));
+    forget(key);
+    assert_eq!(usage_json(key), Value::Null);
+    open(&state);
+    let restored = usage_json(key);
+    assert_eq!(restored["third_party_weekly_remaining_pct"], json!(70));
+    assert_eq!(restored["third_party_weekly_resets_at"], json!(parse_iso8601_ts("2027-01-05T10:00:00Z").unwrap()));
+    assert_eq!(restored["third_party_short_remaining_pct"], json!(45));
+    assert_eq!(restored["third_party_short_resets_at"], json!(parse_iso8601_ts("2027-01-01T02:15:00Z").unwrap()));
+    *KEPT.lock().unwrap() = None;
+    std::fs::remove_dir_all(&state).unwrap();
+
+    // Reversed order + full 100% bucket omitting reset_time clears obsolete past reset timestamp.
+    observe_agy(
+        key,
+        &json!({
+            "command": {"data": {"groups": [
+                {"name": "Claude and GPT models", "buckets": [
+                    {"id": "3p-weekly", "window": "weekly", "remaining_fraction": 1},
+                    {"id": "3p-5h", "window": "5h", "remaining_fraction": 1}
+                ]},
+                {"name": "Gemini Models", "buckets": [
+                    {"id": "gemini-weekly", "window": "weekly", "remaining_fraction": 0.50, "reset_time": "2027-01-04T23:12:31Z"}
+                ]}
+            ]}}
+        }),
+    );
+    let u2 = usage_json(key);
+    assert_eq!(u2["weekly_remaining_pct"], json!(50));
+    assert_eq!(u2["third_party_weekly_remaining_pct"], json!(100));
+    assert_eq!(u2["third_party_short_remaining_pct"], json!(100));
+    assert!(u2.get("third_party_weekly_resets_at").is_none());
+    assert!(u2.get("third_party_short_resets_at").is_none());
+
+    // Third-party-only entry counts as having data.
+    let tp_only = "ut-agy-3p-only";
+    forget(tp_only);
+    observe_agy(
+        tp_only,
+        &json!({"command": {"data": {"groups": [{"name": "Sonnet Pool", "buckets": [{"id": "x-5h", "window": "5h", "remaining_fraction": 0.33}]}]}}}),
+    );
+    assert_eq!(usage_json(tp_only)["short_remaining_pct"], json!(33));
+    forget(tp_only);
+    forget(key);
+}

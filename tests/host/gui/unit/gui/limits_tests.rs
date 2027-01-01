@@ -360,3 +360,93 @@ fn quota_reset_and_refresh_handlers_update_limits_and_flash_all_outcomes() {
         assert!(!tr.chars().any(|c| c as u32 == 0xB7), "U+00B7 found in Korean translation for {key:?}");
     }
 }
+
+#[test]
+fn agy_third_party_windows_render_in_status_bar_popover_and_tick_minutes() {
+    let agy_status = |short_reset: u64, tp_short_pct: u8, tp_week_pct: u8| {
+        json!({"limits": [
+            {"provider": "agy", "account": "g1", "label": "agy_main", "usage": {
+                "updated_at": 10,
+                "short_remaining_pct": 94,
+                "short_resets_at": short_reset,
+                "weekly_remaining_pct": 12,
+                "weekly_resets_at": NOW + 3 * 86_400 + 22 * 3_600,
+                "third_party_short_remaining_pct": tp_short_pct,
+                "third_party_short_resets_at": NOW + 2 * 3_600 + 10 * 60,
+                "third_party_weekly_remaining_pct": tp_week_pct,
+                "third_party_weekly_resets_at": NOW + 86_400 + 4 * 3_600
+            }}
+        ]})
+    };
+
+    // 1. Status bar: Say::All, Say::NoTimes, Say::Least, and partial 3P window
+    let all = of(&agy_status(NOW + 4 * 3_600 + 5 * 60, 45, 70));
+    let full = "Agy 5h:94% (4h05m) Wk:12% (3d22h) 3P 5h:45% (2h10m) 3P Wk:70% (1d4h)";
+    assert_eq!(text(&all, full.len()), full);
+    assert_eq!(text(&all, full.len() - 1), "Agy 5h:94% Wk:12% 3P 5h:45% 3P Wk:70%");
+    assert_eq!(text(&all, 10), "Agy Wk:12%");
+    let tp_lowest = of(&agy_status(NOW + 4 * 3_600, 8, 70));
+    assert_eq!(text(&tp_lowest, 10), "Agy 3P 5h:8%");
+    assert_eq!(parts(&tp_lowest[0], NOW, Say::All)[2].1, Level::Critical);
+
+    let tp_week_only = of(&json!({"limits": [{"provider": "agy", "usage": {
+        "updated_at": 1, "short_remaining_pct": 90, "weekly_remaining_pct": 80, "third_party_weekly_remaining_pct": 55
+    }}]}));
+    assert_eq!(text(&tp_week_only, 100), "Agy 5h:90% Wk:80% 3P Wk:55%");
+
+    // 2. Clicking Agy segment opens popover with separate Gemini & 3P sections and zero button overlap
+    let mut a = app(1.0, false);
+    a.ui.fixed_now = Some(NOW);
+    a.limits_said(&agy_status(NOW + 4 * 3_600 + 5 * 60, 45, 70));
+    let rects_overlap = |r1: Rect, r2: Rect| r1[0] < r2[2] && r2[0] < r1[2] && r1[1] < r2[3] && r2[1] < r1[3];
+
+    for (w, h) in [(W, H), (260usize, 420usize)] {
+        let mut buf = vec![0u32; w * h];
+        assert!(a.compose(&mut buf, w, h, 0).is_some());
+        if !a.ui.limits.is_open() {
+            let agy_rect = a.ui.limits.seg_rects.iter().find(|(who, _)| who == "Agy").unwrap().1;
+            let hit = a.ui.controls.hit_at((agy_rect[0] + agy_rect[2]) * 0.5, (agy_rect[1] + agy_rect[3]) * 0.5);
+            assert_eq!(hit, Some(Action::LimitsClick("Agy".into())));
+            assert!(a.limits_click(&hit));
+            assert!(a.compose(&mut buf, w, h, 0).is_some());
+        }
+        let pop = a.ui.limits.popover_rect.expect("popover rect present");
+        assert!(pop[0] >= 0.0 && pop[1] >= 0.0 && pop[2] <= w as f32 && pop[3] <= h as f32, "popover {pop:?} fits in {w}x{h}");
+        let refresh_hit = a.ui.controls.hits.iter().rev().find(|hit| hit.action == Action::LimitsRefresh("Agy".into())).expect("refresh button");
+        let url_hit = a.ui.controls.hits.iter().rev().find(|hit| hit.action == Action::LimitsOpenUrl("Agy".into())).expect("url button");
+        for r in [refresh_hit.rect, url_hit.rect] {
+            assert!(r[0] >= pop[0] && r[1] >= pop[1] && r[2] <= pop[2] && r[3] <= pop[3], "btn {r:?} inside {pop:?} at {w}x{h}");
+        }
+        assert!(!rects_overlap(refresh_hit.rect, url_hit.rect), "buttons overlap at {w}x{h}");
+    }
+    let pop_json = a.limits_json()["popover"].clone();
+    assert_eq!(pop_json["open"], json!(true));
+    assert_eq!(pop_json["who"], json!("Agy"));
+    let row = &pop_json["rows"][0];
+    assert_eq!(row["short"], json!(format!("5h: 94% reset {} (4h05m)", back_at(NOW, NOW + 4 * 3_600 + 5 * 60))));
+    assert_eq!(row["third_short"], json!(format!("5h: 45% reset {} (2h10m)", back_at(NOW, NOW + 2 * 3_600 + 10 * 60))));
+    assert_eq!(row["third_short_level"], json!("ok"));
+    assert_eq!(row["third_week"], json!(format!("Wk: 70% reset {} (1d4h)", back_at(NOW, NOW + 86_400 + 4 * 3_600))));
+    assert_eq!(row["third_week_level"], json!("ok"));
+
+    // 3. Minute tick marks dirty when only third_party_*_resets_at has a countdown
+    let mut b = app(1.0, false);
+    b.ui.fixed_now = Some(NOW);
+    let only_tp_timer = json!({"limits": [{"provider": "agy", "usage": {
+        "updated_at": 1, "short_remaining_pct": 100, "weekly_remaining_pct": 100,
+        "third_party_short_remaining_pct": 50, "third_party_short_resets_at": NOW + 3_600
+    }}]});
+    b.limits_said(&only_tp_timer);
+    b.dirty = false;
+    b.limits_said(&only_tp_timer);
+    assert!(!b.dirty);
+    b.ui.fixed_now = Some(NOW + 60);
+    b.limits_said(&only_tp_timer);
+    assert!(b.dirty, "minute tick must refresh 3P countdown");
+
+    // 4. Korean translation exists for 3P header without U+00B7
+    let _ko = lang::scoped(lang::Lang::Korean);
+    let tr = lang::say("3P (Claude / GPT)");
+    assert_eq!(tr.as_ref(), "서드파티 (Claude / GPT)");
+    assert!(!tr.chars().any(|c| c as u32 == 0xB7));
+}
