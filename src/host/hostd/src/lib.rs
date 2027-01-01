@@ -120,12 +120,14 @@ mod workspace;
 pub fn register_programs() {
     claude::register();
     codex::register();
+    quota_ops::register_codex_ping(codex::ping_rate_limits);
 }
 
 /// Registers the parts that take a share in the life of a session (`parts`) in the registry the host owns (`hooks`); the executable calls it after `register_programs`.
 pub fn register_parts() {
     lico_calls::register_host(std::sync::Arc::new(calls_host::HostCalls));
     parts::register();
+    signin::register_signed_in_hook(quota_ops::prewarm_account);
 }
 
 /// A test builds no executable, so the registries that the executable fills (`register_programs`, `register_parts`) are filled by the first test that builds a host state, once.

@@ -11,10 +11,11 @@
 use lico_os::Bare as _;
 use lico_text::lines;
 use serde_json::{json, Map, Value};
+use std::collections::HashMap;
 use std::io::Write;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{self, Receiver};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use crate::core::{Reply, Shared};
@@ -24,6 +25,10 @@ const RPC_TIMEOUT: Duration = Duration::from_secs(12);
 const MAX_RPC_LINE: usize = 1024 * 1024;
 const MAX_CREDIT_ID_BYTES: usize = 256;
 const VALID_OUTCOMES: [&str; 4] = ["reset", "alreadyRedeemed", "nothingToReset", "noCredit"];
+const BG_INTERVAL_SECS: u64 = 15 * 60;
+const BG_STARTUP_DELAY: Duration = Duration::from_secs(2);
+const BG_STAGGER: Duration = Duration::from_millis(600);
+const BG_SLEEP_STEP: Duration = Duration::from_secs(5);
 
 #[cfg(not(windows))]
 extern "C" {
@@ -331,6 +336,163 @@ pub fn reset_op(shared: &Arc<Shared>, request: &Map<String, Value>) -> Reply {
     }
     let outcome = codex_consume_reset(shared, account, credit_id)?;
     Ok(obj(json!({"outcome": outcome, "limits": crate::limits::json(shared)})))
+}
+
+fn bg_attempts() -> &'static Mutex<HashMap<String, u64>> {
+    static ATTEMPTS: OnceLock<Mutex<HashMap<String, u64>>> = OnceLock::new();
+    ATTEMPTS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// Pure gate deciding whether a gentle background quota refresh should run for `(provider, entry)`.
+/// Enforces a strict cooldown via `last_attempt` so incomplete entries are never hammered.
+pub(crate) fn needs_bg_refresh(
+    provider: &str,
+    entry: Option<&lico_host_guard::quota::QuotaEntry>,
+    now: u64,
+    last_attempt: Option<u64>,
+    interval_secs: u64,
+) -> bool {
+    if last_attempt.is_some_and(|at| now.saturating_sub(at) < interval_secs) {
+        return false;
+    }
+    if provider == "claude" {
+        return false;
+    }
+    match entry {
+        None => true,
+        Some(e) if now.saturating_sub(e.updated_at) >= interval_secs => true,
+        Some(e) if provider == "codex" && e.reset_credits_available.is_none() => true,
+        Some(e) if provider == "agy" && e.third_party_weekly_remaining_pct.is_none() && e.third_party_short_remaining_pct.is_none() => true,
+        Some(_) => false,
+    }
+}
+
+static CODEX_PING: OnceLock<fn(&Shared, Option<&str>) -> bool> = OnceLock::new();
+
+/// Registers the live-session Codex rate-limits ping callback from the host root (keeps `codex` out of the module graph cycle).
+pub fn register_codex_ping(f: fn(&Shared, Option<&str>) -> bool) {
+    let _ = CODEX_PING.set(f);
+}
+
+fn bg_refresh_one(shared: &Arc<Shared>, provider: &str, account: Option<&str>) -> bool {
+    if !matches!(provider, "codex" | "agy") {
+        return false;
+    }
+    if let Some(id) = account {
+        if crate::accounts::of(shared).lock().unwrap().ssh_host(id).is_some() {
+            return false;
+        }
+    }
+    let key = crate::quota::session_key(provider, account);
+    let now = crate::session::now_secs();
+    {
+        let mut attempts = bg_attempts().lock().unwrap_or_else(|e| e.into_inner());
+        let cached = crate::quota::entry(&key);
+        let last = attempts.get(&key).copied();
+        if !needs_bg_refresh(provider, cached.as_ref(), now, last, BG_INTERVAL_SECS) {
+            return false;
+        }
+        attempts.insert(key, now);
+    }
+    match provider {
+        "codex" => {
+            if CODEX_PING.get().is_some_and(|ping| ping(shared, account)) {
+                true
+            } else {
+                codex_read_limits(shared, account).is_ok()
+            }
+        }
+        "agy" => crate::limits::ask_agy_sync(shared, account),
+        _ => false,
+    }
+}
+
+fn bg_targets(shared: &Shared) -> Vec<(&'static str, Option<String>)> {
+    let all_accts = crate::accounts::of(shared).lock().unwrap().list_snapshot();
+    let sessions = shared.sessions.read().unwrap().clone();
+    let mut running: Vec<(&'static str, Option<String>)> = Vec::new();
+    for session in sessions {
+        let s = session.lock().unwrap();
+        if s.state == State::Running && matches!(s.provider, "codex" | "agy") {
+            running.push((s.provider, s.account.clone()));
+        }
+    }
+    let mut targets = Vec::new();
+    for provider in ["codex", "agy"] {
+        for acct in all_accts.iter().filter(|a| a.provider == provider && a.ssh_host.is_none()) {
+            let known = crate::signin::known(&acct.id);
+            if known == Some(false) {
+                continue;
+            }
+            let eligible = if provider == "codex" {
+                known == Some(true)
+                    || running.iter().any(|(p, a)| *p == provider && a.as_deref() == Some(acct.id.as_str()))
+                    || crate::quota::entry(&acct.id).is_some()
+            } else {
+                true
+            };
+            if eligible {
+                targets.push((provider, Some(acct.id.clone())));
+            }
+        }
+        let unbound_running = running.iter().any(|(p, a)| *p == provider && a.is_none());
+        let unbound_known = crate::quota::entry(&crate::quota::session_key(provider, None)).is_some();
+        if unbound_running || unbound_known {
+            targets.push((provider, None));
+        }
+    }
+    targets
+}
+
+fn bg_refresh_pass(shared: &Arc<Shared>) {
+    let targets = bg_targets(shared);
+    let last_idx = targets.len().saturating_sub(1);
+    for (idx, (provider, account)) in targets.into_iter().enumerate() {
+        let Some(_pass) = lico_procs::DOORS.enter() else { lico_procs::rest() };
+        if bg_refresh_one(shared, provider, account.as_deref()) && idx < last_idx {
+            std::thread::sleep(BG_STAGGER);
+        }
+    }
+}
+
+/// Gently pre-warms cached quota/reset data for one local account on a low-priority thread.
+pub fn prewarm_account(shared: &Arc<Shared>, provider: &str, account: Option<String>) {
+    if !matches!(provider, "codex" | "agy") {
+        return;
+    }
+    if let Some(ref id) = account {
+        if crate::accounts::of(shared).lock().unwrap().ssh_host(id).is_some() {
+            return;
+        }
+    }
+    let shared = shared.clone();
+    let provider = provider.to_string();
+    let _ = std::thread::Builder::new().name("quota-prewarm".into()).spawn(move || {
+        lico_search::lower_priority();
+        let Some(_pass) = lico_procs::DOORS.enter() else { lico_procs::rest() };
+        let _ = bg_refresh_one(&shared, &provider, account.as_deref());
+    });
+}
+
+/// Starts the single low-priority periodic background quota refresh daemon (`2s` settle, then every `15m`).
+pub fn start_background_refresh(shared: &Arc<Shared>) {
+    let shared = shared.clone();
+    let _ = std::thread::Builder::new().name("quota-bg".into()).spawn(move || {
+        lico_search::lower_priority();
+        std::thread::sleep(BG_STARTUP_DELAY);
+        loop {
+            {
+                let Some(_pass) = lico_procs::DOORS.enter() else { lico_procs::rest() };
+                bg_refresh_pass(&shared);
+            }
+            let mut waited = Duration::ZERO;
+            while waited < Duration::from_secs(BG_INTERVAL_SECS) {
+                std::thread::sleep(BG_SLEEP_STEP);
+                let Some(_pass) = lico_procs::DOORS.enter() else { lico_procs::rest() };
+                waited += BG_SLEEP_STEP;
+            }
+        }
+    });
 }
 
 #[cfg(test)]

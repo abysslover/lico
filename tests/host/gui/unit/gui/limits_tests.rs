@@ -450,3 +450,52 @@ fn agy_third_party_windows_render_in_status_bar_popover_and_tick_minutes() {
     assert_eq!(tr.as_ref(), "서드파티 (Claude / GPT)");
     assert!(!tr.chars().any(|c| c as u32 == 0xB7));
 }
+
+#[test]
+fn clicking_provider_opens_cached_popover_immediately_without_refresh_and_manual_refresh_sets_busy() {
+    let mut a = app(1.0, false);
+    a.ui.fixed_now = Some(NOW);
+    a.socket = "/nonexistent/lico_test.sock".into();
+    a.limits_said(&json!({"limits": [
+        {"provider": "agy", "account": "g1", "label": "agy_main", "usage": {
+            "updated_at": NOW - 300,
+            "short_remaining_pct": 88,
+            "weekly_remaining_pct": 72,
+            "third_party_weekly_remaining_pct": 55
+        }}
+    ]}));
+
+    // Clicking Agy segment opens popover immediately with cached data and zero refresh RPC
+    let seq_before = a.ui.async_seq;
+    assert!(a.limits_click(&Some(Action::LimitsClick("Agy".into()))));
+    assert!(a.ui.limits.is_open());
+    assert!(!a.ui.limits.busy_refresh, "click must not trigger Refreshing... on cached popover");
+    assert_eq!(a.ui.async_seq, seq_before, "click must not spawn a host quota.refresh call");
+    assert_eq!(a.ui.flash, None);
+    let pop = a.limits_json()["popover"].clone();
+    assert_eq!(pop["who"], json!("Agy"));
+    assert_eq!(pop["updated_at"], json!(NOW - 300));
+    assert_eq!(pop["rows"][0]["updated_at"], json!(NOW - 300));
+
+    // Cache age formatting in English and Korean (zero U+00B7)
+    assert_eq!(fmt_updated_age(0, NOW), None);
+    assert_eq!(fmt_updated_age(NOW - 10, NOW).as_deref(), Some("Cached (just now)"));
+    assert_eq!(fmt_updated_age(NOW - 300, NOW).as_deref(), Some("Cached (5m ago)"));
+    assert_eq!(fmt_updated_age(NOW - 7_200, NOW).as_deref(), Some("Cached (2h ago)"));
+    assert_eq!(fmt_updated_age(NOW - 172_800, NOW).as_deref(), Some("Cached (2d ago)"));
+    {
+        let _ko = lang::scoped(lang::Lang::Korean);
+        let s1 = fmt_updated_age(NOW - 10, NOW).unwrap();
+        let s2 = fmt_updated_age(NOW - 300, NOW).unwrap();
+        assert_eq!(s1, "캐시 (방금)");
+        assert_eq!(s2, "캐시 (5분 전)");
+        assert!(!s1.chars().any(|c| c as u32 == 0xB7));
+        assert!(!s2.chars().any(|c| c as u32 == 0xB7));
+    }
+
+    // Explicit Refresh button dispatches quota.refresh (sync fallback when proxy is None finishes with flash)
+    assert!(a.limits_click(&Some(Action::LimitsRefresh("Agy".into()))));
+    assert_eq!(a.ui.async_seq, seq_before + 1, "explicit Refresh button must dispatch host quota.refresh");
+    assert_eq!(a.ui.flash.as_deref(), Some("Quota refresh failed."));
+    assert!(!a.ui.limits.busy_refresh);
+}

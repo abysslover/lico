@@ -213,6 +213,13 @@ pub fn ask_now(shared: &Arc<Shared>, account: &str) -> Option<bool> {
     answer
 }
 
+static ON_SIGNED_IN: OnceLock<fn(&Arc<Shared>, &str, Option<String>)> = OnceLock::new();
+
+/// Registers a post-sign-in callback (e.g. background quota pre-warm) from the host root without creating a module cycle.
+pub fn register_signed_in_hook(f: fn(&Arc<Shared>, &str, Option<String>)) {
+    let _ = ON_SIGNED_IN.set(f);
+}
+
 /// Ask in the background, unless an ask is already running for this account.
 pub fn refresh(shared: &Arc<Shared>, account: &str) {
     if table().lock().unwrap().get(account).map_or(false, |e| e.asking) {
@@ -220,7 +227,18 @@ pub fn refresh(shared: &Arc<Shared>, account: &str) {
     }
     let (shared, account) = (shared.clone(), account.to_string());
     std::thread::spawn(move || {
-        ask_now(&shared, &account);
+        if ask_now(&shared, &account) == Some(true) {
+            let local_codex = crate::accounts::of(&shared)
+                .lock()
+                .unwrap()
+                .get(&account)
+                .is_some_and(|a| a.provider == "codex" && a.ssh_host.is_none());
+            if local_codex {
+                if let Some(hook) = ON_SIGNED_IN.get() {
+                    hook(&shared, "codex", Some(account));
+                }
+            }
+        }
     });
 }
 
@@ -259,6 +277,17 @@ pub fn signed_in_now(shared: &Arc<Shared>, account: &str) {
         let mut s = session.lock().unwrap();
         if s.account.as_deref() == Some(account) {
             s.account_issue = None;
+        }
+    }
+    let local_provider = crate::accounts::of(shared)
+        .lock()
+        .unwrap()
+        .get(account)
+        .filter(|a| a.ssh_host.is_none())
+        .map(|a| a.provider.clone());
+    if let Some(provider) = local_provider {
+        if let Some(hook) = ON_SIGNED_IN.get() {
+            hook(shared, &provider, Some(account.to_string()));
         }
     }
     refresh(shared, account);

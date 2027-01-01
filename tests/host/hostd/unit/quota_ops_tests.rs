@@ -160,3 +160,65 @@ fn uuid_v4_has_standard_format_and_version_variant_bits() {
     let v = parts[3].chars().next().unwrap();
     assert!(matches!(v, '8' | '9' | 'a' | 'b'));
 }
+
+#[test]
+fn needs_bg_refresh_enforces_freshness_completeness_cooldown_and_claude_noop() {
+    use lico_host_guard::quota::QuotaEntry;
+    let now = 10_000u64;
+    let interval = BG_INTERVAL_SECS;
+
+    // 1. Fresh complete entry (< 15m) -> false (zero wasted traffic)
+    let codex_complete = QuotaEntry {
+        short_remaining_pct: Some(80),
+        reset_credits_available: Some(2),
+        updated_at: now - 60,
+        ..Default::default()
+    };
+    assert!(!needs_bg_refresh("codex", Some(&codex_complete), now, None, interval));
+    let agy_complete = QuotaEntry {
+        short_remaining_pct: Some(90),
+        third_party_weekly_remaining_pct: Some(70),
+        updated_at: now - (interval - 1),
+        ..Default::default()
+    };
+    assert!(!needs_bg_refresh("agy", Some(&agy_complete), now, None, interval));
+
+    // 2. Stale entry (>= 15m) -> true (unless cooldown active)
+    let stale_codex = QuotaEntry { updated_at: now - interval, ..codex_complete.clone() };
+    assert!(needs_bg_refresh("codex", Some(&stale_codex), now, None, interval));
+    assert!(!needs_bg_refresh("codex", Some(&stale_codex), now, Some(now - 10), interval));
+    assert!(needs_bg_refresh("codex", Some(&stale_codex), now, Some(now - interval), interval));
+
+    // 3. Missing entry -> true (unless cooldown active)
+    assert!(needs_bg_refresh("codex", None, now, None, interval));
+    assert!(needs_bg_refresh("agy", None, now, None, interval));
+    assert!(!needs_bg_refresh("codex", None, now, Some(now - 30), interval));
+
+    // 4. Codex missing reset_credits_available -> true once, then false during 15m cooldown
+    let codex_no_credits = QuotaEntry {
+        short_remaining_pct: Some(50),
+        reset_credits_available: None,
+        updated_at: now - 30,
+        ..Default::default()
+    };
+    assert!(needs_bg_refresh("codex", Some(&codex_no_credits), now, None, interval));
+    assert!(!needs_bg_refresh("codex", Some(&codex_no_credits), now, Some(now - 1), interval));
+    assert!(needs_bg_refresh("codex", Some(&codex_no_credits), now, Some(now - interval), interval));
+
+    // 5. Agy missing third_party_* -> true once, then false during 15m cooldown
+    let agy_no_tp = QuotaEntry {
+        short_remaining_pct: Some(95),
+        third_party_short_remaining_pct: None,
+        third_party_weekly_remaining_pct: None,
+        updated_at: now - 30,
+        ..Default::default()
+    };
+    assert!(needs_bg_refresh("agy", Some(&agy_no_tp), now, None, interval));
+    assert!(!needs_bg_refresh("agy", Some(&agy_no_tp), now, Some(now - 1), interval));
+    let agy_short_tp_only = QuotaEntry { third_party_short_remaining_pct: Some(60), ..agy_no_tp };
+    assert!(!needs_bg_refresh("agy", Some(&agy_short_tp_only), now, None, interval));
+
+    // 6. Claude -> always false (passive observation only)
+    assert!(!needs_bg_refresh("claude", None, now, None, interval));
+    assert!(!needs_bg_refresh("claude", Some(&QuotaEntry { updated_at: 0, ..Default::default() }), now, None, interval));
+}

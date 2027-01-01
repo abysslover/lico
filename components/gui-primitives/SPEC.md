@@ -1,4 +1,4 @@
-# lico-gui-primitives 0.0.60: the specification
+# lico-gui-primitives 0.0.61: the specification
 
 **Purpose.** Provide the Layer-0 rendering primitives for the Lico window: software pixel blitting and clipping, dark/light/system theme colour mapping, scroll-step shift planning, cached `cosmic-text` labels/buttons/hitboxes, and drawn pixel icons, with no dependency on the window state (`App`, `UiState`), host, or OS windowing crates.
 
@@ -37,6 +37,8 @@
 - 0.0.6 (M31-P07r): `Action::StopTurn`.
 
 ## Changes
+
+0.0.61: Added Korean translation for `"Cached"` (`캐시`) used in the instant cached quota popover header freshness label (`M33-P106`).
 
 0.0.60: Added Korean translation for `"3P (Claude / GPT)"` (`서드파티 (Claude / GPT)`) used in the AGY quota popover (`M33-P105`).
 

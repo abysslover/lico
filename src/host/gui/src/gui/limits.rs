@@ -50,6 +50,7 @@ pub(crate) struct LimitAccount {
     pub(crate) reset_next_id: Option<String>,
     pub(crate) reset_expires_at: Option<u64>,
     pub(crate) reset_can_consume: bool,
+    pub(crate) updated_at: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -68,6 +69,7 @@ struct PopoverRow {
     reset_available: Option<u32>,
     reset_expires_at: Option<u64>,
     show_reset_btn: bool,
+    updated_at: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -147,6 +149,7 @@ pub(crate) fn accounts_of(status: &Value) -> Vec<LimitAccount> {
                 .filter(|s| !s.is_empty());
             let reset_expires_at = usage["reset_credits_expires_at"].as_u64().filter(|&at| at > 0);
             let reset_can_consume = usage["reset_credits_can_consume"].as_bool().unwrap_or(false);
+            let updated_at = usage["updated_at"].as_u64().unwrap_or(0);
             LimitAccount {
                 who: titled(&provider_id),
                 provider_id,
@@ -162,6 +165,7 @@ pub(crate) fn accounts_of(status: &Value) -> Vec<LimitAccount> {
                 reset_next_id,
                 reset_expires_at,
                 reset_can_consume,
+                updated_at,
             }
         })
         .collect()
@@ -231,6 +235,23 @@ fn fmt_reset_credits(available: Option<u32>, expires_at: Option<u64>) -> (String
     }
 }
 
+fn fmt_updated_age(updated_at: u64, now: u64) -> Option<String> {
+    if updated_at == 0 {
+        return None;
+    }
+    let age = now.saturating_sub(updated_at);
+    let raw = if age < 60 {
+        "just now".to_string()
+    } else if age < 3_600 {
+        format!("{}m ago", age / 60)
+    } else if age < 86_400 {
+        format!("{}h ago", age / 3_600)
+    } else {
+        format!("{}d ago", age / 86_400)
+    };
+    Some(format!("{} ({})", lang::say("Cached"), lang::say(&raw)))
+}
+
 fn popover_rows(limits: &Limits, who: &str, now: u64) -> Vec<PopoverRow> {
     let third = |s: Window, w: Window| if s.is_some() || w.is_some() { (Some(fmt_window_detail("5h", s, now)), Some(fmt_window_detail("Wk", w, now))) } else { (None, None) };
     let mut rows: Vec<PopoverRow> = limits
@@ -242,7 +263,7 @@ fn popover_rows(limits: &Limits, who: &str, now: u64) -> Vec<PopoverRow> {
             let ((short_text, short_level), (week_text, week_level)) = (fmt_window_detail("5h", a.short, now), fmt_window_detail("Wk", a.week, now));
             let (third_short, third_week) = third(a.third_short, a.third_week);
             let (resets_text, resets_ink) = fmt_reset_credits(a.reset_available, a.reset_expires_at);
-            PopoverRow { label, provider_id: a.provider_id.clone(), account_id: a.account_id.clone(), short_text, short_level, week_text, week_level, third_short, third_week, resets_text, resets_ink, reset_available: a.reset_available, reset_expires_at: a.reset_expires_at, show_reset_btn: a.reset_can_consume && a.reset_available.unwrap_or(0) > 0 }
+            PopoverRow { label, provider_id: a.provider_id.clone(), account_id: a.account_id.clone(), short_text, short_level, week_text, week_level, third_short, third_week, resets_text, resets_ink, reset_available: a.reset_available, reset_expires_at: a.reset_expires_at, show_reset_btn: a.reset_can_consume && a.reset_available.unwrap_or(0) > 0, updated_at: a.updated_at }
         })
         .collect();
     if rows.is_empty() {
@@ -250,7 +271,7 @@ fn popover_rows(limits: &Limits, who: &str, now: u64) -> Vec<PopoverRow> {
             let ((short_text, short_level), (week_text, week_level)) = (fmt_window_detail("5h", l.short, now), fmt_window_detail("Wk", l.week, now));
             let (third_short, third_week) = third(l.third_short, l.third_week);
             let (resets_text, resets_ink) = fmt_reset_credits(None, None);
-            rows.push(PopoverRow { label: lang::say("Default").into_owned(), provider_id: who.to_ascii_lowercase(), account_id: None, short_text, short_level, week_text, week_level, third_short, third_week, resets_text, resets_ink, reset_available: None, reset_expires_at: None, show_reset_btn: false });
+            rows.push(PopoverRow { label: lang::say("Default").into_owned(), provider_id: who.to_ascii_lowercase(), account_id: None, short_text, short_level, week_text, week_level, third_short, third_week, resets_text, resets_ink, reset_available: None, reset_expires_at: None, show_reset_btn: false, updated_at: 0 });
         }
     }
     rows
@@ -455,7 +476,6 @@ impl App {
             } else {
                 self.ui.limits.confirm_reset = None;
                 self.ui.limits.popover = Some(who.clone());
-                self.start_quota_refresh(who);
             }
             self.dirty = true;
             return true;
@@ -537,6 +557,8 @@ impl App {
         let now = self.clock_now();
         let rows = popover_rows(&self.ui.limits, &who, now);
         let title = lang::say(&format!("{who} quota / reset")).into_owned();
+        let freshest_updated = rows.iter().map(|r| r.updated_at).max().unwrap_or(0);
+        let age_suffix = fmt_updated_age(freshest_updated, now).map(|a| format!("  {a}"));
         let empty = lang::say("No quota reported yet").into_owned();
         let refresh_label = lang::say(if self.ui.limits.busy_refresh { "Refreshing..." } else { "Refresh" }).into_owned();
         let usage_btn = provider_usage_url(&who).map(|_| lang::say("Open usage / reset page").into_owned());
@@ -559,7 +581,7 @@ impl App {
         let refresh_w = controls.width(fs, &refresh_label) + 12.0 * s;
         let usage_w = usage_btn.as_ref().map_or(0.0, |b| controls.width(fs, b) + 12.0 * s);
         let footer_side_by_side_w = if usage_btn.is_some() { refresh_w + btn_gap + usage_w } else { refresh_w };
-        let mut widest = controls.width(fs, &title).max(footer_side_by_side_w);
+        let mut widest = (controls.width(fs, &title) + age_suffix.as_ref().map_or(0.0, |a| controls.width(fs, a))).max(footer_side_by_side_w);
         if rows.is_empty() {
             widest = widest.max(controls.width(fs, &empty));
         } else {
@@ -601,7 +623,10 @@ impl App {
         controls.target(pop, Action::LimitsPopover);
         let clip = (pop[2] - 2.0 * s) as i32;
         let mut y = pop[1] + pad_y;
-        controls.text(fs, swash, buf, width, height, pop[0] + pad_x, y, clip, &title, Color::rgb(0xEC, 0xF2, 0xF8));
+        let tx = pop[0] + pad_x + controls.text(fs, swash, buf, width, height, pop[0] + pad_x, y, clip, &title, Color::rgb(0xEC, 0xF2, 0xF8));
+        if let Some(ref age) = age_suffix {
+            controls.text(fs, swash, buf, width, height, tx, y, clip, age, Color::rgb(0x88, 0x94, 0xA4));
+        }
         y += lh + (row_gap * 0.5).floor();
         controls::fill(buf, width, height, [pop[0] + pad_x, y, pop[2] - pad_x, y + 1.0], POPOVER_RULE);
         y += 1.0 + (row_gap * 0.5).ceil();
@@ -701,17 +726,19 @@ impl App {
         let popover = match &self.ui.limits.popover {
             None => json!({"open": false}),
             Some(who) => {
-                let rows: Vec<Value> = popover_rows(&self.ui.limits, who, now)
+                let popover_rows_data = popover_rows(&self.ui.limits, who, now);
+                let freshest = popover_rows_data.iter().map(|r| r.updated_at).max().unwrap_or(0);
+                let rows: Vec<Value> = popover_rows_data
                     .into_iter()
                     .map(|r| {
-                        let mut obj = json!({"label": r.label, "short": r.short_text, "short_level": r.short_level.word(), "week": r.week_text, "week_level": r.week_level.word(), "resets": r.resets_text, "reset_credits_available": r.reset_available, "reset_credits_expires_at": r.reset_expires_at, "can_reset": r.show_reset_btn});
+                        let mut obj = json!({"label": r.label, "short": r.short_text, "short_level": r.short_level.word(), "week": r.week_text, "week_level": r.week_level.word(), "resets": r.resets_text, "reset_credits_available": r.reset_available, "reset_credits_expires_at": r.reset_expires_at, "can_reset": r.show_reset_btn, "updated_at": r.updated_at});
                         if let (Some((ts, tl)), Some((tw, wl))) = (&r.third_short, &r.third_week) {
                             (obj["third_short"], obj["third_short_level"], obj["third_week"], obj["third_week_level"]) = (json!(ts), json!(tl.word()), json!(tw), json!(wl.word()));
                         }
                         obj
                     })
                     .collect();
-                json!({"open": true, "who": who, "rect": self.ui.limits.popover_rect, "rows": rows})
+                json!({"open": true, "who": who, "rect": self.ui.limits.popover_rect, "updated_at": freshest, "rows": rows})
             }
         };
         json!({"text": self.ui.limits.text, "rect": self.ui.limits.rect, "list": levels, "popover": popover})

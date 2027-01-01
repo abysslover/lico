@@ -410,3 +410,25 @@ pub fn resume(shared: &Arc<Shared>, session: &Arc<Mutex<Session>>) -> Result<(),
     record(&mut s, "[provider reconnected]");
     Ok(())
 }
+
+/// Sends `account/rateLimits/read` over an already-running local Codex session's link (`0` subprocesses).
+/// Returns `true` when dispatched to a live ready session for `account`, `false` when no such session exists.
+pub fn ping_rate_limits(shared: &Shared, account: Option<&str>) -> bool {
+    if let Some(id) = account {
+        if crate::accounts::of(shared).lock().unwrap().ssh_host(id).is_some() {
+            return false;
+        }
+    }
+    let sessions = shared.sessions.read().unwrap().clone();
+    for session in sessions {
+        let mut s = session.lock().unwrap();
+        if s.state == State::Running && s.provider == "codex" && s.account.as_deref() == account {
+            if let Some(link) = codex_mut(&mut s.codex) {
+                if link.ready && rpc(link, "account/rateLimits/read", json!({"excludeResetCreditDetails": false}), Pending::RateLimits, None).is_ok() {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}

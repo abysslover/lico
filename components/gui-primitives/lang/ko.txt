@@ -2072,3 +2072,4 @@ Direct reset is not exposed by this provider CLI yet. => 이 공급자 CLI는 �
 Quota refreshed. => 한도를 새로 고쳤습니다.
 Quota refresh failed. => 한도 새로 고침에 실패했습니다.
 3P (Claude / GPT) => 서드파티 (Claude / GPT)
+Cached => 캐시

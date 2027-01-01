@@ -1,29 +1,29 @@
 {
   "component": "lico-gui-primitives",
   "cost": {
-    "batch_compile_s": 5.2,
-    "batch_size": 8,
+    "batch_compile_s": 2.2,
+    "batch_size": 3,
     "budget": {
       "mib": 256,
       "seconds": 30
     },
     "compile_s": 0.7,
-    "peak_mib": 20.3,
+    "peak_mib": 25.1,
     "wall_s": 0.09
   },
   "date": "2027-01-01",
-  "hash": "4668dadda8159cbf9fd8edd0c7badf5e782bb73c8b75c0cc6a98da74f1b00ddd",
+  "hash": "37b9aad76fc118cf218deb1e90561167707e0c3ee2d40fb9e66b700dee26143e",
   "inputs": {
     "dependencies": [],
     "externals": [],
     "files": [
       [
         "Cargo.toml",
-        "3aa325a01f408e38182e32976a2d6ebd15798887649b04bf978a2b1a40e8bb0b"
+        "ef41f46e248fb48de8956c2b02099ab03a41b42b6762c3927351167f5f632f15"
       ],
       [
         "SPEC.md",
-        "34b314b557b93c71e36ff02c923f1f0112d54ff017b2dc0dada2c741b04b69ee"
+        "b90bd4bd1c9942f2c94b569b9d0fcdfb8a19b5b36efc4dfb1c768d430fdb6c6f"
       ],
       [
         "lang/en.txt",
@@ -31,7 +31,7 @@
       ],
       [
         "lang/ko.txt",
-        "5c52778bd3f6d263bce596e32bd6a4465873dcb1e9113b63b68310a9bc879e87"
+        "54c865b29c749ade62e137819b00c9ae8fa86819ead2cf39790866d0f0d6b469"
       ],
       [
         "src/controls.rs",
@@ -111,7 +111,7 @@
     "ignored": 0,
     "passed": 61
   },
-  "surface_hash": "fdeafb5a07eb91993a85a1599a3eed289319a6002484d10209a0df46dbcebbc1",
+  "surface_hash": "2e1c4d85e699e1c1d90439521fabcaa298da10061a3c048e9323c2e884951c46",
   "tool": "lico-xtask 0.1.0",
-  "version": "0.0.60"
+  "version": "0.0.61"
 }
