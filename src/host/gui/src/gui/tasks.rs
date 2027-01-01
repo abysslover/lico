@@ -37,7 +37,7 @@ fn list_line(t: &Task, now: u64) -> ListLine {
         None => (format!("runs {}", clock_text(now.saturating_sub(t.since))), Color::rgb(0x7E, 0xE0, 0x9A)),
     };
     let what = if t.what.is_empty() { "(the program does not say what it is)".into() } else { t.what.clone() };
-    ListLine { name: t.kind.clone(), state, tone, text: what }
+    ListLine { name: t.kind.clone(), model: String::new(), model_tone: Color::rgb(0x8A, 0xC8, 0xFF), state, tone, text: what }
 }
 
 /// Where `BG: 2` stands in the words of the strip: the words before it, itself, and the ones after it.

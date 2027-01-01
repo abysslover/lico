@@ -32,8 +32,9 @@ const BOARD_TAIL: u64 = 128 * 1024;
 /// How many files of sub-agents are looked at, and how many helpers are told: the ones at work first, then the newest.
 const MAX_FILES: usize = 4096;
 const MOST: usize = 40;
-/// The longest name and the longest words of a helper, in characters.
+/// The longest name, model and words of a helper, in characters.
 const NAME: usize = 48;
+const MODEL: usize = 60;
 const WORDS: usize = 200;
 
 /// What was last found, for the status of the host: the helpers at work, and the list as the window gets it.
@@ -50,6 +51,7 @@ pub(super) enum Doing {
 pub(super) struct Helper {
     pub(super) name: String,
     pub(super) what: String,
+    pub(super) model: String,
     pub(super) doing: Doing,
     /// When it last did something (unix seconds).
     pub(super) at: u64,
@@ -63,7 +65,11 @@ impl Helper {
             Doing::Waits => "waits",
             Doing::Done => "done",
         };
-        json!({"name": self.name, "what": self.what, "state": state, "at": self.at, "text": self.words})
+        let mut out = json!({"name": self.name, "what": self.what, "state": state, "at": self.at, "text": self.words});
+        if !self.model.is_empty() {
+            out["model"] = json!(self.model);
+        }
+        out
     }
 }
 
@@ -118,17 +124,25 @@ impl<T: Default> Kept<T> {
 struct Member {
     name: String,
     conversation: String,
+    model: String,
     ended: bool,
     works: bool,
 }
 
 fn members(text: &str) -> Option<Vec<Member>> {
     let list: Value = serde_json::from_str(text).ok()?;
-    Some(list["members"].as_object()?.iter().filter(|(_, m)| m["role"] != "coordinator").map(|(name, m)| Member {
-        name: name.clone(),
-        conversation: m["conversation_id"].as_str().unwrap_or("").to_string(),
-        ended: m["killed"] == true || m["phase"] == "KILLED",
-        works: m["wake_mode"] == "working",
+    Some(list["members"].as_object()?.iter().filter(|(_, m)| m["role"] != "coordinator").map(|(name, m)| {
+        let model = ["applied_model", "model", "desired_model"]
+            .into_iter()
+            .find_map(|key| m[key].as_str().map(str::trim).filter(|s| !s.is_empty()))
+            .unwrap_or("");
+        Member {
+            name: name.clone(),
+            conversation: m["conversation_id"].as_str().unwrap_or("").to_string(),
+            model: short(model, MODEL),
+            ended: m["killed"] == true || m["phase"] == "KILLED",
+            works: m["wake_mode"] == "working",
+        }
     }).collect())
 }
 
@@ -163,7 +177,7 @@ pub(super) struct Looker {
     conversation: String,
     members: Kept<Vec<Member>>,
     board: Kept<HashMap<String, String>>,
-    roles: HashMap<String, Kept<(String, String)>>,
+    roles: HashMap<String, Kept<(String, String, String)>>,
     stores: HashMap<String, Store>,
 }
 
@@ -207,7 +221,7 @@ impl Looker {
             for m in members.iter().filter(|m| !m.ended) {
                 let Some((at, _)) = self.written(&m.conversation, since) else { continue };
                 let doing = if m.works { Doing::Works } else { Doing::Waits };
-                found.push(Helper { name: short(&m.name, NAME), what: "swarm".into(), doing, at, words: board.get(&m.name).cloned().unwrap_or_default() });
+                found.push(Helper { name: short(&m.name, NAME), what: "swarm".into(), model: m.model.clone(), doing, at, words: board.get(&m.name).cloned().unwrap_or_default() });
             }
         }
         let of_the_swarm: HashSet<&str> = members.iter().map(|m| m.conversation.as_str()).collect();
@@ -217,17 +231,18 @@ impl Looker {
                 continue;
             }
             let Some((at, now)) = self.written(&id, since) else { continue };
-            let (role, state) = self.roles.entry(id.clone()).or_default().look(&self.dir.join("subagents").join(format!("{id}.json")), MAX_LIST, |text| {
+            let (role, state, model) = self.roles.entry(id.clone()).or_default().look(&self.dir.join("subagents").join(format!("{id}.json")), MAX_LIST, |text| {
                 let v: Value = serde_json::from_str(text).ok()?;
                 let of = |key: &str| v["subagentDescriptor"][key].as_str().filter(|t| !t.trim().is_empty());
-                Some((short(of("role").or(of("typeName")).unwrap_or("Helper"), NAME), v["state"].as_str().unwrap_or("").to_string()))
+                let model = v["model"].as_str().filter(|t| !t.trim().is_empty()).or_else(|| of("model")).unwrap_or("");
+                Some((short(of("role").or(of("typeName")).unwrap_or("Helper"), NAME), v["state"].as_str().unwrap_or("").to_string(), short(model, MODEL)))
             }).clone();
             if state.is_empty() {
                 continue; // it is being written
             }
             let rest = self.rest(&id, now);
             let doing = if rest.rests || state.ends_with("_KILLED") { Doing::Done } else { Doing::Works };
-            found.push(Helper { name: role, what: "sub-agent".into(), doing, at, words: short(rest.said.as_deref().unwrap_or(""), WORDS) });
+            found.push(Helper { name: role, what: "sub-agent".into(), model, doing, at, words: short(rest.said.as_deref().unwrap_or(""), WORDS) });
         }
         found.sort_by(|a, b| a.doing.cmp(&b.doing).then(b.at.cmp(&a.at)).then_with(|| a.name.cmp(&b.name)));
         found

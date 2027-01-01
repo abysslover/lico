@@ -129,7 +129,7 @@
     "helper": {
       "//": ["one helper of an agy conversation (M31-P07z)"],
       "fields": {
-        "name": {"type": "string", "max_length": 48}, "what": {"type": "string", "enum": ["swarm", "sub-agent"]}, "state": {"type": "string", "enum": ["works", "waits", "done"]},
+        "name": {"type": "string", "max_length": 48}, "what": {"type": "string", "enum": ["swarm", "sub-agent"]}, "model?": {"type": "string", "max_length": 60}, "state": {"type": "string", "enum": ["works", "waits", "done"]},
         "at": {"type": "integer", "minimum": 0}, "text": {"type": "string", "max_length": 200}
       }
     },

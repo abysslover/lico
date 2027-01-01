@@ -1,4 +1,4 @@
-# lico-chats 0.0.29: the specification
+# lico-chats 0.0.30: the specification
 
 **Purpose.** Discover and index Claude, Codex, and agy chats across local and SSH accounts or native provider homes, seed and follow resumed transcripts, serve session history/stamps readback, expose native account entries, and run provider record checks without depending on `lico-host`.
 
@@ -61,6 +61,8 @@ Operations return `Result<_, &'static str>` (`"bad_request"`, `"unknown_account"
 78 unit tests across `claude_home`, `native`, `native_entries_tests`, `records::tests`, `chats::{mod, agy, held, index, kept_tests, kin_tests, latest, live, model, others, seed, turns}` plus public contract tests in `tests/contract.rs`. `kept_tests` lists the records of a stand-in for `ssh` (written by `lico_testkit::stand_in`).
 
 ## Changes
+
+0.0.30: `helpers`: extract optional `model` (up to 60 chars) for swarm members (`applied_model` -> `model` -> `desired_model`) and sub-agents (`model` -> `subagentDescriptor.model`), emitting `"model"` in `Helper::told()` only when non-empty (`M33-P107`).
 
 0.0.29: `chats::records_of`: what the records of given conversations say of themselves: when the first words were said, whether they are a hand-over of Lico, and the models that answered (M33-P59). A conversation of before is one of the session that goes on, also when the one that ended before a change of the program is in the list after it.
 

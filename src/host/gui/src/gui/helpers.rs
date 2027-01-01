@@ -14,9 +14,11 @@ use super::{clean, App};
 
 /// How many helpers the list shows at once; the wheel shows the others.
 const MOST: usize = 12;
-const SHOW: &str = "Show helpers";
-const HIDE: &str = "Hide helpers";
+const SHOW: &str = "Show swarm";
+const HIDE: &str = "Hide swarm";
 const FILL: u32 = 0xFF1F_4A52;
+const MODEL_GEMINI: Color = Color::rgb(0x8A, 0xC8, 0xFF);
+const MODEL_THIRD_PARTY: Color = Color::rgb(0xF5, 0xA8, 0x6C);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Doing {
@@ -29,6 +31,7 @@ pub(crate) enum Doing {
 pub(crate) struct Helper {
     pub(crate) name: String,
     pub(crate) what: String,
+    pub(crate) model: String,
     pub(crate) doing: Doing,
     pub(crate) at: u64,
     pub(crate) text: String,
@@ -42,24 +45,111 @@ pub(crate) fn of(entry: &Value) -> Vec<Helper> {
         Some("waits") => Doing::Waits,
         _ => Doing::Done,
     };
-    entry["helpers"].as_array().into_iter().flatten().map(|h| Helper { name: text(h, "name"), what: text(h, "what"), doing: doing(h), at: h["at"].as_u64().unwrap_or(0), text: text(h, "text") }).collect()
+    entry["helpers"].as_array().into_iter().flatten().map(|h| Helper { name: text(h, "name"), what: text(h, "what"), model: text(h, "model"), doing: doing(h), at: h["at"].as_u64().unwrap_or(0), text: text(h, "text") }).collect()
+}
+
+fn title_case(word: &str) -> String {
+    let mut chars = word.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().chain(chars).collect(),
+        None => String::new(),
+    }
+}
+
+/// Formats a raw model identifier into `<Model> (<Thinking>)` and picks a tint distinguishing third-party models from Gemini models.
+pub(crate) fn format_model_thinking(raw: &str) -> (String, Color) {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return (String::new(), MODEL_GEMINI);
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    let third_party = ["claude", "opus", "sonnet", "haiku", "gpt", "o1-", "o3-", "o4-"].iter().any(|p| lower.contains(p));
+    let tone = if third_party { MODEL_THIRD_PARTY } else { MODEL_GEMINI };
+    if trimmed.contains('(') && trimmed.contains(')') {
+        return (trimmed.to_string(), tone);
+    }
+    match lower.as_str() {
+        "gemini-pro-orchestrator" => return ("Orchestrator (Carbon)".into(), tone),
+        "gemini-pro-orchestrator-neon" => return ("Orchestrator (Neon)".into(), tone),
+        _ => {}
+    }
+    let suffixes = [("-xhigh", "XHigh"), ("-high", "High"), ("-medium", "Medium"), ("-low", "Low"), ("-minimal", "Minimal"), ("-none", "None"), ("-thinking", "Thinking")];
+    let (base, level) = suffixes.iter().find_map(|(suf, label)| lower.strip_suffix(suf).map(|_| (&trimmed[..trimmed.len() - suf.len()], Some(*label)))).unwrap_or((trimmed, None));
+    let base_lower = base.to_ascii_lowercase();
+    let pretty = match base_lower.as_str() {
+        "gemini-4-neon" => "Gemini Neon".into(),
+        "gemini-4-carbon" => "Gemini Carbon".into(),
+        "gemini-4-hydrogen" => "Gemini Hydrogen".into(),
+        "gemini-helium" => "Gemini Helium".into(),
+        _ if base_lower.starts_with("claude-") => {
+            let parts: Vec<&str> = base.split('-').collect();
+            if parts.len() >= 2 {
+                let mut out = format!("Claude {}", title_case(&parts[1].to_ascii_lowercase()));
+                let rest = &parts[2..];
+                if !rest.is_empty() {
+                    let mut version = Vec::new();
+                    let mut extra = Vec::new();
+                    for part in rest {
+                        if !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()) {
+                            version.push(*part);
+                        } else {
+                            extra.push(*part);
+                        }
+                    }
+                    if !version.is_empty() {
+                        out.push(' ');
+                        out.push_str(&version.join("."));
+                    }
+                    for part in extra {
+                        out.push(' ');
+                        out.push_str(part);
+                    }
+                }
+                out
+            } else {
+                base.to_string()
+            }
+        }
+        _ => base.to_string(),
+    };
+    let label = match level {
+        Some(level) => format!("{pretty} ({level})"),
+        None => pretty,
+    };
+    (label, tone)
 }
 
 fn count(list: &[Helper], doing: Doing) -> usize {
     list.iter().filter(|h| h.doing == doing).count()
 }
 
-/// How the helpers stand, in a few words: `2 helpers at work, 1 waits`; the ones that are done are named only when no other is there.
+/// How the swarm stands, in a few words: `2 swarm at work, 1 waits`; the ones that are done are named only when no other is there.
 pub(crate) fn summary(list: &[Helper]) -> Option<String> {
-    let noun = |n: usize| if n == 1 { "1 helper".to_string() } else { format!("{n} helpers") };
     let (works, waits, done) = (count(list, Doing::Works), count(list, Doing::Waits), count(list, Doing::Done));
     let wait = |n: usize| if n == 1 { "waits" } else { "wait" };
-    match (works, waits, done) {
-        (0, 0, 0) => None,
-        (0, 0, n) => Some(format!("{} done", noun(n))),
-        (0, n, _) => Some(format!("{} {}", noun(n), wait(n))),
-        (n, 0, _) => Some(format!("{} at work", noun(n))),
-        (n, m, _) => Some(format!("{} at work, {m} {}", noun(n), wait(m))),
+    let base = match (works, waits, done) {
+        (0, 0, 0) => return None,
+        (0, 0, n) => format!("{n} swarm done"),
+        (0, n, _) => format!("{n} swarm {}", wait(n)),
+        (n, 0, _) => format!("{n} swarm at work"),
+        (n, m, _) => format!("{n} swarm at work, {m} {}", wait(m)),
+    };
+    let active_only = works > 0 || waits > 0;
+    let mut models: Vec<String> = Vec::new();
+    for h in list.iter().filter(|h| !active_only || h.doing != Doing::Done) {
+        let (label, _) = format_model_thinking(&h.model);
+        if !label.is_empty() && !models.contains(&label) {
+            models.push(label);
+        }
+    }
+    if models.is_empty() {
+        return Some(base);
+    }
+    let shown: String = models.iter().take(2).cloned().collect::<Vec<_>>().join(", ");
+    if models.len() > 2 {
+        Some(format!("{base} [{shown}, +{}]", models.len() - 2))
+    } else {
+        Some(format!("{base} [{shown}]"))
     }
 }
 
@@ -84,9 +174,11 @@ pub(crate) struct Board {
     rows: Vec<String>,
 }
 
-/// A line of a list over the conversation: a name, how it stands (with its colour), and words.
+/// A line of a list over the conversation: a name, optional model (with its colour), how it stands (with its colour), and words.
 pub(crate) struct ListLine {
     pub(crate) name: String,
+    pub(crate) model: String,
+    pub(crate) model_tone: Color,
     pub(crate) state: String,
     pub(crate) tone: Color,
     pub(crate) text: String,
@@ -155,8 +247,11 @@ impl App {
             Doing::Waits => Color::rgb(0xFF, 0xC8, 0x6B),
             Doing::Done => Color::rgb(0x98, 0xA8, 0xBA),
         };
-        let lines: Vec<ListLine> = self.helpers().iter().map(|h| ListLine { name: h.name.clone(), state: state_words(h, now), tone: tone(h.doing), text: h.text.clone() }).collect();
-        if let Some((rect, top, rows)) = self.draw_list_over(buf, (width, height), at, s, "Helpers of this conversation", &lines, self.ui.helpers.top) {
+        let lines: Vec<ListLine> = self.helpers().iter().map(|h| {
+            let (model, model_tone) = format_model_thinking(&h.model);
+            ListLine { name: h.name.clone(), model, model_tone, state: state_words(h, now), tone: tone(h.doing), text: h.text.clone() }
+        }).collect();
+        if let Some((rect, top, rows)) = self.draw_list_over(buf, (width, height), at, s, "Swarm of this conversation", &lines, self.ui.helpers.top) {
             (self.ui.helpers.rect, self.ui.helpers.top, self.ui.helpers.rows) = (Some(rect), top, rows);
         }
     }
@@ -178,19 +273,38 @@ impl App {
         let title = if list.len() > shown { format!("{title}: {} to {} of {}  -  the wheel shows more  -  Esc hides", first + 1, first + shown, list.len()) } else { format!("{title}  -  Esc hides") };
         controls.text(fs, swash, buf, width, height, pop[0] + 8.0 * s, pop[1] + s, pop[2] as i32, &clip_cols(&lang::say(&title), cols), Color::rgb(0x64, 0xE2, 0xCB));
         let longest = |of: fn(&ListLine) -> &str| list.iter().map(|line| super::ui::display_cols(&lang::say(of(line)))).max().unwrap_or(0);
-        let (name_cols, state_cols) = (longest(|line| &line.name).min((cols / 4).clamp(8, 28)), longest(|line| &line.state).min((cols / 4).clamp(10, 24)));
+        let has_model = list.iter().any(|line| !line.model.is_empty());
+        let (name_cols, model_cols, state_cols) = if has_model {
+            let model_max = list.iter().map(|line| super::ui::display_cols(&line.model)).max().unwrap_or(0);
+            (longest(|line| &line.name).min((cols / 4).clamp(8, 28)), model_max.min((cols / 3).clamp(12, 28)), longest(|line| &line.state).min((cols / 4).clamp(10, 24)))
+        } else {
+            (longest(|line| &line.name).min((cols / 4).clamp(8, 28)), 0, longest(|line| &line.state).min((cols / 4).clamp(10, 24)))
+        };
         let mut rows = Vec::new();
         for (i, line) in list.iter().skip(first).take(shown).enumerate() {
             let y = pop[1] + lh + 5.0 * s + i as f32 * lh;
             let (x0, x1) = (pop[0] + 8.0 * s, pop[0] + 8.0 * s + (name_cols + 2) as f32 * char_w);
-            let x2 = x1 + (state_cols + 2) as f32 * char_w;
-            let own = lang::as_is();
-            controls.text(fs, swash, buf, width, height, x0, y, x1 as i32, &clip_cols(&line.name, name_cols), Color::rgb(0xEC, 0xF3, 0xFA));
-            drop(own);
-            controls.text(fs, swash, buf, width, height, x1, y, x2 as i32, &clip_cols(&lang::say(&line.state), state_cols), line.tone);
-            let _own = lang::as_is();
-            controls.text(fs, swash, buf, width, height, x2, y, pop[2] as i32, &clip_cols(&line.text, cols.saturating_sub(name_cols + state_cols + 4)), Color::rgb(0xB8, 0xC4, 0xD2));
-            rows.push(format!("{} | {} | {}", line.name, line.state, line.text));
+            if has_model {
+                let x2 = x1 + (model_cols + 2) as f32 * char_w;
+                let x3 = x2 + (state_cols + 2) as f32 * char_w;
+                let own = lang::as_is();
+                controls.text(fs, swash, buf, width, height, x0, y, x1 as i32, &clip_cols(&line.name, name_cols), Color::rgb(0xEC, 0xF3, 0xFA));
+                controls.text(fs, swash, buf, width, height, x1, y, x2 as i32, &clip_cols(&line.model, model_cols), line.model_tone);
+                drop(own);
+                controls.text(fs, swash, buf, width, height, x2, y, x3 as i32, &clip_cols(&lang::say(&line.state), state_cols), line.tone);
+                let _own = lang::as_is();
+                controls.text(fs, swash, buf, width, height, x3, y, pop[2] as i32, &clip_cols(&line.text, cols.saturating_sub(name_cols + model_cols + state_cols + 6)), Color::rgb(0xB8, 0xC4, 0xD2));
+                rows.push(format!("{} | {} | {} | {}", line.name, line.model, line.state, line.text));
+            } else {
+                let x2 = x1 + (state_cols + 2) as f32 * char_w;
+                let own = lang::as_is();
+                controls.text(fs, swash, buf, width, height, x0, y, x1 as i32, &clip_cols(&line.name, name_cols), Color::rgb(0xEC, 0xF3, 0xFA));
+                drop(own);
+                controls.text(fs, swash, buf, width, height, x1, y, x2 as i32, &clip_cols(&lang::say(&line.state), state_cols), line.tone);
+                let _own = lang::as_is();
+                controls.text(fs, swash, buf, width, height, x2, y, pop[2] as i32, &clip_cols(&line.text, cols.saturating_sub(name_cols + state_cols + 4)), Color::rgb(0xB8, 0xC4, 0xD2));
+                rows.push(format!("{} | {} | {}", line.name, line.state, line.text));
+            }
         }
         Some((pop, first, rows))
     }

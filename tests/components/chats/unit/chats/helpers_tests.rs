@@ -134,6 +134,35 @@ fn a_helper_is_told_on_one_short_line() {
     let long = short(&"word ".repeat(100), 20);
     assert_eq!((long.chars().count(), long.ends_with("...")), (20, true), "{long}");
     assert_eq!(short("  a\n\tb\u{7} c ", 20), "a b c");
-    let helper = Helper { name: "n".into(), what: "swarm".into(), doing: Doing::Waits, at: 7, words: "w".into() };
+    let helper = Helper { name: "n".into(), what: "swarm".into(), model: String::new(), doing: Doing::Waits, at: 7, words: "w".into() };
     assert_eq!(helper.told(), json!({"name": "n", "what": "swarm", "state": "waits", "at": 7, "text": "w"}));
+    let with_model = Helper { model: "claude-opus-5-5-high".into(), ..helper };
+    assert_eq!(with_model.told(), json!({"name": "n", "what": "swarm", "model": "claude-opus-5-5-high", "state": "waits", "at": 7, "text": "w"}));
+}
+
+#[test]
+fn model_is_read_with_fallback_for_swarm_and_subagents_and_omitted_when_empty() {
+    let home = Home::new("models");
+    let mut members = serde_json::Map::new();
+    members.insert("coordinator".into(), json!({"conversation_id": ME, "role": "coordinator", "phase": "RUNNING", "wake_mode": "working", "killed": false}));
+    members.insert("opus".into(), json!({"conversation_id": "m-1", "role": "worker", "phase": "RUNNING", "wake_mode": "working", "killed": false, "applied_model": "claude-opus-5-5-high", "model": "gemini-helium-high", "desired_model": "gemini-4-neon-high"}));
+    members.insert("sonnet".into(), json!({"conversation_id": "m-2", "role": "worker", "phase": "RUNNING", "wake_mode": "mentions", "killed": false, "applied_model": "", "model": "claude-sonnet-5-5-medium", "desired_model": "gemini-helium-high"}));
+    members.insert("gemini".into(), json!({"conversation_id": "m-3", "role": "worker", "phase": "RUNNING", "wake_mode": "mentions", "killed": false, "desired_model": "gemini-helium-high"}));
+    members.insert("plain".into(), json!({"conversation_id": "m-4", "role": "worker", "phase": "RUNNING", "wake_mode": "mentions", "killed": false}));
+    fs::write(home.dir().join("swarm/members.json"), json!({"members": members}).to_string()).unwrap();
+    fs::write(home.dir().join("subagents/s-top.json"), json!({"conversationId": "s-top", "model": "claude-haiku-4-5-low", "subagentDescriptor": {"typeName": "self", "role": "Top"}, "state": "SUBAGENT_STATE_ALIVE"}).to_string()).unwrap();
+    fs::write(home.dir().join("subagents/s-desc.json"), json!({"conversationId": "s-desc", "subagentDescriptor": {"typeName": "self", "role": "Desc", "model": "gemini-4-neon-xhigh"}, "state": "SUBAGENT_STATE_ALIVE"}).to_string()).unwrap();
+    for (id, at) in [("m-1", 500), ("m-2", 490), ("m-3", 480), ("m-4", 470), ("s-top", 460), ("s-desc", 450)] {
+        home.store(id, RUNNING, at);
+    }
+    let found = home.look(100);
+    let model_of = |name: &str| found.iter().find(|h| h.name == name).unwrap();
+    assert_eq!(model_of("opus").model, "claude-opus-5-5-high");
+    assert_eq!(model_of("sonnet").model, "claude-sonnet-5-5-medium");
+    assert_eq!(model_of("gemini").model, "gemini-helium-high");
+    assert_eq!(model_of("plain").model, "");
+    assert!(model_of("plain").told().get("model").is_none());
+    assert_eq!(model_of("opus").told()["model"], "claude-opus-5-5-high");
+    assert_eq!(model_of("Top").model, "claude-haiku-4-5-low");
+    assert_eq!(model_of("Desc").model, "gemini-4-neon-xhigh");
 }
