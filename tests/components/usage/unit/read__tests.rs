@@ -30,7 +30,7 @@ fn a_record_is_read_once_and_later_only_what_was_added() {
     let mut read = 0;
     assert!(count(&mut book, &records(&homes, 0), &mut |n| { read += n; true }));
     let (whole, sum) = (read, |b: &Book| b.between(day - 1, day + 2)["claude"]);
-    assert_eq!((sum(&book), whole), (Used { fresh: 3, again: 0, out: 112 }, std::fs::metadata(&main).unwrap().len() + std::fs::metadata(&sub).unwrap().len()), "an answer on two lines is one");
+    assert_eq!((sum(&book), whole), (Used { fresh: 3, again: 0, out: 112, cache_write: 0 }, std::fs::metadata(&main).unwrap().len() + std::fs::metadata(&sub).unwrap().len()), "an answer on two lines is one");
 
     let (half, end) = (answer("m3", "2026-12-26", 1000), answer("m2", "2026-12-26", 7));
     put(&main, &(end + &half[..40]));
@@ -62,5 +62,5 @@ fn a_line_that_is_too_long_is_passed_over_and_a_count_that_is_told_to_stop_goes_
     assert!(!count(&mut book, &records(&homes, 0), &mut |_| { asked += 1; asked < 3 }));
     assert_eq!(book.between(day - 1, day + 2)["codex"].out, 10);
     assert!(count(&mut book, &records(&homes, 0), &mut |_| true));
-    assert_eq!(book.between(day - 1, day + 2)["codex"], Used { fresh: 25, again: 0, out: 25 });
+    assert_eq!(book.between(day - 1, day + 2)["codex"], Used { fresh: 25, again: 0, out: 25, cache_write: 0 });
 }

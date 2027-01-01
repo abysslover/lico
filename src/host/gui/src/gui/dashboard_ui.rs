@@ -12,7 +12,7 @@ use super::board_ui::{Look, Mark, TabLook};
 use super::chatcard::age_label;
 use super::controls::wrap_cols;
 use super::numbers_ui::{Numbers, NUMBERS, TITLE};
-use super::numbers_view::{CLOSE, SPAN, SPANS};
+use super::numbers_view::{CACHE_TOGGLE, CLOSE, MODES, PROG_FILTER, SPAN, SPANS};
 use super::panel::{Panel, Step};
 use super::reports_ui::Reports;
 use super::reports_view::{MAIN_DECISIONS, SEARCH};
@@ -678,6 +678,9 @@ impl App {
             CLOSE => self.dashboard_tab_close(), // (the cross at the right end)
             MAIN_DECISIONS => self.dashboard_switch_main(MAIN_DECISIONS),
             i if (SPANS..SPANS + SPAN.len()).contains(&i) => self.numbers_span(Some(i - SPANS), 0),
+            i if (MODES..MODES + 2).contains(&i) => self.numbers_mode(i - MODES),
+            CACHE_TOGGLE => self.numbers_toggle_cached(),
+            PROG_FILTER => self.numbers_cycle_program(),
             i if i <= SEARCH => self.dashboard_tab(i),
             i => return self.reports_click(i),
         }

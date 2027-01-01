@@ -32,7 +32,7 @@ fn the_days_are_counted_from_the_records_and_a_second_count_adds_what_is_new() {
     let (rev, running, days) = seen(&state);
     assert_eq!((running, &days[0]["used"], &days[1]["used"]), (None, &json!({"claude": [20, 1000, 2]}), &json!({"claude": [10, 1000, 1]})), "the newest day first: {days}");
     assert!(state.join(FILE).is_file(), "the sums are kept for the next start of the host");
-    lico_usage::turn_used(&state, "agy", Used { fresh: 7, again: 6, out: 5 });
+    lico_usage::turn_used(&state, "agy", Used { fresh: 7, again: 6, out: 5, cache_write: 0 });
     let more = std::fs::read_to_string(&record).unwrap() + &answer("2026-12-27T12:30:00Z", "c", 5, 3);
     std::fs::write(&record, more).unwrap();
     run(&state, &homes, now_secs());
@@ -40,6 +40,21 @@ fn the_days_are_counted_from_the_records_and_a_second_count_adds_what_is_new() {
     let of = |program: &str| days.as_array().unwrap().iter().map(|d| d["used"][program].clone()).filter(|u| !u.is_null()).collect::<Vec<_>>();
     assert_eq!((of("claude"), of("agy")), (vec![json!([25, 2000, 5]), json!([10, 1000, 1])], vec![json!([7, 6, 5])]), "a turn of a program without records stands beside them");
     assert!(later > rev, "whoever waits is told");
+}
+
+#[test]
+fn claude_cache_creation_tokens_populate_cache_write_while_preserving_used_fresh() {
+    let (dir, record, state) = home("numbers_cache_write");
+    let homes = [("claude", dir.0.join("claude"))];
+    let with_cw = json!({"type": "assistant", "timestamp": "2026-12-27T12:00:00Z", "requestId": "cw1", "message": {"id": "cw1", "role": "assistant", "usage": {"input_tokens": 12, "cache_creation_input_tokens": 300, "cache_read_input_tokens": 900, "output_tokens": 7}}}).to_string() + "\n";
+    let without_cw = answer("2026-12-26T12:00:00Z", "plain", 10, 2);
+    std::fs::write(&record, with_cw + &without_cw).unwrap();
+    run(&state, &homes, now_secs());
+    let (_, _, days) = seen(&state);
+    assert_eq!(days[0]["used"]["claude"], json!([312, 900, 7]), "fresh keeps input + cache_creation");
+    assert_eq!(days[0]["cache_write"]["claude"], json!(300), "cache_write split out");
+    assert_eq!(days[1]["used"]["claude"], json!([10, 1000, 2]));
+    assert!(days[1].get("cache_write").is_none(), "omitted when all programs have zero cache_write");
 }
 
 #[test]

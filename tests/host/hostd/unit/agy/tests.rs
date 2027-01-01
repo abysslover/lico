@@ -268,7 +268,7 @@ fn a_turn_ends_one_input_less_not_busy_when_none_follows_and_what_was_asked_is_o
     assert_eq!(wire.pending.load(std::sync::atomic::Ordering::SeqCst), 1);
     let mut day = lico_usage::Used::default();
     lico_usage::turns(shared.cfg.registry_dir.parent().unwrap()).into_values().for_each(|programs| day.add(programs["agy"]));
-    assert_eq!(day, lico_usage::Used { fresh: 80, again: 200, out: 45 }, "each turn that ended is in the sums of the days (M33-P21)");
+    assert_eq!(day, lico_usage::Used { fresh: 80, again: 200, out: 45, cache_write: 0 }, "each turn that ended is in the sums of the days (M33-P21)");
 }
 
 #[test]

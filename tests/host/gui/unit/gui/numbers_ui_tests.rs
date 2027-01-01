@@ -4,7 +4,7 @@ use serde_json::{json, Value};
 
 use super::super::controls::Action;
 use super::super::dashboard_ui::Row;
-use super::super::numbers_view::{CLOSE, SPANS};
+use super::super::numbers_view::{cache_write, cached_read, tier_totals, total_with_cache, uncached_read, written, CACHE_TOGGLE, CLOSE, MODES, PROG_FILTER, SPANS};
 use super::super::panel::sendto::tests::fake_host;
 use super::super::scroll_oracle::app;
 use super::*;
@@ -39,7 +39,29 @@ fn the_days_become_weeks_from_monday_and_months_and_a_day_without_work_has_its_p
     assert_eq!(weeks.iter().map(|w| (w.0.as_str(), w.1)).collect::<Vec<_>>(), [("11-30", 8_000), ("12-07", 0), ("12-14", 4_000), ("12-21", 3_500)]);
     assert_eq!(claude(&numbers(2)), [("2026-11".to_string(), 8_000), ("2026-12".to_string(), 7_500)]);
     let sums = numbers(0).sums();
-    assert_eq!(sums.map(|s| s[0]), [[1_000, 90_000, 500], [3_000, 90_000, 500], [7_000, 90_000, 500]], "today, the week, the month");
+    assert_eq!(sums.map(|s| s[0]), [[1_000, 90_000, 500, 0], [3_000, 90_000, 500, 0], [7_000, 90_000, 500, 0]], "today, the week, the month");
+}
+
+#[test]
+fn cache_write_is_absorbed_and_tier_totals_split_all_four_billing_tiers() {
+    let reply = json!({
+        "ok": 1, "rev": 2, "today": "2026-12-27", "counting": null,
+        "days": [{
+            "day": "2026-12-27",
+            "used": {"claude": [1_500, 40_000, 200], "codex": [300, 5_000, 50], "agy": [100, 0, 20]},
+            "cache_write": {"claude": 1_200}
+        }]
+    });
+    let mut n = Numbers::default();
+    assert_eq!((n.mode, n.show_cached, n.program), (0, true, None));
+    n.absorb(&reply);
+    let cols = n.columns().unwrap();
+    let cl = &cols[0].used[0];
+    assert_eq!((work(cl), uncached_read(cl), cache_write(cl), cached_read(cl), written(cl), total_with_cache(cl)), (1_700, 300, 1_200, 40_000, 200, 41_700));
+    assert_eq!(tier_totals(&cols[0].used, None), [270, 1_200, 700, 45_000], "Output, Cache write, Input, Cached read across all programs");
+    assert_eq!(tier_totals(&cols[0].used, Some(0)), [200, 1_200, 300, 40_000], "Claude only");
+    let dumped = n.json(None, &[]);
+    assert_eq!((&dumped["mode"], &dumped["show_cached"], &dumped["program"]), (&json!("By tier"), &json!(true), &Value::Null));
 }
 
 #[test]
@@ -88,6 +110,21 @@ fn the_tab_asks_the_host_for_the_numbers_and_the_cross_and_the_spans_are_not_tab
     assert_eq!(a.dashboard_ref().unwrap().numbers.span, 2, "the months");
     a.numbers_span(None, 1);
     assert_eq!(a.dashboard_ref().unwrap().numbers.span, 0, "round to the days");
+    assert_eq!((a.dashboard_ref().unwrap().numbers.mode, a.dashboard_ref().unwrap().numbers.show_cached, a.dashboard_ref().unwrap().numbers.program), (0, true, None));
+    a.board_click(&Action::BoardTab(MODES + 1));
+    assert_eq!(a.dashboard_ref().unwrap().numbers.mode, 1, "By program");
+    a.board_click(&Action::BoardTab(CACHE_TOGGLE));
+    assert!(!a.dashboard_ref().unwrap().numbers.show_cached, "Cached hidden");
+    a.board_click(&Action::BoardTab(CACHE_TOGGLE));
+    assert!(a.dashboard_ref().unwrap().numbers.show_cached, "Cached shown again");
+    a.board_click(&Action::BoardTab(MODES));
+    assert_eq!(a.dashboard_ref().unwrap().numbers.mode, 0, "back to By tier");
+    a.board_click(&Action::BoardTab(PROG_FILTER));
+    assert_eq!(a.dashboard_ref().unwrap().numbers.program, Some(0), "Claude");
+    a.board_click(&Action::BoardTab(PROG_FILTER));
+    assert_eq!(a.dashboard_ref().unwrap().numbers.program, Some(1), "Codex");
+    a.board_click(&Action::BoardTab(PROG_FILTER));
+    assert_eq!(a.dashboard_ref().unwrap().numbers.program, None, "All");
     a.dashboard_tab(0);
     a.board_click(&Action::BoardTab(CLOSE));
     assert!(a.ui.panel.is_none(), "the cross closes the screen");

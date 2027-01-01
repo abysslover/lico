@@ -20,6 +20,6 @@ fn what_the_records_of_two_programs_say_is_one_book_that_is_kept_and_taken_up_ag
     assert!(count(&mut later, &records(&homes, 0), &mut |_| true));
     let day = day_from("2026-12-26").unwrap();
     let used = later.between(day - 1, day + 1);
-    assert_eq!((used["claude"], used["codex"]), (Used { fresh: 4, again: 60, out: 8 }, Used { fresh: 6, again: 3, out: 1 }));
+    assert_eq!((used["claude"], used["codex"]), (Used { fresh: 4, again: 60, out: 8, cache_write: 0 }, Used { fresh: 6, again: 3, out: 1, cache_write: 0 }));
     std::fs::remove_dir_all(&dir).unwrap();
 }

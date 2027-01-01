@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 use super::board_ui::Look;
 use super::dashboard_ui::{Line, Row, TABS};
 use super::jobs::AsyncJob;
-use super::numbers_view::{grouped, short, work, Column, Used, View, PROGRAMS, SPAN};
+use super::numbers_view::{grouped, short, total_with_cache, work, Column, Used, View, MODES_LABEL, PROGRAMS, SPAN};
 use super::App;
 use lico_usage::{day_from, day_text};
 
@@ -21,7 +21,7 @@ const HOLD_MS: u64 = 15_000;
 const HOLD_WAIT: u64 = 40;
 
 /// What the host said last.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Numbers {
     pub rev: u64,
     pub today: i64,
@@ -35,10 +35,35 @@ pub struct Numbers {
     pub index: Option<(bool, u64, u64)>,
     /// The span on the screen (its place in `SPAN`).
     pub span: usize,
+    /// Chart mode: `0 = By tier` (default), `1 = By program`.
+    pub mode: usize,
+    /// Whether `Cached read` is included in the bar stacks (default `true`).
+    pub show_cached: bool,
+    /// Optional program filter in `By tier` mode (`None` = all programs).
+    pub program: Option<usize>,
     /// The request at the host is one for these numbers (else it waits for the cards).
     pub asking: bool,
     /// The column under the pointer: another one is drawn again.
     pub over: Option<usize>,
+}
+
+impl Default for Numbers {
+    fn default() -> Self {
+        Self {
+            rev: 0,
+            today: 0,
+            days: None,
+            counting: None,
+            sessions: None,
+            index: None,
+            span: 0,
+            mode: 0,
+            show_cached: true,
+            program: None,
+            asking: false,
+            over: None,
+        }
+    }
 }
 
 fn add(sum: &mut Used, more: &Used) {
@@ -62,7 +87,16 @@ impl Numbers {
         self.rev = reply["rev"].as_u64().unwrap_or(self.rev);
         self.today = reply["today"].as_str().and_then(day_from).unwrap_or(self.today);
         if let Some(days) = reply["days"].as_array() {
-            let used = |row: &Value| PROGRAMS.map(|(id, _)| [0, 1, 2].map(|k| row["used"][id][k].as_u64().unwrap_or(0)));
+            let used = |row: &Value| {
+                PROGRAMS.map(|(id, _)| {
+                    [
+                        row["used"][id][0].as_u64().unwrap_or(0),
+                        row["used"][id][1].as_u64().unwrap_or(0),
+                        row["used"][id][2].as_u64().unwrap_or(0),
+                        row["cache_write"][id].as_u64().unwrap_or(0),
+                    ]
+                })
+            };
             self.days = Some(days.iter().filter_map(|row| Some((day_from(row["day"].as_str()?)?, used(row)))).collect());
         }
         self.counting = reply["counting"]["of"].as_u64().map(|of| (reply["counting"]["read"].as_u64().unwrap_or(0), of));
@@ -105,11 +139,17 @@ impl Numbers {
         })
     }
 
-    /// The tab in the window's dump: what was counted, and the boxes of the spans and of the columns.
+    /// The tab in the window's dump: what was counted, and the boxes of the spans, controls and columns.
     pub(crate) fn json(&self, tab: Option<Value>, geom: &[(&'static str, usize, [f32; 4])]) -> Value {
         let boxes = |kind: &str| geom.iter().filter(|g| g.0 == kind).map(|g| json!(g.2)).collect::<Vec<_>>();
         let columns: Option<Vec<Value>> = self.columns().map(|all| all.iter().map(|c| json!([c.name, c.used])).collect());
-        json!({"rect": tab, "span": SPAN[self.span].0, "counting": self.percent(), "sessions": self.sessions, "index": self.index, "columns": columns, "spans": boxes("span"), "drawn": boxes("column"), "sums": self.sums()})
+        json!({
+            "rect": tab, "span": SPAN[self.span].0, "mode": MODES_LABEL[self.mode.min(1)],
+            "show_cached": self.show_cached, "program": self.program.map(|p| PROGRAMS[p].0),
+            "counting": self.percent(), "sessions": self.sessions, "index": self.index,
+            "columns": columns, "spans": boxes("span"), "modes": boxes("mode"),
+            "cached": boxes("cached"), "filter": boxes("filter"), "drawn": boxes("column"), "sums": self.sums()
+        })
     }
 
     fn percent(&self) -> Option<u8> {
@@ -141,7 +181,19 @@ impl Numbers {
         for _ in 0..3 {
             line(" ".into(), Row::Nothing); // (the picture's table has a line for each program)
         }
-        let view = View { sessions: self.sessions, index: self.index, counting: self.percent(), span: self.span, columns, sums, lines: text.len(), focused };
+        let view = View {
+            sessions: self.sessions,
+            index: self.index,
+            counting: self.percent(),
+            span: self.span,
+            mode: self.mode,
+            show_cached: self.show_cached,
+            program: self.program,
+            columns,
+            sums,
+            lines: text.len(),
+            focused,
+        };
         let mut look = Some(Look::Numbers(Box::new(view)));
         text.into_iter().map(|(text, row)| Line { text, row, look: look.take().unwrap_or(Look::Under) }).collect()
     }
@@ -205,6 +257,39 @@ impl App {
     pub(super) fn numbers_span(&mut self, to: Option<usize>, by: isize) {
         if let Some(n) = self.numbers_mut() {
             n.span = to.unwrap_or_else(|| (n.span as isize + by).rem_euclid(SPAN.len() as isize) as usize).min(SPAN.len() - 1);
+            self.dirty = true;
+        }
+    }
+
+    /// Switches between `By tier` (0) and `By program` (1).
+    pub(super) fn numbers_mode(&mut self, to: usize) {
+        if let Some(n) = self.numbers_mut() {
+            n.mode = to.min(1);
+            self.dirty = true;
+        }
+    }
+
+    /// Toggles `Cached read` visibility in the bar chart.
+    pub(super) fn numbers_toggle_cached(&mut self) {
+        if let Some(n) = self.numbers_mut() {
+            n.show_cached = !n.show_cached;
+            self.dirty = true;
+        }
+    }
+
+    /// Cycles the program filter in `By tier` mode (`None` -> seen programs -> `None`).
+    pub(super) fn numbers_cycle_program(&mut self) {
+        if let Some(n) = self.numbers_mut() {
+            let mut seen: Vec<usize> = Vec::new();
+            for p in 0..PROGRAMS.len() {
+                if p < 2 || n.days.iter().flatten().any(|(_, u)| total_with_cache(&u[p]) > 0) {
+                    seen.push(p);
+                }
+            }
+            n.program = match n.program {
+                None => seen.first().copied(),
+                Some(cur) => seen.iter().position(|p| *p == cur).and_then(|i| seen.get(i + 1).copied()),
+            };
             self.dirty = true;
         }
     }

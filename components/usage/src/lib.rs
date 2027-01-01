@@ -10,12 +10,13 @@ pub use line::{claude_line, codex_line, Said};
 pub use read::{count, records, Record, MAX_LINE};
 
 /// The tokens of one day or one answer. `fresh`: read by the model for the first time (what the person and the tools gave, and what was put into the provider's cache); `again`: read again from the
-/// cache, which is most of a long conversation and costs little; `out`: written by the model.
+/// cache, which is most of a long conversation and costs little; `out`: written by the model; `cache_write`: the subset of `fresh` representing prompt-cache creation writes (Claude `cache_creation_input_tokens`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Used {
     pub fresh: u64,
     pub again: u64,
     pub out: u64,
+    pub cache_write: u64,
 }
 
 impl Used {
@@ -23,11 +24,22 @@ impl Used {
         self.fresh = self.fresh.saturating_add(more.fresh);
         self.again = self.again.saturating_add(more.again);
         self.out = self.out.saturating_add(more.out);
+        self.cache_write = self.cache_write.saturating_add(more.cache_write);
     }
 
-    /// What was new in it: read for the first time or written.
+    /// What was new in it: read for the first time (including cache writes) or written.
     pub fn work(&self) -> u64 {
         self.fresh.saturating_add(self.out)
+    }
+
+    /// Uncached input read tokens (`fresh - cache_write`).
+    pub fn uncached_read(&self) -> u64 {
+        self.fresh.saturating_sub(self.cache_write)
+    }
+
+    /// All tokens counted across every billing tier (`fresh + again + out`).
+    pub fn total(&self) -> u64 {
+        self.fresh.saturating_add(self.again).saturating_add(self.out)
     }
 }
 

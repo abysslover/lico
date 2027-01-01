@@ -255,7 +255,7 @@
   },
   "numbers.read": {
     "//": [
-      "what the Dashboard says in numbers (M33-P21). `days`, the newest first (null: not counted yet): for each program `[read for the first time, read again from the cache, written]` in tokens; `counting`: the bytes read and to read of the count that runs;",
+      "what the Dashboard says in numbers (M33-P21). `days`, the newest first (null: not counted yet): for each program `[read for the first time, read again from the cache, written]` in tokens, and optional `cache_write` holding prompt-cache creation writes (subset of `used[0]`); `counting`: the bytes read and to read of the count that runs;",
       "`sessions` and `index` only in an answer to a request without `after_rev`: the conversations that are open (of them at work), ended and put away; and how many of the conversations of this machine the search index holds as they are now"
     ],
     "rev": {"is": "count"}, "unchanged?": {"type": "boolean"}, "today?": {"is": "day"},
@@ -263,7 +263,9 @@
       "type": ["array", "null"], "max_items": 190,
       "items": {
         "fields": {
-          "day": {"is": "day"}, "used": {"fields": {"claude?": {"is": "three_tokens"}, "codex?": {"is": "three_tokens"}, "agy?": {"is": "three_tokens"}, "local?": {"is": "three_tokens"}}}
+          "day": {"is": "day"},
+          "used": {"fields": {"claude?": {"is": "three_tokens"}, "codex?": {"is": "three_tokens"}, "agy?": {"is": "three_tokens"}, "local?": {"is": "three_tokens"}}},
+          "cache_write?": {"fields": {"claude?": {"is": "count"}, "codex?": {"is": "count"}, "agy?": {"is": "count"}, "local?": {"is": "count"}}}
         }
       }
     },

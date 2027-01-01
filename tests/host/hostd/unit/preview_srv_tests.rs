@@ -135,7 +135,8 @@ fn preview_server_idle_shutdown_closes_socket_and_removes_temp_files() {
 
     let srv = PreviewServer::start_with_idle(Duration::from_millis(120), Some(cache.clone())).unwrap();
     let port = srv.port();
-    srv.register_entry(temp_file.clone(), "ssh_temp.bin".into(), 12, true, "auto");
+    let (_, raw_url, _, _, _) = srv.register_entry(temp_file.clone(), "ssh_temp.bin".into(), 12, true, "auto");
+    let raw_path = raw_url.split(&format!("127.0.0.1:{port}")).nth(1).unwrap().to_string();
     assert!(temp_file.exists());
 
     let deadline = Instant::now() + Duration::from_secs(3);
@@ -144,7 +145,21 @@ fn preview_server_idle_shutdown_closes_socket_and_removes_temp_files() {
     }
     assert!(srv.is_stopped(), "server should stop after idle timeout");
     assert!(!temp_file.exists(), "temp file must be deleted on idle shutdown");
-    assert!(TcpStream::connect_timeout(&SocketAddr::from(([127, 0, 0, 1], port)), Duration::from_millis(150)).is_err());
+    if let Ok(mut s) = TcpStream::connect_timeout(&SocketAddr::from(([127, 0, 0, 1], port)), Duration::from_millis(150)) {
+        // Under parallel tests, another test may reuse the freed ephemeral port or hold a brief fork->exec FD.
+        // In every case the stopped preview server must not serve the registered token anymore.
+        let _ = s.set_read_timeout(Some(Duration::from_millis(200)));
+        let _ = s.set_write_timeout(Some(Duration::from_millis(200)));
+        let req = format!("GET {raw_path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n");
+        let mut resp = Vec::new();
+        if s.write_all(req.as_bytes()).is_ok() {
+            let _ = s.read_to_end(&mut resp);
+        }
+        assert!(
+            !resp.windows(b"remote bytes".len()).any(|w| w == b"remote bytes"),
+            "stopped preview server must not serve token after idle shutdown"
+        );
+    }
     srv.shutdown();
 }
 

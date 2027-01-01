@@ -1,6 +1,6 @@
 [package]
 name = "lico-usage"
-version = "0.0.2"
+version = "0.0.3"
 edition = "2021"
 description = "How many tokens each program used on each day, counted from the records Claude Code and Codex keep themselves: a record is read once, and later only what was added to it."
 publish = false

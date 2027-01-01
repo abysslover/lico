@@ -335,7 +335,7 @@ impl Surface for HostSurface {
     /// No record of a program says what a model of the person's own used, so it is added to the sums of the day (M33-P21).
     fn used(&self, fresh: u64, again: u64, out: u64) {
         if let Some(state) = self.shared.cfg.registry_dir.parent() {
-            lico_usage::turn_used(state, "local", lico_usage::Used { fresh, again, out });
+            lico_usage::turn_used(state, "local", lico_usage::Used { fresh, again, out, cache_write: 0 });
         }
     }
 

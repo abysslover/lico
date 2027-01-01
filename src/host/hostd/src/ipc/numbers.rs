@@ -153,7 +153,12 @@ fn days_json(days: &Days) -> Value {
         .take(DAYS as usize)
         .map(|(day, programs)| {
             let used: Map<String, Value> = programs.iter().map(|(p, u)| (p.clone(), json!([u.fresh, u.again, u.out]))).collect();
-            json!({"day": day_text(*day), "used": used})
+            let cw: Map<String, Value> = programs.iter().filter(|(_, u)| u.cache_write > 0).map(|(p, u)| (p.clone(), json!(u.cache_write))).collect();
+            if cw.is_empty() {
+                json!({"day": day_text(*day), "used": used})
+            } else {
+                json!({"day": day_text(*day), "used": used, "cache_write": cw})
+            }
         })
         .collect()
 }

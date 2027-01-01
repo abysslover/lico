@@ -1,4 +1,4 @@
-# lico-usage 0.0.2: the specification
+# lico-usage 0.0.3: the specification
 
 **Purpose.** Count the tokens each program used on each day from the records Claude Code and Codex keep themselves, read each record once and later only what was added to it, and keep the sums in one small file. For programs that keep no such record (Agy, a model of the person's own) the host tells what each turn used as it ends. It asks no provider, opens no conversation for a person and owns no session or account.
 
@@ -6,13 +6,13 @@
 
 | Name | Meaning |
 |---|---|
-| `Used { fresh, again, out }`, `add`, `work` | The tokens of an answer or a day: read for the first time (with what was put into the provider's cache), read again from the cache, written. `work` is `fresh + out`. |
+| `Used { fresh, again, out, cache_write }`, `add`, `work`, `uncached_read`, `total` | The tokens of an answer or a day: read for the first time (`fresh`, including `cache_write`), read again from the cache (`again`), written (`out`), and prompt-cache creation writes (`cache_write`, subset of `fresh`). `work` is `fresh + out`; `uncached_read` is `fresh - cache_write`; `total` is `fresh + again + out`. |
 | `day_of`, `day_text`, `day_from` | The day of a moment in the time of this machine (days since 1970), and its text `2026-12-27`. |
-| `claude_line`, `codex_line` -> `Said { at, used, mark }` | What one line of a record says was used. A Claude record repeats an answer on several lines with the same `mark`; a Codex record says the sum of the conversation, so the sum before is given and the new one comes back. |
+| `claude_line`, `codex_line` -> `Said { at, used, mark }` | What one line of a record says was used. A Claude record repeats an answer on several lines with the same `mark` and reports `cache_creation_input_tokens` in `cache_write`; a Codex record says the sum of the conversation, so the sum before is given and the new one comes back. |
 | `Record { program, path, size, written }`, `records(homes, since)` | The records under the homes of the programs that were written since a moment, the newest first. |
-| `Book { days, seen }`, `load`, `save`, `add`, `between` | The sums of the days for each program, and for each record how far it was read. |
+| `Book { days, seen }`, `load`, `save`, `add`, `between` | The sums of the days for each program, and for each record how far it was read. Book format version 2 stores 4-element arrays when `cache_write > 0` and 6-element record entries; `Book::load` rejects version 1 so `usage.json` recounts historical `cache_write` once. |
 | `count(book, records, go_on)` | Reads what is new in the records and adds it to the book; `go_on` is told the bytes read and may end the count, which then goes on from there the next time. |
-| `turn_used(state, program, used)`, `turns(state)` | Adds what a turn that just ended used to the sums of today in `usage_turns.json` of the folder `state`, and what was added so far by day and program. |
+| `turn_used(state, program, used)`, `turns(state)` | Adds what a turn that just ended used to the sums of today in `usage_turns.json` of the folder `state`, and what was added so far by day and program. Reads both version 1 and version 2 so turn-only history is never wiped on upgrade. |
 
 ## Invariants
 
@@ -33,10 +33,11 @@ A home, a record or a line that cannot be read is left out. `Book::save` gives t
 ## Versioning
 
 `0.0.1` (`M33-P21`): the first.
+`0.0.3` (`M33-P104`): split `cache_write` out of `fresh`, book format v2, v1 compatibility for `usage_turns.json`.
 
 ## Tests
 
-Seven unit tests (the lines of both programs, the days, the book, turns that end together, a record that grows) and the public surface in `tests/contract.rs`.
+Unit tests (the lines of both programs including `cache_write`, the days, `uncached_read`/`total`, the book v2 round-trip and v1 `usage_turns.json` preservation, turns that end together, a record that grows) and the public surface in `tests/contract.rs`.
 
 ## Known limits
 
@@ -47,3 +48,4 @@ Seven unit tests (the lines of both programs, the days, the book, turns that end
 ## Changes
 
 - 0.0.1: the component.
+- 0.0.3: add `cache_write`, `uncached_read`, `total`, book v2 format with one-time recount on `usage.json` and v1 preservation for `usage_turns.json`.

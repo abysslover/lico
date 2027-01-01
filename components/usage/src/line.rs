@@ -37,10 +37,13 @@ pub fn claude_line(line: &[u8]) -> Option<Said> {
     }
     let (message, at) = (v.get("message")?, parse_iso8601_ts(v.get("timestamp")?.as_str()?)?);
     let usage = message.get("usage").filter(|u| u.is_object())?;
+    let input = number(usage, "input_tokens");
+    let cache_write = number(usage, "cache_creation_input_tokens");
     let used = Used {
-        fresh: number(usage, "input_tokens").saturating_add(number(usage, "cache_creation_input_tokens")),
+        fresh: input.saturating_add(cache_write),
         again: number(usage, "cache_read_input_tokens"),
         out: number(usage, "output_tokens"),
+        cache_write,
     };
     (used != Used::default()).then(|| Said { at, used, mark: mark_of(message.get("id").and_then(Value::as_str).unwrap_or_default()) })
 }
@@ -56,10 +59,15 @@ pub fn codex_line(line: &[u8], before: Used) -> Option<(Said, Used)> {
     let total = payload.get("info")?.get("total_token_usage").filter(|u| u.is_object())?;
     let at = parse_iso8601_ts(v.get("timestamp")?.as_str()?)?;
     let again = number(total, "cached_input_tokens");
-    let sum = Used { fresh: number(total, "input_tokens").saturating_sub(again), again, out: number(total, "output_tokens") };
-    let anew = sum.fresh < before.fresh || sum.again < before.again || sum.out < before.out;
+    let sum = Used { fresh: number(total, "input_tokens").saturating_sub(again), again, out: number(total, "output_tokens"), cache_write: 0 };
+    let anew = sum.fresh < before.fresh || sum.again < before.again || sum.out < before.out || sum.cache_write < before.cache_write;
     let from = if anew { Used::default() } else { before };
-    let used = Used { fresh: sum.fresh - from.fresh, again: sum.again - from.again, out: sum.out - from.out };
+    let used = Used {
+        fresh: sum.fresh - from.fresh,
+        again: sum.again - from.again,
+        out: sum.out - from.out,
+        cache_write: sum.cache_write - from.cache_write,
+    };
     (used != Used::default()).then_some((Said { at, used, mark: 0 }, sum))
 }
 

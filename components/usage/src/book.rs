@@ -11,7 +11,7 @@ use serde_json::{json, Map, Value};
 
 use crate::{day_from, day_of, day_text, Used};
 
-const VERSION: u64 = 1;
+const VERSION: u64 = 2;
 
 /// How far a record was read, and what the next line is compared with: the mark of the last answer (Claude) or the last sum (Codex).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -31,11 +31,11 @@ pub struct Book {
 
 fn three(v: &Value) -> Option<Used> {
     let n = |i: usize| v.get(i).and_then(Value::as_u64);
-    Some(Used { fresh: n(0)?, again: n(1)?, out: n(2)? })
+    Some(Used { fresh: n(0)?, again: n(1)?, out: n(2)?, cache_write: n(3).unwrap_or(0) })
 }
 
 fn listed(u: &Used) -> Value {
-    json!([u.fresh, u.again, u.out])
+    if u.cache_write > 0 { json!([u.fresh, u.again, u.out, u.cache_write]) } else { json!([u.fresh, u.again, u.out]) }
 }
 
 impl Book {
@@ -43,13 +43,23 @@ impl Book {
         self.days.entry(day).or_default().entry(program.to_string()).or_default().add(used);
     }
 
-    /// The book of `file`. None is there, or one that cannot be read: an empty one, and the records are counted anew.
+    /// The book of `file`. None is there, an older version, or one that cannot be read: an empty one, and the records are counted anew.
     pub fn load(file: &Path) -> Book {
-        std::fs::read(file).ok().and_then(|text| serde_json::from_slice(&text).ok()).and_then(|v| Book::from_json(&v)).unwrap_or_default()
+        Self::load_with(file, false)
     }
 
-    fn from_json(v: &Value) -> Option<Book> {
-        if v.get("version")?.as_u64()? != VERSION {
+    /// Reads `file`, accepting version 1 as well as [`VERSION`] so turn-only history (`usage_turns.json`) is kept across upgrades.
+    fn load_compat(file: &Path) -> Book {
+        Self::load_with(file, true)
+    }
+
+    fn load_with(file: &Path, allow_v1: bool) -> Book {
+        std::fs::read(file).ok().and_then(|text| serde_json::from_slice(&text).ok()).and_then(|v| Book::from_json(&v, allow_v1)).unwrap_or_default()
+    }
+
+    fn from_json(v: &Value, allow_v1: bool) -> Option<Book> {
+        let ver = v.get("version")?.as_u64()?;
+        if ver != VERSION && !(allow_v1 && ver == 1) {
             return None;
         }
         let mut book = Book::default();
@@ -61,7 +71,10 @@ impl Book {
         }
         for (path, seen) in v.get("records")?.as_object()? {
             let n = |i: usize| seen.get(i).and_then(Value::as_u64);
-            book.seen.insert(path.clone(), Seen { read: n(0)?, mark: n(1)?, sum: Used { fresh: n(2)?, again: n(3)?, out: n(4)? } });
+            book.seen.insert(
+                path.clone(),
+                Seen { read: n(0)?, mark: n(1)?, sum: Used { fresh: n(2)?, again: n(3)?, out: n(4)?, cache_write: n(5).unwrap_or(0) } },
+            );
         }
         Some(book)
     }
@@ -69,7 +82,7 @@ impl Book {
     /// Writes the book beside `file` and puts it in its place: the one that was there stays whole when this fails.
     pub fn save(&self, file: &Path) -> std::io::Result<()> {
         let days: Map<String, Value> = self.days.iter().map(|(day, programs)| (day_text(*day), programs.iter().map(|(p, u)| (p.clone(), listed(u))).collect::<Map<_, _>>().into())).collect();
-        let records: Map<String, Value> = self.seen.iter().map(|(path, s)| (path.clone(), json!([s.read, s.mark, s.sum.fresh, s.sum.again, s.sum.out]))).collect();
+        let records: Map<String, Value> = self.seen.iter().map(|(path, s)| (path.clone(), json!([s.read, s.mark, s.sum.fresh, s.sum.again, s.sum.out, s.sum.cache_write]))).collect();
         let new = file.with_extension("new");
         let mut out = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&new)?;
         out.write_all(json!({"version": VERSION, "days": days, "records": records}).to_string().as_bytes())?;
@@ -99,7 +112,7 @@ pub fn turn_used(state: &Path, program: &str, used: Used) {
     }
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     let file = state.join(TURNS);
-    let mut book = Book::load(&file);
+    let mut book = Book::load_compat(&file);
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
     book.add(day_of(now), program, used);
     if let Err(e) = book.save(&file) {
@@ -109,7 +122,7 @@ pub fn turn_used(state: &Path, program: &str, used: Used) {
 
 /// What the turns told by [`turn_used`] used, by day and program.
 pub fn turns(state: &Path) -> BTreeMap<i64, BTreeMap<String, Used>> {
-    Book::load(&state.join(TURNS)).days
+    Book::load_compat(&state.join(TURNS)).days
 }
 
 #[cfg(test)]

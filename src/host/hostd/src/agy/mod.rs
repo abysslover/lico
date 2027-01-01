@@ -299,7 +299,7 @@ impl Surface for HostSurface {
         if let Some(id) = began { crate::hooks::turn_began(&self.shared, &id); }
         for [fresh, again, out] in used {
             if let Some(state) = self.shared.cfg.registry_dir.parent() {
-                lico_usage::turn_used(state, "agy", lico_usage::Used { fresh, again, out });
+                lico_usage::turn_used(state, "agy", lico_usage::Used { fresh, again, out, cache_write: 0 });
             }
         }
         for done in peer_done {
