@@ -2,19 +2,29 @@
 //! The `lico_gui_editor::Editor<()>` buffer is allocated lazily only when editing starts (`0` extra idle RSS).
 
 use cosmic_text::{Color, SwashCache};
-use lico_gui_editor::{hidden, normalise, wide, Editor, Move, MAX_TEXT};
+use lico_gui_editor::{normalise, Editor, Move, MAX_TEXT};
 use serde_json::{json, Value};
 use winit::event::KeyEvent;
 use winit::keyboard::{Key, NamedKey};
 
-use super::super::controls::{self, FileSpot, MdFmt};
+use super::super::controls::{self, Dress, FileSpot, MdFmt};
 use super::super::jobs::AsyncJob;
 use super::super::scrollbar::{Place, BAR};
 use super::super::{App, BACKGROUND};
 use super::files_render::{calc_page_size, refusal_text, HEAD};
 use super::files_ui::FilePreview;
 
-const TAB_COLS: usize = 4;
+#[path = "files_edit_geom.rs"]
+mod geom;
+
+pub(crate) use geom::{EditGeom, EditRow, RowSpans};
+#[cfg(test)]
+pub(super) use geom::{expanded_byte_of_raw, raw_byte_of_expanded};
+pub(super) use geom::{
+    byte_at_cell, cell_of_byte, cell_w, expand_tabs, raw_byte_at_x, row_of_byte, wrap_edit_rows,
+    x_of_raw_byte,
+};
+
 const GUTTER_BG: u32 = 0xFF1A_222D;
 pub(super) const ACTIVE_LINE_BG: u32 = 0xFF20_2B3A;
 pub(super) const SEL_BG: u32 = 0xFF2A_4A7A;
@@ -25,94 +35,7 @@ pub(super) const PREEDIT_BG: u32 = 0xFF2B_3B52;
 pub(super) const PREEDIT_UNDER: u32 = 0xFF6F_A8E8;
 pub(super) const RULE: u32 = 0xFF35_4356;
 
-/// Visual wrapped row of the file editor buffer: byte range `(start, end)` without trailing `\n`,
-/// plus 1-based source line number and whether this row starts that logical line.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct EditRow {
-    pub start: usize,
-    pub end: usize,
-    pub line_no: usize,
-    pub first_of_line: bool,
-}
-
-/// Last painted geometry of the editor canvas for mouse click, drag selection, and wheel clamping.
-#[derive(Clone, Copy, Debug, Default)]
-pub(crate) struct EditGeom {
-    pub rect: Option<[f32; 4]>,
-    pub text_x: f32,
-    pub row_h: f32,
-    pub cols: usize,
-    pub vis_rows: usize,
-    pub total_rows: usize,
-    pub dragging: bool,
-}
-
-pub(super) fn cell_w(c: char) -> usize {
-    if c == '\t' {
-        TAB_COLS
-    } else if hidden(c) {
-        0
-    } else if wide(c) {
-        2
-    } else {
-        1
-    }
-}
-
-pub(super) fn expand_tabs(text: &str) -> String {
-    if !text.contains('\t') {
-        return text.to_string();
-    }
-    text.replace('\t', "    ")
-}
-
-/// Wraps `text` into visual rows of at most `cols` terminal cells. Always returns at least one row.
-pub(super) fn wrap_edit_rows(text: &str, cols: usize) -> Vec<EditRow> {
-    let limit = cols.max(8);
-    let mut rows = Vec::new();
-    let (mut start, mut used, mut line_no, mut first_of_line) = (0usize, 0usize, 1usize, true);
-    for (i, c) in text.char_indices() {
-        if c == '\n' {
-            rows.push(EditRow { start, end: i, line_no, first_of_line });
-            start = i + 1;
-            used = 0;
-            line_no += 1;
-            first_of_line = true;
-            continue;
-        }
-        let w = cell_w(c);
-        if used + w > limit && i > start {
-            rows.push(EditRow { start, end: i, line_no, first_of_line });
-            start = i;
-            used = 0;
-            first_of_line = false;
-        }
-        used += w;
-    }
-    rows.push(EditRow { start, end: text.len(), line_no, first_of_line });
-    rows
-}
-
-pub(super) fn row_of_byte(rows: &[EditRow], byte: usize) -> usize {
-    rows.iter().rposition(|r| r.start <= byte).unwrap_or(0)
-}
-
-pub(super) fn byte_at_cell(text: &str, row: EditRow, target_col: usize) -> usize {
-    let mut col = 0usize;
-    for (rel, c) in text[row.start..row.end].char_indices() {
-        let w = cell_w(c);
-        if target_col < col + (w + 1) / 2 {
-            return row.start + rel;
-        }
-        col += w;
-    }
-    row.end
-}
-
-pub(super) fn cell_of_byte(text: &str, row: EditRow, byte: usize) -> usize {
-    let clamped = byte.clamp(row.start, row.end);
-    text[row.start..clamped].chars().map(cell_w).sum()
-}
+const PLAIN_DRESS: Dress = Dress { bold: false, italic: false, large: 100 };
 
 fn edit_refusal(pv: &FilePreview) -> &'static str {
     if pv.binary {
@@ -547,28 +470,28 @@ impl App {
                     Key::Named(NamedKey::ArrowLeft) => ed.move_cursor(shift, if ctrl { Move::WordLeft } else { Move::Left }),
                     Key::Named(NamedKey::ArrowRight) => ed.move_cursor(shift, if ctrl { Move::WordRight } else { Move::Right }),
                     Key::Named(NamedKey::ArrowUp) => {
-                        let rows = wrap_edit_rows(ed.text(), cols);
+                        let rows = if rich { super::files_rich::wrap_rich_edit_rows(ed.text(), cols) } else { wrap_edit_rows(ed.text(), cols) };
                         move_visual_row(ed, &rows, -1, shift);
                     }
                     Key::Named(NamedKey::ArrowDown) => {
-                        let rows = wrap_edit_rows(ed.text(), cols);
+                        let rows = if rich { super::files_rich::wrap_rich_edit_rows(ed.text(), cols) } else { wrap_edit_rows(ed.text(), cols) };
                         move_visual_row(ed, &rows, 1, shift);
                     }
                     Key::Named(NamedKey::PageUp) => {
-                        let rows = wrap_edit_rows(ed.text(), cols);
+                        let rows = if rich { super::files_rich::wrap_rich_edit_rows(ed.text(), cols) } else { wrap_edit_rows(ed.text(), cols) };
                         move_visual_row(ed, &rows, -vis, shift);
                     }
                     Key::Named(NamedKey::PageDown) => {
-                        let rows = wrap_edit_rows(ed.text(), cols);
+                        let rows = if rich { super::files_rich::wrap_rich_edit_rows(ed.text(), cols) } else { wrap_edit_rows(ed.text(), cols) };
                         move_visual_row(ed, &rows, vis, shift);
                     }
                     Key::Named(NamedKey::Home) => {
-                        let rows = wrap_edit_rows(ed.text(), cols);
+                        let rows = if rich { super::files_rich::wrap_rich_edit_rows(ed.text(), cols) } else { wrap_edit_rows(ed.text(), cols) };
                         let target = if ctrl { 0 } else { rows[row_of_byte(&rows, ed.cursor())].start };
                         step_to_byte(ed, target, shift);
                     }
                     Key::Named(NamedKey::End) => {
-                        let rows = wrap_edit_rows(ed.text(), cols);
+                        let rows = if rich { super::files_rich::wrap_rich_edit_rows(ed.text(), cols) } else { wrap_edit_rows(ed.text(), cols) };
                         let target = if ctrl { ed.text().len() } else { rows[row_of_byte(&rows, ed.cursor())].end };
                         step_to_byte(ed, target, shift);
                     }
@@ -615,11 +538,15 @@ impl App {
         let text_x = pv.edit_geom.text_x;
         let vis_idx = ((y - y0) / rh).floor().max(0.0) as usize;
         let row_idx = pv.edit_top + vis_idx;
-        let col = ((x - text_x).max(0.0) / cw).round() as usize;
+        let rel_x = (x - text_x).max(0.0);
         if let Some(ed) = pv.edit_buf.as_mut() {
             let rows = wrap_edit_rows(ed.text(), cols);
-            let row = rows[row_idx.min(rows.len().saturating_sub(1))];
-            let target = byte_at_cell(ed.text(), row, col);
+            let idx = row_idx.min(rows.len().saturating_sub(1));
+            let row = rows[idx];
+            let target = match pv.edit_geom.row_spans.iter().find(|rs| rs.row_idx == idx && rs.start == row.start && rs.end == row.end) {
+                Some(rs) => row.start + raw_byte_at_x(&ed.text()[row.start..row.end], rel_x, &rs.spans),
+                None => byte_at_cell(ed.text(), row, (rel_x / cw).round() as usize),
+            };
             step_to_byte(ed, target, shift);
         }
         pv.edit_geom.dragging = true;
@@ -639,11 +566,15 @@ impl App {
         let text_x = pv.edit_geom.text_x;
         let vis_idx = ((y - y0) / rh).floor().max(0.0) as usize;
         let row_idx = pv.edit_top + vis_idx;
-        let col = ((x - text_x).max(0.0) / cw).round() as usize;
+        let rel_x = (x - text_x).max(0.0);
         if let Some(ed) = pv.edit_buf.as_mut() {
             let rows = wrap_edit_rows(ed.text(), cols);
-            let row = rows[row_idx.min(rows.len().saturating_sub(1))];
-            let target = byte_at_cell(ed.text(), row, col);
+            let idx = row_idx.min(rows.len().saturating_sub(1));
+            let row = rows[idx];
+            let target = match pv.edit_geom.row_spans.iter().find(|rs| rs.row_idx == idx && rs.start == row.start && rs.end == row.end) {
+                Some(rs) => row.start + raw_byte_at_x(&ed.text()[row.start..row.end], rel_x, &rs.spans),
+                None => byte_at_cell(ed.text(), row, (rel_x / cw).round() as usize),
+            };
             step_to_byte(ed, target, true);
         }
         ensure_cursor_visible(pv);
@@ -674,8 +605,8 @@ impl App {
         let canvas_x0 = list_w as f32 + 1.0;
         let canvas_x1 = width as f32 - bar_w;
         let gutter_w = (5.0 * cw).ceil() + 8.0 * s;
-        let text_x = (canvas_x0 + gutter_w + 6.0 * s).min(canvas_x1 - 2.0 * cw);
-        let text_w = (canvas_x1 - text_x - 6.0 * s).max(8.0 * cw);
+        let text_x_i = (canvas_x0 + gutter_w + 6.0 * s).min(canvas_x1 - 2.0 * cw).floor();
+        let text_w = (canvas_x1 - text_x_i - 6.0 * s).max(8.0 * cw);
         let cols = (text_w / cw).floor().max(8.0) as usize;
         let vis_rows = ((body.1 - body.0) / line_h).floor().max(1.0) as usize;
         let preedit = self.preedit.clone();
@@ -683,7 +614,7 @@ impl App {
         let (rows, top, cursor, sel, total_rows, text) = {
             let Some(pv) = self.files_mut().and_then(|ex| ex.preview.as_mut()) else { return };
             pv.edit_geom.rect = Some([canvas_x0, body.0, canvas_x1, body.1]);
-            pv.edit_geom.text_x = text_x;
+            pv.edit_geom.text_x = text_x_i;
             pv.edit_geom.row_h = line_h;
             pv.edit_geom.cols = cols;
             pv.edit_geom.vis_rows = vis_rows;
@@ -708,6 +639,7 @@ impl App {
 
         let end = (top + vis_rows).min(total_rows);
         let clip_x = (canvas_x1 - 2.0 * s) as i32;
+        let mut painted_spans = Vec::with_capacity(end.saturating_sub(top));
         for (slot, row_idx) in (top..end).enumerate() {
             let row = rows[row_idx];
             let y0 = body.0 + slot as f32 * line_h;
@@ -718,35 +650,61 @@ impl App {
             }
             if row.first_of_line {
                 let num = format!("{:>4}", row.line_no);
-                controls.text(fs, swash, buf, width, height, canvas_x0 + 4.0 * s, ty, (canvas_x0 + gutter_w - 4.0 * s) as i32, &num, Color(DIM));
+                controls.draw_dressed(fs, swash, buf, width, height, (canvas_x0 + 4.0 * s).floor(), ty, (canvas_x0 + gutter_w - 4.0 * s) as i32, &num, PLAIN_DRESS, Color(DIM));
             }
             let raw_slice = &text[row.start..row.end];
+            let has_preedit = row_idx == cursor_row && !preedit.is_empty();
+            let (spans, line_w) = if !raw_slice.is_empty() {
+                let expanded = expand_tabs(raw_slice);
+                controls.dressed_glyph_spans(fs, &expanded, PLAIN_DRESS)
+            } else {
+                (Vec::new(), 0.0)
+            };
             if let Some((sel_lo, sel_hi)) = sel {
                 let (r_lo, r_hi) = (sel_lo.max(row.start), sel_hi.min(row.end));
                 let spans_nl = sel_lo <= row.end && sel_hi > row.end && text.as_bytes().get(row.end) == Some(&b'\n');
                 if r_lo < r_hi || spans_nl {
-                    let c0 = cell_of_byte(&text, row, r_lo);
-                    let c1 = if r_lo < r_hi { cell_of_byte(&text, row, r_hi) } else { c0 + 1 };
-                    let sx0 = text_x + c0 as f32 * cw;
-                    let sx1 = (text_x + c1.max(c0 + usize::from(spans_nl)) as f32 * cw + if spans_nl { 4.0 * s } else { 0.0 }).min(canvas_x1);
+                    let sx0 = text_x_i + x_of_raw_byte(raw_slice, r_lo - row.start, &spans, line_w);
+                    let base_x1 = if r_lo < r_hi {
+                        text_x_i + x_of_raw_byte(raw_slice, r_hi - row.start, &spans, line_w)
+                    } else {
+                        sx0
+                    };
+                    let sx1 = (base_x1 + if spans_nl { 4.0 * s } else { 0.0 }).min(canvas_x1);
                     controls::fill(buf, width, height, [sx0, y0, sx1, y1], SEL_BG);
                 }
             }
-            if !raw_slice.is_empty() {
-                let expanded = expand_tabs(raw_slice);
-                controls.text(fs, swash, buf, width, height, text_x, ty, clip_x, &expanded, Color(INK));
-            }
-            if row_idx == cursor_row {
-                let cx = (text_x + cell_of_byte(&text, row, cursor) as f32 * cw).min(canvas_x1 - 2.0 * s);
-                if !preedit.is_empty() {
-                    let pw = controls.width(fs, &preedit);
-                    controls::fill(buf, width, height, [cx, y0, (cx + pw).min(canvas_x1), y1], PREEDIT_BG);
-                    controls.text(fs, swash, buf, width, height, cx, ty, clip_x, &preedit, Color(INK));
-                    controls::fill(buf, width, height, [cx, y1 - 2.0 * air, (cx + pw).min(canvas_x1), y1 - air], PREEDIT_UNDER);
+            if has_preedit {
+                let rel_cur = cursor.saturating_sub(row.start).min(raw_slice.len());
+                let before = expand_tabs(&raw_slice[..rel_cur]);
+                let after = expand_tabs(&raw_slice[rel_cur..]);
+                let bx = if !before.is_empty() {
+                    text_x_i + controls.draw_dressed(fs, swash, buf, width, height, text_x_i, ty, clip_x, &before, PLAIN_DRESS, Color(INK))
                 } else {
+                    text_x_i
+                };
+                let pw = controls.dressed_width(fs, &preedit, PLAIN_DRESS);
+                controls::fill(buf, width, height, [bx, y0, (bx + pw).min(canvas_x1), y1], PREEDIT_BG);
+                controls.draw_dressed(fs, swash, buf, width, height, bx, ty, clip_x, &preedit, PLAIN_DRESS, Color(INK));
+                controls::fill(buf, width, height, [bx, y1 - 2.0 * air, (bx + pw).min(canvas_x1), y1 - air], PREEDIT_UNDER);
+                if !after.is_empty() {
+                    controls.draw_dressed(fs, swash, buf, width, height, bx + pw, ty, clip_x, &after, PLAIN_DRESS, Color(INK));
+                }
+            } else {
+                if !raw_slice.is_empty() {
+                    let expanded = expand_tabs(raw_slice);
+                    controls.draw_dressed(fs, swash, buf, width, height, text_x_i, ty, clip_x, &expanded, PLAIN_DRESS, Color(INK));
+                }
+                if row_idx == cursor_row {
+                    let rel_cur = cursor.saturating_sub(row.start).min(raw_slice.len());
+                    let cx = (text_x_i + x_of_raw_byte(raw_slice, rel_cur, &spans, line_w)).min(canvas_x1 - 2.0 * s);
                     controls::fill(buf, width, height, [cx, y0 + air, cx + (1.8 * s).ceil(), y1 - air], CARET_COLOR);
                 }
             }
+            painted_spans.push(RowSpans { row_idx, start: row.start, end: row.end, spans });
+        }
+        if let Some(pv) = self.files_mut().and_then(|ex| ex.preview.as_mut()) {
+            pv.edit_geom.row_spans = painted_spans;
         }
         // Scrollbar on the right edge
         self.ui.files_bar.draw(buf, (width, height), [canvas_x1, body.0, width as f32, body.1], Place::lines(top, vis_rows, total_rows), s);

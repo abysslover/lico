@@ -112,3 +112,36 @@ fn switching_keeps_special_tabs_open_preserves_all_three_drafts_and_solo_never_c
     assert!(!a.dashboard_tab_open() && a.ui.panel.is_none());
     assert_eq!(a.ed.text(), "chat msg");
 }
+
+#[test]
+fn file_tab_draws_after_dashboard_and_search_with_dirty_indicator() {
+    use super::super::super::panel::files_ui::Explorer;
+    use super::super::super::panel::Step;
+    use serde_json::json;
+
+    let mut a = app(1.0, false);
+    seed_chat(&mut a, "s1", "Chat");
+    a.session = "s1".into();
+    a.words_tab_activate();
+    seed_dashboard(&mut a, "/work/repo", 1, false);
+
+    a.panel_open(Step::Files);
+    let mut ex = Explorer::new(None, Vec::new(), "/work/repo".into());
+    let reply = json!({"ok": 1, "path": "/work/repo/notes.md", "cwd": "/work/repo", "name": "notes.md", "size": 5, "binary": false, "truncated": false, "text": "hello"});
+    ex.take_preview(&reply, "/work/repo/notes.md", 80, 20);
+    a.ui.panel.as_mut().unwrap().files = Some(ex);
+    a.files_edit_toggle();
+    assert!(a.files_edit_commit("!"));
+
+    draw_strip(&mut a, 1200);
+    let dash = a.ui.tabs_geom.dashboard_tab.as_ref().expect("dashboard tab");
+    let search = a.ui.tabs_geom.search_tab.as_ref().expect("search tab");
+    let file = a.ui.tabs_geom.file_tab.as_ref().expect("file tab");
+    assert!(dash.rect[2] < search.rect[0] && search.rect[2] < file.rect[0]);
+    assert_eq!(file.label, "notes.md *");
+    assert!(file.selected);
+    assert!(a.ui.tabs_geom.items.iter().all(|t| !t.selected));
+    assert_eq!(a.tabs_json()["file_tab"]["label"], "notes.md *");
+    assert_eq!(a.ui.controls.hit_at(file.rect[0] + 10.0, file.rect[1] + 5.0), Some(super::Action::FileTab));
+    assert_eq!(a.ui.controls.hit_at(file.close_rect[0] + 4.0, file.close_rect[1] + 4.0), Some(super::Action::CloseFileTab));
+}

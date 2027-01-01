@@ -176,3 +176,140 @@ fn truncated_binary_and_ssh_files_refuse_editing() {
     assert!(!pv(&c).editing);
     assert!(notice(&c).contains("Remote SSH"));
 }
+
+#[test]
+fn monospace_korean_mixed_click_caret_and_backspace_are_pixel_exact() {
+    let doc = "# 제목 테스트\n한글과 English 혼합 문장입니다\t탭 뒤 텍스트";
+    let mut a = open_preview(None, md_reply("/srv/work/ko.md", doc, 100), "/srv/work/ko.md");
+    a.files_spot(FileSpot::Shape); // raw monospace editor mode
+    a.files_spot(FileSpot::Edit);
+    draw(&mut a);
+
+    let geom = pv(&a).edit_geom.clone();
+    let [_, y0, _, _] = geom.rect.unwrap();
+    let row_idx = 1usize; // second line: Korean + English + tab
+    let rs = geom.row_spans.iter().find(|r| r.row_idx == row_idx).expect("row spans cached").clone();
+    let raw = &doc[rs.start..rs.end];
+    assert!(raw.starts_with("한글과 English"));
+    let click_y = y0 + (row_idx as f32 + 0.5) * geom.row_h;
+
+    let mut checked = 0usize;
+    for (rel, ch) in raw.char_indices() {
+        let exp = expanded_byte_of_raw(raw, rel);
+        let Some(&(gs, _ge, gx0, gx1)) = rs.spans.iter().find(|g| g.0 == exp) else { continue };
+        assert_eq!(gs, exp);
+        let line_w = rs.spans.last().map_or(0.0, |s| s.3);
+        let cx = geom.text_x + x_of_raw_byte(raw, rel, &rs.spans, line_w);
+        assert!((cx - (geom.text_x + gx0)).abs() < 0.5, "caret drift at char {ch:?} (rel {rel}): cx={cx}, gx={}", geom.text_x + gx0);
+
+        // Clicking left half of glyph places cursor right BEFORE `ch`.
+        let click_x = geom.text_x + gx0 + (gx1 - gx0) * 0.2;
+        assert!(a.files_edit_mouse_press(click_x, click_y));
+        assert_eq!(pv(&a).edit_buf.as_ref().unwrap().cursor(), rs.start + rel, "click before {ch:?}");
+        a.files_edit_mouse_release();
+        checked += 1;
+    }
+    assert!(checked >= 20, "expected to verify >= 20 characters on Korean+mixed line, got {checked}");
+
+    // Clicking the last character's right half and pressing Backspace removes that exact character.
+    let (last_rel, last_ch) = raw.char_indices().last().unwrap();
+    let last_exp = expanded_byte_of_raw(raw, last_rel);
+    let last_span = rs.spans.iter().find(|g| g.0 == last_exp).copied().unwrap();
+    let after_x = geom.text_x + last_span.2 + (last_span.3 - last_span.2) * 0.8;
+    assert!(a.files_edit_mouse_press(after_x, click_y));
+    assert_eq!(pv(&a).edit_buf.as_ref().unwrap().cursor(), rs.end);
+    a.files_edit_mouse_release();
+    assert!(a.files_mut().unwrap().preview.as_mut().unwrap().edit_buf.as_mut().unwrap().backspace());
+    let mut expected = doc.to_string();
+    expected.pop();
+    assert_eq!(last_ch, '트');
+    assert_eq!(pv(&a).edit_buf.as_ref().unwrap().text(), expected.as_str());
+
+    // Caret/click round-trip on tab midpoint snaps to exact start/end.
+    assert_eq!(raw_byte_of_expanded("a\tb", 0), 0);
+    assert_eq!(raw_byte_of_expanded("a\tb", 1), 1);
+    assert_eq!(raw_byte_of_expanded("a\tb", 2), 1);
+    assert_eq!(raw_byte_of_expanded("a\tb", 3), 2);
+    assert_eq!(raw_byte_of_expanded("a\tb", 4), 2);
+}
+
+#[test]
+fn files_edit_paint_never_translates_file_contents_and_handles_preedit() {
+    use lico_gui_primitives::lang::{scoped, Lang};
+
+    let doc = "Save\nEdit\nClose\n";
+    let mut a_en = open_preview(None, md_reply("/srv/work/ui_words.txt", doc, 10), "/srv/work/ui_words.txt");
+    a_en.files_edit_toggle();
+    let mut buf_en = vec![0u32; W * H];
+    {
+        let _g = scoped(Lang::English);
+        let body = a_en.files_edit_body_bounds(300, W).unwrap();
+        a_en.files_edit_paint(&mut buf_en, (W, H, 300), body, 1.0, &mut Vec::new());
+    }
+
+    let mut a_ko = open_preview(None, md_reply("/srv/work/ui_words.txt", doc, 10), "/srv/work/ui_words.txt");
+    a_ko.files_edit_toggle();
+    let mut buf_ko = vec![0u32; W * H];
+    {
+        let _g = scoped(Lang::Korean);
+        let body = a_ko.files_edit_body_bounds(300, W).unwrap();
+        a_ko.files_edit_paint(&mut buf_ko, (W, H, 300), body, 1.0, &mut Vec::new());
+    }
+    assert_eq!(buf_en, buf_ko, "editor canvas must never translate file contents via lang::say()");
+
+    // Preedit split renders cleanly without altering edit_buf cursor.
+    let ed = a_ko.files_mut().unwrap().preview.as_mut().unwrap().edit_buf.as_mut().unwrap();
+    step_to_byte(ed, 2, false);
+    let cursor_before = ed.cursor();
+    a_ko.preedit = "한글".into();
+    let body = a_ko.files_edit_body_bounds(300, W).unwrap();
+    a_ko.files_edit_paint(&mut buf_ko, (W, H, 300), body, 1.0, &mut Vec::new());
+    assert_eq!(pv(&a_ko).edit_buf.as_ref().unwrap().cursor(), cursor_before);
+}
+
+#[test]
+fn persistent_file_tab_survives_session_switches_and_warns_before_discard() {
+    let mut a = open_preview(None, md_reply("/srv/work/long_notes_document_name.md", "# Draft\nhello", 10), "/srv/work/long_notes_document_name.md");
+    a.files_edit_toggle();
+    assert!(a.files_edit_commit(" world"));
+    let ed_cursor = pv(&a).edit_buf.as_ref().unwrap().cursor();
+    let ed_text = pv(&a).edit_buf.as_ref().unwrap().text().to_string();
+    assert!(a.files_tab_open() && a.files_tab_active());
+    let (cap, dirty, editing) = a.files_tab_caption().unwrap();
+    assert!(cap.ends_with("...") || cap.ends_with("... *"));
+    assert!(cap.ends_with(" *") && dirty && editing);
+
+    // Switching sessions calls panel_close() -> parks open editor into files_tab!
+    a.panel_close();
+    assert!(a.ui.panel.is_none());
+    assert!(a.files_tab_open() && !a.files_tab_active());
+    assert_eq!(a.files_tab_caption(), Some((cap.clone(), true, true)));
+
+    // Re-opening same path while parked preserves unsaved edits & cursor instead of reloading from disk.
+    a.files_open_preview_from(None, "/srv/work", "/srv/work/long_notes_document_name.md", false);
+    assert!(a.files_tab_active());
+    assert!(pv(&a).editing && pv(&a).dirty);
+    assert_eq!(pv(&a).edit_buf.as_ref().unwrap().text(), ed_text.as_str());
+    assert_eq!(pv(&a).edit_buf.as_ref().unwrap().cursor(), ed_cursor);
+
+    // Park again and click close on File tab while dirty: first click activates & warns!
+    a.panel_close();
+    assert!(!a.files_tab_active());
+    a.files_tab_close();
+    assert!(a.files_tab_open() && a.files_tab_active());
+    assert!(pv(&a).edit_warn_esc);
+    assert!(notice(&a).contains("Unsaved changes"));
+    assert_eq!(pv(&a).edit_buf.as_ref().unwrap().text(), ed_text.as_str());
+
+    // Second close discards cleanly.
+    a.files_tab_close();
+    assert!(!a.files_tab_open() && !a.files_tab_active());
+    assert!(a.ui.panel.is_none());
+
+    // Clean preview left explicitly via Back/files_leave_preview leaves NO stale tab.
+    let mut b = open_preview(None, md_reply("/srv/work/clean.md", "# Clean\n", 10), "/srv/work/clean.md");
+    b.files_mut().unwrap().preview_from_sidebar = true;
+    assert!(b.files_tab_open());
+    b.files_leave_preview();
+    assert!(!b.files_tab_open(), "explicit Back/Esc on clean preview must not leave a stale tab");
+}

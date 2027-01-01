@@ -133,3 +133,45 @@ fn switch_place_positions_knob_and_draw_switch_paints_track_and_knob() {
     draw_pill(&mut buf, w, h, [10.0, 10.0, 20.0, 10.0], track);
     assert_eq!(buf, before);
 }
+
+#[test]
+fn dressed_glyph_spans_handles_ascii_korean_and_heading_scale() {
+    let mut fs = FontSystem::new();
+    let mut controls = Controls::default();
+    controls.begin(1.0, FONT_PX);
+
+    let plain = Dress { bold: false, italic: false, large: 100 };
+    let heading = Dress { bold: true, italic: false, large: 130 };
+    let text = "Hi 안녕하세요 세계";
+
+    let (plain_spans, plain_w) = controls.dressed_glyph_spans(&mut fs, text, plain);
+    let shapes_after_plain = controls.shapes;
+    let cached_w = controls.dressed_width(&mut fs, text, plain);
+    assert_eq!(controls.shapes, shapes_after_plain, "dressed_glyph_spans shares the dressed cache");
+    assert!((plain_w - cached_w).abs() < 0.01);
+    assert!(!plain_spans.is_empty());
+    assert_eq!(plain_spans.first().unwrap().0, 0);
+    assert_eq!(plain_spans.last().unwrap().1, text.len());
+    for pair in plain_spans.windows(2) {
+        assert!(pair[0].0 <= pair[1].0, "byte starts must be monotonic");
+        assert!(pair[0].2 <= pair[1].2 + 0.01, "glyph x positions must be monotonic");
+    }
+    let last_x1 = plain_spans.last().unwrap().3;
+    assert!((last_x1 - plain_w).abs() < 1.0, "last span end {last_x1} should track line_w {plain_w}");
+
+    // Pure Korean glyph width must reflect real shaped font metrics (not fake 2 * 8.5 = 17.0).
+    let (ko_spans, ko_w) = controls.dressed_glyph_spans(&mut fs, "안녕하세요 세계", plain);
+    assert!(ko_w > 0.0);
+    let fake_w = "안녕하세요 세계".chars().map(|c| if c == ' ' { 8.5 } else { 17.0 }).sum::<f32>();
+    let hangul_w = ko_spans[0].3 - ko_spans[0].2;
+    assert!((hangul_w - 17.0).abs() > 0.1 || (ko_w - fake_w).abs() > 0.1, "expected shaped Hangul width ({hangul_w}, total {ko_w}) to differ from naive 17px/cell ({fake_w})");
+
+    // Heading (bold + large: 130) must be wider than plain (100).
+    let (head_spans, head_w) = controls.dressed_glyph_spans(&mut fs, text, heading);
+    assert!(!head_spans.is_empty());
+    assert!(head_w > plain_w, "heading width {head_w} must exceed plain width {plain_w}");
+
+    // Action variants are distinct.
+    assert_ne!(Action::FileTab, Action::CloseFileTab);
+    assert_ne!(Action::FileTab, Action::DashboardTab);
+}

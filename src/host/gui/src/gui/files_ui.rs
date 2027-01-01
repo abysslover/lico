@@ -379,6 +379,24 @@ impl App {
 
     /// The viewer on one file; with `delegate_binary` a file that is not text goes to the system's program, without it the viewer says so (a name an agent wrote is never handed on).
     pub(crate) fn files_open_preview_from(&mut self, ssh_host: Option<String>, cwd: &str, full_path: &str, delegate_binary: bool) {
+        let host_key = ssh_host.as_deref().unwrap_or("");
+        let same_active = self
+            .files_ref()
+            .and_then(|ex| ex.preview.as_ref())
+            .is_some_and(|pv| pv.path == full_path && pv.ssh_host == host_key && (pv.editing || pv.dirty));
+        if same_active {
+            return;
+        }
+        let same_parked = self
+            .ui
+            .files_tab
+            .as_ref()
+            .and_then(|ex| ex.preview.as_ref())
+            .is_some_and(|pv| pv.path == full_path && pv.ssh_host == host_key && (pv.editing || pv.dirty));
+        if same_parked {
+            self.files_tab_activate();
+            return;
+        }
         let ssh_hosts = self.fetch_ssh_host_aliases();
         self.panel_open(Step::Files);
         if let Some(p) = self.ui.panel.as_mut() {

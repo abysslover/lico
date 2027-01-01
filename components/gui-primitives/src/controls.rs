@@ -49,6 +49,8 @@ pub enum Action {
     CloseDashboardTab,
     SearchTab,
     CloseSearchTab,
+    FileTab,
+    CloseFileTab,
     FocusSessionDir,
     SidebarTab(u8),
     SidebarHost,
@@ -369,6 +371,18 @@ impl Controls {
     /// The width a text takes when it is drawn in these letters.
     pub fn dressed_width(&mut self, fs: &mut FontSystem, text: &str, dress: Dress) -> f32 {
         self.dress(fs, text, dress).1
+    }
+
+    /// Where each glyph of `text` is when it is drawn in these letters at x = 0: `(first_byte, end_byte, left, right)` and total `line_w`.
+    pub fn dressed_glyph_spans(&mut self, fs: &mut FontSystem, text: &str, dress: Dress) -> (Vec<(usize, usize, f32, f32)>, f32) {
+        let entry = self.dress(fs, text, dress);
+        let line_w = entry.1;
+        let spans = entry
+            .0
+            .layout_runs()
+            .flat_map(|r| r.glyphs.iter().map(|g| (g.start, g.end, g.x, g.x + g.w)).collect::<Vec<_>>())
+            .collect();
+        (spans, line_w)
     }
 
     /// `text`, in other letters, clipped at `clip_x`; shapes/looks up once and returns its width.

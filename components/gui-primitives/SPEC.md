@@ -1,4 +1,4 @@
-# lico-gui-primitives 0.0.62: the specification
+# lico-gui-primitives 0.0.63: the specification
 
 **Purpose.** Provide the Layer-0 rendering primitives for the Lico window: software pixel blitting and clipping, dark/light/system theme colour mapping, scroll-step shift planning, cached `cosmic-text` labels/buttons/hitboxes, and drawn pixel icons, with no dependency on the window state (`App`, `UiState`), host, or OS windowing crates.
 
@@ -13,7 +13,7 @@
 | `look` | `Table`, `Scope`, `scoped`, `chosen`, `parse` |
 | `words` | `known(code) -> Option<&str>`, `clause(code)`, `sentence(code)`, `tail(line)` |
 | `scroll` | `Cause` (18 variants, `Cause::ALL`, `Cause::name`), `Extent`, `Key`, `LineRec`, `Overlay`, `Composed`, `Now`, `Shift`, `decide` |
-| `controls` | `Rect`, `Action`, `FileSpot` (`Edit`, `Save`, `Fmt(MdFmt)`), `MdFmt` (15 variants, `MdFmt::ALL`, `MdFmt::id`, `MdFmt::label`), `SwitchPlace`, `switch_place`, `draw_pill`, `draw_switch`, `Dress`, `Hit`, `Controls` (`begin`, `label_buffer`, `glyph_spans`, `width`, `text`, `dressed_width`, `dressed`, `draw_dressed`, `button`, `row`, `target`, `hit_at`, `hit_box_at`, `note(rect, text)`, `note_at(x, y)`: what a picture that is no button is, unless a box drawn later lies over it), `fill`, `wrap_cols` |
+| `controls` | `Rect`, `Action` (incl. `FileTab`, `CloseFileTab`), `FileSpot` (`Edit`, `Save`, `Fmt(MdFmt)`), `MdFmt` (15 variants, `MdFmt::ALL`, `MdFmt::id`, `MdFmt::label`), `SwitchPlace`, `switch_place`, `draw_pill`, `draw_switch`, `Dress`, `Hit`, `Controls` (`begin`, `label_buffer`, `glyph_spans`, `dressed_glyph_spans`, `width`, `text`, `dressed_width`, `dressed`, `draw_dressed`, `button`, `row`, `target`, `hit_at`, `hit_box_at`, `note(rect, text)`, `note_at(x, y)`: what a picture that is no button is, unless a box drawn later lies over it), `fill`, `wrap_cols` |
 | `icons` | `Icon` (45 variants, `Icon::ALL`, `Icon::name`, `Icon::of_agent`), `draw` |
 
 ## Invariants
@@ -37,6 +37,8 @@
 - 0.0.6 (M31-P07r): `Action::StopTurn`.
 
 ## Changes
+
+0.0.63: Added `Controls::dressed_glyph_spans` (exact cached glyph spans and line width for dressed text) and `Action::{FileTab, CloseFileTab}` for persistent file editor tabs (`M33-P108`).
 
 0.0.62: Updated AGY helper UI Korean translations in `lang/ko.txt` to `swarm` terminology (`Show swarm`, `Hide swarm`, `Swarm of this conversation`, `{#} swarm ...` with optional `[{}]` model suffix templates) (`M33-P107`).
 

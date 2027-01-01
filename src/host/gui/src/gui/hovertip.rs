@@ -170,7 +170,7 @@ pub(super) fn program(provider: &str) -> &'static str {
 fn word_of(action: &Action) -> [&'static str; 2] {
     match action {
         Action::CloseTab(_) => ["Close this tab", "The conversation stays in Chats"],
-        Action::CloseBrowserTab(_) | Action::CloseTerminalTab(_) | Action::CloseDashboardTab | Action::CloseSearchTab => ["Close this tab", ""],
+        Action::CloseBrowserTab(_) | Action::CloseTerminalTab(_) | Action::CloseDashboardTab | Action::CloseSearchTab | Action::CloseFileTab => ["Close this tab", ""],
         Action::AutoDecide(on) => [if *on { "Automatic decisions: off" } else { "Automatic decisions: on" }, "On, every question is answered as the agent recommends while you are away"],
         Action::AutoLeft => ["Decisions made since Automatic was turned on", "Resets to 0 when turned off; a click opens Automatic decisions"],
         Action::TabScroll(d) => [if *d < 0 { "The tabs before" } else { "The tabs after" }, ""],
@@ -302,6 +302,15 @@ impl App {
                 let q = self.ui.words.current().map(|w| w.asked.as_str()).unwrap_or("");
                 if q.is_empty() { words(&["Search words"]) } else { [named(q), words(&["Search words"])].concat() }
             }
+            Action::FileTab => {
+                let path = self
+                    .files_ref()
+                    .and_then(|ex| ex.preview.as_ref())
+                    .or_else(|| self.ui.files_tab.as_ref().and_then(|ex| ex.preview.as_ref()))
+                    .map(|pv| pv.path.as_str())
+                    .unwrap_or("");
+                if path.is_empty() { words(&["File"]) } else { [named(path), words(&["File"])].concat() }
+            }
             _ => Vec::new(),
         }
     }
@@ -322,7 +331,7 @@ impl App {
             Action::SidebarChatEntry(_) => self.said_of_card(x, y),
             Action::Context(_) if self.ui.sidebar.chats.entries_geom.iter().any(|g| inside(g.rect, x, y)) => self.said_of_card(x, y),
             Action::Context(id) => under(self.marks_and_contexts(id)), // the `Ctx` of the line at the bottom
-            Action::Tab(_) | Action::BrowserTab(_) | Action::TerminalTab(_) | Action::DashboardTab | Action::SearchTab => under(self.lines_of_tab(&hit.action)),
+            Action::Tab(_) | Action::BrowserTab(_) | Action::TerminalTab(_) | Action::DashboardTab | Action::SearchTab | Action::FileTab => under(self.lines_of_tab(&hit.action)),
             Action::LanguageBox if self.lang_box_open() => None, // (it would lie over the list)
             Action::LimitsClick(_) if self.ui.limits.is_open() => None,
             action => under(titled_words(&word_of(action))),
@@ -351,7 +360,7 @@ impl App {
     /// A button of the mouse went down: on a tab, its box goes. True when there was one.
     pub(crate) fn hover_tip_pressed(&mut self) -> bool {
         let hit = self.ui.controls.hit_box_at(self.ui.mouse.0 as f32, self.ui.mouse.1 as f32);
-        self.ui.tip.pressed = hit.filter(|h| matches!(h.action, Action::Tab(_) | Action::BrowserTab(_) | Action::TerminalTab(_) | Action::DashboardTab | Action::SearchTab)).map(|h| h.rect);
+        self.ui.tip.pressed = hit.filter(|h| matches!(h.action, Action::Tab(_) | Action::BrowserTab(_) | Action::TerminalTab(_) | Action::DashboardTab | Action::SearchTab | Action::FileTab)).map(|h| h.rect);
         self.ui.tip.pressed.is_some() && self.ui.tip.now.take().is_some()
     }
 

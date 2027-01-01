@@ -214,6 +214,11 @@ impl App {
                     self.ui.dashboard_tab = Some(d);
                 }
             }
+            if p.step == Step::Files {
+                if let Some(ex) = p.files.take().filter(|ex| ex.preview.is_some()) {
+                    self.ui.files_tab = Some(Box::new(ex));
+                }
+            }
             if p.step == Step::Login && !p.account.is_empty() {
                 self.host_call(json!({"op": "account.login.cancel", "account": p.account})); // leaving the panel ends an unfinished sign-in
             }

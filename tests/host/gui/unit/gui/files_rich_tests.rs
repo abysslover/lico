@@ -224,3 +224,56 @@ fn live_reparse_undo_redo_and_show_as_written_toggle() {
     draw(&mut a);
     assert!(spots(&a).iter().any(|(s, _)| matches!(s, FileSpot::Fmt(MdFmt::Bold))));
 }
+
+#[test]
+fn rich_korean_click_caret_preedit_and_heading_wrap_navigation() {
+    let doc = "# 제목 테스트입니다 긴 헤딩 문장이 줄바꿈됩니다\n한글과 English 혼합 문장입니다\t탭 뒤 텍스트\n";
+    let mut a = open_md("/srv/work/rich_ko.md", doc);
+    a.files_spot(FileSpot::Edit);
+    draw(&mut a);
+
+    // Move caret to line 1 (Korean mixed body) and repaint so it becomes RichRow::Active.
+    let body_start = doc.find('\n').unwrap() + 1;
+    let ed = pv_mut(&mut a).edit_buf.as_mut().unwrap();
+    step_to_byte(ed, body_start, false);
+    a.files_rich_sync();
+    draw(&mut a);
+
+    let geom = pv(&a).rich_geom.clone();
+    let [_, y0, _, _] = geom.rect.unwrap();
+    let row_idx = geom.rows.iter().position(|r| matches!(r, RichRow::Active { edit, .. } if edit.start == body_start)).expect("active Korean row");
+    let rs = geom.row_spans.iter().find(|r| r.row_idx == row_idx).expect("cached rich RowSpans").clone();
+    let raw = &doc[rs.start..rs.end];
+    let click_y = y0 + (row_idx as f32 + 0.5) * geom.row_h;
+
+    for (rel, ch) in raw.char_indices() {
+        let exp = super::super::files_edit::expanded_byte_of_raw(raw, rel);
+        let Some(&(_, _, gx0, gx1)) = rs.spans.iter().find(|g| g.0 == exp) else { continue };
+        let line_w = rs.spans.last().map_or(0.0, |s| s.3);
+        let cx = geom.text_x + x_of_raw_byte(raw, rel, &rs.spans, line_w);
+        assert!((cx - (geom.text_x + gx0)).abs() < 0.5, "rich caret drift at {ch:?}");
+        assert!(a.files_edit_mouse_press(geom.text_x + gx0 + (gx1 - gx0) * 0.2, click_y));
+        assert_eq!(pv(&a).edit_buf.as_ref().unwrap().cursor(), rs.start + rel, "rich click before {ch:?}");
+        a.files_edit_mouse_release();
+    }
+
+    // Preedit split renders cleanly in rich mode without changing cursor.
+    let cur = pv(&a).edit_buf.as_ref().unwrap().cursor();
+    a.preedit = "가나".into();
+    draw(&mut a);
+    assert_eq!(pv(&a).edit_buf.as_ref().unwrap().cursor(), cur);
+    a.preedit.clear();
+
+    // Wrapped rendered paragraph sub-row click maps proportionally into distinct sub-ranges.
+    let para = "one two three four five six seven eight nine ten eleven twelve";
+    let b0 = byte_for_rendered_click(para, 0, 10.0, 100.0, 0, 2);
+    let b1 = byte_for_rendered_click(para, 0, 10.0, 100.0, 1, 2);
+    assert!(b0 < para.len() / 2 && b1 >= para.len() / 2, "sub-row mapping failed: b0={b0}, b1={b1}");
+
+    // Heading-aware wrap uses eff_limit (large=130 -> fewer cols per row than plain wrap).
+    let long_h1 = "# Heading words repeated again and again to force wrapping cleanly across rows";
+    let plain_rows = super::super::files_edit::wrap_edit_rows(long_h1, 40);
+    let rich_rows = wrap_rich_edit_rows(long_h1, 40);
+    assert!(rich_rows.len() > plain_rows.len(), "rich H1 wrap ({}) must wrap tighter than plain ({})", rich_rows.len(), plain_rows.len());
+    assert!(rich_rows[0].end < plain_rows[0].end);
+}

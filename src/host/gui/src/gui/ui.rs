@@ -159,6 +159,7 @@ pub struct UiState {
     pub words: super::words_ui::WordsStore, // persisted machine-wide word search state across session switches (`M33-P32`)
     pub words_tab_open: bool, // dedicated Search tab remains open in the tab bar (`M33-P78`)
     pub dashboard_tab: Option<super::dashboard_ui::Dashboard>, // parked non-solo Dashboard tab state (`M33-P78`)
+    pub(crate) files_tab: Option<Box<super::panel::files_ui::Explorer>>, // parked open file preview/editor across session switches (`M33-P108`)
     pub real_screen: Vec<super::realbar::RealEntry>, // active time-bounded real-screen grants
     pub saved_cwd: String, pub saved_view: String, pub saved_session: String, pub restored_once: bool, pub panel_rows: usize, pub panel_cols: usize, pub async_seq: u64, pub(crate) inflight: super::jobs::InFlight, // M05/M06 workspace & async state
 }
@@ -473,6 +474,8 @@ impl App {
                             Some(Action::CloseDashboardTab) => self.dashboard_tab_close(),
                             Some(Action::SearchTab) => self.words_tab_activate(),
                             Some(Action::CloseSearchTab) => self.words_tab_close(),
+                            Some(Action::FileTab) => self.files_tab_activate(),
+                            Some(Action::CloseFileTab) => self.files_tab_close(),
                             Some(Action::FocusSessionDir) => self.focus_active_session_dir(),
                             Some(Action::Context(id)) => self.context_open(&id),
                             Some(Action::Allow) => self.answer_approval(true),

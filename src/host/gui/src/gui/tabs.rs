@@ -35,10 +35,10 @@ pub struct TabItemGeom {
 /// `M29-P22`: what the strip drew for one browser tab: its id, its box, the name of its picture and where the picture was drawn.
 pub type BrowserTabGeom = (String, [f32; 4], &'static str, [f32; 4]);
 
-/// `M33-P78`: geometry for a dedicated `Dashboard` or `Search` tab placed immediately after chat tabs.
+/// `M33-P78` / `M33-P108`: geometry for a dedicated `Dashboard`, `Search`, or open `File` tab placed immediately after chat tabs.
 #[derive(Clone, Default)]
 pub struct SpecialTabGeom {
-    pub label: &'static str,
+    pub label: String,
     pub selected: bool,
     pub rect: [f32; 4],
     pub close_rect: [f32; 4],
@@ -52,6 +52,7 @@ pub struct TabsGeom {
     pub browser_items: Vec<BrowserTabGeom>,
     pub dashboard_tab: Option<SpecialTabGeom>,
     pub search_tab: Option<SpecialTabGeom>,
+    pub file_tab: Option<SpecialTabGeom>,
     pub prev_rect: Option<[f32; 4]>,
     pub next_rect: Option<[f32; 4]>,
     /// `M29-P18`: the x of the bar that shows where a dragged tab would land.
@@ -192,6 +193,7 @@ impl App {
             "items": items,
             "dashboard_tab": special_json(self.ui.tabs_geom.dashboard_tab.as_ref()),
             "search_tab": special_json(self.ui.tabs_geom.search_tab.as_ref()),
+            "file_tab": special_json(self.ui.tabs_geom.file_tab.as_ref()),
             "call_items": call_items,
             "browser_items": browser_items,
             "drag": super::tab_drag::state(self.ui.tab_drag.as_ref(), self.ui.tabs_geom.drag_mark),
@@ -224,7 +226,10 @@ impl App {
         let dash_active = self.dashboard_tab_active();
         let search_open = self.words_tab_open();
         let search_active = self.words_tab_active();
-        let special_active = dash_active || search_active;
+        let file_open = self.files_tab_open();
+        let file_active = self.files_tab_active();
+        let file_cap = self.files_tab_caption();
+        let special_active = dash_active || search_active || file_active;
         let active_call_id = self.ui.calls.active_call.clone();
         let total = self.ui.numbered.len();
         if total == 0 {
@@ -335,7 +340,13 @@ impl App {
         let terminal_widths: Vec<f32> = terminal_entries.iter().map(|(_, cap, _)| controls.width(fs, cap) + 14.0 * s + picture_room + close_w).collect();
         let dash_w = if dash_open { controls.width(fs, "Dashboard") + 14.0 * s + picture_room + close_w } else { 0.0 };
         let search_w = if search_open { controls.width(fs, "Search") + 14.0 * s + picture_room + close_w } else { 0.0 };
-        let special_w = (if dash_open { dash_w + 3.0 * s } else { 0.0 }) + (if search_open { search_w + 3.0 * s } else { 0.0 });
+        let file_w = match file_cap.as_ref() {
+            Some((label, _, _)) if file_open => controls.width(fs, label) + 14.0 * s + picture_room + close_w,
+            _ => 0.0,
+        };
+        let special_w = (if dash_open { dash_w + 3.0 * s } else { 0.0 })
+            + (if search_open { search_w + 3.0 * s } else { 0.0 })
+            + (if file_open && file_cap.is_some() { file_w + 3.0 * s } else { 0.0 });
         let total_w: f32 = widths.iter().chain(&browser_widths).chain(&terminal_widths).map(|w| *w + 3.0 * s).sum::<f32>() + special_w;
         drop(own);
         let all_fit = self.ui.tab_scroll == 0 && total_w <= (tabs_limit_x - (x_left + 6.0 * s)).max(0.0);
@@ -363,7 +374,7 @@ impl App {
             }
         }
 
-        if entries.is_empty() && browser_entries.is_empty() && terminal_entries.is_empty() && !dash_open && !search_open {
+        if entries.is_empty() && browser_entries.is_empty() && terminal_entries.is_empty() && !dash_open && !search_open && !file_open {
             controls.text(
                 fs,
                 swash,
@@ -469,9 +480,42 @@ impl App {
                 controls.target(trect, act);
                 controls.text(fs, swash, buf, width, height, crect[0] + 4.0 * s, by0 + s, crect[2] as i32, "\u{00d7}", muted);
                 controls.target(crect, close_act);
-                let geom = SpecialTabGeom { label, selected, rect: trect, close_rect: crect, picture: icon.name(), picture_rect: prect };
+                let geom = SpecialTabGeom { label: label.to_string(), selected, rect: trect, close_rect: crect, picture: icon.name(), picture_rect: prect };
                 if is_dash { self.ui.tabs_geom.dashboard_tab = Some(geom); } else { self.ui.tabs_geom.search_tab = Some(geom); }
                 tx = rx1 + 3.0 * s;
+            }
+            if let (true, Some((ref label, is_dirty, _is_editing))) = (file_open, file_cap.as_ref()) {
+                if tx + close_w + 16.0 * s <= tabs_limit_x {
+                    let rx1 = (tx + file_w).min(tabs_limit_x);
+                    let trect = [tx, by0, rx1, y1 - 1.0];
+                    let (accent, active_fill, idle_fill) = if *is_dirty {
+                        (0xFFF0_B44A, 0xFF28_2418, 0xFF1C_1A14)
+                    } else {
+                        (0xFF4E_D4B8, 0xFF19_302E, 0xFF14_2321)
+                    };
+                    let fill = if file_active { active_fill } else { idle_fill };
+                    controls::fill(buf, width, height, trect, fill);
+                    if file_active || *is_dirty {
+                        controls::fill(buf, width, height, [trect[0], trect[1], trect[2], trect[1] + 2.0 * s], accent);
+                    }
+                    let crect = [rx1 - close_w - 2.0 * s, by0 + 2.0 * s, rx1 - 2.0 * s, by1];
+                    let prect = [tx + 5.0 * s, by0 + s, tx + 5.0 * s + picture_side, by0 + s + picture_side];
+                    let tint = if file_active { accent } else { 0xFF00_0000 | (accent & 0x00FF_FFFF) };
+                    super::icons::draw(buf, width, height, Icon::TextSheet, prect, tint, fill);
+                    let text_col = if file_active {
+                        ink
+                    } else {
+                        Color::rgb(((accent >> 16) & 0xFF) as u8, ((accent >> 8) & 0xFF) as u8, (accent & 0xFF) as u8)
+                    };
+                    let own = lico_gui_primitives::lang::as_is();
+                    controls.text(fs, swash, buf, width, height, tx + 7.0 * s + picture_room, by0 + s, (crect[0] - 2.0 * s) as i32, label, text_col);
+                    drop(own);
+                    controls.target(trect, Action::FileTab);
+                    controls.text(fs, swash, buf, width, height, crect[0] + 4.0 * s, by0 + s, crect[2] as i32, "\u{00d7}", muted);
+                    controls.target(crect, Action::CloseFileTab);
+                    self.ui.tabs_geom.file_tab = Some(SpecialTabGeom { label: label.clone(), selected: file_active, rect: trect, close_rect: crect, picture: Icon::TextSheet.name(), picture_rect: prect });
+                    tx = rx1 + 3.0 * s;
+                }
             }
             for (bid, cap, selected, local) in &browser_entries {
                 let bw = controls.width(fs, cap) + 14.0 * s + picture_room + close_w;

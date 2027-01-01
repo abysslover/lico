@@ -315,12 +315,17 @@ impl App {
             return;
         }
         if self.files_ref().is_some_and(|ex| ex.preview_from_sidebar) {
+            if let Some(p) = self.ui.panel.as_mut() {
+                p.files = None;
+            }
+            self.ui.files_tab = None;
             self.panel_close();
             self.sync_view_after_panel_close();
         } else {
             if let Some(ex) = self.files_mut() {
                 ex.preview = None;
             }
+            self.ui.files_tab = None;
             self.files_say(String::new());
         }
         self.dirty = true;
@@ -494,6 +499,89 @@ impl App {
         });
         Value::Array(spots.collect())
     }
+
+    /// Whether the File tab is open (active or parked across session switches).
+    pub(crate) fn files_tab_open(&self) -> bool {
+        self.files_tab_active() || self.ui.files_tab.as_ref().is_some_and(|ex| ex.preview.is_some())
+    }
+
+    /// Whether the File tab preview/editor is currently displayed.
+    pub(crate) fn files_tab_active(&self) -> bool {
+        self.files_ref().is_some_and(|ex| ex.preview.is_some())
+    }
+
+    /// Short caption, dirty flag, and editing flag for the active or parked File tab.
+    pub(crate) fn files_tab_caption(&self) -> Option<(String, bool, bool)> {
+        let pv = self
+            .files_ref()
+            .and_then(|ex| ex.preview.as_ref())
+            .or_else(|| self.ui.files_tab.as_ref().and_then(|ex| ex.preview.as_ref()))?;
+        let name = if pv.name.is_empty() {
+            pv.path.rsplit('/').next().unwrap_or("File")
+        } else {
+            pv.name.as_str()
+        };
+        let mut label = truncate_file_label(name, 24);
+        if pv.dirty {
+            label.push_str(" *");
+        }
+        Some((label, pv.dirty, pv.editing))
+    }
+
+    /// Activates the parked File tab, restoring its exact editor buffer, cursor, and unsaved edits.
+    pub(crate) fn files_tab_activate(&mut self) {
+        if self.files_tab_active() {
+            return;
+        }
+        let Some(ex) = self.ui.files_tab.take() else { return };
+        self.panel_open(Step::Files);
+        if let Some(p) = self.ui.panel.as_mut() {
+            p.files = Some(*ex);
+        }
+        if self.files_rich_live() {
+            self.files_rich_sync();
+        }
+        self.dirty = true;
+    }
+
+    /// Closes the File tab; warns once if there are unsaved changes so edits are never silently discarded.
+    pub(crate) fn files_tab_close(&mut self) {
+        let needs_warn = self
+            .files_ref()
+            .and_then(|ex| ex.preview.as_ref())
+            .or_else(|| self.ui.files_tab.as_ref().and_then(|ex| ex.preview.as_ref()))
+            .is_some_and(|pv| pv.dirty && !pv.edit_warn_esc);
+        if needs_warn {
+            if !self.files_tab_active() {
+                self.files_tab_activate();
+            }
+            if let Some(pv) = self.files_mut().and_then(|ex| ex.preview.as_mut()) {
+                pv.edit_warn_esc = true;
+            }
+            self.files_say("Unsaved changes: press Ctrl+S to save or click close again to discard.".into());
+            return;
+        }
+        let was_active = self.files_tab_active();
+        self.ui.files_tab = None;
+        if was_active {
+            if let Some(p) = self.ui.panel.as_mut() {
+                p.files = None;
+            }
+            self.panel_close();
+            self.sync_view_after_panel_close();
+        }
+        self.dirty = true;
+    }
+}
+
+fn truncate_file_label(name: &str, max_chars: usize) -> String {
+    let chars: Vec<char> = name.chars().collect();
+    if chars.len() <= max_chars {
+        return name.to_string();
+    }
+    let mut out: String = chars[..max_chars.saturating_sub(3)].iter().collect();
+    out.push_str("...");
+    out
 }
 
 #[cfg(test)]
